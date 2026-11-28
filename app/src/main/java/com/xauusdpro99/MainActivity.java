@@ -572,7 +572,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         }
     }
 
-    private String fmt(Double value) { return value == null ? "NOT ENOUGH DATA" : String.format(java.util.Locale.US, "%.2f", value); }
+    private String fmt(Double value) { return value == null || Double.isNaN(value) || Double.isInfinite(value) ? "NOT ENOUGH DATA" : String.format(java.util.Locale.US, "%.2f", value); }
 
 
     private void addMonitoringControls(LinearLayout root){

@@ -137,3 +137,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Gate 3 — Market Journey freshness label
 - HEAD 285474522d4b6304d27fb9352db86aa3c2adc9fb: Build 46173025110 and UI 46173025135 passed; six instrumentation invocations, 12 screenshots captured, monitoring and SQLite assertions passed. UI artifact 15274134839; latest images not visually reinspected. Dukascopy audit 46173025117 failed, artifact 15275035598; no provider integration or rerun.
 - Source audit found unconditional DATA AKTUAL heading despite journey.dataValid=false. Derive heading from existing engine validity; preserve all calculations and invalidation text. Pending CI and visual verification; no gate closed.
+
+## Gate 3/7 — non-finite display values
+- Source review confirms MainActivity.fmt only guarded null, explaining NaN SL/RR observed in UI #136. Guard NaN and both infinities using existing NOT ENOUGH DATA label; finite values unchanged. Presentation only, no trading calculation or gate changes. Pending build and UI verification.
+- Commit 056377db69508ee0263d30640caa03710518dad6 confirmed as HEAD before change. Commit workflow lookup returned no runs (PR-only connector); push CI status not established. No rerun requested.
