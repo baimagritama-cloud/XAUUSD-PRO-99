@@ -35,6 +35,8 @@ public final class LiveCandleChartView extends View {
     private int panBars=0, visibleBars=300;
     private float dragRemainder;
     private final ScaleGestureDetector zoom;
+    private long lastPlotTapAt;
+    private float lastPlotTapX,lastPlotTapY;
     private float dp(float n){return n*getResources().getDisplayMetrics().density;}
     private final List<Float> labelRows=new ArrayList<>();
     private int omittedLabels;
@@ -57,7 +59,7 @@ public final class LiveCandleChartView extends View {
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);float w=getWidth(),h=getHeight();if(w<80||h<100)return;
         float left=dp(6),right=w-Math.min(dp(156),w*.40f),top=dp(20),bottom=h-dp(25);if(right<=left||bottom<=top)return;labelRows.clear();fullLabels.clear();omittedLabels=0;float plotW=right-left,plotH=bottom-top;
-        p.setColor(0xFFB9C7D8);p.setTextSize(dp(10));p.setStyle(Paint.Style.FILL);c.drawText(timeframe+"  |  "+candles.size()+" CLOSED CANDLES  |  DRAG / PINCH",left,dp(13),p);
+        p.setColor(0xFFB9C7D8);p.setTextSize(dp(10));p.setStyle(Paint.Style.FILL);c.drawText(timeframe+"  |  "+candles.size()+" CLOSED CANDLES  |  DRAG / PINCH / DOUBLE TAP RESET",left,dp(13),p);
         for(int i=0;i<=4;i++){float y=top+plotH*i/4f;p.setColor(grid);p.setStrokeWidth(1);c.drawLine(left,y,right,y,p);}
         if(candles.isEmpty()){p.setColor(0xFFB9C7D8);p.setTextSize(14);c.drawText("DATA UNAVAILABLE — menunggu OHLC",left+8,top+plotH/2,p);return;}
         int end=Math.max(0,candles.size()-panBars),start=Math.max(0,end-visibleBars);if(end<=start)end=Math.min(candles.size(),start+1);
@@ -112,6 +114,12 @@ public final class LiveCandleChartView extends View {
         if(action==MotionEvent.ACTION_POINTER_DOWN){gestureMoved=true;return true;}
         if(action==MotionEvent.ACTION_POINTER_UP){lastX=e.getX(e.getActionIndex()==0?1:0);dragRemainder=0;return true;}
         if(action==MotionEvent.ACTION_MOVE){if(Math.abs(e.getX()-downX)>=dp(8)||Math.abs(e.getY()-downY)>=dp(8))gestureMoved=true;float dx=e.getX()-lastX;lastX=e.getX();if(!zoom.isInProgress()&&e.getPointerCount()==1&&!candles.isEmpty()){dragRemainder+=dx/Math.max(1,(getWidth()-Math.min(dp(156),getWidth()*.40f)-dp(6))/Math.min(visibleBars,candles.size()));int shift=(int)dragRemainder;dragRemainder-=shift;panBars+=shift;clampPan();invalidate();}return true;}
+        if(action==MotionEvent.ACTION_UP&&!gestureMoved&&Math.abs(e.getX()-downX)<dp(8)&&Math.abs(e.getY()-downY)<dp(8)&&downX<getWidth()-Math.min(dp(156),getWidth()*.40f)){
+            long now=e.getEventTime();
+            if(lastPlotTapAt>0&&now-lastPlotTapAt<=android.view.ViewConfiguration.getDoubleTapTimeout()&&Math.abs(downX-lastPlotTapX)<dp(32)&&Math.abs(downY-lastPlotTapY)<dp(32)){visibleBars=300;panBars=0;lastPlotTapAt=0;invalidate();}
+            else{lastPlotTapAt=now;lastPlotTapX=downX;lastPlotTapY=downY;}
+            return true;
+        }
         if(action==MotionEvent.ACTION_UP&&!gestureMoved&&Math.abs(e.getX()-downX)<dp(8)&&Math.abs(e.getY()-downY)<dp(8)&&downX>getWidth()-Math.min(dp(156),getWidth()*.40f)&&!fullLabels.isEmpty()){performClick();new android.app.AlertDialog.Builder(getContext()).setTitle("Chart levels").setMessage(android.text.TextUtils.join("\n",fullLabels)).setPositiveButton("OK",null).show();}
         return true;
     }

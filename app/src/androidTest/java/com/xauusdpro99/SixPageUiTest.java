@@ -177,6 +177,7 @@ public final class SixPageUiTest {
         assertTrue("EMA selection did not change", device.wait(Until.hasObject(By.text("EMA: 10")), 10000L));
         UiObject2 chart=device.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),10000L);
         assertTrue("Chart missing or too short", chart!=null && chart.getVisibleBounds().height() >= device.getDisplayHeight()/6);
+        org.junit.Assert.assertEquals("Default viewport must show up to 300 bars",300,chartState()[2]);
         exerciseChartPinch(device);
         chart=device.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),10000L);
         assertTrue("Chart missing before zoomed drag",chart!=null);
@@ -186,6 +187,25 @@ public final class SixPageUiTest {
         exerciseChartDrag(device, chart);
         exerciseChartPanBounds(device);
         exerciseChartLabelGestures(device);
+        android.graphics.Rect resetBounds=awaitNativeChartBounds(device);
+        int resetX=resetBounds.left+resetBounds.width()/4,resetY=resetBounds.centerY();
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(android.app.Activity activity:androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)){
+                android.view.View view=findChart(activity.getWindow().getDecorView());
+                if(view==null)continue;
+                long now=android.os.SystemClock.uptimeMillis();
+                int[] location=new int[2];view.getLocationOnScreen(location);
+                for(int i=0;i<2;i++){
+                    long at=now+i*80L;
+                    android.view.MotionEvent down=android.view.MotionEvent.obtain(at,at,android.view.MotionEvent.ACTION_DOWN,resetX-location[0],resetY-location[1],0);
+                    android.view.MotionEvent up=android.view.MotionEvent.obtain(at,at+20,android.view.MotionEvent.ACTION_UP,resetX-location[0],resetY-location[1],0);
+                    try{view.dispatchTouchEvent(down);view.dispatchTouchEvent(up);}finally{down.recycle();up.recycle();}
+                }
+                break;
+            }
+        });
+        org.junit.Assert.assertEquals("Reset viewport",300,chartState()[2]);
+        org.junit.Assert.assertEquals("Reset pan",0,chartState()[1]);
         click(device, "DETAIL OHLC");
         assertTrue("OHLC detail dialog missing", device.wait(Until.hasObject(By.textContains("OHLC — seluruh timeframe")), 10000L));
         click(device, "TUTUP");

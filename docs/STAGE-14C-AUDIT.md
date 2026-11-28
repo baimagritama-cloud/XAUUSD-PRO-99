@@ -141,3 +141,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Gate 3/7 — non-finite display values
 - Source review confirms MainActivity.fmt only guarded null, explaining NaN SL/RR observed in UI #136. Guard NaN and both infinities using existing NOT ENOUGH DATA label; finite values unchanged. Presentation only, no trading calculation or gate changes. Pending build and UI verification.
 - Commit 056377db69508ee0263d30640caa03710518dad6 confirmed as HEAD before change. Commit workflow lookup returned no runs (PR-only connector); push CI status not established. No rerun requested.
+
+## Gate 2 — full-history viewport evidence
+- Source audit at adec0d79 confirms initial visibleBars=300; SixPageUiTest captures screenshots AFTER zoom/drag/label gestures without restoring zoom. Earlier 33/300 and 49/300 images therefore do not prove a default viewport defect.
+- Add plot double-tap reset to 300 bars/latest position and explicit default/reset assertions in both orientation tests; restore viewport before screenshots. Reset test dispatches touch events directly to native view, not system-level input. No existing gesture assertions removed. Actual 300 bars depends on available history. Pending CI and visual review; no gate closed.
