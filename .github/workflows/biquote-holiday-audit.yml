@@ -1,0 +1,53 @@
+name: BiQuote holiday contract audit
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/biquote-holiday-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Inspect official public API without assuming trading hours
+        run: |
+          mkdir -p evidence
+          python3 - <<'PY'
+          import json, urllib.request, urllib.parse, datetime, pathlib
+          now = datetime.datetime.now(datetime.timezone.utc)
+          base = 'https://biquote.io'
+          params = urllib.parse.urlencode({'from':now.isoformat(),'to':(now+datetime.timedelta(days=30)).isoformat(),'countries':'AU,JP,GB,US','type':'holiday','limit':500})
+          endpoints = {'holidays':'/api/calendar?'+params,'quote':'/api/XAUUSD','schema':'/swagger/v1/swagger.json'}
+          out = pathlib.Path('evidence')
+          errors = []
+          for name,path in endpoints.items():
+              try:
+                  with urllib.request.urlopen(base+path,timeout=30) as response:
+                      data=json.load(response)
+                  (out/(name+'.json')).write_text(json.dumps(data,indent=2))
+                  if name=='holidays':
+                      assert isinstance(data,list)
+                      assert all(x.get('type')=='holiday' for x in data)
+                      print('Holiday rows:',len(data))
+                  elif name=='quote':
+                      assert str(data.get('symbol','')).upper()=='XAUUSD'
+                      assert isinstance(data.get('marketState'),str)
+                      assert isinstance(data.get('stale'),bool)
+                      assert isinstance(data.get('quoteAgeSeconds'),(int,float))
+                      print('Quote state:',data['marketState'])
+                  else:
+                      print('Documented paths:',list(data['paths']))
+              except Exception as e:
+                  errors.append(name+': '+str(e))
+          report={'checkedAt':now.isoformat(),'errors':errors,'providerTradingCalendarVerified':False,'earlyCloseVerified':False,'note':'Economic holidays and observed quote state do not establish future instrument trading hours.'}
+          (out/'report.json').write_text(json.dumps(report,indent=2))
+          print(report)
+          if errors: raise SystemExit(1)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: biquote-holiday-contract-evidence
+          path: evidence/
