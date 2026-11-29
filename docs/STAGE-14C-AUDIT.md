@@ -157,3 +157,9 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 
 ## Gate 8 — session delivery foundation
 - UI 46216712577 passed at a35bbd430; artifact 15292038743. Add session delivery to existing 30-second monitoring heartbeat, separate from quote freshness, persistent event IDs and bounded retention, notification history and existing two-pass voice path. Session delivery defaults OFF until verified holiday policy and UI opt-in are available. Quiet hours respected at admission; queued playback revalidation and exact-once delivery across crashes remain open. No institutional detector yet. CI pending.
+
+## 2026-11-29 — Session settings and holiday/DST audit
+- UI run 46220335609 passed e6e05e3; institutional engine/test UI run 46221165266 passed f8d289c; build 46222235094 and UI 46222235075 passed 59b6899. Institutional delivery is opt-in; dedicated delivery assertions remain open.
+- Build 46223943795 passed f20130cc; user screenshot confirms UI workflow #153 successful at same commit. Individual preferences implemented; dedicated preference assertions remain open.
+- DST test expansion commit 69976b690579440e54e760c143b410a389f4e839 adds Sydney/New York transitions, Tokyo and London–New York overlap. CI pending. Existing London tests retained.
+- Official CME holiday reference https://www.cmegroup.com/trading-hours.html describes product-dependent and changeable hours; not a verified BiQuote XAUUSD calendar. Do not substitute futures hours or generic public holidays for spot feed availability. Provider-specific closures and shortened sessions remain unverified. Retain disabled session delivery gate. No gate closed or final APK published.
