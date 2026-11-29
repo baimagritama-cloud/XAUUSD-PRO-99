@@ -17,6 +17,7 @@ import com.xauusdpro99.data.news.*;
 import com.xauusdpro99.notification.*;
 import com.xauusdpro99.voice.VoiceEngine;
 import com.xauusdpro99.session.SessionAlertEngine;
+import com.xauusdpro99.session.InstitutionalActivityEngine;
 import java.text.DateFormat;
 import java.util.*;
 import java.util.concurrent.*;
@@ -230,8 +231,32 @@ public final class MarketMonitoringService extends Service
             boolean fresh=quoteValid&&connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable
                 &&latestTickAt>0&&now>=latestTickAt&&now-latestTickAt<=15000L;
             deliverMarketEvents(events,fresh);
+            deliverInstitutionalActivity(data.get(CandleTimeframe.M5),fresh,now);
             write("monitoring_status","CANDLES_UPDATED "+data.size()+" TF | alerts="+events.size());
         }catch(Throwable ex){log("MONITOR PIPELINE ERROR: "+ex.getClass().getSimpleName()+" "+ex.getMessage());}
+    }
+    private synchronized void deliverInstitutionalActivity(CandleEngine.Snapshot snapshot,boolean fresh,long now){
+        InstitutionalActivityEngine.State state=new InstitutionalActivityEngine().evaluate(snapshot,fresh,now);
+        write("institutional_activity_status",state.name());
+        if(state!=InstitutionalActivityEngine.State.BULLISH_DISPLACEMENT
+                &&state!=InstitutionalActivityEngine.State.BEARISH_DISPLACEMENT)return;
+        SharedPreferences p=getSharedPreferences("notification_settings",MODE_PRIVATE);
+        if(!p.getBoolean("institutional_alerts_enabled",false))return;
+        boolean visual=p.getBoolean("notifications_enabled",true);
+        boolean quiet=p.getBoolean("quiet_enabled",false)&&NotificationPolicy.isQuietHours(
+            NotificationPolicy.currentMinuteOfDay(),p.getInt("quiet_start",1320),p.getInt("quiet_end",420));
+        boolean audio=p.getBoolean("voice_enabled",true)&&!quiet&&voice!=null&&voice.isReady();
+        if(!visual&&!audio)return;
+        Candle bar=snapshot.closed.get(snapshot.closed.size()-1);
+        SharedPreferences ledger=getSharedPreferences("institutional_alert_ledger",MODE_PRIVATE);
+        if(bar.openTimeMs<=ledger.getLong("last_candle",0))return;
+        String direction=state==InstitutionalActivityEngine.State.BULLISH_DISPLACEMENT?"bullish":"bearish";
+        String title="XAUUSD — Indikasi aktivitas besar M5";
+        String message="Displacement "+direction+" pada candle M5 tertutup. Indikasi pergerakan harga besar, bukan bukti transaksi institusi.";
+        long id=notifications.recordAlert(title,message,bar.closeTimeMs(),now,0);
+        if(id<=0||!ledger.edit().putLong("last_candle",bar.openTimeMs).commit())return;
+        if(visual)notifications.show(this,id,title,message);
+        if(audio)voice.speakAlert("INSTITUTIONAL_ACTIVITY","M5",bar.close,message,"INFO",fresh);
     }
     private void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh){
         SharedPreferences p=getSharedPreferences("notification_settings",MODE_PRIVATE);
