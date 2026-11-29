@@ -19,6 +19,8 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  private static boolean isFemale(Voice v){String n=v.getName().toLowerCase(Locale.ROOT),f=String.valueOf(v.getFeatures()).toLowerCase(Locale.ROOT);return n.contains("female")||n.contains("woman")||n.contains("fem")||f.contains("female");}
  public List<String> getVoiceNames(){List<String>x=new ArrayList<>();for(Voice v:available)x.add(v.getName()+" ("+v.getLocale().toLanguageTag()+")");return x;}
  public void selectVoice(int index){if(!ready||tts==null||index<0||index>=available.size())return;Voice v=available.get(index);if(tts.setVoice(v)==TextToSpeech.ERROR)update("Tidak dapat memilih suara "+v.getName());else update("Suara dipilih: "+v.getName()+" ("+v.getLocale().toLanguageTag()+")");}
+ private volatile int acceptedPassCount;
+ public int getAcceptedPassCount(){return acceptedPassCount;}
  public String getStatus(){return status;}
  public boolean isReady(){return ready&&!closed; }
  public void testVoice(){enqueue("Tes suara XAUUSD Pro sembilan sembilan. Ini adalah uji suara notifikasi Bahasa Indonesia.",true);}
@@ -51,7 +53,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
    if(!allowed(activeRequest)){finishSession();return;}
    android.util.Log.i("VoiceEngine","TTS requested after bell delay; session pass="+pass+"/2");
    if(tts.speak(activeRequest.message,TextToSpeech.QUEUE_FLUSH,null,id)==TextToSpeech.ERROR){update("TTS menolak pesan; periksa mesin dan data suara.");finishSession();}
-   else if(pass==1)recordHistory(activeRequest.message);
+   else {acceptedPassCount++;if(pass==1)recordHistory(activeRequest.message);}
   },480L);
  }
  private void recordHistory(String message){

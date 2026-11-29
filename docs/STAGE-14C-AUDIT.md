@@ -171,3 +171,6 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Gate 8 — queued voice preference revalidation
 - HEAD 8b1985b9 explicitly blocks verified session delivery because provider-specific holiday/early-close schedule is absent. Commit workflow lookup returned no PR runs; push CI remains unverified. No rerun requested.
 - VoiceEngine source audit: queued first pass ignored changed voice preference and quiet hours; second pass only checked voice enabled. Recheck both settings at dequeue, before each bell and before TTS; manual TEST VOICE remains explicit and bypasses automatic quiet policy. Preserve two passes and three-second delay. Dynamic market freshness, dedicated regression and audible output remain open. CI pending.
+
+## Gate 8 — repeat acceptance instrumentation
+- Run 46231862012 tested c7d9ea72; job 141249213706 passed, twelve screenshots captured, first TTS accepted but test shut down before second pass. Artifact 15298672293. Add read-only accepted-request count and wait for both requests in existing isolated voice test (30-second deadline). No audible-output claim; unavailable TTS branch unchanged. Dynamic freshness remains open. CI pending.
