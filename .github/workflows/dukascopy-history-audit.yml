@@ -1,0 +1,16 @@
+name: Dukascopy historical compatibility audit
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/audit_dukascopy_history.py
+      - .github/workflows/dukascopy-history-audit.yml
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/audit_dukascopy_history.py
