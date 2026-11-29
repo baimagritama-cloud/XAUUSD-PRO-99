@@ -3,8 +3,8 @@ import android.content.Context;import android.content.SharedPreferences;import a
 /** Bell-first Indonesian TTS queue. Gender selection is best-effort because Android voice metadata is inconsistent. */
 public final class VoiceEngine implements TextToSpeech.OnInitListener {
  public interface Listener{void onVoiceStatus(String status);}
- private final Context context;private final Listener listener;private final Handler handler=new Handler(Looper.getMainLooper());private final Queue<String> queue=new ArrayDeque<>();private final ToneGenerator bell;private final List<Voice> available=new ArrayList<>();
- private TextToSpeech tts;private volatile boolean ready,closed;private boolean speaking;private String activeId;private static final long REPEAT_DELAY_MS=3000L;private String activeMessage;private int pass;private String status="TextToSpeech sedang diinisialisasi";
+ private final Context context;private final Listener listener;private final Handler handler=new Handler(Looper.getMainLooper());private final Queue<VoiceRequest> queue=new ArrayDeque<>();private final ToneGenerator bell;private final List<Voice> available=new ArrayList<>();
+ private TextToSpeech tts;private volatile boolean ready,closed;private boolean speaking;private String activeId;private static final long REPEAT_DELAY_MS=3000L;private VoiceRequest activeRequest;private int pass;private String status="TextToSpeech sedang diinisialisasi";
  public VoiceEngine(Context c,Listener l){context=c.getApplicationContext();listener=l;ToneGenerator tone=null;try{tone=new ToneGenerator(AudioManager.STREAM_NOTIFICATION,85);}catch(RuntimeException ignored){}bell=tone;tts=new TextToSpeech(context,this);}
  @Override public void onInit(int result){if(closed)return;if(result!=TextToSpeech.SUCCESS||tts==null){update("TextToSpeech gagal diinisialisasi; periksa mesin TTS perangkat.");return;}
   Set<Voice> voices=tts.getVoices();if(voices!=null)available.addAll(voices);available.sort(Comparator.comparing(v->v.getName().toLowerCase(Locale.ROOT)));
@@ -21,34 +21,37 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  public void selectVoice(int index){if(!ready||tts==null||index<0||index>=available.size())return;Voice v=available.get(index);if(tts.setVoice(v)==TextToSpeech.ERROR)update("Tidak dapat memilih suara "+v.getName());else update("Suara dipilih: "+v.getName()+" ("+v.getLocale().toLanguageTag()+")");}
  public String getStatus(){return status;}
  public boolean isReady(){return ready&&!closed; }
- public void testVoice(){enqueue("Tes suara XAUUSD Pro sembilan sembilan. Ini adalah uji suara notifikasi Bahasa Indonesia.");}
+ public void testVoice(){enqueue("Tes suara XAUUSD Pro sembilan sembilan. Ini adalah uji suara notifikasi Bahasa Indonesia.",true);}
  public void speakAlert(String type,String tf,double price,String reason,String confirmation,boolean fresh){if(!fresh||!ready||closed)return;String t=type==null?"":type.toUpperCase(Locale.ROOT);boolean trade=t.contains("BUY_CONFIRMED")||t.contains("SELL_CONFIRMED");if(trade&&!"CONFIRMED".equalsIgnoreCase(confirmation))return;
   StringBuilder m=new StringBuilder();if(t.contains("BUY_CONFIRMED"))m.append("Sinyal BUY terkonfirmasi. ");else if(t.contains("SELL_CONFIRMED"))m.append("Sinyal SELL terkonfirmasi. ");else if(t.contains("SUPPLY_TOUCHED"))m.append("Peringatan. Harga menyentuh area Supply. ");else if(t.contains("DEMAND_TOUCHED"))m.append("Peringatan. Harga menyentuh area Demand. ");else if(t.contains("BREAKOUT"))m.append("Peringatan. Breakout terdeteksi. ");else if(t.contains("RETEST"))m.append("Informasi. Retest terdeteksi. ");else if(t.contains("REJECTION"))m.append("Peringatan. Rejection terdeteksi. ");else if(t.contains("EMA"))m.append("Informasi EMA. ");else if(t.contains("BOS"))m.append("Break of Structure terdeteksi. ");else if(t.contains("CHOCH"))m.append("Change of Character terdeteksi. ");else if(t.contains("NEWS"))m.append("Peringatan berita ekonomi. ");else m.append("Peringatan pasar. ");
-  m.append("XAUUSD, timeframe ").append(tf==null?"tidak diketahui":tf).append(". ");if(Double.isFinite(price)&&price>0)m.append("Harga ").append(String.format(Locale.US,"%.2f",price)).append(". ");if(reason!=null&&!reason.trim().isEmpty())m.append(reason).append(". ");if(!trade)m.append("Ini informasi pemantauan, bukan perintah entry.");enqueue(m.toString());
+  m.append("XAUUSD, timeframe ").append(tf==null?"tidak diketahui":tf).append(". ");if(Double.isFinite(price)&&price>0)m.append("Harga ").append(String.format(Locale.US,"%.2f",price)).append(". ");if(reason!=null&&!reason.trim().isEmpty())m.append(reason).append(". ");if(!trade)m.append("Ini informasi pemantauan, bukan perintah entry.");enqueue(m.toString(),false);
  }
- private void enqueue(String s){handler.post(()->{if(!closed){queue.offer(s);playNext();}});}
- private void playNext(){if(!ready||speaking||queue.isEmpty()||closed)return;activeMessage=queue.poll();speaking=true;pass=1;playPass();}
+ private static final class VoiceRequest { final String message; final boolean manual; VoiceRequest(String m,boolean t){message=m;manual=t;} }
+ private boolean allowed(VoiceRequest request){if(request.manual)return true; SharedPreferences p=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE); return p.getBoolean("voice_enabled",true)&&!(p.getBoolean("quiet_enabled",false)&&com.xauusdpro99.notification.NotificationPolicy.isQuietHours(com.xauusdpro99.notification.NotificationPolicy.currentMinuteOfDay(),p.getInt("quiet_start",1320),p.getInt("quiet_end",420)));}
+ private void enqueue(String s,boolean manual){handler.post(()->{if(!closed){queue.offer(new VoiceRequest(s,manual));playNext();}});}
+ private void playNext(){if(!ready||speaking||queue.isEmpty()||closed)return;do{activeRequest=queue.poll();}while(activeRequest!=null&&!allowed(activeRequest));if(activeRequest==null)return;speaking=true;pass=1;playPass();}
  private void complete(String id,boolean success){
   if(closed||!speaking||!Objects.equals(activeId,id))return;
   activeId=null;
   if(success&&pass==1){pass=2;handler.postDelayed(()->{
    if(closed||!speaking)return;
-   if(!context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE).getBoolean("voice_enabled",true)){finishSession();return;}
+   if(!allowed(activeRequest)){finishSession();return;}
    playPass();
   },REPEAT_DELAY_MS);return;}
   if(!success)update("TTS gagal membaca alert; antrean dilanjutkan.");
   finishSession();
  }
- private void finishSession(){activeId=null;activeMessage=null;speaking=false;playNext();}
+ private void finishSession(){activeId=null;activeRequest=null;speaking=false;playNext();}
  private void playPass(){
-  if(closed||tts==null){finishSession();return;}
+  if(closed||tts==null||!allowed(activeRequest)){finishSession();return;}
   final String id="xauusd-"+System.nanoTime();activeId=id;
   if(bell!=null)try{boolean started=bell.startTone(ToneGenerator.TONE_PROP_BEEP,380);android.util.Log.i("VoiceEngine","Bell requested; accepted="+started);}catch(RuntimeException ignored){}
   handler.postDelayed(()->{
    if(closed||tts==null||!Objects.equals(activeId,id))return;
+   if(!allowed(activeRequest)){finishSession();return;}
    android.util.Log.i("VoiceEngine","TTS requested after bell delay; session pass="+pass+"/2");
-   if(tts.speak(activeMessage,TextToSpeech.QUEUE_FLUSH,null,id)==TextToSpeech.ERROR){update("TTS menolak pesan; periksa mesin dan data suara.");finishSession();}
-   else if(pass==1)recordHistory(activeMessage);
+   if(tts.speak(activeRequest.message,TextToSpeech.QUEUE_FLUSH,null,id)==TextToSpeech.ERROR){update("TTS menolak pesan; periksa mesin dan data suara.");finishSession();}
+   else if(pass==1)recordHistory(activeRequest.message);
   },480L);
  }
  private void recordHistory(String message){

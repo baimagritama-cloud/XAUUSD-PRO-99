@@ -167,3 +167,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Gate 8 — session preference routing regression
 - Direct job log confirms Build 46223943795 checked out f20130ccd198b0718355b6b4c9b532cc80b38c57 and passed both Gradle invocations. HEAD 8e0d07a was documentation-only; DST expansion CI still not independently located.
 - Source audit found inline event-ID parsing throws for malformed IDs and accepts any unknown name containing an overlap separator. Extract pure preference routing, reject malformed/unknown/self-overlap names, add tests for all five keys and actual schedule-generated IDs. Defaults and delivery behavior for valid IDs unchanged. No holiday availability claim; UI opt-in and actual delivery tests still open. CI pending.
+
+## Gate 8 — queued voice preference revalidation
+- HEAD 8b1985b9 explicitly blocks verified session delivery because provider-specific holiday/early-close schedule is absent. Commit workflow lookup returned no PR runs; push CI remains unverified. No rerun requested.
+- VoiceEngine source audit: queued first pass ignored changed voice preference and quiet hours; second pass only checked voice enabled. Recheck both settings at dequeue, before each bell and before TTS; manual TEST VOICE remains explicit and bypasses automatic quiet policy. Preserve two passes and three-second delay. Dynamic market freshness, dedicated regression and audible output remain open. CI pending.
