@@ -178,24 +178,27 @@ stop_live_evidence_capture
 export_instrumentation_evidence
 find artifacts/ui-screenshots/instrumentation -type f -print
 
-count=$(find artifacts/ui-screenshots/instrumentation -type f -name '*.png' ! -path '*/debug/*' | wc -l)
-count=$(echo "$count" | tr -d '[:space:]')
-
-echo "STAGE 1 evidence: expected 6 landscape page screenshots; found $count"
-if [[ "$count" -ne 6 ]]; then
-  echo "ERROR: Stage 1 screenshot count mismatch!"
-  exit 1
-fi
+evidence_root="artifacts/ui-screenshots/instrumentation/ui-screenshots"
+verify_page_evidence() {
+  local directory="$1" orientation="$2" count page
+  count=$(find "$directory" -maxdepth 1 -type f -name "${orientation}_*.png" | wc -l)
+  echo "Evidence $directory ($orientation): expected 6, found $count"
+  [[ "$count" -eq 6 ]] || return 1
+  for page in live_chart market_journey indicator_center signal_center news notifications; do
+    test -s "$directory/${orientation}_${page}.png" || return 1
+    test -s "$directory/debug/${orientation}_${page}.xml" || return 1
+  done
+}
+verify_page_evidence "$evidence_root" landscape
+verify_page_evidence "$evidence_root/compact-4x3" landscape
 echo "STAGE 1B: six-page portrait UI test"
 start_live_evidence_capture stage1-portrait
 run_orchestrated stage1-portrait allSixPagesRenderInPortrait
 stop_live_evidence_capture
 export_instrumentation_evidence
-for orientation in landscape portrait; do
-  for page in live_chart market_journey indicator_center signal_center news notifications; do
-    test -s "artifacts/ui-screenshots/instrumentation/ui-screenshots/${orientation}_${page}.png"
-  done
-done
+verify_page_evidence "$evidence_root" landscape
+verify_page_evidence "$evidence_root" portrait
+verify_page_evidence "$evidence_root/compact-4x3" landscape
 # Preserve Stage 1's reports and logcat before Stage 2 can replace Gradle outputs.
 mkdir -p artifacts/diagnostics/stage1-test-results artifacts/diagnostics/stage1-test-reports
 if [[ -d app/build/outputs/androidTest-results/connected ]]; then
@@ -207,7 +210,7 @@ fi
 adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage1-logcat.txt 2>&1
 adb logcat -c
 
-echo "STAGE 1 PASSED: all twelve landscape and portrait page screenshots captured."
+echo "STAGE 1 PASSED: all eighteen standard landscape, portrait and compact 4:3 page screenshots captured."
 
 # Stage 2: independently verify the production Foreground Service and SignalR
 # lifecycle while the app task is backgrounded. No feature is disabled or mocked.

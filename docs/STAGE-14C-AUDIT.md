@@ -252,3 +252,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Full compact 4:3 navigation gap
 - UI 46284760750 at c6c4c58c passed all five stages; artifact 15319139025, capacity 2014/3600. Compact chart fixture included in passing landscape test; visual artifact review pending.
 - Add full six-page navigation at actual emulator override 640x480 landscape, 160 dpi, with six extra screenshots and hierarchy files in a separate directory. Verify actual display and screenshot dimensions, restore original size/density in finally. Reuse existing navigation checks without repeating news refresh or voice toggles. Existing 12 standard screenshots retained. No production changes. CI pending.
+
+## Compact evidence collector correction
+- Run 46286787938 at 50be9135, job 141421129118: build passed; six standard and six compact landscape screenshots exported, but old recursive counter expected six and rejected twelve. Artifact 15320427486. Later instrumentation stages were not reached. No visual acceptance claimed.
+- Correct shell validator to require six named nonempty PNG and XML files independently in each standard and compact group, both before and after portrait export; maintain 18 screenshot requirement and existing later stages. No application changes. CI pending.
