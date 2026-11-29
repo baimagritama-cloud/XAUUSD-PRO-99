@@ -42,6 +42,7 @@ public final class SixPageUiTest {
         UiDevice device = device();
         File output = outputDirectory();
         launchApp(device, false);
+        verifyCompactChartRendering();
         exerciseChartControls(device);
         captureAllPages(device, output, "landscape");
         assertScreenshots(output, "landscape");
@@ -92,6 +93,40 @@ public final class SixPageUiTest {
         assertTrue("SignalR status was lost while the app was backgrounded",
             !app.getSharedPreferences("monitoring_runtime", Context.MODE_PRIVATE)
                 .getString("connection_status", "").isEmpty());
+    }
+
+    // Isolated chart layout fixture; never injected into market feed or trading engine.
+    private static void verifyCompactChartRendering(){
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+            float density=context.getResources().getDisplayMetrics().density;
+            java.util.List<com.xauusdpro99.data.candle.Candle> bars=new java.util.ArrayList<>();
+            long start=1790000040000L;
+            for(int i=0;i<300;i++){
+                double close=2000+i*.01;
+                bars.add(new com.xauusdpro99.data.candle.Candle("XAUUSD",com.xauusdpro99.data.candle.CandleTimeframe.M1,start+i*60000L,close-.1,close+.2,close-.2,close,0,0,false,"layout fixture",start+300*60000L));
+            }
+            java.util.List<LiveCandleChartView.Zone> zones=new java.util.ArrayList<>();
+            for(int i=0;i<8;i++)zones.add(new LiveCandleChartView.Zone(2001+i*.1,2001.2+i*.1,i%2==0,"H4 "+(i%2==0?"DEMAND":"SUPPLY")));
+            for(int[] size:new int[][]{{320,240},{480,360},{240,320}}){
+                int w=Math.round(size[0]*density),h=Math.round(size[1]*density);
+                LiveCandleChartView chart=new LiveCandleChartView(context);
+                chart.setData(bars,zones,"M1",2000,2003);
+                chart.setEma("200");
+                chart.measure(android.view.View.MeasureSpec.makeMeasureSpec(w,android.view.View.MeasureSpec.EXACTLY),android.view.View.MeasureSpec.makeMeasureSpec(h,android.view.View.MeasureSpec.EXACTLY));
+                chart.layout(0,0,w,h);
+                android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);
+                try{chart.draw(new android.graphics.Canvas(bitmap));
+                    org.junit.Assert.assertEquals(300,chart.chartClosedCount());
+                    org.junit.Assert.assertEquals(300,chart.chartVisibleBars());
+                    org.junit.Assert.assertEquals(10,chart.chartLabelCount());
+                    assertTrue("No rendered labels",chart.chartRenderedLabelCount()>0);
+                    assertTrue("Label column too narrow",chart.chartLabelColumnWidth()>20*density);
+                    assertTrue("Overlapping label rows",chart.chartLabelRowsSeparated());
+                    android.util.Log.i("ChartUiTest","Compact chart fixture verified "+size[0]+"x"+size[1]+"dp; labels="+chart.chartRenderedLabelCount()+"/"+chart.chartLabelCount());
+                }finally{bitmap.recycle();}
+            }
+        });
     }
 
     private static UiDevice device() {

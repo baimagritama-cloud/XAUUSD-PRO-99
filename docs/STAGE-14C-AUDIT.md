@@ -244,3 +244,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Independent indicator recovery — shared EMA formula
 - UI 46279247232 at 3fabf251 passed build/unit tests and all five instrumentation stages; artifact 15317707509 (9705224 bytes), 12 screenshots reported; visual review pending. Capacity 2014/3600 remains unmet.
 - Source diagnosis: chart EMA was first-close seeded and drew before the required period; IndicatorEngine uses SMA seed. Share SMA-seeded EMA series, preserve existing indicator arithmetic, suppress unavailable prefix, and add deterministic unit test for seed, insufficient periods and prefix/no-lookahead. Test vectors are unit-only, not market data. No scoring or risk changes. CI pending.
+
+## Independent compact chart layout gate
+- UI 46282248591 at 41ef5e7c passed build/unit and all five stages; artifact 15318803097, capacity 2014/3600. Existing indicator tests already cover RSI, momentum, ADX/DI, EMA, Ichimoku, ATR, pivots and running-candle exclusion; no redundant dedicated rerun or formula changes.
+- Existing orientation tests use emulator native dimensions, not compact 4:3. Add isolated chart render fixture at 320x240, 480x360 and 240x320 dp with 300 candles and ten level labels, assert retained viewport, available label column and separated rendered rows. Fixture never enters market pipeline. This tests chart component only, not full app small-screen navigation. CI pending.

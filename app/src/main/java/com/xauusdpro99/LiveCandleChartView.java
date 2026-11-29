@@ -54,6 +54,9 @@ public final class LiveCandleChartView extends View {
     // Read-only viewport diagnostics for instrumentation; read on the UI thread.
     private void clampPan(){panBars=Math.max(0,Math.min(Math.max(0,candles.size()-visibleBars),panBars));}
     int chartLabelCount(){return fullLabels.size();}
+    int chartRenderedLabelCount(){return labelRows.size();}
+    float chartLabelColumnWidth(){return getWidth()-levelLabelX(getWidth()-priceGutter(getWidth()))-dp(2);}
+    boolean chartLabelRowsSeparated(){for(int i=0;i<labelRows.size();i++)for(int j=i+1;j<labelRows.size();j++)if(Math.abs(labelRows.get(i)-labelRows.get(j))<dp(10))return false;return true;}
     int chartVisibleBars(){return visibleBars;}
     int chartPanBars(){return panBars;}
     int chartClosedCount(){return candles.size();}
