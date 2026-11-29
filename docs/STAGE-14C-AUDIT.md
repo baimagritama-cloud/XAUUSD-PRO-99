@@ -231,3 +231,8 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 
 ## XAUS exact timestamp comparison
 - 46276539983 failed on a9413467: M1 211, M2 301 stale (offset 109 seconds), M15 291, M30 910, M5 869, H1 457 (offset 1800 seconds), D1 502, W1 521. Build 46276539955 success; UI 46276539946 in progress at inspection. Reject misaligned intraday rows instead of silently counting them. Add exact UTC overlap OHLC median/max comparison against explicit closed BiQuote rows for five shared native intervals. No timestamp shifting, no production integration; rights and instrument identity remain unresolved. CI pending.
+
+## XAUS rejection and parallel gate recovery
+- Run 46277547539 at bdafba9a failed. Exact timestamp matches M1 197, M5 43, M15 67, M30 130, H1 134; median absolute close differences USD 26.6325, 26.6355, 27.0775, 1.3595, 1.1535 respectively; H1 maximum high difference 33.4995. Reject candidate for production; do not shift or adjust prices. Disable push probe; manual re-audit requires XAUS_REAUDIT_AUTHORIZED=true only after new identity/rights evidence and a materially different test plan.
+- UI 46276539946 at a9413467 passed five instrumentation stages; artifact 15317155356, 12 screenshots reported; actual capacity 2014/3600 remains unmet. Build 46277547595 passed; UI 46277547533 running at inspection.
+- Keep capacity gate open, but independently audit chart label collision, small-screen/4:3 layout, existing indicator/scoring/risk unit coverage and navigation. Do not equate instrumentation success with market readiness. No trading engine changes or provider substitution in this commit. CI pending.

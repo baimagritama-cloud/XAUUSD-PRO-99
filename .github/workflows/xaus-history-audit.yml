@@ -1,14 +1,11 @@
 name: XAUS historical candidate audit
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - scripts/audit_xaus_history.py
-      - .github/workflows/xaus-history-audit.yml
 permissions:
   contents: read
 jobs:
   audit:
+    if: ${{ vars.XAUS_REAUDIT_AUTHORIZED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
