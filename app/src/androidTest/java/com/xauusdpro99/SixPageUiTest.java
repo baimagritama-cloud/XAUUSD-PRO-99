@@ -607,6 +607,23 @@ public final class SixPageUiTest {
                     while(voice.get().getAcceptedPassCount()<2&&android.os.SystemClock.elapsedRealtime()<repeatDeadline)Thread.sleep(200);
                     org.junit.Assert.assertEquals("Second TTS request not accepted",2,voice.get().getAcceptedPassCount());
                     android.util.Log.i("NewsVoiceTest","Both TTS requests accepted; audible output not asserted");
+                    // A queued alert may become stale while waiting for the current utterance.
+                    java.util.concurrent.atomic.AtomicBoolean sourceFresh=new java.util.concurrent.atomic.AtomicBoolean(true);
+                    String staleMarker="QUEUED_STALE_TEST_"+now;
+                    String nextMarker="QUEUE_RECOVERY_TEST_"+now;
+                    InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                        voice.get().speakAlert("NEWS_ALERT","NEWS",Double.NaN,staleMarker,"INFO",true,sourceFresh::get);
+                        sourceFresh.set(false);
+                        voice.get().speakAlert("NEWS_ALERT","NEWS",Double.NaN,nextMarker,"INFO",true);
+                    });
+                    long recoveryDeadline=android.os.SystemClock.elapsedRealtime()+45000L;
+                    while(!c.getSharedPreferences("voice_history",Context.MODE_PRIVATE).getString("entries","").contains(nextMarker)
+                            &&android.os.SystemClock.elapsedRealtime()<recoveryDeadline)Thread.sleep(200);
+                    String history=c.getSharedPreferences("voice_history",Context.MODE_PRIVATE).getString("entries","");
+                    assertTrue("Queue did not recover after stale request",history.contains(nextMarker));
+                    assertTrue("Stale queued request reached TTS",!history.contains(staleMarker));
+                    org.junit.Assert.assertEquals("Unexpected accepted request count",3,voice.get().getAcceptedPassCount());
+                    android.util.Log.i("NewsVoiceTest","Dynamic queued stale suppression and queue recovery checked");
                 }else{
                     android.util.Log.w("NewsVoiceTest","FRESH TTS NOT VERIFIED: emulator TTS unavailable");
                 }

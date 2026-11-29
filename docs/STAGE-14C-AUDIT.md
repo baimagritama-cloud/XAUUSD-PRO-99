@@ -184,3 +184,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 
 ## Gate 8 — static calendar callback compile correction
 - UI run 46244569840, job 141288677027, failed compileDebugJavaWithJavac at MarketMonitoringService.java:339 because static deliverCalendarAlerts referenced instance stopping. Replace that reference with calendar-specific markStale(now) and LIVE status check at playback; VoiceEngine shutdown guard remains. Market instance stopping/network guards unchanged. Emulator skipped in failed run; CI pending.
+
+## Gate 8 — dynamic stale queue regression
+- 2026-11-29: Build 46245252005 and UI 46245251927 succeeded at 6a60ad10; job 141290838604 confirms 12 screenshots, monitoring, SQLite, both TTS requests accepted. Artifact 15303144318, provider SHA-256 87b33fe2c9cce56295b47f6c4473b1916a80ae430c58b7a84f8e4b391c122513; ZIP contents not inspected.
+- Extend existing isolated TTS test: enqueue a fresh request and revoke freshness on main thread before playback, then enqueue a valid recovery request. Assert stale marker absent, recovery marker present and exactly three accepted passes at recovery. Existing two-pass assertions retained. Dedicated repeat-time freshness and quiet-hours tests remain open. CI pending.
