@@ -4,7 +4,7 @@ import android.content.Context;import android.content.SharedPreferences;import a
 public final class VoiceEngine implements TextToSpeech.OnInitListener {
  public interface Listener{void onVoiceStatus(String status);}
  private final Context context;private final Listener listener;private final Handler handler=new Handler(Looper.getMainLooper());private final Queue<String> queue=new ArrayDeque<>();private final ToneGenerator bell;private final List<Voice> available=new ArrayList<>();
- private TextToSpeech tts;private volatile boolean ready,closed;private boolean speaking;private String status="TextToSpeech sedang diinisialisasi";
+ private TextToSpeech tts;private volatile boolean ready,closed;private boolean speaking;private String activeId;private static final long REPEAT_DELAY_MS=3000L;private String activeMessage;private int pass;private String status="TextToSpeech sedang diinisialisasi";
  public VoiceEngine(Context c,Listener l){context=c.getApplicationContext();listener=l;ToneGenerator tone=null;try{tone=new ToneGenerator(AudioManager.STREAM_NOTIFICATION,85);}catch(RuntimeException ignored){}bell=tone;tts=new TextToSpeech(context,this);}
  @Override public void onInit(int result){if(closed)return;if(result!=TextToSpeech.SUCCESS||tts==null){update("TextToSpeech gagal diinisialisasi; periksa mesin TTS perangkat.");return;}
   Set<Voice> voices=tts.getVoices();if(voices!=null)available.addAll(voices);available.sort(Comparator.comparing(v->v.getName().toLowerCase(Locale.ROOT)));
@@ -13,7 +13,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   if(chosen!=null){int r=tts.setVoice(chosen);note=female!=null?"Suara perempuan Bahasa Indonesia dipilih: "+chosen.getName():"Suara perempuan tidak teridentifikasi; memakai suara Bahasa Indonesia tersedia: "+chosen.getName();if(r==TextToSpeech.ERROR)note="Gagal memilih suara Indonesia; memakai suara default.";}
   else{int r=tts.setLanguage(new Locale("id","ID"));note=(r==TextToSpeech.LANG_MISSING_DATA||r==TextToSpeech.LANG_NOT_SUPPORTED)?"Suara Bahasa Indonesia tidak tersedia; memakai suara default perangkat.":"Suara Indonesia tidak terdaftar sebagai Voice; memakai bahasa perangkat.";}
   tts.setSpeechRate(.94f);ready=true;update(note);
-  tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){public void onStart(String id){}public void onDone(String id){handler.post(()->{speaking=false;playNext();});}public void onError(String id){handler.post(()->{speaking=false;update("TTS gagal membaca alert; antrean dilanjutkan.");playNext();});}});
+  tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){public void onStart(String id){}public void onDone(String id){handler.post(()->complete(id,true));}public void onError(String id){handler.post(()->complete(id,false));}});
   playNext();
  }
  private static boolean isFemale(Voice v){String n=v.getName().toLowerCase(Locale.ROOT),f=String.valueOf(v.getFeatures()).toLowerCase(Locale.ROOT);return n.contains("female")||n.contains("woman")||n.contains("fem")||f.contains("female");}
@@ -27,8 +27,29 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   m.append("XAUUSD, timeframe ").append(tf==null?"tidak diketahui":tf).append(". ");if(Double.isFinite(price)&&price>0)m.append("Harga ").append(String.format(Locale.US,"%.2f",price)).append(". ");if(reason!=null&&!reason.trim().isEmpty())m.append(reason).append(". ");if(!trade)m.append("Ini informasi pemantauan, bukan perintah entry.");enqueue(m.toString());
  }
  private void enqueue(String s){handler.post(()->{if(!closed){queue.offer(s);playNext();}});}
- private void playNext(){if(!ready||speaking||queue.isEmpty()||closed)return;String m=queue.poll();speaking=true;if(bell!=null)try{boolean started=bell.startTone(ToneGenerator.TONE_PROP_BEEP,380);android.util.Log.i("VoiceEngine","Bell requested; accepted="+started);}catch(RuntimeException ignored){}
-  handler.postDelayed(()->{if(closed||tts==null){speaking=false;return;}android.util.Log.i("VoiceEngine","TTS requested after bell delay");if(tts.speak(m,TextToSpeech.QUEUE_FLUSH,null,"xauusd-"+System.nanoTime())==TextToSpeech.ERROR){speaking=false;update("TTS menolak pesan; periksa mesin dan data suara.");playNext();}else recordHistory(m);},480L);
+ private void playNext(){if(!ready||speaking||queue.isEmpty()||closed)return;activeMessage=queue.poll();speaking=true;pass=1;playPass();}
+ private void complete(String id,boolean success){
+  if(closed||!speaking||!Objects.equals(activeId,id))return;
+  activeId=null;
+  if(success&&pass==1){pass=2;handler.postDelayed(()->{
+   if(closed||!speaking)return;
+   if(!context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE).getBoolean("voice_enabled",true)){finishSession();return;}
+   playPass();
+  },REPEAT_DELAY_MS);return;}
+  if(!success)update("TTS gagal membaca alert; antrean dilanjutkan.");
+  finishSession();
+ }
+ private void finishSession(){activeId=null;activeMessage=null;speaking=false;playNext();}
+ private void playPass(){
+  if(closed||tts==null){finishSession();return;}
+  final String id="xauusd-"+System.nanoTime();activeId=id;
+  if(bell!=null)try{boolean started=bell.startTone(ToneGenerator.TONE_PROP_BEEP,380);android.util.Log.i("VoiceEngine","Bell requested; accepted="+started);}catch(RuntimeException ignored){}
+  handler.postDelayed(()->{
+   if(closed||tts==null||!Objects.equals(activeId,id))return;
+   android.util.Log.i("VoiceEngine","TTS requested after bell delay; session pass="+pass+"/2");
+   if(tts.speak(activeMessage,TextToSpeech.QUEUE_FLUSH,null,id)==TextToSpeech.ERROR){update("TTS menolak pesan; periksa mesin dan data suara.");finishSession();}
+   else if(pass==1)recordHistory(activeMessage);
+  },480L);
  }
  private void recordHistory(String message){
   SharedPreferences prefs=context.getSharedPreferences("voice_history",Context.MODE_PRIVATE);

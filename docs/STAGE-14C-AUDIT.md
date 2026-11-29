@@ -148,3 +148,6 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 
 ## Gate 8 — voice toggle screenshot restoration
 - Build 46197636212 and UI 46197636254 passed at 59b7f384531f1fd1c963f1e08b988d3b31538186; UI artifact 15284289143. Source audit confirms voice defaults enabled but screenshot test toggled it once without restoring. Assert enabled, disabled, and restored enabled before each Notifications screenshot. No production preference or VoiceEngine changes. TTS availability and audible Indonesian voice remain unverified. Pending CI.
+
+## Gate 8 — two voice announcements per session
+- User requests all voice alerts including confirmed candlestick entries and economic news twice. VoiceEngine serializes two bell/TTS passes, second scheduled 3 seconds after first onDone; one history entry per session, no new signal or notification publication. Ignore mismatched callbacks; shutdown cancels pending repeats; disabled voice preference suppresses second pass. Existing admission freshness/confirmation and caller quiet-hours/cooldown unchanged; dynamic freshness and quiet-hours during queued playback not newly validated. TTS error ends session. CI and actual audio verification pending.
