@@ -16,6 +16,7 @@ import com.xauusdpro99.data.signal.SignalScoringEngine;
 import com.xauusdpro99.data.news.*;
 import com.xauusdpro99.notification.*;
 import com.xauusdpro99.voice.VoiceEngine;
+import com.xauusdpro99.session.SessionAlertEngine;
 import java.text.DateFormat;
 import java.util.*;
 import java.util.concurrent.*;
@@ -77,6 +78,8 @@ public final class MarketMonitoringService extends Service
                 long now=System.currentTimeMillis();
                 write("service_heartbeat_at",now);
                 dispatchCalendarAlerts(now);
+                try { SessionAlertEngine.deliver(this, notifications, voice, now); }
+                catch (RuntimeException e) { log("SESSION ALERT ERROR: "+e.getMessage()); }
             }
         },0,30,TimeUnit.SECONDS);
         scheduler.scheduleAtFixedRate(()->{

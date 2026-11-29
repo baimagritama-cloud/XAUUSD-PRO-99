@@ -154,3 +154,6 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 
 ## Gate 8 — session schedule foundation
 - UI run 46215529173 passed at 6b8adbec; first TTS pass accepted, second and audible Indonesian voice not verified. Add pure Java indicative session schedule with IANA zones, weekday filtering, overlaps, six alert offsets and deterministic IDs; unit tests for London DST, closing warning and weekend. No delivery integration yet; verified holiday policy, persistent deduplication, settings, institutional detection and voice integration remain open. CI pending.
+
+## Gate 8 — session delivery foundation
+- UI 46216712577 passed at a35bbd430; artifact 15292038743. Add session delivery to existing 30-second monitoring heartbeat, separate from quote freshness, persistent event IDs and bounded retention, notification history and existing two-pass voice path. Session delivery defaults OFF until verified holiday policy and UI opt-in are available. Quiet hours respected at admission; queued playback revalidation and exact-once delivery across crashes remain open. No institutional detector yet. CI pending.
