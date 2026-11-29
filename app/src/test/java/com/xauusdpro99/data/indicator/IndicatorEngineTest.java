@@ -126,4 +126,19 @@ public class IndicatorEngineTest {
         assertEquals(before.atr14,after.atr14);
         assertEquals(before.momentum14,after.momentum14);
     }
+    @org.junit.Test public void sharedEmaSeriesUsesSmaSeedAndNoFutureValues(){
+        double[] closes={1,2,3,4,5,6};
+        double[] values=IndicatorEngine.emaSeries(closes,3);
+        org.junit.Assert.assertTrue(Double.isNaN(values[0]));
+        org.junit.Assert.assertTrue(Double.isNaN(values[1]));
+        for(int j=2;j<closes.length;j++){
+            org.junit.Assert.assertEquals(j,values[j],1e-12);
+            double[] prefix=IndicatorEngine.emaSeries(java.util.Arrays.copyOf(closes,j+1),3);
+            org.junit.Assert.assertEquals(values[j],prefix[j],1e-12);
+        }
+        for(int period:new int[]{10,20,50,100,200}){
+            double[] insufficient=IndicatorEngine.emaSeries(new double[period-1],period);
+            for(double v:insufficient)org.junit.Assert.assertTrue(Double.isNaN(v));
+        }
+    }
 }

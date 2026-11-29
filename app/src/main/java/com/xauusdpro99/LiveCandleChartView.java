@@ -88,8 +88,9 @@ public final class LiveCandleChartView extends View {
     }
     private void drawEma(Canvas c,int start,int end,float left,float step,double min,double max,float top,float bottom){
         int period;try{period=Integer.parseInt(ema);}catch(Exception ex){return;}if(period<2)return;
-        double alpha=2d/(period+1d),value=Double.NaN;Path path=new Path();boolean begun=false;
-        for(int i=0;i<end;i++){double close=candles.get(i).close;value=Double.isNaN(value)?close:close*alpha+value*(1-alpha);if(i>=start){float x=left+(i-start+.5f)*step,y=map(value,min,max,top,bottom);if(!begun){path.moveTo(x,y);begun=true;}else path.lineTo(x,y);}}
+        double[] closes=new double[end];for(int i=0;i<end;i++)closes[i]=candles.get(i).close;
+        double[] values=com.xauusdpro99.data.indicator.IndicatorEngine.emaSeries(closes,period);Path path=new Path();boolean begun=false;
+        for(int i=start;i<end;i++){double value=values[i];if(Double.isFinite(value)){float x=left+(i-start+.5f)*step,y=map(value,min,max,top,bottom);if(!begun){path.moveTo(x,y);begun=true;}else path.lineTo(x,y);}}
         p.setColor(0xFFFFD166);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.5f);c.drawPath(path,p);p.setStyle(Paint.Style.FILL);
     }
     private void level(Canvas c,float l,float r,float y,int color,String label,float top,float bottom){p.setColor(color);p.setStrokeWidth(1.2f);p.setStyle(Paint.Style.STROKE);c.drawLine(l,y,r,y,p);p.setStyle(Paint.Style.FILL);label(c,label,levelLabelX(r),y,top,bottom);}

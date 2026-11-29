@@ -240,3 +240,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Independent UI recovery — adaptive chart label gutter
 - Source audit at aad41b3b: chart used fixed 52dp price-column offset even when entire gutter shrinks to 40% of view width. Use a shared gutter function for drawing and gesture hit testing, adaptive label-column offset, retain zone timeframe label in compact text, and suppress impossible-width labels while retaining full tap-to-view list. No candle count, indicator or trading engine changes.
 - Existing scoring unit tests cover all 0–100 quality mappings and missing-data rejection; existing risk tests cover ordered distinct TP1–TP3 and no fabricated targets. These are not live end-to-end proof. EMA chart seed consistency requires separate audit. Small-screen visual and CI verification pending.
+
+## Independent indicator recovery — shared EMA formula
+- UI 46279247232 at 3fabf251 passed build/unit tests and all five instrumentation stages; artifact 15317707509 (9705224 bytes), 12 screenshots reported; visual review pending. Capacity 2014/3600 remains unmet.
+- Source diagnosis: chart EMA was first-close seeded and drew before the required period; IndicatorEngine uses SMA seed. Share SMA-seeded EMA series, preserve existing indicator arithmetic, suppress unavailable prefix, and add deterministic unit test for seed, insufficient periods and prefix/no-lookahead. Test vectors are unit-only, not market data. No scoring or risk changes. CI pending.

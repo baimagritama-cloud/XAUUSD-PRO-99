@@ -154,13 +154,23 @@ public final class IndicatorEngine {
     }
 
     private static Double ema(double[] c,int p) {
-        if(c.length<p) return null;
+        double[] series=emaSeries(c,p);
+        return c.length<p?null:series[c.length-1];
+    }
+
+    /** SMA seed, then recursive EMA; unavailable prefix is NaN. */
+    public static double[] emaSeries(double[] c,int p) {
+        if(p<1)throw new IllegalArgumentException("period");
+        double[] result=new double[c.length];
+        java.util.Arrays.fill(result,Double.NaN);
+        if(c.length<p)return result;
         double value=0;
-        for(int i=0;i<p;i++) value+=c[i];
+        for(int j=0;j<p;j++)value+=c[j];
         value/=p;
+        result[p-1]=value;
         double alpha=2d/(p+1d);
-        for(int i=p;i<c.length;i++) value=alpha*c[i]+(1d-alpha)*value;
-        return value;
+        for(int j=p;j<c.length;j++){value=alpha*c[j]+(1d-alpha)*value;result[j]=value;}
+        return result;
     }
 
     private static Double midpoint(double[] h,double[] l,int p,int end) {
