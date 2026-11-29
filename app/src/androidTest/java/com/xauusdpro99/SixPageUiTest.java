@@ -583,6 +583,33 @@ public final class SixPageUiTest {
                 }
                 edit.commit();
             }
+            // Verify the actual delivery gate fails closed even with every session preference enabled.
+            String[] sessionKeys={"session_alerts_enabled","session_sydney","session_tokyo","session_london","session_new_york","session_overlap"};
+            android.content.SharedPreferences runtime=c.getSharedPreferences("monitoring_runtime",Context.MODE_PRIVATE);
+            android.content.SharedPreferences ledger=c.getSharedPreferences("session_alert_ledger",Context.MODE_PRIVATE);
+            java.util.Map<String,?> ledgerBefore=ledger.getAll();
+            String priorAvailability=runtime.getString("session_market_availability",null);
+            try{
+                android.content.SharedPreferences.Editor enable=prefs.edit();
+                for(String key:sessionKeys)enable.putBoolean(key,true);
+                enable.putBoolean("notifications_enabled",true).commit();
+                long sessionTime=java.time.Instant.parse("2026-12-07T08:00:00Z").toEpochMilli();
+                assertTrue("Session test must exercise a due event",!new com.xauusdpro99.session.TradingSessionEngine().due(java.time.Instant.ofEpochMilli(sessionTime),java.time.Duration.ZERO).isEmpty());
+                int historyCount=center.recent(200).size();
+                for(String availability:new String[]{"OPEN","CLOSED","UNKNOWN","INVALID"}){
+                    runtime.edit().putString("session_market_availability",availability).commit();
+                    com.xauusdpro99.session.SessionAlertEngine.deliver(c,center,null,sessionTime);
+                    org.junit.Assert.assertEquals("Unverified schedule must not record alerts: "+availability,historyCount,center.recent(200).size());
+                    org.junit.Assert.assertEquals("Unverified schedule must not consume ledger",ledgerBefore,ledger.getAll());
+                }
+                android.util.Log.i("NewsVoiceTest","Session delivery fails closed without verified provider schedule");
+            }finally{
+                android.content.SharedPreferences.Editor restore=prefs.edit();
+                for(String key:sessionKeys){if(saved.containsKey(key))restore.putBoolean(key,(Boolean)saved.get(key));else restore.remove(key);}
+                if(saved.containsKey("notifications_enabled"))restore.putBoolean("notifications_enabled",(Boolean)saved.get("notifications_enabled"));else restore.remove("notifications_enabled");
+                restore.commit();
+                if(priorAvailability==null)runtime.edit().remove("session_market_availability").commit();else runtime.edit().putString("session_market_availability",priorAvailability).commit();
+            }
             java.util.concurrent.atomic.AtomicReference<com.xauusdpro99.voice.VoiceEngine> voice=new java.util.concurrent.atomic.AtomicReference<>();
             InstrumentationRegistry.getInstrumentation().runOnMainSync(()->voice.set(new com.xauusdpro99.voice.VoiceEngine(c,status->android.util.Log.i("NewsVoiceTest",status))));
             try{

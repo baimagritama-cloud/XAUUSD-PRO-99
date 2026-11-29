@@ -196,3 +196,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Gate 8 — quiet-hours instrumentation
 - Build 46250959515 and UI 46250959504 succeeded on 5650b44f; logs confirm repeat-time stale suppression and recovery, both TTS requests, 12 screenshots, monitoring and SQLite. Actual history still deficient; no gate closure.
 - Extend isolated voice test after fourth accepted pass: enable a quiet window spanning current local minute, enqueue automatic alert and manual TEST VOICE. Require fifth accepted request to be manual, quiet marker absent, restore original preferences in finally. This exercises repeat and queued suppression with manual recovery. Test-only change; CI and audible output pending.
+
+## Gate 8 — session fail-closed integration
+- UI 46254328857 job 141319404752 on 83c55fc3 passed all four stages, including quiet-hours repeat/queue suppression and manual recovery. Artifact 15307596787 (9252083 bytes), SHA-256 191ea4339f7ef4ea5e28ad38e55256ba65d0e47e38f4bd20b60e3d0dd85ed4e1; visual inspection pending.
+- Add production SessionAlertEngine.deliver integration assertion with all session preferences enabled and a due indicative schedule event. Verify no notification history or ledger mutation for OPEN/CLOSED/UNKNOWN/invalid observations without verified provider schedule. Restore preferences. Test-only; no bypass of holiday gate. Positive delivery remains blocked by missing verified provider schedule. CI pending.
