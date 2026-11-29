@@ -283,7 +283,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private void updateChartIndicatorLabel(){
         if(chartIndicatorLabel==null)return;CandleEngine.Snapshot snap=latestSnapshots.get(selectedTimeframe);
         if(snap==null){chartIndicatorLabel.setText(selectedChartIndicator+": DATA UNAVAILABLE");return;}
-        IndicatorEngine.Result r=new IndicatorEngine().calculate(snap,latestSnapshots.get(CandleTimeframe.D1),System.currentTimeMillis());
+        IndicatorEngine.Result r=new IndicatorEngine().calculateForChart(snap,latestSnapshots.get(CandleTimeframe.D1),System.currentTimeMillis());
         Double v="MOM14".equals(selectedChartIndicator)?r.momentum14:"ADX14".equals(selectedChartIndicator)?r.adx14:"ATR14".equals(selectedChartIndicator)?r.atr14:r.rsi14;
         chartIndicatorLabel.setText(selectedChartIndicator+" • "+fmt(v)+" • "+r.validity+" • "+snap.sourceStatus);
     }
@@ -362,7 +362,10 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             StringBuilder indicators = new StringBuilder("INDICATORS (closed candles only)\n");
             for (CandleTimeframe tf : CandleTimeframe.values()) {
                 IndicatorEngine.Result r = indicatorEngine.calculate(snapshots.get(tf), daily, System.currentTimeMillis());
-                indicatorResults.put(tf, r);
+                indicatorResults.put(tf, r); // Trading consumers retain strict freshness validation.
+                if (r.validity == IndicatorEngine.Validity.STALE) {
+                    r = indicatorEngine.calculateForChart(snapshots.get(tf), daily, System.currentTimeMillis());
+                }
                 indicators.append("\n").append(tf).append(" | ").append(r.validity)
                         .append(" | bias=").append(r.bias)
                         .append(" | momentum=").append(r.momentumDirection)

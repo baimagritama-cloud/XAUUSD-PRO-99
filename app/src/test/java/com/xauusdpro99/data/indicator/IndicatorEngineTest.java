@@ -141,4 +141,26 @@ public class IndicatorEngineTest {
             for(double v:insufficient)org.junit.Assert.assertTrue(Double.isNaN(v));
         }
     }
+    @Test public void historicalDisplayDoesNotUnlockTradingIndicators() {
+        CandleEngine e = new CandleEngine(CandleTimeframe.M1);
+        List<Candle> cached = new ArrayList<>();
+        for (Candle c : rising(220)) {
+            cached.add(new Candle("XAUUSD", CandleTimeframe.M1, c.openTimeMs,
+                    c.open,c.high,c.low,c.close,0,0,false,"BiQuote OHLC SQLite",NOW));
+        }
+        e.restoreNativeHistory(cached,NOW);
+        CandleEngine.Snapshot stale = e.snapshot(NOW);
+        assertEquals(CandleEngine.SourceStatus.STALE,stale.sourceStatus);
+        IndicatorEngine engine = new IndicatorEngine();
+        IndicatorEngine.Result trading = engine.calculate(stale,daily(),NOW);
+        IndicatorEngine.Result display = engine.calculateForChart(stale,daily(),NOW);
+        assertEquals(IndicatorEngine.Validity.STALE,trading.validity);
+        assertNull(trading.rsi14);
+        assertNull(trading.ema200);
+        assertEquals(IndicatorEngine.Validity.STALE,display.validity);
+        assertEquals(220,display.closedBars);
+        assertNotNull(display.rsi14);
+        assertNotNull(display.ema200);
+        assertEquals(IndicatorEngine.Validity.STALE,engine.calculate(stale,daily(),NOW).validity);
+    }
 }

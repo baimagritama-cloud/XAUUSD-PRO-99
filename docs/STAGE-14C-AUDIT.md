@@ -263,3 +263,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 
 ## W1 historical Sunday-start correction
 - UI run 46320151110 succeeded on 79b4ebe4; artifact 15334315322. Prior depth artifact 15274210539 establishes observed Sunday–Friday D1 pattern. Change W1 alignment to Sunday UTC and require six complete validated D1 bars, rejecting Saturday and incomplete weeks. Preserve STALE-only W1, no native equivalence or verified holiday calendar claim. Update affected weekly regression for OHLC, missing Sunday, missing weekday, Saturday, cap and stale status. Actual capacity and CI pending; no manual rerun of previous audits.
+
+## Indicator Center historical display separation
+- Prior W1 UI workflow 46322707527 completed successfully, artifact 15334873443. Historical capacity remains open.
+- MainActivity previously used strict trading indicator result for both Indicator Center and chart indicator label; valid STALE SQLite candles therefore showed unavailable values. Display now uses existing calculateForChart for STALE, retaining strict indicatorResults for trading consumers. No formula or threshold changes. Added regression proving cached display values remain STALE and strict trading values remain blocked. CI and visual evidence pending.
