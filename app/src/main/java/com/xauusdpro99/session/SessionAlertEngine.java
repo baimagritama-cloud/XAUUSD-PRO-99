@@ -15,6 +15,14 @@ public final class SessionAlertEngine {
         SharedPreferences settings=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
         // Explicit opt-in until a verified holiday calendar and UI controls are integrated.
         if(!settings.getBoolean("session_alerts_enabled",false))return;
+        // A current observation is not evidence of a verified future trading schedule.
+        String observed=context.getSharedPreferences("monitoring_runtime",Context.MODE_PRIVATE)
+            .getString("session_market_availability","UNKNOWN");
+        MarketAvailabilityPolicy.State state;
+        try { state=MarketAvailabilityPolicy.State.valueOf(observed); }
+        catch (IllegalArgumentException e) { state=MarketAvailabilityPolicy.State.UNKNOWN; }
+        // No provider-specific holiday/early-close schedule was found in the audited API.
+        if(!MarketAvailabilityPolicy.permitsVerifiedSessionAlert(state,false))return;
         boolean visual=settings.getBoolean("notifications_enabled",true);
         boolean quiet=settings.getBoolean("quiet_enabled",false)&&NotificationPolicy.isQuietHours(
             NotificationPolicy.currentMinuteOfDay(),settings.getInt("quiet_start",1320),settings.getInt("quiet_end",420));
