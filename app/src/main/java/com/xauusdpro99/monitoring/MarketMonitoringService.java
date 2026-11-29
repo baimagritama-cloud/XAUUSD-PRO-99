@@ -17,6 +17,8 @@ import com.xauusdpro99.data.news.*;
 import com.xauusdpro99.notification.*;
 import com.xauusdpro99.voice.VoiceEngine;
 import com.xauusdpro99.session.SessionAlertEngine;
+import com.xauusdpro99.session.MarketAvailabilityPolicy;
+import java.time.Instant;
 import com.xauusdpro99.session.InstitutionalActivityEngine;
 import java.text.DateFormat;
 import java.util.*;
@@ -47,6 +49,18 @@ public final class MarketMonitoringService extends Service
     private ConnectivityManager.NetworkCallback networkCallback;
     private volatile BiquoteTick latestTick;
     private volatile long latestTickAt;
+    private volatile MarketObservation marketObservation;
+    private static final class MarketObservation {
+        final String state; final Boolean stale; final Double age; final long received;
+        MarketObservation(BiquoteTick t,long received){this.state=t.marketState;this.stale=t.stale;this.age=t.quoteAgeSeconds;this.received=received;}
+    }
+    private MarketAvailabilityPolicy.State marketAvailability(long now){
+        MarketObservation o=marketObservation;
+        if(!networkAvailable||connection==BiquoteConnectionEngine.Status.ERROR||connection==BiquoteConnectionEngine.Status.DISCONNECTED||connection==BiquoteConnectionEngine.Status.RECONNECTING)
+            return MarketAvailabilityPolicy.State.CONNECTION_ERROR;
+        if(o==null)return MarketAvailabilityPolicy.State.UNKNOWN;
+        return MarketAvailabilityPolicy.classify(true,o.state,o.stale,o.age,Instant.ofEpochMilli(o.received),Instant.ofEpochMilli(now));
+    }
     private volatile BiquoteConnectionEngine.Status connection=BiquoteConnectionEngine.Status.DISCONNECTED;
     private volatile boolean networkAvailable=true;
     private volatile Map<CandleTimeframe,CandleEngine.Snapshot> snapshots=Collections.emptyMap();
@@ -79,7 +93,11 @@ public final class MarketMonitoringService extends Service
                 long now=System.currentTimeMillis();
                 write("service_heartbeat_at",now);
                 dispatchCalendarAlerts(now);
-                try { SessionAlertEngine.deliver(this, notifications, voice, now); }
+                try {
+                    MarketAvailabilityPolicy.State state=marketAvailability(now);
+                    write("session_market_availability",state.name());
+                    SessionAlertEngine.deliver(this, notifications, voice, now);
+                }
                 catch (RuntimeException e) { log("SESSION ALERT ERROR: "+e.getMessage()); }
             }
         },0,30,TimeUnit.SECONDS);
@@ -184,6 +202,7 @@ public final class MarketMonitoringService extends Service
     }
     @Override public void onTick(BiquoteTick tick,long received,Long sourceTime){
         latestTick=tick;latestTickAt=received;
+        marketObservation=tick!=null&&tick.isValidFor("XAUUSD")?new MarketObservation(tick,received):null;
         boolean valid=tick!=null&&tick.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(tick.stale)
             &&!"closed".equalsIgnoreCase(tick.marketState)&&(tick.quoteAgeSeconds==null||tick.quoteAgeSeconds<=300);
         updateNotification("BiQuote "+(valid?"LIVE":"STALE")+" | XAUUSD "+String.format(Locale.US,"%.2f",tick==null?0:tick.mid)
