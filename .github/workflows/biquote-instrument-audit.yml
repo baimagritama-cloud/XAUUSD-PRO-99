@@ -1,0 +1,54 @@
+name: BiQuote instrument metadata audit
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/biquote-instrument-audit.yml'
+permissions:
+  contents: read
+jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Inspect documented instrument metadata and health
+        run: |
+          mkdir -p evidence
+          python3 - <<'PY'
+          import json, urllib.request, pathlib, datetime
+          out=pathlib.Path('evidence')
+          errors=[]
+          candidates=[]
+          def scan(value,path):
+              if isinstance(value,dict):
+                  for key,item in value.items():
+                      p=path+'.'+key
+                      if any(w in key.lower() for w in ('session','holiday','hours','schedule','earlyclose','timezone','tradingtime')):
+                          candidates.append(p)
+                      scan(item,p)
+              elif isinstance(value,list):
+                  for i,item in enumerate(value): scan(item,path+'['+str(i)+']')
+          for name,path in {'instrument':'/api/symbols/XAUUSD','health':'/health'}.items():
+              try:
+                  with urllib.request.urlopen('https://biquote.io'+path,timeout=30) as response:
+                      data=json.load(response)
+                  assert isinstance(data,dict), 'Expected JSON object'
+                  (out/(name+'.json')).write_text(json.dumps(data,indent=2))
+                  print(name,'fields:',sorted(data))
+                  if name=='instrument':
+                      assert str(data.get('name',data.get('symbol',''))).upper()=='XAUUSD'
+                      scan(data,name)
+                  else:
+                      print('Health response received; HTTP success alone does not establish feed freshness')
+              except Exception as e:
+                  errors.append(name+': '+str(e))
+          report={'checkedAt':datetime.datetime.now(datetime.timezone.utc).isoformat(),'errors':errors,'candidateScheduleFields':candidates,'providerTradingCalendarVerified':False,'earlyCloseVerified':False}
+          (out/'report.json').write_text(json.dumps(report,indent=2))
+          print(report)
+          if errors: raise SystemExit(1)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: biquote-instrument-metadata-evidence
+          path: evidence/
