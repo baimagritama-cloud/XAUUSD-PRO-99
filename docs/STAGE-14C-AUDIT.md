@@ -181,3 +181,6 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Gate 8 — dynamic queued freshness
 - Run 46240804364 on 0cffc144, job 141276924576, passed build, 12 screenshots, monitoring, SQLite and both TTS requests; artifact 15302525415. Audible output not asserted.
 - Add per-request freshness supplier, rechecked by existing dequeue/bell/TTS/repeat guards. Market callers recheck current valid tick, LIVE status and 15-second receipt age; service also checks network and stopping. Calendar callers recheck calendar LIVE status; legacy scheduled session and manual paths retain existing behavior. No change to scoring or publication. Dedicated dynamic regression and CI pending.
+
+## Gate 8 — static calendar callback compile correction
+- UI run 46244569840, job 141288677027, failed compileDebugJavaWithJavac at MarketMonitoringService.java:339 because static deliverCalendarAlerts referenced instance stopping. Replace that reference with calendar-specific markStale(now) and LIVE status check at playback; VoiceEngine shutdown guard remains. Market instance stopping/network guards unchanged. Emulator skipped in failed run; CI pending.

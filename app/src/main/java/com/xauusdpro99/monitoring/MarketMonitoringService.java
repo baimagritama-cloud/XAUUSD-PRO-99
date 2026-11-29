@@ -336,7 +336,7 @@ public final class MarketMonitoringService extends Service
             boolean quiet=np.getBoolean("quiet_enabled",false)&&NotificationPolicy.isQuietHours(
                 NotificationPolicy.currentMinuteOfDay(),np.getInt("quiet_start",1320),np.getInt("quiet_end",420));
             if(id>0&&np.getBoolean("voice_enabled",true)&&!quiet&&voice!=null)
-                voice.speakAlert("NEWS_ALERT","NEWS",Double.NaN,a.title()+". "+msg,"INFO",news.getDataStatus()==EconomicNewsEngine.DataStatus.LIVE,()->!stopping&&news.getDataStatus()==EconomicNewsEngine.DataStatus.LIVE);
+                voice.speakAlert("NEWS_ALERT","NEWS",Double.NaN,a.title()+". "+msg,"INFO",news.getDataStatus()==EconomicNewsEngine.DataStatus.LIVE,()->{news.markStale(System.currentTimeMillis());return news.getDataStatus()==EconomicNewsEngine.DataStatus.LIVE;});
         }
     }
     private static double lastClose(CandleEngine.Snapshot s){return s==null||s.closed.isEmpty()?Double.NaN:s.closed.get(s.closed.size()-1).close;}
