@@ -151,3 +151,6 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 
 ## Gate 8 — two voice announcements per session
 - User requests all voice alerts including confirmed candlestick entries and economic news twice. VoiceEngine serializes two bell/TTS passes, second scheduled 3 seconds after first onDone; one history entry per session, no new signal or notification publication. Ignore mismatched callbacks; shutdown cancels pending repeats; disabled voice preference suppresses second pass. Existing admission freshness/confirmation and caller quiet-hours/cooldown unchanged; dynamic freshness and quiet-hours during queued playback not newly validated. TTS error ends session. CI and actual audio verification pending.
+
+## Gate 8 — session schedule foundation
+- UI run 46215529173 passed at 6b8adbec; first TTS pass accepted, second and audible Indonesian voice not verified. Add pure Java indicative session schedule with IANA zones, weekday filtering, overlaps, six alert offsets and deterministic IDs; unit tests for London DST, closing warning and weekend. No delivery integration yet; verified holiday policy, persistent deduplication, settings, institutional detection and voice integration remain open. CI pending.
