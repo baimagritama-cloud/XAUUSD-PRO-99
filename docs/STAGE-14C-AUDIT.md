@@ -256,3 +256,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Compact evidence collector correction
 - Run 46286787938 at 50be9135, job 141421129118: build passed; six standard and six compact landscape screenshots exported, but old recursive counter expected six and rejected twelve. Artifact 15320427486. Later instrumentation stages were not reached. No visual acceptance claimed.
 - Correct shell validator to require six named nonempty PNG and XML files independently in each standard and compact group, both before and after portrait export; maintain 18 screenshot requirement and existing later stages. No application changes. CI pending.
+
+## W1 source evidence recovery
+- Existing depth run 46172014786, artifact 15274210539, ZIP report inspected: 499 unique D1 bars, Mon–Thu 84 each, Fri 80, Sat 0, Sun 83; 80 weeks contain Mon–Fri plus Sunday, zero strict Mon–Fri weeks. Existing W1 rejects Sunday, explaining zero accepted weeks. All seven older range probes returned zero. No rerun of historical audit requested.
+- Add runtime diagnostic of validated unique D1 weekday distribution, without relaxing W1 or changing trading semantics. Sunday-start session and holiday rules still require provider confirmation; 300 W1 cannot be supplied by 499 D1 bars. CI pending. Existing UI run 46288473522 succeeded, artifact 15320939909; prior visual review reports 18 screenshots but compact data readiness remains open.

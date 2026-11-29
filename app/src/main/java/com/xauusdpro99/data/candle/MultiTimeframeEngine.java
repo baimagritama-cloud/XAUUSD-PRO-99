@@ -116,6 +116,23 @@ public final class MultiTimeframeEngine {
             }
             dailyHistory.addAll(engines.get(CandleTimeframe.D1).snapshot(weekNow).closed);
             if (d1 != null) dailyHistory.addAll(d1);
+            // Report validated source weekday distribution without changing weekly session semantics.
+            java.util.TreeMap<Long, Candle> observedDays = new java.util.TreeMap<>();
+            for (Candle c : dailyHistory) {
+                if (c != null && c.timeframe == CandleTimeframe.D1 && !c.isOpen
+                        && CandleEngine.isValid(c, weekNow) && c.receivedAtMs >= c.closeTimeMs()
+                        && c.receivedAtMs <= weekNow
+                        && ("BiQuote OHLC REST".equals(c.source) || "BiQuote OHLC SQLite".equals(c.source))) {
+                    observedDays.put(c.openTimeMs, c);
+                }
+            }
+            int[] weekdays = new int[7];
+            for (long timestamp : observedDays.keySet()) {
+                int weekday = (int) Math.floorMod(Math.floorDiv(timestamp, CandleTimeframe.D1.durationMs) + 3L, 7L);
+                weekdays[weekday]++;
+            }
+            listener.onLog("W1 D1 UTC Mon-Sun=" + java.util.Arrays.toString(weekdays)
+                    + "; unique=" + observedDays.size() + "; session calendar unverified");
             List<Candle> weekly = aggregateClosedD1(dailyHistory, weekNow);
             if (weekly.isEmpty()) {
                 engines.get(CandleTimeframe.W1).markUnavailable("W1: tidak ada minggu D1 lengkap sesuai aturan UTC");
