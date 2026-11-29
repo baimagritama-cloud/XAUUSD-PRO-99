@@ -26,16 +26,8 @@ public final class SessionAlertEngine {
             if(entry.getValue() instanceof Long && (Long)entry.getValue()<now-8L*86400000L)cleanup.remove(entry.getKey());
         cleanup.apply();
         for(TradingSessionEngine.Alert a:new TradingSessionEngine().due(Instant.ofEpochMilli(now),Duration.ofSeconds(90))){
-            String name=a.id.substring(0,a.id.indexOf(':'));
-            String key;
-            switch(name){
-                case "Sydney": key="session_sydney"; break;
-                case "Tokyo": key="session_tokyo"; break;
-                case "London": key="session_london"; break;
-                case "New York": key="session_new_york"; break;
-                default: if(!name.contains("–"))continue; key="session_overlap";
-            }
-            if(!settings.getBoolean(key,false)||ledger.contains(a.id))continue;
+            String key=SessionPreferencePolicy.keyFor(a.id);
+            if(key==null||!settings.getBoolean(key,false)||ledger.contains(a.id))continue;
             String title="XAUUSD — Jadwal sesi indikatif — "+a.id;
             String message=a.message+" Jadwal indikatif; hari libur pasar belum diverifikasi.";
             long id=center.recordAlert(title,message,a.time.toEpochMilli(),now,0);

@@ -163,3 +163,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 - Build 46223943795 passed f20130cc; user screenshot confirms UI workflow #153 successful at same commit. Individual preferences implemented; dedicated preference assertions remain open.
 - DST test expansion commit 69976b690579440e54e760c143b410a389f4e839 adds Sydney/New York transitions, Tokyo and London–New York overlap. CI pending. Existing London tests retained.
 - Official CME holiday reference https://www.cmegroup.com/trading-hours.html describes product-dependent and changeable hours; not a verified BiQuote XAUUSD calendar. Do not substitute futures hours or generic public holidays for spot feed availability. Provider-specific closures and shortened sessions remain unverified. Retain disabled session delivery gate. No gate closed or final APK published.
+
+## Gate 8 — session preference routing regression
+- Direct job log confirms Build 46223943795 checked out f20130ccd198b0718355b6b4c9b532cc80b38c57 and passed both Gradle invocations. HEAD 8e0d07a was documentation-only; DST expansion CI still not independently located.
+- Source audit found inline event-ID parsing throws for malformed IDs and accepts any unknown name containing an overlap separator. Extract pure preference routing, reject malformed/unknown/self-overlap names, add tests for all five keys and actual schedule-generated IDs. Defaults and delivery behavior for valid IDs unchanged. No holiday availability claim; UI opt-in and actual delivery tests still open. CI pending.
