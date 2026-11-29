@@ -192,3 +192,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Gate 8 — repeat-time freshness regression
 - Build 46247425987 and UI 46247426022 succeeded on 6d4c58ec; job log explicitly confirms both TTS requests accepted, dynamic queued stale suppression and recovery, 12 screenshots, monitoring and SQLite. Artifact 15305185953, provider SHA-256 61a82d1b7e331f6c765c16183d76dfcbd28db7d3dca80ab598a5c63f1f07c775; ZIP not visually inspected.
 - Extend recovery request with mutable freshness supplier; revoke after first accepted pass and require subsequent valid request to be exactly fourth accepted pass. This tests repeat suppression and queue recovery without changing production code. CI pending; quiet-hours and audible output remain open.
+
+## Gate 8 — quiet-hours instrumentation
+- Build 46250959515 and UI 46250959504 succeeded on 5650b44f; logs confirm repeat-time stale suppression and recovery, both TTS requests, 12 screenshots, monitoring and SQLite. Actual history still deficient; no gate closure.
+- Extend isolated voice test after fourth accepted pass: enable a quiet window spanning current local minute, enqueue automatic alert and manual TEST VOICE. Require fifth accepted request to be manual, quiet marker absent, restore original preferences in finally. This exercises repeat and queued suppression with manual recovery. Test-only change; CI and audible output pending.

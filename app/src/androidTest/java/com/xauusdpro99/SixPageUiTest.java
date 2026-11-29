@@ -634,6 +634,32 @@ public final class SixPageUiTest {
                     assertTrue("Queue did not recover after repeat freshness revoked",c.getSharedPreferences("voice_history",Context.MODE_PRIVATE).getString("entries","").contains(finalMarker));
                     org.junit.Assert.assertEquals("Stale repeat must not reach TTS",4,voice.get().getAcceptedPassCount());
                     android.util.Log.i("NewsVoiceTest","Repeat-time stale suppression and recovery checked");
+                    // Enter quiet hours after the first accepted pass; queued automatic alerts must also be suppressed.
+                    boolean hadQuiet=prefs.contains("quiet_enabled"),hadStart=prefs.contains("quiet_start"),hadEnd=prefs.contains("quiet_end");
+                    boolean oldQuiet=prefs.getBoolean("quiet_enabled",false);
+                    int oldStart=prefs.getInt("quiet_start",1320),oldEnd=prefs.getInt("quiet_end",420);
+                    String quietMarker="QUIET_QUEUE_TEST_"+now;
+                    try{
+                        int minute=com.xauusdpro99.notification.NotificationPolicy.currentMinuteOfDay();
+                        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                            prefs.edit().putBoolean("quiet_enabled",true).putInt("quiet_start",(minute+1380)%1440).putInt("quiet_end",(minute+60)%1440).commit();
+                            voice.get().speakAlert("NEWS_ALERT","NEWS",Double.NaN,quietMarker,"INFO",true);
+                            voice.get().testVoice();
+                        });
+                        long quietDeadline=android.os.SystemClock.elapsedRealtime()+45000L;
+                        while(voice.get().getAcceptedPassCount()<5&&android.os.SystemClock.elapsedRealtime()<quietDeadline)Thread.sleep(200);
+                        org.junit.Assert.assertEquals("Manual test must recover queue during quiet hours",5,voice.get().getAcceptedPassCount());
+                        String quietHistory=c.getSharedPreferences("voice_history",Context.MODE_PRIVATE).getString("entries","");
+                        assertTrue("Quiet queued alert reached TTS",!quietHistory.contains(quietMarker));
+                        assertTrue("Manual test did not bypass quiet hours",quietHistory.contains("Tes suara XAUUSD Pro sembilan sembilan"));
+                        android.util.Log.i("NewsVoiceTest","Quiet-hours repeat and queued suppression; manual recovery checked");
+                    }finally{
+                        android.content.SharedPreferences.Editor restore=prefs.edit();
+                        if(hadQuiet)restore.putBoolean("quiet_enabled",oldQuiet);else restore.remove("quiet_enabled");
+                        if(hadStart)restore.putInt("quiet_start",oldStart);else restore.remove("quiet_start");
+                        if(hadEnd)restore.putInt("quiet_end",oldEnd);else restore.remove("quiet_end");
+                        restore.commit();
+                    }
                 }else{
                     android.util.Log.w("NewsVoiceTest","FRESH TTS NOT VERIFIED: emulator TTS unavailable");
                 }
