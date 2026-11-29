@@ -145,3 +145,6 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Gate 2 — full-history viewport evidence
 - Source audit at adec0d79 confirms initial visibleBars=300; SixPageUiTest captures screenshots AFTER zoom/drag/label gestures without restoring zoom. Earlier 33/300 and 49/300 images therefore do not prove a default viewport defect.
 - Add plot double-tap reset to 300 bars/latest position and explicit default/reset assertions in both orientation tests; restore viewport before screenshots. Reset test dispatches touch events directly to native view, not system-level input. No existing gesture assertions removed. Actual 300 bars depends on available history. Pending CI and visual review; no gate closed.
+
+## Gate 8 — voice toggle screenshot restoration
+- Build 46197636212 and UI 46197636254 passed at 59b7f384531f1fd1c963f1e08b988d3b31538186; UI artifact 15284289143. Source audit confirms voice defaults enabled but screenshot test toggled it once without restoring. Assert enabled, disabled, and restored enabled before each Notifications screenshot. No production preference or VoiceEngine changes. TTS availability and audible Indonesian voice remain unverified. Pending CI.

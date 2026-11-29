@@ -466,7 +466,16 @@ public final class SixPageUiTest {
                     + "; expected text contains=" + anchor);
             }
             if (page.equals("NEWS")) click(device, "REFRESH ECONOMIC CALENDAR");
-            else if (page.equals("NOTIFICATIONS")) clickOneOf(device, "SUARA: AKTIF", "SUARA: NONAKTIF");
+            else if (page.equals("NOTIFICATIONS")) {
+                // Exercise both states, then leave voice enabled for acceptance screenshots.
+                if (!device.hasObject(By.text("SUARA: AKTIF")))
+                    click(device, "SUARA: NONAKTIF");
+                assertTrue("Voice enable failed", device.wait(Until.hasObject(By.text("SUARA: AKTIF")), 10000L));
+                click(device, "SUARA: AKTIF");
+                assertTrue("Voice disable failed", device.wait(Until.hasObject(By.text("SUARA: NONAKTIF")), 10000L));
+                click(device, "SUARA: NONAKTIF");
+                assertTrue("Voice restore failed", device.wait(Until.hasObject(By.text("SUARA: AKTIF")), 10000L));
+            }
             Thread.sleep(350L);
             File screenshot = new File(output,
                 orientation + "_" + page.toLowerCase().replace(' ', '_') + ".png");
