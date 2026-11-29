@@ -139,7 +139,7 @@ public final class MultiTimeframeEngine {
             } else {
                 // Conservative historical approximation until provider session calendar is verified.
                 engines.get(CandleTimeframe.W1).replaceAggregated(weekly, weekNow,
-                        "AGGREGATED D1 Senin-Jumat UTC; kalender sesi belum terverifikasi", 0);
+                        "AGGREGATED D1 Minggu-Jumat UTC; kalender sesi belum terverifikasi", 0);
             }
             listener.onLog("W1: " + weekly.size() + " minggu historis; kalender sesi belum terverifikasi.");
             Map<CandleTimeframe, CandleEngine.Snapshot> result = snapshotAll(System.currentTimeMillis());
@@ -266,12 +266,12 @@ public final class MultiTimeframeEngine {
             long start = first.openTimeMs;
             if (!CandleTimeframe.W1.isAligned(start) || start + CandleTimeframe.W1.durationMs > nowMs) continue;
             // Do not silently omit weekend bars or guess holiday closures.
-            if (unique.containsKey(start + 5 * day) || unique.containsKey(start + 6 * day)) continue;
+            if (unique.containsKey(start + 6 * day)) continue;
             double high = first.high, low = first.low, volume = 0;
             long ticks = 0, received = 0;
             Candle last = first;
             boolean complete = true;
-            for (int i = 0; i < 5; i++) {
+            for (int i = 0; i < 6; i++) {
                 Candle part = unique.get(start + i * day);
                 if (part == null || Long.MAX_VALUE - ticks < part.tickVolume) { complete = false; break; }
                 high = Math.max(high, part.high);
@@ -283,7 +283,7 @@ public final class MultiTimeframeEngine {
             }
             if (!complete) continue;
             Candle bar = new Candle("XAUUSD", CandleTimeframe.W1, start, first.open, high, low, last.close,
-                    volume, ticks, false, "AGGREGATED D1 Senin-Jumat UTC (historical)", received);
+                    volume, ticks, false, "AGGREGATED D1 Minggu-Jumat UTC (historical)", received);
             if (CandleEngine.isValid(bar, nowMs)) output.add(bar);
         }
         return new ArrayList<>(output.subList(Math.max(0, output.size() - CandleEngine.RETAIN_CLOSED), output.size()));

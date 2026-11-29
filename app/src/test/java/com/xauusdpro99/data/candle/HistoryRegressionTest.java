@@ -43,17 +43,30 @@ public class HistoryRegressionTest {
         assertTrue(MultiTimeframeEngine.aggregateClosedM1(m,CandleTimeframe.M2,NOW).isEmpty());
     }
     @Test public void weeklyCapAndConservativeSession() {
+        long sunday = MONDAY - CandleTimeframe.D1.durationMs;
+        long day = CandleTimeframe.D1.durationMs;
         List<Candle> days = new ArrayList<>();
-        for(int w=0;w<301;w++) for(int d=0;d<5;d++)
-            days.add(bar(CandleTimeframe.D1,MONDAY+w*CandleTimeframe.W1.durationMs+d*CandleTimeframe.D1.durationMs,2001,NOW,"BiQuote OHLC SQLite",2));
+        for(int w=0;w<301;w++) for(int d=0;d<6;d++)
+            days.add(bar(CandleTimeframe.D1,sunday+w*CandleTimeframe.W1.durationMs+d*day,2001,NOW,"BiQuote OHLC SQLite",2));
         List<Candle> weeks = MultiTimeframeEngine.aggregateClosedD1(days,NOW);
         assertEquals(300,weeks.size());
-        assertEquals(MONDAY+CandleTimeframe.W1.durationMs,weeks.get(0).openTimeMs);
-        List<Candle> one = new ArrayList<>(days.subList(0,5));
-        assertTrue(MultiTimeframeEngine.aggregateClosedD1(one,MONDAY+5*CandleTimeframe.D1.durationMs).isEmpty());
-        one.add(bar(CandleTimeframe.D1,MONDAY+5*CandleTimeframe.D1.durationMs,2001,NOW,"BiQuote OHLC REST",2));
+        assertEquals(sunday+CandleTimeframe.W1.durationMs,weeks.get(0).openTimeMs);
+        assertEquals(6d,weeks.get(0).volume,0);
+        assertEquals(12L,weeks.get(0).tickVolume);
+        List<Candle> one = new ArrayList<>(days.subList(0,6));
+        one.set(0, new Candle("XAUUSD",CandleTimeframe.D1,sunday,1998,2020,1980,2001,1,2,false,"BiQuote OHLC REST",NOW));
+        one.set(5,bar(CandleTimeframe.D1,sunday+5*day,2007,NOW,"BiQuote OHLC REST",2));
+        Candle week = MultiTimeframeEngine.aggregateClosedD1(one,NOW).get(0);
+        assertEquals(1998,week.open,0);
+        assertEquals(2020,week.high,0);
+        assertEquals(1980,week.low,0);
+        assertEquals(2007,week.close,0);
+        assertTrue(MultiTimeframeEngine.aggregateClosedD1(one,sunday+6*day).isEmpty());
+        one.add(bar(CandleTimeframe.D1,sunday+6*day,2001,NOW,"BiQuote OHLC REST",2));
         assertTrue(MultiTimeframeEngine.aggregateClosedD1(one,NOW).isEmpty());
-        one.remove(5); one.remove(2);
+        one.remove(6); one.remove(2);
+        assertTrue(MultiTimeframeEngine.aggregateClosedD1(one,NOW).isEmpty());
+        one = new ArrayList<>(days.subList(1,6));
         assertTrue(MultiTimeframeEngine.aggregateClosedD1(one,NOW).isEmpty());
         CandleEngine engine = new CandleEngine(CandleTimeframe.W1);
         engine.replaceAggregated(weeks,NOW,"historical",NOW);

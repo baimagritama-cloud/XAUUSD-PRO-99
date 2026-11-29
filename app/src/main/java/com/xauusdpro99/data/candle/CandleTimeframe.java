@@ -24,7 +24,7 @@ public enum CandleTimeframe {
     public boolean isAggregatedFromD1() { return this == W1; }
 
     public boolean isAligned(long epochMs) {
-        if (this == W1) return Math.floorMod(epochMs + 3L * 86_400_000L, durationMs) == 0L;
+        if (this == W1) return Math.floorMod(epochMs + 4L * 86_400_000L, durationMs) == 0L;
         return Math.floorMod(epochMs, durationMs) == 0L;
     }
 }
