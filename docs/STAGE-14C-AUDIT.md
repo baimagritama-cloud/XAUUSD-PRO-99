@@ -228,3 +228,6 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## XAUS native interval and alignment audit
 - Run 46276317750 job 141388255657 failed: M1 211 stale, M5 869, H1 457, D1 502, W1 521; zero invalid/duplicate by initial checks. No upstream ticker in response metadata. Counts not approved.
 - Published OpenAPI explicitly supports 2m, 15m, 30m; extend bounded probe to these intervals and report timestamp modulo and gap counts without altering timestamps. D1/W1 alignment requires session semantics; gaps alone do not establish missing candles. Identity and upstream rights unresolved; no integration. CI pending.
+
+## XAUS exact timestamp comparison
+- 46276539983 failed on a9413467: M1 211, M2 301 stale (offset 109 seconds), M15 291, M30 910, M5 869, H1 457 (offset 1800 seconds), D1 502, W1 521. Build 46276539955 success; UI 46276539946 in progress at inspection. Reject misaligned intraday rows instead of silently counting them. Add exact UTC overlap OHLC median/max comparison against explicit closed BiQuote rows for five shared native intervals. No timestamp shifting, no production integration; rights and instrument identity remain unresolved. CI pending.
