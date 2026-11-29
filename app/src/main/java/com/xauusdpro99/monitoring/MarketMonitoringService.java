@@ -275,8 +275,9 @@ public final class MarketMonitoringService extends Service
         long id=notifications.recordAlert(title,message,bar.closeTimeMs(),now,0);
         if(id<=0||!ledger.edit().putLong("last_candle",bar.openTimeMs).commit())return;
         if(visual)notifications.show(this,id,title,message);
-        if(audio)voice.speakAlert("INSTITUTIONAL_ACTIVITY","M5",bar.close,message,"INFO",fresh);
+        if(audio)voice.speakAlert("INSTITUTIONAL_ACTIVITY","M5",bar.close,message,"INFO",fresh,this::voiceMarketFresh);
     }
+    private boolean voiceMarketFresh(){BiquoteTick t=latestTick;long at=latestTickAt,now=System.currentTimeMillis();return connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable&&!stopping&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&(t.quoteAgeSeconds==null||t.quoteAgeSeconds<=300)&&at>0&&now>=at&&now-at<=15000L;}
     private void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh){
         SharedPreferences p=getSharedPreferences("notification_settings",MODE_PRIVATE);
         boolean enabled=p.getBoolean("notifications_enabled",true),voiceOn=p.getBoolean("voice_enabled",true);
@@ -293,7 +294,7 @@ public final class MarketMonitoringService extends Service
             long id=notifications.recordAlert(title,msg,a.timestampMs,now,cooldown*60000L);
             if(id<=0)continue;
             if(enabled)notifications.show(this,id,title,msg);
-            if(voiceOn&&!quiet&&voice!=null)voice.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh);
+            if(voiceOn&&!quiet&&voice!=null)voice.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,this::voiceMarketFresh);
         }
     }
     private void pollCalendarIfDue(){if(System.currentTimeMillis()-lastCalendarPoll>15*60_000L)pollCalendar();}
@@ -335,7 +336,7 @@ public final class MarketMonitoringService extends Service
             boolean quiet=np.getBoolean("quiet_enabled",false)&&NotificationPolicy.isQuietHours(
                 NotificationPolicy.currentMinuteOfDay(),np.getInt("quiet_start",1320),np.getInt("quiet_end",420));
             if(id>0&&np.getBoolean("voice_enabled",true)&&!quiet&&voice!=null)
-                voice.speakAlert("NEWS_ALERT","NEWS",Double.NaN,a.title()+". "+msg,"INFO",news.getDataStatus()==EconomicNewsEngine.DataStatus.LIVE);
+                voice.speakAlert("NEWS_ALERT","NEWS",Double.NaN,a.title()+". "+msg,"INFO",news.getDataStatus()==EconomicNewsEngine.DataStatus.LIVE,()->!stopping&&news.getDataStatus()==EconomicNewsEngine.DataStatus.LIVE);
         }
     }
     private static double lastClose(CandleEngine.Snapshot s){return s==null||s.closed.isEmpty()?Double.NaN:s.closed.get(s.closed.size()-1).close;}

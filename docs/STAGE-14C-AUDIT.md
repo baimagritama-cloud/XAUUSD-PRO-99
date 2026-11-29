@@ -177,3 +177,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 
 ## Gate 8 — repeat test compilation correction
 - UI run 46240394710, job 141275669924, failed compileDebugAndroidTestJavaWithJavac at SixPageUiTest.java:608: unresolved assertEquals(String,int,int). Emulator stages skipped. Qualify org.junit.Assert.assertEquals; retain both-pass assertion and timeout. No production changes. CI pending.
+
+## Gate 8 — dynamic queued freshness
+- Run 46240804364 on 0cffc144, job 141276924576, passed build, 12 screenshots, monitoring, SQLite and both TTS requests; artifact 15302525415. Audible output not asserted.
+- Add per-request freshness supplier, rechecked by existing dequeue/bell/TTS/repeat guards. Market callers recheck current valid tick, LIVE status and 15-second receipt age; service also checks network and stopping. Calendar callers recheck calendar LIVE status; legacy scheduled session and manual paths retain existing behavior. No change to scoring or publication. Dedicated dynamic regression and CI pending.
