@@ -653,7 +653,27 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             .putInt("cooldown_minutes",cooldownMinutes).putInt("quiet_start",quietStartMinute).putInt("quiet_end",quietEndMinute).putStringSet("alert_types",new HashSet<>(enabledAlertTypes)).apply();
         marketAlertEngine.setCooldownMinutes(cooldownMinutes);
     }
+    private void addSessionPreferences(LinearLayout root){
+        Button sessions=new Button(this);
+        sessions.setText("PENGATURAN SESI & AKTIVITAS BESAR");
+        sessions.setOnClickListener(v->{
+            String[] labels={"Sydney","Tokyo","London","New York","Overlap sesi","Indikasi aktivitas besar M5"};
+            String[] keys={"session_sydney","session_tokyo","session_london","session_new_york","session_overlap","institutional_alerts_enabled"};
+            boolean[] selected=new boolean[keys.length];
+            for(int i=0;i<keys.length;i++)selected[i]=notificationPrefs.getBoolean(keys[i],false);
+            new AlertDialog.Builder(this).setTitle("Pilih notifikasi sesi")
+                .setMultiChoiceItems(labels,selected,(d,i,on)->selected[i]=on)
+                .setPositiveButton("SIMPAN",(d,w)->{
+                    SharedPreferences.Editor editor=notificationPrefs.edit();
+                    for(int i=0;i<keys.length;i++)editor.putBoolean(keys[i],selected[i]);
+                    editor.apply();
+                    Toast.makeText(this,"Pilihan tersimpan. Jadwal sesi menunggu validasi hari libur.",Toast.LENGTH_LONG).show();
+                }).setNegativeButton("BATAL",null).show();
+        });
+        root.addView(sessions,matchWrap());
+    }
     private void addNotificationControls(LinearLayout root){
+        addSessionPreferences(root);
         root.addView(text("VOICE ENGINE & NOTIFICATION CENTER",16,0xFFFFFFFF),matchWrap());voiceStatus=text("VOICE: menyiapkan TextToSpeech…",12,0xFFFFD54F);root.addView(voiceStatus,matchWrap());
         Button test=new Button(this);test.setText("TEST VOICE (BELL → SUARA)");test.setOnClickListener(v->{if(voiceEngine!=null)voiceEngine.testVoice();});root.addView(test,matchWrap());
         Button voices=new Button(this);voices.setText("PILIH SUARA");voices.setOnClickListener(v->showVoiceChoices());root.addView(voices,matchWrap());
