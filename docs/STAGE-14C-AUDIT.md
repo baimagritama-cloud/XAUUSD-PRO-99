@@ -188,3 +188,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Gate 8 — dynamic stale queue regression
 - 2026-11-29: Build 46245252005 and UI 46245251927 succeeded at 6a60ad10; job 141290838604 confirms 12 screenshots, monitoring, SQLite, both TTS requests accepted. Artifact 15303144318, provider SHA-256 87b33fe2c9cce56295b47f6c4473b1916a80ae430c58b7a84f8e4b391c122513; ZIP contents not inspected.
 - Extend existing isolated TTS test: enqueue a fresh request and revoke freshness on main thread before playback, then enqueue a valid recovery request. Assert stale marker absent, recovery marker present and exactly three accepted passes at recovery. Existing two-pass assertions retained. Dedicated repeat-time freshness and quiet-hours tests remain open. CI pending.
+
+## Gate 8 — repeat-time freshness regression
+- Build 46247425987 and UI 46247426022 succeeded on 6d4c58ec; job log explicitly confirms both TTS requests accepted, dynamic queued stale suppression and recovery, 12 screenshots, monitoring and SQLite. Artifact 15305185953, provider SHA-256 61a82d1b7e331f6c765c16183d76dfcbd28db7d3dca80ab598a5c63f1f07c775; ZIP not visually inspected.
+- Extend recovery request with mutable freshness supplier; revoke after first accepted pass and require subsequent valid request to be exactly fourth accepted pass. This tests repeat suppression and queue recovery without changing production code. CI pending; quiet-hours and audible output remain open.

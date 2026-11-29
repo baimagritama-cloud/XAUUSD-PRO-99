@@ -611,10 +611,11 @@ public final class SixPageUiTest {
                     java.util.concurrent.atomic.AtomicBoolean sourceFresh=new java.util.concurrent.atomic.AtomicBoolean(true);
                     String staleMarker="QUEUED_STALE_TEST_"+now;
                     String nextMarker="QUEUE_RECOVERY_TEST_"+now;
+                    java.util.concurrent.atomic.AtomicBoolean repeatFresh=new java.util.concurrent.atomic.AtomicBoolean(true);
                     InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
                         voice.get().speakAlert("NEWS_ALERT","NEWS",Double.NaN,staleMarker,"INFO",true,sourceFresh::get);
                         sourceFresh.set(false);
-                        voice.get().speakAlert("NEWS_ALERT","NEWS",Double.NaN,nextMarker,"INFO",true);
+                        voice.get().speakAlert("NEWS_ALERT","NEWS",Double.NaN,nextMarker,"INFO",true,repeatFresh::get);
                     });
                     long recoveryDeadline=android.os.SystemClock.elapsedRealtime()+45000L;
                     while(!c.getSharedPreferences("voice_history",Context.MODE_PRIVATE).getString("entries","").contains(nextMarker)
@@ -624,6 +625,15 @@ public final class SixPageUiTest {
                     assertTrue("Stale queued request reached TTS",!history.contains(staleMarker));
                     org.junit.Assert.assertEquals("Unexpected accepted request count",3,voice.get().getAcceptedPassCount());
                     android.util.Log.i("NewsVoiceTest","Dynamic queued stale suppression and queue recovery checked");
+                    repeatFresh.set(false);
+                    String finalMarker="REPEAT_RECOVERY_TEST_"+now;
+                    voice.get().speakAlert("NEWS_ALERT","NEWS",Double.NaN,finalMarker,"INFO",true);
+                    long finalDeadline=android.os.SystemClock.elapsedRealtime()+45000L;
+                    while(!c.getSharedPreferences("voice_history",Context.MODE_PRIVATE).getString("entries","").contains(finalMarker)
+                            &&android.os.SystemClock.elapsedRealtime()<finalDeadline)Thread.sleep(200);
+                    assertTrue("Queue did not recover after repeat freshness revoked",c.getSharedPreferences("voice_history",Context.MODE_PRIVATE).getString("entries","").contains(finalMarker));
+                    org.junit.Assert.assertEquals("Stale repeat must not reach TTS",4,voice.get().getAcceptedPassCount());
+                    android.util.Log.i("NewsVoiceTest","Repeat-time stale suppression and recovery checked");
                 }else{
                     android.util.Log.w("NewsVoiceTest","FRESH TTS NOT VERIFIED: emulator TTS unavailable");
                 }
