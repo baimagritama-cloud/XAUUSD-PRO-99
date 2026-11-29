@@ -61,7 +61,7 @@ public final class MultiTimeframeEngine {
                     if (tf == CandleTimeframe.M1) m1 = bars;
                     if (tf == CandleTimeframe.H4) h4 = bars;
                     if (tf == CandleTimeframe.D1) d1 = bars;
-                    listener.onLog(tf + ": respons " + bars.size() + " bar; disimpan "
+                    listener.onLog(tf + ": requested=" + CandleEngine.REQUEST_LIMIT + "; respons " + bars.size() + " bar; disimpan "
                             + engines.get(tf).snapshot(received).closed.size() + " candle tertutup.");
                 } catch (Exception error) {
                     engines.get(tf).markUnavailable("ERROR OHLC: " + error.getMessage());
@@ -125,7 +125,15 @@ public final class MultiTimeframeEngine {
                         "AGGREGATED D1 Senin-Jumat UTC; kalender sesi belum terverifikasi", 0);
             }
             listener.onLog("W1: " + weekly.size() + " minggu historis; kalender sesi belum terverifikasi.");
-            listener.onUpdated(snapshotAll(System.currentTimeMillis()));
+            Map<CandleTimeframe, CandleEngine.Snapshot> result = snapshotAll(System.currentTimeMillis());
+            for (CandleTimeframe tf : CandleTimeframe.values()) {
+                CandleEngine.Snapshot state = result.get(tf);
+                listener.onLog("OHLC COVERAGE " + tf + ": " + state.closed.size() + "/" + CandleEngine.RETAIN_CLOSED
+                        + "; missing=" + (CandleEngine.RETAIN_CLOSED - state.closed.size())
+                        + "; rejected=" + state.rejectedCount + "; gaps=" + state.gapCount
+                        + "; status=" + state.sourceStatus + "; kind=" + state.kind);
+            }
+            listener.onUpdated(result);
         });
     }
 
