@@ -22,7 +22,7 @@ public final class BiquoteOhlcClient {
         if (timeframe == null || !timeframe.nativeSupported || timeframe.biquoteInterval == null) {
             throw new IllegalArgumentException("BiQuote tidak mendokumentasikan interval native ini.");
         }
-        String address = BASE_URL + "?interval=" + timeframe.biquoteInterval + "&limit=1000";
+        String address = BASE_URL + "?interval=" + timeframe.biquoteInterval + "&limit=" + CandleEngine.REQUEST_LIMIT;
         HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
         try {
             connection.setRequestMethod("GET");
@@ -53,7 +53,7 @@ public final class BiquoteOhlcClient {
                 result.add(new Candle("XAUUSD", timeframe, openTime,
                         number(b, "open"), number(b, "high"), number(b, "low"), number(b, "close"),
                         optionalNumber(b, "volume"), optionalLong(b, "tickVolume"),
-                        bool(b, "isOpen"), "BiQuote OHLC REST", receivedAt));
+                        requiredBool(b, "isOpen"), "BiQuote OHLC REST", receivedAt));
             }
             return result;
         } finally {
@@ -73,7 +73,11 @@ public final class BiquoteOhlcClient {
     private static long optionalLong(JsonObject o, String key) {
         return o.has(key) && !o.get(key).isJsonNull() ? o.get(key).getAsLong() : 0L;
     }
-    private static boolean bool(JsonObject o, String key) {
-        return o.has(key) && !o.get(key).isJsonNull() && o.get(key).getAsBoolean();
+    private static boolean requiredBool(JsonObject o, String key) {
+        JsonElement e = o.get(key);
+        if (e == null || !e.isJsonPrimitive() || !e.getAsJsonPrimitive().isBoolean()) {
+            throw new IllegalStateException("Field " + key + " bukan boolean");
+        }
+        return e.getAsBoolean();
     }
 }

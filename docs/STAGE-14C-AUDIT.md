@@ -204,3 +204,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Priority — OHLC coverage diagnostics
 - UI 46259337926 on 420921e8 passed all four stages; job 141335174763 confirms session delivery fails closed without verified provider schedule. Artifact 15310135039, SHA-256 87c56a48d7a6000e794f88cb605b702d3164c668b7463856597390d8c82057d7. Historical coverage previously 2014/3600; no live market proof.
 - Source audit: REST already requests 1000; native display retains 300; SQLite saves full validated response and aggregation reads up to 10000. Do not invent pagination parameters or relax complete-bucket rules. Add per-refresh requested/returned and per-timeframe coverage/rejection/gap/status diagnostics to distinguish provider limits from validation. No fabricated bars or trading logic change. CI pending; coverage deficit remains open.
+
+## OHLC priority — explicit closed-state validation
+- Build 46265098459 and UI 46265098435 passed on bb1c2c80; UI job 141353231889 reports TOTAL 2014 1586 CAPACITY_NOT_MET. Artifacts 15311861738 and 15312227412. No capacity improvement proven.
+- Existing range/history audit scripts probe from/to; workflow-specific run lookup rejected by connector (HTTP 400). Pagination remains unverified. Source audit found missing/null isOpen was silently interpreted as closed, unlike the audit scripts. Require actual JSON boolean, fail response closed on malformed flag, and use shared request limit constant. This is a data integrity fix, not a capacity increase. CI pending.
