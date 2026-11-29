@@ -248,3 +248,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Independent compact chart layout gate
 - UI 46282248591 at 41ef5e7c passed build/unit and all five stages; artifact 15318803097, capacity 2014/3600. Existing indicator tests already cover RSI, momentum, ADX/DI, EMA, Ichimoku, ATR, pivots and running-candle exclusion; no redundant dedicated rerun or formula changes.
 - Existing orientation tests use emulator native dimensions, not compact 4:3. Add isolated chart render fixture at 320x240, 480x360 and 240x320 dp with 300 candles and ten level labels, assert retained viewport, available label column and separated rendered rows. Fixture never enters market pipeline. This tests chart component only, not full app small-screen navigation. CI pending.
+
+## Full compact 4:3 navigation gap
+- UI 46284760750 at c6c4c58c passed all five stages; artifact 15319139025, capacity 2014/3600. Compact chart fixture included in passing landscape test; visual artifact review pending.
+- Add full six-page navigation at actual emulator override 640x480 landscape, 160 dpi, with six extra screenshots and hierarchy files in a separate directory. Verify actual display and screenshot dimensions, restore original size/density in finally. Reuse existing navigation checks without repeating news refresh or voice toggles. Existing 12 standard screenshots retained. No production changes. CI pending.

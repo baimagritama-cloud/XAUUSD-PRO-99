@@ -46,6 +46,7 @@ public final class SixPageUiTest {
         exerciseChartControls(device);
         captureAllPages(device, output, "landscape");
         assertScreenshots(output, "landscape");
+        verifyCompactSixPageNavigation(device,output);
     }
 
     @Test
@@ -127,6 +128,40 @@ public final class SixPageUiTest {
                 }finally{bitmap.recycle();}
             }
         });
+    }
+
+    private static void verifyCompactSixPageNavigation(UiDevice device,File output) throws Exception {
+        String originalSize=device.executeShellCommand("wm size");
+        String originalDensity=device.executeShellCommand("wm density");
+        java.util.regex.Matcher sizeOverride=java.util.regex.Pattern.compile("Override size: (\\d+x\\d+)").matcher(originalSize);
+        java.util.regex.Matcher densityOverride=java.util.regex.Pattern.compile("Override density: (\\d+)").matcher(originalDensity);
+        String restoreSize=sizeOverride.find()?sizeOverride.group(1):"reset";
+        String restoreDensity=densityOverride.find()?densityOverride.group(1):"reset";
+        try{
+            device.executeShellCommand("wm density 160");
+            device.executeShellCommand("wm size 480x640");
+            launchApp(device,false);
+            long deadline=android.os.SystemClock.elapsedRealtime()+30000L;
+            while((device.getDisplayWidth()!=640||device.getDisplayHeight()!=480)&&android.os.SystemClock.elapsedRealtime()<deadline){
+                Thread.sleep(500);
+            }
+            assertTrue("Compact 4:3 display not applied: "+device.getDisplayWidth()+"x"+device.getDisplayHeight(),device.getDisplayWidth()==640&&device.getDisplayHeight()==480);
+            File compact=new File(output,"compact-4x3");
+            assertTrue("Cannot create compact evidence directory",compact.isDirectory()||compact.mkdirs());
+            captureAllPages(device,compact,"landscape",false);
+            assertScreenshots(compact,"landscape");
+            for(String page:PAGES){
+                android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();
+                bounds.inJustDecodeBounds=true;
+                android.graphics.BitmapFactory.decodeFile(new File(compact,"landscape_"+page.toLowerCase().replace(' ','_')+".png").getAbsolutePath(),bounds);
+                assertTrue("Compact screenshot dimensions incorrect for "+page,bounds.outWidth==640&&bounds.outHeight==480);
+            }
+            android.util.Log.i("ChartUiTest","All six pages verified at 640x480 px, 160 dpi");
+        }finally{
+            device.executeShellCommand("wm size "+restoreSize);
+            device.executeShellCommand("wm density "+restoreDensity);
+            awaitOrientation(device,false);
+        }
     }
 
     private static UiDevice device() {
@@ -441,6 +476,10 @@ public final class SixPageUiTest {
     }
 
     private static void captureAllPages(UiDevice device, File output, String orientation) throws Exception {
+        captureAllPages(device,output,orientation,true);
+    }
+
+    private static void captureAllPages(UiDevice device, File output, String orientation, boolean exerciseControls) throws Exception {
         File debug = new File(output, "debug");
         if (!debug.exists()) debug.mkdirs();
         for (String page : PAGES) {
@@ -500,8 +539,8 @@ public final class SixPageUiTest {
                     + "; foreground=" + device.getCurrentPackageName()
                     + "; expected text contains=" + anchor);
             }
-            if (page.equals("NEWS")) click(device, "REFRESH ECONOMIC CALENDAR");
-            else if (page.equals("NOTIFICATIONS")) {
+            if (exerciseControls && page.equals("NEWS")) click(device, "REFRESH ECONOMIC CALENDAR");
+            else if (exerciseControls && page.equals("NOTIFICATIONS")) {
                 // Exercise both states, then leave voice enabled for acceptance screenshots.
                 if (!device.hasObject(By.text("SUARA: AKTIF")))
                     click(device, "SUARA: NONAKTIF");
