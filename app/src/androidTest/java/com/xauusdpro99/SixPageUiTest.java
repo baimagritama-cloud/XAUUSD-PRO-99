@@ -605,7 +605,7 @@ public final class SixPageUiTest {
                     assertTrue("Fresh news TTS request not accepted",accepted);
                     long repeatDeadline=android.os.SystemClock.elapsedRealtime()+30000L;
                     while(voice.get().getAcceptedPassCount()<2&&android.os.SystemClock.elapsedRealtime()<repeatDeadline)Thread.sleep(200);
-                    assertEquals("Second TTS request not accepted",2,voice.get().getAcceptedPassCount());
+                    org.junit.Assert.assertEquals("Second TTS request not accepted",2,voice.get().getAcceptedPassCount());
                     android.util.Log.i("NewsVoiceTest","Both TTS requests accepted; audible output not asserted");
                 }else{
                     android.util.Log.w("NewsVoiceTest","FRESH TTS NOT VERIFIED: emulator TTS unavailable");

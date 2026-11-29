@@ -174,3 +174,6 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 
 ## Gate 8 — repeat acceptance instrumentation
 - Run 46231862012 tested c7d9ea72; job 141249213706 passed, twelve screenshots captured, first TTS accepted but test shut down before second pass. Artifact 15298672293. Add read-only accepted-request count and wait for both requests in existing isolated voice test (30-second deadline). No audible-output claim; unavailable TTS branch unchanged. Dynamic freshness remains open. CI pending.
+
+## Gate 8 — repeat test compilation correction
+- UI run 46240394710, job 141275669924, failed compileDebugAndroidTestJavaWithJavac at SixPageUiTest.java:608: unresolved assertEquals(String,int,int). Emulator stages skipped. Qualify org.junit.Assert.assertEquals; retain both-pass assertion and timeout. No production changes. CI pending.
