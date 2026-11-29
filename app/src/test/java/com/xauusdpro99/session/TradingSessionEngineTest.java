@@ -14,4 +14,29 @@ public class TradingSessionEngineTest {
     @Test public void weekend(){
         assertTrue(engine.due(Instant.parse("2026-12-05T08:00:00Z"),Duration.ZERO).isEmpty());
     }
+    private void opens(String name,String utc){
+        assertTrue(engine.due(Instant.parse(utc),Duration.ZERO).stream()
+            .anyMatch(a->a.message.equals("Sesi "+name+" telah dibuka.")));
+    }
+    @Test public void sydneyDstTransitions(){
+        opens("Sydney","2026-04-02T21:00:00Z");
+        opens("Sydney","2026-04-05T22:00:00Z");
+        opens("Sydney","2026-10-01T22:00:00Z");
+        opens("Sydney","2026-10-04T21:00:00Z");
+    }
+    @Test public void newYorkDstTransitions(){
+        opens("New York","2026-03-06T13:00:00Z");
+        opens("New York","2026-03-09T12:00:00Z");
+        opens("New York","2026-10-30T12:00:00Z");
+        opens("New York","2026-11-02T13:00:00Z");
+    }
+    @Test public void tokyoNoDst(){
+        opens("Tokyo","2026-03-09T00:00:00Z");
+        opens("Tokyo","2026-11-02T00:00:00Z");
+    }
+    @Test public void londonNewYorkOverlapDuringDifferentDstDates(){
+        opens("London–New York","2026-03-06T13:00:00Z");
+        opens("London–New York","2026-03-09T12:00:00Z");
+        opens("London–New York","2026-11-02T13:00:00Z");
+    }
 }
