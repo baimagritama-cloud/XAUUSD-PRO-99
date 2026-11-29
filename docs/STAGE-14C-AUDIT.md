@@ -224,3 +224,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Alternate historical source screening
 - XAUS documented keyless chart API: https://github.com/misix-git/xaus-api/blob/main/openapi.yaml ; chart proxies Yahoo Finance, so exact instrument and upstream rights are unresolved. First-party intraday samples are not OHLC and cannot replace M1. EV Trading Labs current year/M1 requires account; other candidates have depth or rights restrictions.
 - Add bounded read-only XAUS chart probe for five intervals, reporting counts, invalid OHLC, duplicate timestamps and source metadata only. No raw data retention, no automatic integration, no claim of continuity or matching BiQuote. Any missing instrument identity or permission blocks production. CI pending.
+
+## XAUS native interval and alignment audit
+- Run 46276317750 job 141388255657 failed: M1 211 stale, M5 869, H1 457, D1 502, W1 521; zero invalid/duplicate by initial checks. No upstream ticker in response metadata. Counts not approved.
+- Published OpenAPI explicitly supports 2m, 15m, 30m; extend bounded probe to these intervals and report timestamp modulo and gap counts without altering timestamps. D1/W1 alignment requires session semantics; gaps alone do not establish missing candles. Identity and upstream rights unresolved; no integration. CI pending.
