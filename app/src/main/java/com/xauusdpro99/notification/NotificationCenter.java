@@ -14,7 +14,25 @@ public final class NotificationCenter extends SQLiteOpenHelper{
   try{if(c.moveToFirst()){long previous=c.getLong(0);if(previous==eventTs||nowMs<previous||(cooldownMs>0&&nowMs-previous<cooldownMs))return -1;}}finally{c.close();}
   return record(key,message,eventTs);
  }
- public void show(Context c,long id,String title,String message){if(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return;NotificationManager m=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);if(m==null)return;Intent i=new Intent(c,MainActivity.class);i.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);PendingIntent p=PendingIntent.getActivity(c,(int)id,i,PendingIntent.FLAG_UPDATE_CURRENT|(Build.VERSION.SDK_INT>=23?PendingIntent.FLAG_IMMUTABLE:0));Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(c,CHANNEL_ID):new Notification.Builder(c);m.notify((int)(id&0x7fffffff),b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(message).setStyle(new Notification.BigTextStyle().bigText(message)).setContentIntent(p).setAutoCancel(true).build());}
+ private static final Object DELIVERY_LOCK=new Object();
+ private static final int ACTIVE_ALERT_LIMIT=40;
+ private static void reserveAlertSlot(NotificationManager m,int incomingId){
+  if(Build.VERSION.SDK_INT<23)return;
+  List<android.service.notification.StatusBarNotification> alerts=new ArrayList<>();
+  for(android.service.notification.StatusBarNotification n:m.getActiveNotifications()){
+   Notification notification=n.getNotification();
+   if(n.getId()==incomingId&&n.getTag()==null)return;
+   if(Build.VERSION.SDK_INT>=26&&!CHANNEL_ID.equals(notification.getChannelId()))continue;
+   if((notification.flags&(Notification.FLAG_FOREGROUND_SERVICE|Notification.FLAG_ONGOING_EVENT|Notification.FLAG_NO_CLEAR))!=0)continue;
+   if(Build.VERSION.SDK_INT<26)continue;
+   alerts.add(n);
+  }
+  alerts.sort(Comparator.comparingLong(android.service.notification.StatusBarNotification::getPostTime));
+  int remove=Math.max(0,alerts.size()-ACTIVE_ALERT_LIMIT+1);
+  for(int j=0;j<remove;j++){android.service.notification.StatusBarNotification n=alerts.get(j);m.cancel(n.getTag(),n.getId());}
+  if(remove>0)android.util.Log.i("NotificationCenter","Retired oldest tray alerts="+remove+"; SQLite history retained");
+ }
+ public void show(Context c,long id,String title,String message){if(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return;NotificationManager m=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);if(m==null)return;Intent i=new Intent(c,MainActivity.class);i.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);PendingIntent p=PendingIntent.getActivity(c,(int)id,i,PendingIntent.FLAG_UPDATE_CURRENT|(Build.VERSION.SDK_INT>=23?PendingIntent.FLAG_IMMUTABLE:0));Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(c,CHANNEL_ID):new Notification.Builder(c);synchronized(DELIVERY_LOCK){reserveAlertSlot(m,(int)(id&0x7fffffff));m.notify((int)(id&0x7fffffff),b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(message).setStyle(new Notification.BigTextStyle().bigText(message)).setContentIntent(p).setAutoCancel(true).build());}}
  public List<Item> recent(int limit){List<Item>x=new ArrayList<>();Cursor c=getReadableDatabase().query("notifications",new String[]{"_id","title","message","event_time","is_read"},null,null,null,null,"event_time DESC",Integer.toString(Math.max(1,Math.min(200,limit))));try{while(c.moveToNext())x.add(new Item(c.getLong(0),c.getLong(3),c.getString(1),c.getString(2),c.getInt(4)!=0));}finally{c.close();}return x;}
  public void markRead(long id){ContentValues v=new ContentValues();v.put("is_read",1);getWritableDatabase().update("notifications",v,"_id=?",new String[]{Long.toString(id)});}
  public void markAllRead(){ContentValues v=new ContentValues();v.put("is_read",1);getWritableDatabase().update("notifications",v,"is_read=0",null);}
