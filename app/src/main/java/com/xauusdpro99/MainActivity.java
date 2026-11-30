@@ -284,6 +284,14 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 if (isFinishing() || isDestroyed() || !latestSnapshots.isEmpty()) return;
                 latestSnapshots = java.util.Collections.unmodifiableMap(cached);
                 updateChartFromSnapshots();
+                CandleEngine.Snapshot historicalM1 = cached.get(CandleTimeframe.M1);
+                if (historicalM1 != null && !historicalM1.closed.isEmpty()) {
+                    Candle last = historicalM1.closed.get(historicalM1.closed.size()-1);
+                    marketJourneySummary.setText("MARKET JOURNEY — STALE HISTORIS"
+                            + "\nClose M1 terakhir: " + fmt(last.close)
+                            + "\nWaktu candle: " + DateFormat.getDateTimeInstance().format(new Date(last.closeTimeMs()))
+                            + "\nSkenario, arah dan target trading ditahan sampai data LIVE valid.");
+                }
                 android.util.Log.i("ChartCache", "Restored display-only native M1 closed="
                         + cached.get(CandleTimeframe.M1).closed.size());
             });
