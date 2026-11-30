@@ -600,9 +600,26 @@ public final class SixPageUiTest {
                 auditVoiceChoices(device);
                 auditSessionSettingsCancel(device);
                 auditBatterySettings(device);
+                auditMonitoringLog(device);
                 auditDialog(device,"RIWAYAT SUARA","Riwayat Suara (50 terakhir)","TUTUP");
             }
         }
+    }
+
+    private static void auditMonitoringLog(UiDevice device) {
+        String control="STATUS & LOG RECONNECT BACKGROUND";
+        String heading="Background Monitoring Status";
+        findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
+        assertTrue("Monitoring status dialog missing",device.wait(Until.hasObject(By.text(heading)),10000L));
+        UiObject2 message=device.wait(Until.findObject(By.res("android","message")),10000L);
+        assertTrue("Monitoring status message missing",message!=null);
+        String rendered=message.getText();
+        for(String label:new String[]{"SERVICE: ","CONNECTION: ","MONITOR: ","LAST TICK: ","HEARTBEAT: ","WORKMANAGER: ","BOOT: ","LOG RECONNECT:"}){
+            assertTrue("Monitoring status missing "+label,rendered!=null&&rendered.contains(label));
+        }
+        android.util.Log.i("SettingsUiAudit","Monitoring status and reconnect fields rendered; actual reconnect not asserted");
+        click(device,"TUTUP");
+        assertTrue("Monitoring status dialog did not close",device.wait(Until.gone(By.text(heading)),10000L));
     }
 
     private static void auditBatterySettings(UiDevice device) {
