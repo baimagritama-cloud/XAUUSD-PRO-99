@@ -757,6 +757,31 @@ public final class SixPageUiTest {
         input.setText("1441");
         click(device,"BATAL");
         assertTrue("Canceled cooldown changed preference",prefs.getInt("cooldown_minutes",5)==original);
+        // Exercise a real save, reopen, and restore through the same production UI.
+        int proposed=original==1440?1439:original+1;
+        String savedControl="COOLDOWN: "+proposed+" MENIT";
+        try {
+            findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
+            UiObject2 saveInput=device.wait(Until.findObject(By.clazz("android.widget.EditText")),10000L);
+            assertTrue("Cooldown save input missing",saveInput!=null);
+            saveInput.setText(Integer.toString(proposed));
+            click(device,"SIMPAN");
+            assertTrue("Cooldown save not persisted",prefs.getInt("cooldown_minutes",-1)==proposed);
+            findSettingsControl(device,By.pkg(PACKAGE).text(savedControl),savedControl).click();
+            UiObject2 reopened=device.wait(Until.findObject(By.clazz("android.widget.EditText")),10000L);
+            assertTrue("Saved cooldown not rendered",reopened!=null&&Integer.toString(proposed).equals(reopened.getText()));
+            click(device,"BATAL");
+        } finally {
+            if(device.hasObject(By.clazz("android.widget.EditText")))click(device,"BATAL");
+            String current="COOLDOWN: "+prefs.getInt("cooldown_minutes",5)+" MENIT";
+            findSettingsControl(device,By.pkg(PACKAGE).text(current),current).click();
+            UiObject2 restore=device.wait(Until.findObject(By.clazz("android.widget.EditText")),10000L);
+            assertTrue("Cooldown restore input missing",restore!=null);
+            restore.setText(Integer.toString(original));
+            click(device,"SIMPAN");
+            assertTrue("Cooldown restore failed",prefs.getInt("cooldown_minutes",-1)==original);
+        }
+        android.util.Log.i("SettingsUiAudit","Cooldown save, preference and reopen verified");
         int start=prefs.getInt("quiet_start",1320),end=prefs.getInt("quiet_end",420);
         boolean enabled=prefs.getBoolean("quiet_enabled",false);
         String quiet="QUIET HOURS: "+(enabled?"AKTIF":"NONAKTIF");

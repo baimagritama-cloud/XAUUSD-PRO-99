@@ -364,3 +364,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Session settings save gate
 - Build 46506552414 and UI 46506552507 SUCCESS at a4446468; job 142158251760 all steps passed, log confirms 18 screenshots (6 per layout) and successful instrumentation. Artifact 15421299027 (11312373 bytes) listed, ZIP not inspected. Monitoring dialog assertions included; actual reconnect remains open.
 - Extend session cancellation test with actual SIMPAN, preference presence/value and dialog reopen checks, restoring original Sydney preference in finally. Disable-only exercise avoids enabling previously disabled alerts; if initially disabled, save verifies persistence but not a changed value. No production or market data changes. CI pending.
+
+## Cooldown save and reopen gate
+- UI 46514893548 SUCCESS at f650cf0e; job 142187706442 confirms 18 screenshots and successful instrumentation and monitoring integration. Artifact 15426042828 (12392858 bytes) listed, ZIP not inspected. Session save scenario included; actual changed value and acoustic output not independently established.
+- Existing cooldown test checks cancellation only. Add real changed-value SIMPAN, SharedPreferences readback, dialog reopen and restoration through production UI. No production changes or synthetic market data. CI pending; process restart persistence and quiet-hours picker remain open.
