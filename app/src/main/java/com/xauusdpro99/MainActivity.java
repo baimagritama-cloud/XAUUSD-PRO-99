@@ -239,6 +239,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         notificationPage.addView(text("LOG KONEKSI",15,0xFFFFFFFF),matchWrap());notificationPage.addView(log,matchWrap());addScrollPage(notificationPage);
         showPage(0);
         setContentView(root);
+        restoreChartHistoryOnCreate();
         requestNotificationPermission();
         if(backgroundMonitoring){
             try{
@@ -260,6 +261,34 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if(!calendarEndpoint.trim().isEmpty()) fetchEconomicCalendar();
     }
 
+
+    // Read-only cached display, independent of the foreground service's network ownership.
+    private void restoreChartHistoryOnCreate() {
+        new Thread(() -> {
+            long now = System.currentTimeMillis();
+            java.util.EnumMap<CandleTimeframe, CandleEngine.Snapshot> cached =
+                    new java.util.EnumMap<>(CandleTimeframe.class);
+            try (com.xauusdpro99.data.candle.CandleStore store =
+                         new com.xauusdpro99.data.candle.CandleStore(getApplicationContext())) {
+                for (CandleTimeframe tf : CandleTimeframe.values()) {
+                    if (!tf.nativeSupported) continue;
+                    CandleEngine local = new CandleEngine(tf);
+                    local.restoreNativeHistory(store.loadNative(tf, CandleEngine.RETAIN_CLOSED, now), now);
+                    cached.put(tf, local.snapshot(now));
+                }
+            } catch (Exception error) {
+                android.util.Log.w("ChartCache", "SQLite display restore failed", error);
+                return;
+            }
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || !latestSnapshots.isEmpty()) return;
+                latestSnapshots = java.util.Collections.unmodifiableMap(cached);
+                updateChartFromSnapshots();
+                android.util.Log.i("ChartCache", "Restored display-only native M1 closed="
+                        + cached.get(CandleTimeframe.M1).closed.size());
+            });
+        }, "chart-cache-restore").start();
+    }
 
     private LinearLayout scrollPage(){LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(8,8,8,20);return content;}
     private void addPage(View page){appPages.add(page);pageHost.addView(page,new LinearLayout.LayoutParams(-1,-1));}
