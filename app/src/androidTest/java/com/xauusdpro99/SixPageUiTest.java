@@ -587,7 +587,30 @@ public final class SixPageUiTest {
         java.util.regex.Matcher rows = java.util.regex.Pattern.compile(
                 "(?m)^(BUY|SELL) \\| SCORE (\\d+)/100 \\| ([A-Z_]+) \\| ENGINE ([A-Z_]+) \\| FREQUENCY (PUBLISHED|BLOCKED)").matcher(value);
         int count = 0;
+        java.util.List<Integer> starts = new java.util.ArrayList<>();
+        while (rows.find()) starts.add(rows.start());
+        rows.reset();
         while (rows.find()) {
+            int end = count + 1 < starts.size() ? starts.get(count + 1) : value.length();
+            String block = value.substring(rows.end(), end);
+            java.util.regex.Matcher components = java.util.regex.Pattern.compile(
+                    "(?m)^(Candle Pattern|Supply/Demand \\+ S/R|Konfirmasi indikator|Market Structure|Multi-timeframe alignment|Entry Confirmation): (\\d+)/(\\d+) —").matcher(block);
+            java.util.Map<String,Integer> weights = new java.util.HashMap<>();
+            weights.put("Candle Pattern",20); weights.put("Supply/Demand + S/R",25);
+            weights.put("Konfirmasi indikator",20); weights.put("Market Structure",15);
+            weights.put("Multi-timeframe alignment",15); weights.put("Entry Confirmation",5);
+            int sum = 0;
+            while (components.find()) {
+                Integer weight = weights.remove(components.group(1));
+                assertTrue("Unexpected or duplicate score component", weight != null);
+                int points = Integer.parseInt(components.group(2));
+                org.junit.Assert.assertEquals("Component weight mismatch", weight.intValue(), Integer.parseInt(components.group(3)));
+                assertTrue("Component points outside weight", points >= 0 && points <= weight);
+                sum += points;
+            }
+            assertTrue("Missing score components", weights.isEmpty());
+            org.junit.Assert.assertEquals("Component sum mismatch", Integer.parseInt(rows.group(2)), sum);
+            android.util.Log.i("SignalUiAudit", "Component sum verified: " + sum);
             int score = Integer.parseInt(rows.group(2));
             String expected = score >= 85 ? "HIGH_QUALITY" : score >= 70 ? "MODERATE_QUALITY"
                     : score >= 57 ? "EARLY_LOWER_QUALITY" : "NO_TRADE";

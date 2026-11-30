@@ -286,3 +286,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Signal scoring rendered integration gate
 - HEAD 15f911fe: Build 46361781356 and UI 46361781412 SUCCESS. Job 141658336207 log contains six OK (1 test) results and BUILD SUCCESSFUL. Existing page capture only asserts a generic SIGNAL anchor, not score/category/publication consistency.
 - Add independent assertion on actual rendered score rows: range, exact category thresholds, published minimum 57 and directional engine approval. Missing evaluated summary is logged NOT_VERIFIED, not evidence of a passed live score gate. No fake market feed, no engine changes. Component sum and observed HIGH/NO_TRADE coverage remain open. CI pending.
+
+## Rendered score evidence and component sum gate
+- Build 46373026804 and UI 46373026799 SUCCESS at 324e0d25; job 141694034358 has six OK (1 test). Artifact 15355423988 downloaded, SHA-256 8cb8a0b09f4da0effdb9e772c61cd56c322b856933e4adf5f5ef62ad295ac5b7 verified; 18 PNG and 18 UI XML. SignalUiAudit confirms landscape BUY 71 SELL 81, portrait BUY 70 SELL 83, all MODERATE_QUALITY, WAIT/BLOCKED. XML component sums match 71,81,70,83. Compact XML actual M1 close 3663.80, 300 closed, STALE and NO TRADE, risk withheld; evaluated score NOT_VERIFIED. Capacity 2103/3600, deficit 1497. HIGH and evaluated NO_TRADE not observed; full visual acceptance open.
+- Extend existing rendered audit to require all six unique weighted components, exact weights, bounded points and sum equal to total. No engine changes or injected market data. CI pending.
