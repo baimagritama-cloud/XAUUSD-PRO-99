@@ -596,8 +596,35 @@ public final class SixPageUiTest {
                 click(device,"BATAL");
                 android.util.Log.i("SettingsUiAudit","Alert type cancel rollback verified");
                 auditCooldownAndQuietSettings(device);
+                auditNotificationHistory(device);
                 auditDialog(device,"RIWAYAT SUARA","Riwayat Suara (50 terakhir)","TUTUP");
             }
+        }
+    }
+
+    private static void auditNotificationHistory(UiDevice device) throws Exception {
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        com.xauusdpro99.notification.NotificationCenter history=new com.xauusdpro99.notification.NotificationCenter(context);
+        String title="UI TEST ONLY — history "+System.nanoTime();
+        long id=history.record(title,"Local read-state test; not a market alert",System.currentTimeMillis());
+        assertTrue("History test record insert failed",id>0);
+        try{
+            findSettingsControl(device,By.pkg(PACKAGE).text("RIWAYAT NOTIFIKASI"),"RIWAYAT NOTIFIKASI").click();
+            assertTrue("History dialog missing",device.wait(Until.hasObject(By.text("Pilih item untuk tandai dibaca")),10000L));
+            UiObject2 item=device.wait(Until.findObject(By.textContains(title)),10000L);
+            assertTrue("History record not rendered",item!=null&&item.getText().startsWith("BARU"));
+            item.click();
+            assertTrue("Read state not rendered",device.wait(Until.hasObject(By.text(java.util.regex.Pattern.compile("(?s)^DIBACA.*"+java.util.regex.Pattern.quote(title)+".*"))),10000L));
+            click(device,"TUTUP");
+            history.close();
+            history=new com.xauusdpro99.notification.NotificationCenter(context);
+            boolean persisted=false;
+            for(com.xauusdpro99.notification.NotificationCenter.Item row:history.recent(50))if(row.id==id)persisted=row.read;
+            assertTrue("History read state not persisted after reopen",persisted);
+            android.util.Log.i("SettingsUiAudit","Notification history single read and SQLite reopen verified");
+        }finally{
+            history.getWritableDatabase().delete("notifications","_id=?",new String[]{Long.toString(id)});
+            history.close();
         }
     }
 

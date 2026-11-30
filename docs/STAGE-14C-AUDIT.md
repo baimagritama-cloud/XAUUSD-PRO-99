@@ -332,3 +332,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 
 ## Bounded gesture search without ambiguous scroll return
 - UI 46435913027 FAILURE, job 141907730357 step 9, PILIH JENIS ALERT not reachable, foreground com.xauusdpro99; Build 46435912858 SUCCESS. Earlier failures at cooldown and quiet toggle suggest shared navigation instability. AndroidX UiObject2.scroll implementation can return false when no scroll event received, not just at end (AndroidX source e.g. dd97834aa54671ee1f36d65fa46668b4ffeb57e8). Prior helper breaks immediately on false. Use actual ScrollView visible bounds to send bounded gestures in both directions, log each attempt, retain visible control and functional assertions and failure evidence. This removes premature termination; definitive emulator root cause still unverified. CI pending.
+
+## Notification history UI and persistence
+- Build 46437836206 and UI 46437836184 SUCCESS at 5580b765; job 141914501499 stages 1–4 passed, artifact 15389760690 listed, ZIP not inspected. Cooldown cancel and quiet toggle scenarios passed CI; full picker cancel and persistence remain open.
+- Add isolated UI history record explicitly labeled TEST ONLY, no Android notification delivery or market data injection. Verify unread rendering, tap to mark read, refreshed read label and persisted state after SQLite reopen; delete only test record in finally. Mark-all and empty-history scenarios remain open. CI pending.
