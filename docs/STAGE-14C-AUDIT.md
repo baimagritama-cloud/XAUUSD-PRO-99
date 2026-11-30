@@ -348,3 +348,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Session settings cancel UI gate
 - Build 46459501999 and UI 46459501960 SUCCESS at f0f0b85f; job 141991527144 confirms stages 1–4 and eighteen screenshots. Artifact 15397709411 listed, ZIP not inspected. Voice dialog availability/close scenario included in passing instrumentation; actual voice selection and acoustic output remain open.
 - MainActivity session settings uses local staged boolean array, writes only on SIMPAN. Existing session delivery tests do not cover dialog cancellation. Add actual Sydney checkbox toggle, cancel, reopen and original-state assertion, without changing session preferences or market data. Save/persistence and verified holiday schedule remain open. CI pending.
+
+## SDK system image download failure (2026-12-01 WIB)
+- HEAD a549b8ff: Build 46472006951 SUCCESS; UI 46472006931 FAILURE, job 142036070646 step 9. Log at 17:21:21 UTC: Google APIs Intel x86_64 Atom System Image preparation failed: Error on ZipFile unknown archive. Emulator teardown connection refused because boot never began. No session assertions reached. Artifact 15403827016 (10055 bytes) listed, ZIP not inspected.
+- Add bounded SDK image installation preflight with three attempts, backoff, system.img/package.xml presence checks and retained diagnostic log. Same API 34/google_apis/x86_64, no test bypass, no production changes. Upstream archive corruption cause unknown; retry mitigates transient installation failure, not guaranteed repair. CI pending.
