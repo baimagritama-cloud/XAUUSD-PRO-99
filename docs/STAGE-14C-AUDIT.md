@@ -316,3 +316,6 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Remaining UI control audit
 - Build 46420473893 and UI 46420473865 SUCCESS at a9c02980. Job 141854018492 confirms stages 1–4 passed and both TTS requests accepted; artifact 15380111059 listed. Acoustic gender and independent saturation test remain open; ZIP details require independent verification.
 - Existing UI coverage exercises chart controls, navigation, refresh calendar and voice toggle, but not calendar source, alert type or voice history dialogs. Add landscape open/close assertions with bounded scrolling, no changes to credentials or alert preferences. CI pending. Other controls remain open.
+
+## Alert settings cancel semantics
+- At f26ef1cb, Build 46427791824 SUCCESS, UI 46427791800 in progress. MainActivity alert multi-choice listener directly mutates enabledAlertTypes before Save, so Cancel leaks changes into runtime alert policy and later saves. Stage selections in dialog-local checked array and apply only on Save. Add UI toggle/cancel/reopen regression assertion without changing persistent settings. CI pending.

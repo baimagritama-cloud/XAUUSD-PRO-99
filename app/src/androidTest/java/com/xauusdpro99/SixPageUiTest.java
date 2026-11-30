@@ -581,6 +581,20 @@ public final class SixPageUiTest {
             }
             if (exerciseControls && orientation.equals("landscape") && page.equals("NOTIFICATIONS")) {
                 auditDialog(device,"PILIH JENIS ALERT","Jenis alert aktif","BATAL");
+                click(device,"PILIH JENIS ALERT");
+                String first=com.xauusdpro99.data.alert.MarketAlertEngine.Type.values()[0].name();
+                UiObject2 option=waitForText(device,first,10000L);
+                assertTrue("Alert option missing",option!=null);
+                boolean original=option.isChecked();
+                option.click();
+                option=waitForText(device,first,10000L);
+                assertTrue("Alert option did not toggle",option!=null&&option.isChecked()!=original);
+                click(device,"BATAL");
+                click(device,"PILIH JENIS ALERT");
+                option=waitForText(device,first,10000L);
+                assertTrue("Canceled alert change leaked into active settings",option!=null&&option.isChecked()==original);
+                click(device,"BATAL");
+                android.util.Log.i("SettingsUiAudit","Alert type cancel rollback verified");
                 auditDialog(device,"RIWAYAT SUARA","Riwayat Suara (50 terakhir)","TUTUP");
             }
         }
