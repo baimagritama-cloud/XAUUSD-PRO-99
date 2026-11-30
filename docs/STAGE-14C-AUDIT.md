@@ -340,3 +340,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Notification history mark-all gate
 - Build 46444932782 and UI 46444932774 SUCCESS at 1d82b510; job 141939700633 confirms stages 1–4 and 18 screenshot capture. Artifact 15393356410 listed, ZIP not inspected. Single-read test included in passing instrumentation; dedicated log line not present in fetched job log.
 - Extend history test to exercise actual TANDAI SEMUA DIBACA button on isolated emulator, assert dialog closure and two additional local test records persisted as read after database reopen; clean up test rows. No market feed injection or production change. Empty-history, remaining controls and historical capacity gates remain open. CI pending.
+
+## Voice choice dialog availability and cancellation
+- Build 46452988296 and UI 46452988184 SUCCESS at f1e24252; job 141968245144 confirms stages 1–4, six OK (1 test), eighteen screenshot capture. Mark-all persistence assertions included in passing instrumentation; artifact 15395578510 listed, ZIP not inspected. Empty-history scenario remains open.
+- MainActivity voice choice previously returned only a transient Toast when TTS unavailable and had no explicit close button when available. Provide persistent unavailable dialog and explicit TUTUP in both states; add actual UI open/list-or-unavailable/close assertions. No change to voice selection policy, market data or background service. Actual selection, persistence and audible female Indonesian speech remain unverified. CI pending.

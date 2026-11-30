@@ -597,9 +597,23 @@ public final class SixPageUiTest {
                 android.util.Log.i("SettingsUiAudit","Alert type cancel rollback verified");
                 auditCooldownAndQuietSettings(device);
                 auditNotificationHistory(device);
+                auditVoiceChoices(device);
                 auditDialog(device,"RIWAYAT SUARA","Riwayat Suara (50 terakhir)","TUTUP");
             }
         }
+    }
+
+    private static void auditVoiceChoices(UiDevice device) {
+        findSettingsControl(device,By.pkg(PACKAGE).text("PILIH SUARA"),"PILIH SUARA").click();
+        assertTrue("Voice choices dialog missing",device.wait(Until.hasObject(By.text("Pilih suara perangkat")),10000L));
+        boolean unavailable=device.hasObject(By.text("Daftar suara TTS belum tersedia"));
+        if(!unavailable){
+            UiObject2 list=device.wait(Until.findObject(By.clazz("android.widget.ListView")),10000L);
+            assertTrue("Voice list empty",list!=null&&!list.getChildren().isEmpty());
+        }
+        android.util.Log.i("SettingsUiAudit","Voice choices dialog: "+(unavailable?"TTS_UNAVAILABLE":"VOICE_LIST_PRESENT"));
+        click(device,"TUTUP");
+        assertTrue("Voice choices dialog did not close",device.wait(Until.gone(By.text("Pilih suara perangkat")),10000L));
     }
 
     private static void auditNotificationHistory(UiDevice device) throws Exception {
