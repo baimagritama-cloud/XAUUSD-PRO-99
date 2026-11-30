@@ -819,6 +819,84 @@ public final class SixPageUiTest {
         assertTrue("Quiet end picker not dismissed",device.wait(Until.gone(By.res("android","timePicker")),10000L));
         assertQuietPreferences(prefs,start,end,enabled);
         android.util.Log.i("SettingsUiAudit","Quiet start/end picker cancellation verified; unchanged times="+start+"/"+end);
+        // Exercise actual changed values using the platform keyboard-mode picker.
+        int proposedStart=(start+60)%1440, proposedEnd=(end+60)%1440;
+        Throwable primary=null;
+        try {
+            findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
+            setQuietPickerTime(device,proposedStart);
+            confirmQuietPicker(device);
+            setQuietPickerTime(device,proposedEnd);
+            device.pressBack();
+            assertTrue("Changed end picker not dismissed",device.wait(Until.gone(By.res("android","timePicker")),10000L));
+            assertQuietPreferences(prefs,start,end,enabled);
+            saveQuietTimes(device,control,proposedStart,proposedEnd);
+            assertQuietPreferences(prefs,proposedStart,proposedEnd,enabled);
+            findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
+            assertQuietPickerTime(device,proposedStart);
+            confirmQuietPicker(device);
+            assertQuietPickerTime(device,proposedEnd);
+            device.pressBack();
+            assertTrue("Quiet reopen picker not dismissed",device.wait(Until.gone(By.res("android","timePicker")),10000L));
+            assertQuietPreferences(prefs,proposedStart,proposedEnd,enabled);
+        } catch(Exception | AssertionError failure) {
+            primary=failure;
+            throw failure;
+        } finally {
+            try {
+                if(device.hasObject(By.res("android","timePicker"))) {
+                    device.pressBack();
+                    assertTrue("Quiet cleanup picker not dismissed",device.wait(Until.gone(By.res("android","timePicker")),10000L));
+                }
+                if(prefs.getInt("quiet_start",1320)!=start || prefs.getInt("quiet_end",420)!=end)
+                    saveQuietTimes(device,control,start,end);
+                assertQuietPreferences(prefs,start,end,enabled);
+            } catch(Exception | AssertionError cleanup) {
+                if(primary!=null)primary.addSuppressed(cleanup);else throw cleanup;
+            }
+        }
+        android.util.Log.i("SettingsUiAudit","Quiet changed-value cancellation, save, reopen and restoration verified");
+    }
+
+    private static void confirmQuietPicker(UiDevice device) {
+        UiObject2 positive=device.wait(Until.findObject(By.res("android","button1")),10000L);
+        assertTrue("Quiet picker confirmation missing",positive!=null);
+        positive.click();
+        device.waitForIdle();
+    }
+
+    private static void openQuietKeyboard(UiDevice device) {
+        assertTrue("Quiet picker missing",device.wait(Until.hasObject(By.res("android","timePicker")),10000L));
+        if(!device.hasObject(By.res("android","input_hour"))) {
+            UiObject2 toggle=device.wait(Until.findObject(By.res("android","toggle_mode")),10000L);
+            assertTrue("Quiet keyboard mode toggle missing",toggle!=null);
+            toggle.click();
+        }
+        assertTrue("Quiet hour field missing",device.wait(Until.hasObject(By.res("android","input_hour")),10000L));
+        assertTrue("Quiet minute field missing",device.wait(Until.hasObject(By.res("android","input_minute")),10000L));
+    }
+
+    private static void setQuietPickerTime(UiDevice device,int minuteOfDay) {
+        openQuietKeyboard(device);
+        device.findObject(By.res("android","input_hour")).setText(String.format(java.util.Locale.US,"%02d",minuteOfDay/60));
+        device.findObject(By.res("android","input_minute")).setText(String.format(java.util.Locale.US,"%02d",minuteOfDay%60));
+        assertQuietPickerTime(device,minuteOfDay);
+    }
+
+    private static void assertQuietPickerTime(UiDevice device,int minuteOfDay) {
+        openQuietKeyboard(device);
+        String hour=device.findObject(By.res("android","input_hour")).getText();
+        String minute=device.findObject(By.res("android","input_minute")).getText();
+        assertTrue("Quiet picker value mismatch: "+hour+":"+minute,Integer.parseInt(hour)==minuteOfDay/60&&Integer.parseInt(minute)==minuteOfDay%60);
+    }
+
+    private static void saveQuietTimes(UiDevice device,String control,int start,int end) {
+        findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
+        setQuietPickerTime(device,start);
+        confirmQuietPicker(device);
+        setQuietPickerTime(device,end);
+        confirmQuietPicker(device);
+        assertTrue("Quiet save picker not dismissed",device.wait(Until.gone(By.res("android","timePicker")),10000L));
     }
 
     private static void assertQuietPreferences(android.content.SharedPreferences prefs,int start,int end,boolean enabled) {

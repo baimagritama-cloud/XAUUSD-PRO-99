@@ -376,3 +376,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Quiet-hours picker cancellation gate
 - UI 46528786749 SUCCESS at 87dc6c13, job 142236844203 confirms six OK (1 test), 18 screenshots, monitoring, notification and SQLite reopen/offline freshness stages passed. Artifact 15431141999 (10827588 bytes) listed, ZIP not inspected. Cooldown save/restore assertions passed as part of landscape instrumentation; individual diagnostic lines not available in job log.
 - Add actual start picker cancellation and end picker cancellation after start confirmation, verify both stored times and enabled flag unchanged. No production change, no synthetic data, no modification to active quiet schedule. This initial gate does not change the selected time; changed-value save and cancellation remain separate coverage. CI pending.
+
+## Quiet-hours changed-value gate
+- Build 46535256032 and UI 46535255912 SUCCESS at 66ccdb44; job 142259364950 confirms 18 screenshots and stages 1–4 passed; artifact 15434377676 (11835210 bytes) listed, ZIP not inspected. Cancellation assertions passed within landscape suite.
+- Add actual changed start/end values via Android keyboard-mode TimePicker, cancel after changed selections, verify preferences unchanged, save both values, reopen and verify displayed values, restore original schedule in finally preserving primary failure. Platform resource selectors require CI verification; process restart persistence remains open. No production changes or synthetic data.
