@@ -282,3 +282,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Signal Center historical recovery
 - Journey commit a6d38b87: Build 46357193826 and UI 46357193792 SUCCESS; artifact 15349456398 listed, contents not yet verified. Full LIVE Journey gate remains open.
 - Code audit: SQLite display recovery populated chart and Journey but left Signal Center and Entry/Risk at generic waiting text. Add actual M1 close, count and candle timestamp, explicit STALE and NO TRADE with unevaluated score (not zero), threshold 57 and hard gates; withhold BUY/SELL and all risk targets. No scoring or trading logic change. CI and visual evidence pending.
+
+## Signal scoring rendered integration gate
+- HEAD 15f911fe: Build 46361781356 and UI 46361781412 SUCCESS. Job 141658336207 log contains six OK (1 test) results and BUILD SUCCESSFUL. Existing page capture only asserts a generic SIGNAL anchor, not score/category/publication consistency.
+- Add independent assertion on actual rendered score rows: range, exact category thresholds, published minimum 57 and directional engine approval. Missing evaluated summary is logged NOT_VERIFIED, not evidence of a passed live score gate. No fake market feed, no engine changes. Component sum and observed HIGH/NO_TRADE coverage remain open. CI pending.

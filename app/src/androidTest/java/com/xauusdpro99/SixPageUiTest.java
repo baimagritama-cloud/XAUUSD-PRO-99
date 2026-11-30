@@ -556,6 +556,7 @@ public final class SixPageUiTest {
                     + "; foreground=" + device.getCurrentPackageName()
                     + "; expected text contains=" + anchor);
             }
+            if (page.equals("SIGNAL CENTER")) auditRenderedScores(device);
             if (exerciseControls && page.equals("NEWS")) click(device, "REFRESH ECONOMIC CALENDAR");
             else if (exerciseControls && page.equals("NOTIFICATIONS")) {
                 // Exercise both states, then leave voice enabled for acceptance screenshots.
@@ -573,6 +574,33 @@ public final class SixPageUiTest {
             assertTrue("Screenshot failed for " + page + " (" + orientation + ")",
                 device.takeScreenshot(screenshot));
         }
+    }
+
+    // Validate the actual rendered production evaluation, without injecting market data.
+    private static void auditRenderedScores(UiDevice device) {
+        UiObject2 summary = device.findObject(By.pkg(PACKAGE).textStartsWith("SIGNAL QUALITY"));
+        if (summary == null) {
+            android.util.Log.w("SignalUiAudit", "NOT_VERIFIED: evaluated score not visible");
+            return;
+        }
+        String value = summary.getText();
+        java.util.regex.Matcher rows = java.util.regex.Pattern.compile(
+                "(?m)^(BUY|SELL) \\| SCORE (\\d+)/100 \\| ([A-Z_]+) \\| ENGINE ([A-Z_]+) \\| FREQUENCY (PUBLISHED|BLOCKED)").matcher(value);
+        int count = 0;
+        while (rows.find()) {
+            int score = Integer.parseInt(rows.group(2));
+            String expected = score >= 85 ? "HIGH_QUALITY" : score >= 70 ? "MODERATE_QUALITY"
+                    : score >= 57 ? "EARLY_LOWER_QUALITY" : "NO_TRADE";
+            assertTrue("Score outside 0..100", score >= 0 && score <= 100);
+            org.junit.Assert.assertEquals("Rendered quality mismatch", expected, rows.group(3));
+            if ("PUBLISHED".equals(rows.group(5))) {
+                assertTrue("Published below minimum", score >= 57);
+                org.junit.Assert.assertEquals("Published without directional engine approval", rows.group(1), rows.group(4));
+            }
+            android.util.Log.i("SignalUiAudit", rows.group(0));
+            count++;
+        }
+        assertTrue("Evaluated summary contains no parseable score rows", count > 0);
     }
 
     private static void assertScreenshots(File output, String orientation) {
