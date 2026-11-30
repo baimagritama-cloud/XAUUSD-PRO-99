@@ -797,6 +797,34 @@ public final class SixPageUiTest {
         assertTrue("Quiet toggle did not restore",device.wait(Until.hasObject(By.text(quiet)),10000L));
         assertTrue("Quiet time changed during toggle",prefs.getInt("quiet_start",1320)==start&&prefs.getInt("quiet_end",420)==end);
         android.util.Log.i("SettingsUiAudit","Cooldown cancel and quiet toggle verified");
+        auditQuietTimePickers(device,prefs,start,end,enabled);
+    }
+
+    private static void auditQuietTimePickers(UiDevice device,android.content.SharedPreferences prefs,int start,int end,boolean enabled) throws Exception {
+        String control="ATUR JAM TENANG (DEFAULT 22:00–07:00)";
+        // First isolate cancellation without altering the active quiet-hours policy.
+        findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
+        assertTrue("Quiet start picker missing",device.wait(Until.hasObject(By.res("android","timePicker")),10000L));
+        device.pressBack();
+        assertTrue("Quiet start picker not dismissed",device.wait(Until.gone(By.res("android","timePicker")),10000L));
+        assertQuietPreferences(prefs,start,end,enabled);
+        findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
+        assertTrue("Quiet start picker missing on reopen",device.wait(Until.hasObject(By.res("android","timePicker")),10000L));
+        UiObject2 positive=device.wait(Until.findObject(By.res("android","button1")),10000L);
+        assertTrue("Quiet start confirmation missing",positive!=null);
+        positive.click();
+        device.waitForIdle();
+        assertTrue("Quiet end picker missing",device.wait(Until.hasObject(By.res("android","timePicker")),10000L));
+        device.pressBack();
+        assertTrue("Quiet end picker not dismissed",device.wait(Until.gone(By.res("android","timePicker")),10000L));
+        assertQuietPreferences(prefs,start,end,enabled);
+        android.util.Log.i("SettingsUiAudit","Quiet start/end picker cancellation verified; unchanged times="+start+"/"+end);
+    }
+
+    private static void assertQuietPreferences(android.content.SharedPreferences prefs,int start,int end,boolean enabled) {
+        assertTrue("Quiet start changed unexpectedly",prefs.getInt("quiet_start",1320)==start);
+        assertTrue("Quiet end changed unexpectedly",prefs.getInt("quiet_end",420)==end);
+        assertTrue("Quiet enabled changed unexpectedly",prefs.getBoolean("quiet_enabled",false)==enabled);
     }
 
     private static void saveCooldownThroughUi(UiDevice device, android.content.SharedPreferences prefs,int current,int desired) throws Exception {
