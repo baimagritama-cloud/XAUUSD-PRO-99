@@ -305,3 +305,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 
 ## Voice callback timing diagnostics
 - Build 46409543445 and UI 46409543418 SUCCESS at 49f50a2c; artifact 15373709669 listed. Code inspection confirms repeat scheduled from successful completion callback, but prior logs do not expose completion timing. Add monotonic callback and repeat-before-bell timing logs plus selected voice locale and metadata hint; acoustic gender remains unverified. No scheduling or trading policy change. CI pending.
+
+## Calendar notification regression during voice diagnostics
+- Build 46413488959 SUCCESS; UI 46413489178 FAILURE at fd389c74, job 141830156820 step 9. Job log confirms stage 1 screenshot capture and stage 2 Background Monitoring PASS; stage 3 calendarNotificationDeliveryAndVoiceSafety failed at SixPageUiTest.java:731 (Android notification not posted). Voice callback timing not reached. Artifact 15375289900 downloaded but contents not inspected due to runtime access error. Root cause of Android delivery failure not yet established.
+- Existing test polls only five seconds and does not distinguish permission, app-level blocking or channel blocking. Add explicit preconditions and bounded 15-second polling with diagnostic failure message; retain actual notification assertion. This is a diagnostic test change, not a proven production fix. No market data or trading policy changes. CI pending.

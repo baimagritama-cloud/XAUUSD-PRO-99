@@ -721,14 +721,21 @@ public final class SixPageUiTest {
         long id=center.recordAlert(title,"Instrumentation fixture; not live market data",now,now,0);
         assertTrue(id>0);
         try{
+            assertTrue("POST_NOTIFICATIONS permission missing",android.os.Build.VERSION.SDK_INT<33 || c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)==android.content.pm.PackageManager.PERMISSION_GRANTED);
+            assertTrue("App notifications disabled",nm.areNotificationsEnabled());
+            if(android.os.Build.VERSION.SDK_INT>=26){
+                android.app.NotificationChannel channel=nm.getNotificationChannel(com.xauusdpro99.notification.NotificationCenter.CHANNEL_ID);
+                assertTrue("Market alert channel missing",channel!=null);
+                assertTrue("Market alert channel blocked",channel.getImportance()!=android.app.NotificationManager.IMPORTANCE_NONE);
+            }
             center.show(c,id,title,"Instrumentation fixture; not live market data");
             boolean found=false;
-            for(int i=0;i<20&&!found;i++){
+            for(int i=0;i<60&&!found;i++){
                 for(android.service.notification.StatusBarNotification n:nm.getActiveNotifications())
                     if(n.getId()==(int)(id&0x7fffffff))found=true;
                 if(!found)Thread.sleep(250);
             }
-            assertTrue("Android notification not posted",found);
+            assertTrue("Android notification not posted within 15 seconds; active count="+nm.getActiveNotifications().length+", enabled="+nm.areNotificationsEnabled()+", expected id="+(int)(id&0x7fffffff),found);
             assertTrue("Duplicate alert was recorded",center.recordAlert(title,"duplicate",now,now,0)<0);
             long releaseTime=now+7200000L;
             String cpi=title+" — CPI — "+releaseTime;
