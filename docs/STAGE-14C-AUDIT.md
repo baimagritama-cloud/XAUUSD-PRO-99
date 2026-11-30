@@ -319,3 +319,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 
 ## Alert settings cancel semantics
 - At f26ef1cb, Build 46427791824 SUCCESS, UI 46427791800 in progress. MainActivity alert multi-choice listener directly mutates enabledAlertTypes before Save, so Cancel leaks changes into runtime alert policy and later saves. Stage selections in dialog-local checked array and apply only on Save. Add UI toggle/cancel/reopen regression assertion without changing persistent settings. CI pending.
+
+## Cooldown and quiet hours audit
+- Build 46428271179 and UI 46428271246 SUCCESS at 6481b41a; job 141880838843 stages 1–4 passed, artifact 15383803555 listed, ZIP not inspected. Previous UI 46427791800 SUCCESS.
+- Quiet hours start time was applied before end picker confirmation, leaking partial edits on cancel. Stage start locally and commit both times only on end confirmation. Add UI cooldown cancel and quiet toggle/restore assertions. Full time-picker cancel and persistence evidence still open. CI pending.

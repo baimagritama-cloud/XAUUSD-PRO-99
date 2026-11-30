@@ -595,9 +595,43 @@ public final class SixPageUiTest {
                 assertTrue("Canceled alert change leaked into active settings",option!=null&&option.isChecked()==original);
                 click(device,"BATAL");
                 android.util.Log.i("SettingsUiAudit","Alert type cancel rollback verified");
+                auditCooldownAndQuietSettings(device);
                 auditDialog(device,"RIWAYAT SUARA","Riwayat Suara (50 terakhir)","TUTUP");
             }
         }
+    }
+
+    private static void auditCooldownAndQuietSettings(UiDevice device) throws Exception {
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences prefs=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
+        int original=prefs.getInt("cooldown_minutes",5);
+        String control="COOLDOWN: "+original+" MENIT";
+        auditDialog(device,control,"Cooldown (menit, 0–1440)","BATAL");
+        click(device,control);
+        UiObject2 input=device.wait(Until.findObject(By.clazz("android.widget.EditText")),10000L);
+        assertTrue("Cooldown input missing",input!=null);
+        input.setText("1441");
+        click(device,"BATAL");
+        assertTrue("Canceled cooldown changed preference",prefs.getInt("cooldown_minutes",5)==original);
+        int start=prefs.getInt("quiet_start",1320),end=prefs.getInt("quiet_end",420);
+        boolean enabled=prefs.getBoolean("quiet_enabled",false);
+        String quiet="QUIET HOURS: "+(enabled?"AKTIF":"NONAKTIF");
+        UiObject2 toggle=null;
+        for(int i=0;i<15;i++){
+            toggle=device.findObject(By.text(quiet));
+            if(toggle!=null)break;
+            int w=device.getDisplayWidth(),h=device.getDisplayHeight();
+            device.swipe(w/2,h*85/100,w/2,h*40/100,20);
+            device.waitForIdle(1000L);
+        }
+        assertTrue("Quiet hours toggle not reachable: "+quiet,toggle!=null);
+        toggle.click();
+        String changed="QUIET HOURS: "+(!enabled?"AKTIF":"NONAKTIF");
+        assertTrue("Quiet toggle did not change",device.wait(Until.hasObject(By.text(changed)),10000L));
+        click(device,changed);
+        assertTrue("Quiet toggle did not restore",device.wait(Until.hasObject(By.text(quiet)),10000L));
+        assertTrue("Quiet time changed during toggle",prefs.getInt("quiet_start",1320)==start&&prefs.getInt("quiet_end",420)==end);
+        android.util.Log.i("SettingsUiAudit","Cooldown cancel and quiet toggle verified");
     }
 
     private static void auditDialog(UiDevice device,String control,String heading,String close) {
