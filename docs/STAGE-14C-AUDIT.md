@@ -336,3 +336,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Notification history UI and persistence
 - Build 46437836206 and UI 46437836184 SUCCESS at 5580b765; job 141914501499 stages 1–4 passed, artifact 15389760690 listed, ZIP not inspected. Cooldown cancel and quiet toggle scenarios passed CI; full picker cancel and persistence remain open.
 - Add isolated UI history record explicitly labeled TEST ONLY, no Android notification delivery or market data injection. Verify unread rendering, tap to mark read, refreshed read label and persisted state after SQLite reopen; delete only test record in finally. Mark-all and empty-history scenarios remain open. CI pending.
+
+## Notification history mark-all gate
+- Build 46444932782 and UI 46444932774 SUCCESS at 1d82b510; job 141939700633 confirms stages 1–4 and 18 screenshot capture. Artifact 15393356410 listed, ZIP not inspected. Single-read test included in passing instrumentation; dedicated log line not present in fetched job log.
+- Extend history test to exercise actual TANDAI SEMUA DIBACA button on isolated emulator, assert dialog closure and two additional local test records persisted as read after database reopen; clean up test rows. No market feed injection or production change. Empty-history, remaining controls and historical capacity gates remain open. CI pending.

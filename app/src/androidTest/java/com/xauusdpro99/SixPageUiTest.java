@@ -622,6 +622,27 @@ public final class SixPageUiTest {
             for(com.xauusdpro99.notification.NotificationCenter.Item row:history.recent(50))if(row.id==id)persisted=row.read;
             assertTrue("History read state not persisted after reopen",persisted);
             android.util.Log.i("SettingsUiAudit","Notification history single read and SQLite reopen verified");
+            // Exercise mark-all on the isolated emulator database, never on a user's device.
+            long second=history.record(title+" second","Local history test",System.currentTimeMillis());
+            long third=history.record(title+" third","Local history test",System.currentTimeMillis());
+            try {
+                assertTrue("Additional history inserts failed",second>0&&third>0);
+                findSettingsControl(device,By.pkg(PACKAGE).text("RIWAYAT NOTIFIKASI"),"RIWAYAT NOTIFIKASI").click();
+                assertTrue("History mark-all dialog missing",device.wait(Until.hasObject(By.text("TANDAI SEMUA DIBACA")),10000L));
+                click(device,"TANDAI SEMUA DIBACA");
+                assertTrue("Mark-all dialog did not close",device.wait(Until.gone(By.text("TANDAI SEMUA DIBACA")),10000L));
+                history.close();
+                history=new com.xauusdpro99.notification.NotificationCenter(context);
+                boolean secondRead=false,thirdRead=false;
+                for(com.xauusdpro99.notification.NotificationCenter.Item row:history.recent(50)){
+                    if(row.id==second)secondRead=row.read;
+                    if(row.id==third)thirdRead=row.read;
+                }
+                assertTrue("Mark-all read state not persisted",secondRead&&thirdRead);
+                android.util.Log.i("SettingsUiAudit","Notification history mark-all persisted");
+            } finally {
+                history.getWritableDatabase().delete("notifications","_id=? OR _id=?",new String[]{Long.toString(second),Long.toString(third)});
+            }
         }finally{
             history.getWritableDatabase().delete("notifications","_id=?",new String[]{Long.toString(id)});
             history.close();
