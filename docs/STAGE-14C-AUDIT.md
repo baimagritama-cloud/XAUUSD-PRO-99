@@ -329,3 +329,6 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 
 ## Shared settings control navigation
 - Build 46433015801 SUCCESS; UI 46433015713 FAILURE at 83ee6598, job 141897473194 step 9: Settings control not reachable: COOLDOWN: 5 MENIT. Prior quiet-specific fix never reached. Artifact 15386836899 listed, not inspected. Consolidate dialog and quiet control lookup into bounded bidirectional ScrollView navigation, inspect visible bounds, capture PNG/XML for any missing control. No assertion removed and no production changes. CI pending; root cause not yet proved.
+
+## Bounded gesture search without ambiguous scroll return
+- UI 46435913027 FAILURE, job 141907730357 step 9, PILIH JENIS ALERT not reachable, foreground com.xauusdpro99; Build 46435912858 SUCCESS. Earlier failures at cooldown and quiet toggle suggest shared navigation instability. AndroidX UiObject2.scroll implementation can return false when no scroll event received, not just at end (AndroidX source e.g. dd97834aa54671ee1f36d65fa46668b4ffeb57e8). Prior helper breaks immediately on false. Use actual ScrollView visible bounds to send bounded gestures in both directions, log each attempt, retain visible control and functional assertions and failure evidence. This removes premature termination; definitive emulator root cause still unverified. CI pending.
