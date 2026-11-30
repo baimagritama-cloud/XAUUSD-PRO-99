@@ -599,9 +599,32 @@ public final class SixPageUiTest {
                 auditNotificationHistory(device);
                 auditVoiceChoices(device);
                 auditSessionSettingsCancel(device);
+                auditBatterySettings(device);
                 auditDialog(device,"RIWAYAT SUARA","Riwayat Suara (50 terakhir)","TUTUP");
             }
         }
+    }
+
+    private static void auditBatterySettings(UiDevice device) {
+        String control="PENGATURAN OPTIMASI BATERAI";
+        String heading="Optimasi baterai Android";
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.os.PowerManager pm=(android.os.PowerManager)context.getSystemService(Context.POWER_SERVICE);
+        boolean exempt=android.os.Build.VERSION.SDK_INT<23||pm!=null&&pm.isIgnoringBatteryOptimizations(PACKAGE);
+        findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
+        assertTrue("Battery dialog missing",device.wait(Until.hasObject(By.text(heading)),10000L));
+        String expected=exempt?"Aplikasi saat ini dikecualikan":"Aplikasi mungkin dibatasi Doze";
+        assertTrue("Battery exemption explanation mismatches OS",device.wait(Until.hasObject(By.textContains(expected)),10000L));
+        click(device,"TUTUP");
+        assertTrue("Battery dialog did not close",device.wait(Until.gone(By.text(heading)),10000L));
+        findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
+        assertTrue("Battery dialog did not reopen",device.wait(Until.hasObject(By.text(heading)),10000L));
+        click(device,"BUKA PENGATURAN");
+        assertTrue("Android Settings not opened",device.wait(Until.hasObject(By.pkg("com.android.settings").depth(0)),15000L));
+        device.pressBack();
+        assertTrue("App not restored from Android Settings",device.wait(Until.hasObject(By.pkg(PACKAGE).depth(0)),15000L));
+        assertTrue("Battery exemption unexpectedly changed",exempt==(android.os.Build.VERSION.SDK_INT<23||pm!=null&&pm.isIgnoringBatteryOptimizations(PACKAGE)));
+        android.util.Log.i("SettingsUiAudit","Battery explanation, system settings navigation and unchanged exemption verified");
     }
 
     private static void auditSessionSettingsCancel(UiDevice device) {
