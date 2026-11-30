@@ -323,3 +323,6 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Cooldown and quiet hours audit
 - Build 46428271179 and UI 46428271246 SUCCESS at 6481b41a; job 141880838843 stages 1–4 passed, artifact 15383803555 listed, ZIP not inspected. Previous UI 46427791800 SUCCESS.
 - Quiet hours start time was applied before end picker confirmation, leaking partial edits on cancel. Stage start locally and commit both times only on end confirmation. Add UI cooldown cancel and quiet toggle/restore assertions. Full time-picker cancel and persistence evidence still open. CI pending.
+
+## Quiet hours UI reachability failure
+- UI 46431485943 failed in job 141892137174 step 9: Quiet hours toggle not reachable: QUIET HOURS: NONAKTIF. Build/instrumentation compilation step succeeded. Artifact 15386680317 listed; contents not inspected. Prior search used one-direction screen-coordinate swipes and exact state text; cannot distinguish unreachable widget from state mismatch. Replace with bounded bidirectional scroll on actual app ScrollView, stable text prefix, explicit preference/text equality assertion, and failure PNG/XML. Keep actual click and restore assertions; production quiet-hours atomic fix unchanged. Root cause not yet confirmed; CI pending.

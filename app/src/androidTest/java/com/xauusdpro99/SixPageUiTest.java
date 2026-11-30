@@ -616,15 +616,28 @@ public final class SixPageUiTest {
         int start=prefs.getInt("quiet_start",1320),end=prefs.getInt("quiet_end",420);
         boolean enabled=prefs.getBoolean("quiet_enabled",false);
         String quiet="QUIET HOURS: "+(enabled?"AKTIF":"NONAKTIF");
+        device.wait(Until.gone(By.clazz("android.widget.EditText")),10000L);
         UiObject2 toggle=null;
-        for(int i=0;i<15;i++){
-            toggle=device.findObject(By.text(quiet));
-            if(toggle!=null)break;
-            int w=device.getDisplayWidth(),h=device.getDisplayHeight();
-            device.swipe(w/2,h*85/100,w/2,h*40/100,20);
-            device.waitForIdle(1000L);
+        for(int direction=0;direction<2 && toggle==null;direction++){
+            for(int i=0;i<15;i++){
+                toggle=device.findObject(By.pkg(PACKAGE).textStartsWith("QUIET HOURS: "));
+                if(toggle!=null)break;
+                UiObject2 scroll=device.findObject(By.pkg(PACKAGE).clazz("android.widget.ScrollView").scrollable(true));
+                assertTrue("Settings scroll container missing; foreground="+device.getCurrentPackageName(),scroll!=null);
+                scroll.setGestureMargin(8);
+                if(!scroll.scroll(direction==0?androidx.test.uiautomator.Direction.DOWN:androidx.test.uiautomator.Direction.UP,0.65f)) {
+                    toggle=device.findObject(By.pkg(PACKAGE).textStartsWith("QUIET HOURS: "));
+                    break;
+                }
+                device.waitForIdle(1000L);
+            }
         }
-        assertTrue("Quiet hours toggle not reachable: "+quiet,toggle!=null);
+        if(toggle==null){
+            device.takeScreenshot(new File(outputDirectory(),"quiet_toggle_failure.png"));
+            device.dumpWindowHierarchy(new File(outputDirectory(),"quiet_toggle_failure.xml"));
+        }
+        assertTrue("Quiet hours toggle not reachable; expected="+quiet,toggle!=null);
+        assertTrue("Quiet hours UI/preference mismatch: "+toggle.getText()+" vs "+quiet,quiet.equals(toggle.getText()));
         toggle.click();
         String changed="QUIET HOURS: "+(!enabled?"AKTIF":"NONAKTIF");
         assertTrue("Quiet toggle did not change",device.wait(Until.hasObject(By.text(changed)),10000L));
