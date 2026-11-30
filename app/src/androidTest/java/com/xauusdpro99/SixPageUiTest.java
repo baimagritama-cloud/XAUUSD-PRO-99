@@ -529,6 +529,23 @@ public final class SixPageUiTest {
                     contentVisible = device.wait(Until.hasObject(contentSelector), 10_000L);
                 }
             }
+            if (!exerciseControls && page.equals("LIVE CHART") && contentVisible) {
+                clickTimeframe(device, "M1");
+                long readyDeadline = android.os.SystemClock.elapsedRealtime() + 90_000L;
+                int[] state = chartState();
+                while (state[0] < 2 && android.os.SystemClock.elapsedRealtime() < readyDeadline) {
+                    android.os.SystemClock.sleep(500L);
+                    state = chartState();
+                }
+                if (state[0] < 2) {
+                    device.takeScreenshot(new File(debug, "compact_chart_data_unavailable.png"));
+                    device.dumpWindowHierarchy(new File(debug, "compact_chart_data_unavailable.xml"));
+                    throw new AssertionError("Compact chart actual history not ready; closed=" + state[0]);
+                }
+                android.graphics.Rect bounds = awaitNativeChartBounds(device);
+                assertTrue("Compact chart visible area too short", bounds.height() >= device.getDisplayHeight()/6);
+                android.util.Log.i("ChartUiTest", "Compact actual M1 history ready; closed=" + state[0] + "; bounds=" + bounds);
+            }
             String pageKey = page.toLowerCase().replace(' ', '_');
             // Keep a hierarchy snapshot for every page, not only failed pages.
             device.dumpWindowHierarchy(new File(debug, orientation + "_" + pageKey + ".xml"));

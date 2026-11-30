@@ -267,3 +267,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Indicator Center historical display separation
 - Prior W1 UI workflow 46322707527 completed successfully, artifact 15334873443. Historical capacity remains open.
 - MainActivity previously used strict trading indicator result for both Indicator Center and chart indicator label; valid STALE SQLite candles therefore showed unavailable values. Display now uses existing calculateForChart for STALE, retaining strict indicatorResults for trading consumers. No formula or threshold changes. Added regression proving cached display values remain STALE and strict trading values remain blocked. CI and visual evidence pending.
+
+## Compact 4:3 actual-history readiness gate
+- Indicator separation commit 73d5d3a verified by Build 46325067163 and UI 46325067158, both SUCCESS; artifact 15335532559. Full historical capacity remains open.
+- Existing compact navigation checked dimensions and anchors, not actual chart readiness. Added compact-only M1 closed history wait (90 seconds bounded), visible chart bounds assertion and failure screenshot/XML; no fake feed, no change to trading logic. Existing gesture checks unchanged. New CI and actual compact evidence pending.
