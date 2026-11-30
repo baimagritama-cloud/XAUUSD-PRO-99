@@ -660,6 +660,29 @@ public final class SixPageUiTest {
         click(device,"BATAL");
         assertTrue("Session dialog not closed after reopen",device.wait(Until.gone(By.text("Pilih notifikasi sesi")),10000L));
         android.util.Log.i("SettingsUiAudit","Session selection cancel and reopen verified");
+        // Disable-only save exercise: never enable an alert that was initially disabled.
+        android.content.SharedPreferences prefs=InstrumentationRegistry.getInstrumentation().getTargetContext().getSharedPreferences("notification_settings",0);
+        String key="session_sydney";
+        boolean existed=prefs.contains(key);
+        assertTrue("Session UI disagrees with stored preference",prefs.getBoolean(key,false)==before);
+        try {
+            findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
+            UiObject2 saveItem=device.wait(Until.findObject(By.text("Sydney")),10000L);
+            assertTrue("Session save option missing",saveItem!=null&&saveItem.isChecked()==before);
+            if(before)saveItem.click();
+            click(device,"SIMPAN");
+            assertTrue("Session save dialog not closed",device.wait(Until.gone(By.text("Pilih notifikasi sesi")),10000L));
+            assertTrue("Session save not stored",prefs.contains(key)&&!prefs.getBoolean(key,true));
+            findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
+            assertTrue("Saved session state not rendered",device.wait(Until.hasObject(By.text("Sydney").checked(false)),10000L));
+            click(device,"BATAL");
+            android.util.Log.i("SettingsUiAudit","Session save and reopen verified; changed="+before);
+        } finally {
+            android.content.SharedPreferences.Editor restore=prefs.edit();
+            if(existed)restore.putBoolean(key,before);else restore.remove(key);
+            assertTrue("Session preference restoration failed",restore.commit());
+        }
+
     }
 
     private static void auditVoiceChoices(UiDevice device) {

@@ -360,3 +360,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Monitoring status and reconnect dialog
 - Build 46488565879 and UI 46488565938 SUCCESS at 39a2689d; job 142094631774 stages 1–4 passed, six OK (1 test), eighteen screenshots logged. Artifact 15411213935 (11955577 bytes) listed, ZIP not inspected. Battery settings assertions included in passing instrumentation; real-world Doze endurance remains open.
 - MainActivity showMonitoringLog reads monitoring_runtime preferences and renders eight status/log fields. Add independent actual button/dialog/message/close assertions for all eight fields; no synthetic runtime state, no forced disconnect, no service or trading policy changes. Actual reconnect transition and freshness remain separate gates. CI pending.
+
+## Session settings save gate
+- Build 46506552414 and UI 46506552507 SUCCESS at a4446468; job 142158251760 all steps passed, log confirms 18 screenshots (6 per layout) and successful instrumentation. Artifact 15421299027 (11312373 bytes) listed, ZIP not inspected. Monitoring dialog assertions included; actual reconnect remains open.
+- Extend session cancellation test with actual SIMPAN, preference presence/value and dialog reopen checks, restoring original Sydney preference in finally. Disable-only exercise avoids enabling previously disabled alerts; if initially disabled, save verifies persistence but not a changed value. No production or market data changes. CI pending.
