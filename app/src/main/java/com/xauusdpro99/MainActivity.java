@@ -287,6 +287,14 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 CandleEngine.Snapshot historicalM1 = cached.get(CandleTimeframe.M1);
                 if (historicalM1 != null && !historicalM1.closed.isEmpty()) {
                     Candle last = historicalM1.closed.get(historicalM1.closed.size()-1);
+                    signalSummary.setText("SIGNAL CENTER — STALE HISTORIS"
+                            + "\nClose M1 terakhir: " + fmt(last.close)
+                            + "\nCandle tertutup M1: " + historicalM1.closed.size()
+                            + "\nWaktu candle: " + DateFormat.getDateTimeInstance().format(new Date(last.closeTimeMs()))
+                            + "\nNO TRADE — skor belum dievaluasi; data LIVE belum tervalidasi."
+                            + "\nBatas kandidat: 57; seluruh hard gate tetap wajib.");
+                    entryRiskSummary.setText("ENTRY / RISK PLAN — DITAHAN"
+                            + "\nBUY/SELL, Entry, SL dan TP1–TP3 belum tersedia tanpa sinyal valid.");
                     marketJourneySummary.setText("MARKET JOURNEY — STALE HISTORIS"
                             + "\nClose M1 terakhir: " + fmt(last.close)
                             + "\nWaktu candle: " + DateFormat.getDateTimeInstance().format(new Date(last.closeTimeMs()))

@@ -278,3 +278,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Compact recovery evidence and independent Journey display
 - Build 46328671425 and UI 46328671358 SUCCESS at 7bc8c1b3. Downloaded artifact 15337910479, SHA-256 6db179c72d7cc557c361b3f41e9dc4c6079e47c0fc39e8445e44b15df0e75a67 verified. ZIP contains 18 PNG and 18 XML. Compact chart XML shows LIVE quote 3679.45 and historical RSI14 47.56 STALE; compact Journey XML still shows waiting for quote/levels, supply/demand and structure. Actual history 2102/3600, deficit 1498. No full gate closure.
 - Cache restoration previously updated chart only. Add display-only historical M1 close and timestamp to Journey, explicitly withholding direction/scenarios/targets until LIVE validation. No trading engine changes. This is partial recovery, not live Journey acceptance. CI pending.
+
+## Signal Center historical recovery
+- Journey commit a6d38b87: Build 46357193826 and UI 46357193792 SUCCESS; artifact 15349456398 listed, contents not yet verified. Full LIVE Journey gate remains open.
+- Code audit: SQLite display recovery populated chart and Journey but left Signal Center and Entry/Risk at generic waiting text. Add actual M1 close, count and candle timestamp, explicit STALE and NO TRADE with unevaluated score (not zero), threshold 57 and hard gates; withhold BUY/SELL and all risk targets. No scoring or trading logic change. CI and visual evidence pending.
