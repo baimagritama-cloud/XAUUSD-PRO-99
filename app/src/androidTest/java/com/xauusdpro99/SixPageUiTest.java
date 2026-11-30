@@ -573,7 +573,37 @@ public final class SixPageUiTest {
                 orientation + "_" + page.toLowerCase().replace(' ', '_') + ".png");
             assertTrue("Screenshot failed for " + page + " (" + orientation + ")",
                 device.takeScreenshot(screenshot));
+            if (page.equals("SIGNAL CENTER")) {
+                auditRiskEvidence(device, debug, orientation);
+            }
         }
+    }
+
+    // Risk plan is below the long score summary; capture separate evidence without replacing the six-page screenshots.
+    private static void auditRiskEvidence(UiDevice device, File debug, String orientation) throws Exception {
+        UiObject2 risk = null;
+        for (int attempt = 0; attempt < 30; attempt++) {
+            risk = device.findObject(By.pkg(PACKAGE).textStartsWith("ENTRY / STOP LOSS / TAKE PROFIT"));
+            if (risk != null) break;
+            if (device.hasObject(By.pkg(PACKAGE).textStartsWith("ENTRY / RISK PLAN — DITAHAN"))) {
+                android.util.Log.i("RiskUiAudit", "STALE_WITHHELD");
+                return;
+            }
+            int w = device.getDisplayWidth(), h = device.getDisplayHeight();
+            device.swipe(w / 2, h * 85 / 100, w / 2, h * 35 / 100, 18);
+            device.waitForIdle(1000L);
+        }
+        if (risk == null) {
+            android.util.Log.w("RiskUiAudit", "NOT_VERIFIED: actual risk plan not visible");
+            return;
+        }
+        String value = risk.getText();
+        assertTrue("Risk summary missing plan status", value.contains("ENTRY PLAN VALID") || value.contains("ENTRY PLAN BLOCKED"));
+        assertTrue("Risk summary missing entry/SL", value.contains("Entry=") && value.contains("SL="));
+        android.util.Log.i("RiskUiAudit", "Actual risk plan visible; valid=" + value.contains("ENTRY PLAN VALID")
+                + "; TP1=" + value.contains("TP1=") + "; TP2=" + value.contains("TP2=") + "; TP3=" + value.contains("TP3="));
+        device.dumpWindowHierarchy(new File(debug, orientation + "_risk_plan_detail.xml"));
+        assertTrue("Risk detail screenshot failed", device.takeScreenshot(new File(debug, orientation + "_risk_plan_detail.png")));
     }
 
     // Validate the actual rendered production evaluation, without injecting market data.
