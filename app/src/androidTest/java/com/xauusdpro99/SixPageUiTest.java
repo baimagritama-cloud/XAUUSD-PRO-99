@@ -617,26 +617,7 @@ public final class SixPageUiTest {
         boolean enabled=prefs.getBoolean("quiet_enabled",false);
         String quiet="QUIET HOURS: "+(enabled?"AKTIF":"NONAKTIF");
         device.wait(Until.gone(By.clazz("android.widget.EditText")),10000L);
-        UiObject2 toggle=null;
-        for(int direction=0;direction<2 && toggle==null;direction++){
-            for(int i=0;i<15;i++){
-                toggle=device.findObject(By.pkg(PACKAGE).textStartsWith("QUIET HOURS: "));
-                if(toggle!=null)break;
-                UiObject2 scroll=device.findObject(By.pkg(PACKAGE).clazz("android.widget.ScrollView").scrollable(true));
-                assertTrue("Settings scroll container missing; foreground="+device.getCurrentPackageName(),scroll!=null);
-                scroll.setGestureMargin(8);
-                if(!scroll.scroll(direction==0?androidx.test.uiautomator.Direction.DOWN:androidx.test.uiautomator.Direction.UP,0.65f)) {
-                    toggle=device.findObject(By.pkg(PACKAGE).textStartsWith("QUIET HOURS: "));
-                    break;
-                }
-                device.waitForIdle(1000L);
-            }
-        }
-        if(toggle==null){
-            device.takeScreenshot(new File(outputDirectory(),"quiet_toggle_failure.png"));
-            device.dumpWindowHierarchy(new File(outputDirectory(),"quiet_toggle_failure.xml"));
-        }
-        assertTrue("Quiet hours toggle not reachable; expected="+quiet,toggle!=null);
+        UiObject2 toggle=findSettingsControl(device,By.pkg(PACKAGE).textStartsWith("QUIET HOURS: "),quiet);
         assertTrue("Quiet hours UI/preference mismatch: "+toggle.getText()+" vs "+quiet,quiet.equals(toggle.getText()));
         toggle.click();
         String changed="QUIET HOURS: "+(!enabled?"AKTIF":"NONAKTIF");
@@ -647,16 +628,30 @@ public final class SixPageUiTest {
         android.util.Log.i("SettingsUiAudit","Cooldown cancel and quiet toggle verified");
     }
 
-    private static void auditDialog(UiDevice device,String control,String heading,String close) {
-        UiObject2 button=null;
-        for(int i=0;i<15;i++){
-            button=device.findObject(By.pkg(PACKAGE).text(control));
-            if(button!=null)break;
-            int w=device.getDisplayWidth(),h=device.getDisplayHeight();
-            device.swipe(w/2,h*85/100,w/2,h*40/100,20);
-            device.waitForIdle(1000L);
+    private static UiObject2 findSettingsControl(UiDevice device,BySelector selector,String label) {
+        for(int direction=0;direction<2;direction++){
+            for(int i=0;i<20;i++){
+                UiObject2 found=device.findObject(selector);
+                if(found!=null && !found.getVisibleBounds().isEmpty())return found;
+                UiObject2 scroll=device.findObject(By.pkg(PACKAGE).clazz("android.widget.ScrollView").scrollable(true));
+                if(scroll==null)break;
+                scroll.setGestureMargin(8);
+                boolean more=scroll.scroll(direction==0?androidx.test.uiautomator.Direction.DOWN:androidx.test.uiautomator.Direction.UP,0.5f);
+                device.waitForIdle(1000L);
+                found=device.findObject(selector);
+                if(found!=null && !found.getVisibleBounds().isEmpty())return found;
+                if(!more)break;
+            }
         }
-        assertTrue("Settings control not reachable: "+control,button!=null);
+        File output=outputDirectory();
+        String key=label.replaceAll("[^A-Za-z0-9]+","_");
+        device.takeScreenshot(new File(output,"settings_missing_"+key+".png"));
+        try{device.dumpWindowHierarchy(new File(output,"settings_missing_"+key+".xml"));}catch(Exception e){android.util.Log.w("SettingsUiAudit","Hierarchy capture failed",e);}
+        throw new AssertionError("Settings control not reachable: "+label+"; foreground="+device.getCurrentPackageName());
+    }
+
+    private static void auditDialog(UiDevice device,String control,String heading,String close) {
+        UiObject2 button=findSettingsControl(device,By.pkg(PACKAGE).text(control),control);
         button.click();
         assertTrue("Settings dialog not opened: "+heading,device.wait(Until.hasObject(By.text(heading)),10000L));
         click(device,close);

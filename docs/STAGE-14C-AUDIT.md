@@ -326,3 +326,6 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 
 ## Quiet hours UI reachability failure
 - UI 46431485943 failed in job 141892137174 step 9: Quiet hours toggle not reachable: QUIET HOURS: NONAKTIF. Build/instrumentation compilation step succeeded. Artifact 15386680317 listed; contents not inspected. Prior search used one-direction screen-coordinate swipes and exact state text; cannot distinguish unreachable widget from state mismatch. Replace with bounded bidirectional scroll on actual app ScrollView, stable text prefix, explicit preference/text equality assertion, and failure PNG/XML. Keep actual click and restore assertions; production quiet-hours atomic fix unchanged. Root cause not yet confirmed; CI pending.
+
+## Shared settings control navigation
+- Build 46433015801 SUCCESS; UI 46433015713 FAILURE at 83ee6598, job 141897473194 step 9: Settings control not reachable: COOLDOWN: 5 MENIT. Prior quiet-specific fix never reached. Artifact 15386836899 listed, not inspected. Consolidate dialog and quiet control lookup into bounded bidirectional ScrollView navigation, inspect visible bounds, capture PNG/XML for any missing control. No assertion removed and no production changes. CI pending; root cause not yet proved.
