@@ -368,3 +368,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Cooldown save and reopen gate
 - UI 46514893548 SUCCESS at f650cf0e; job 142187706442 confirms 18 screenshots and successful instrumentation and monitoring integration. Artifact 15426042828 (12392858 bytes) listed, ZIP not inspected. Session save scenario included; actual changed value and acoustic output not independently established.
 - Existing cooldown test checks cancellation only. Add real changed-value SIMPAN, SharedPreferences readback, dialog reopen and restoration through production UI. No production changes or synthetic market data. CI pending; process restart persistence and quiet-hours picker remain open.
+
+## Cooldown restore failure diagnosis
+- UI 46524719370 FAILURE at b800ff8e, job 142222563669 step 10: AssertionError Cooldown restore failed at SixPageUiTest.java:782; build/unit/instrumentation compilation and SDK preparation passed. Artifact 15428879068 listed, ZIP not inspected. The finally assertion can obscure an earlier failure, and prior test does not verify typed text or dialog dismissal before preference readback. Exact underlying runtime cause not established from job log.
+- Use common actual UI save helper for both change and restoration, verify entered text, dialog dismissal, bounded preference readback, rendered button, log expected/actual and capture mismatch evidence. Preserve primary exception with cleanup suppressed. No assertion bypass, production changes or fake market data. CI pending.

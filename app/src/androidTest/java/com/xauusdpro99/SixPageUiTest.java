@@ -757,29 +757,31 @@ public final class SixPageUiTest {
         input.setText("1441");
         click(device,"BATAL");
         assertTrue("Canceled cooldown changed preference",prefs.getInt("cooldown_minutes",5)==original);
-        // Exercise a real save, reopen, and restore through the same production UI.
+        // Exercise actual save and restore; retain the primary failure if cleanup also fails.
         int proposed=original==1440?1439:original+1;
-        String savedControl="COOLDOWN: "+proposed+" MENIT";
+        Throwable primary=null;
         try {
-            findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
-            UiObject2 saveInput=device.wait(Until.findObject(By.clazz("android.widget.EditText")),10000L);
-            assertTrue("Cooldown save input missing",saveInput!=null);
-            saveInput.setText(Integer.toString(proposed));
-            click(device,"SIMPAN");
-            assertTrue("Cooldown save not persisted",prefs.getInt("cooldown_minutes",-1)==proposed);
+            saveCooldownThroughUi(device,prefs,original,proposed);
+            String savedControl="COOLDOWN: "+proposed+" MENIT";
             findSettingsControl(device,By.pkg(PACKAGE).text(savedControl),savedControl).click();
             UiObject2 reopened=device.wait(Until.findObject(By.clazz("android.widget.EditText")),10000L);
             assertTrue("Saved cooldown not rendered",reopened!=null&&Integer.toString(proposed).equals(reopened.getText()));
             click(device,"BATAL");
+            assertTrue("Cooldown reopen dialog not closed",device.wait(Until.gone(By.clazz("android.widget.EditText")),10000L));
+        } catch (Exception | AssertionError failure) {
+            primary=failure;
+            throw failure;
         } finally {
-            if(device.hasObject(By.clazz("android.widget.EditText")))click(device,"BATAL");
-            String current="COOLDOWN: "+prefs.getInt("cooldown_minutes",5)+" MENIT";
-            findSettingsControl(device,By.pkg(PACKAGE).text(current),current).click();
-            UiObject2 restore=device.wait(Until.findObject(By.clazz("android.widget.EditText")),10000L);
-            assertTrue("Cooldown restore input missing",restore!=null);
-            restore.setText(Integer.toString(original));
-            click(device,"SIMPAN");
-            assertTrue("Cooldown restore failed",prefs.getInt("cooldown_minutes",-1)==original);
+            try {
+                if(device.hasObject(By.clazz("android.widget.EditText"))) {
+                    click(device,"BATAL");
+                    assertTrue("Cooldown cleanup dialog not closed",device.wait(Until.gone(By.clazz("android.widget.EditText")),10000L));
+                }
+                int current=prefs.getInt("cooldown_minutes",5);
+                saveCooldownThroughUi(device,prefs,current,original);
+            } catch (Exception | AssertionError cleanup) {
+                if(primary!=null)primary.addSuppressed(cleanup);else throw cleanup;
+            }
         }
         android.util.Log.i("SettingsUiAudit","Cooldown save, preference and reopen verified");
         int start=prefs.getInt("quiet_start",1320),end=prefs.getInt("quiet_end",420);
@@ -795,6 +797,31 @@ public final class SixPageUiTest {
         assertTrue("Quiet toggle did not restore",device.wait(Until.hasObject(By.text(quiet)),10000L));
         assertTrue("Quiet time changed during toggle",prefs.getInt("quiet_start",1320)==start&&prefs.getInt("quiet_end",420)==end);
         android.util.Log.i("SettingsUiAudit","Cooldown cancel and quiet toggle verified");
+    }
+
+    private static void saveCooldownThroughUi(UiDevice device, android.content.SharedPreferences prefs,int current,int desired) throws Exception {
+        String control="COOLDOWN: "+current+" MENIT";
+        findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
+        UiObject2 input=device.wait(Until.findObject(By.clazz("android.widget.EditText")),10000L);
+        assertTrue("Cooldown input missing",input!=null);
+        input.setText(Integer.toString(desired));
+        assertTrue("Cooldown typed value mismatch: "+input.getText(),Integer.toString(desired).equals(input.getText()));
+        android.util.Log.i("SettingsUiAudit","Cooldown save requested: current="+current+" desired="+desired);
+        click(device,"SIMPAN");
+        assertTrue("Cooldown save dialog not closed",device.wait(Until.gone(By.clazz("android.widget.EditText")),10000L));
+        long deadline=android.os.SystemClock.elapsedRealtime()+5000L;
+        while(prefs.getInt("cooldown_minutes",-1)!=desired && android.os.SystemClock.elapsedRealtime()<deadline)
+            android.os.SystemClock.sleep(100);
+        int actual=prefs.getInt("cooldown_minutes",-1);
+        android.util.Log.i("SettingsUiAudit","Cooldown save result: desired="+desired+" actual="+actual);
+        if(actual!=desired){
+            File output=outputDirectory();
+            device.takeScreenshot(new File(output,"cooldown_save_failure.png"));
+            device.dumpWindowHierarchy(new File(output,"cooldown_save_failure.xml"));
+        }
+        assertTrue("Cooldown preference mismatch: desired="+desired+" actual="+actual,actual==desired);
+        String expected="COOLDOWN: "+desired+" MENIT";
+        findSettingsControl(device,By.pkg(PACKAGE).text(expected),expected);
     }
 
     private static UiObject2 findSettingsControl(UiDevice device,BySelector selector,String label) {
