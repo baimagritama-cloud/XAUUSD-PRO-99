@@ -302,3 +302,6 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Voice selection fallback accuracy
 - Build 46401262818 and UI 46401262739 SUCCESS at 0195f5e2; artifact 15370891786 listed. Risk artifact contents require independent verification before gate closure.
 - VoiceEngine audit: failed setVoice previously fell directly to default without attempting Indonesian setLanguage; successful Indonesian setLanguage without a registered Voice incorrectly reported device language. Attempt Indonesian language fallback and report language/gender uncertainty accurately. Preserve bell, two passes, three-second repeat delay, freshness and quiet-hours checks. Actual female Indonesian audio remains device-dependent and unverified. CI pending.
+
+## Voice callback timing diagnostics
+- Build 46409543445 and UI 46409543418 SUCCESS at 49f50a2c; artifact 15373709669 listed. Code inspection confirms repeat scheduled from successful completion callback, but prior logs do not expose completion timing. Add monotonic callback and repeat-before-bell timing logs plus selected voice locale and metadata hint; acoustic gender remains unverified. No scheduling or trading policy change. CI pending.
