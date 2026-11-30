@@ -580,6 +580,15 @@ public final class SixPageUiTest {
     private static void auditRenderedScores(UiDevice device) {
         UiObject2 summary = device.findObject(By.pkg(PACKAGE).textStartsWith("SIGNAL QUALITY"));
         if (summary == null) {
+            UiObject2 cached = device.findObject(By.pkg(PACKAGE).textStartsWith("SIGNAL CENTER — STALE HISTORIS"));
+            if (cached != null) {
+                assertTrue("Historical signal must explicitly block entry", cached.getText().contains("NO TRADE"));
+                assertTrue("Historical score must remain unevaluated", cached.getText().contains("skor belum dievaluasi"));
+                UiObject2 risk = device.findObject(By.pkg(PACKAGE).textStartsWith("ENTRY / RISK PLAN — DITAHAN"));
+                assertTrue("Historical risk withholding not visible", risk != null);
+                assertTrue("Historical risk must withhold all targets", risk.getText().contains("TP1–TP3 belum tersedia"));
+                android.util.Log.i("SignalUiAudit", "STALE_NO_TRADE_AND_RISK_WITHHOLDING_VERIFIED");
+            }
             android.util.Log.w("SignalUiAudit", "NOT_VERIFIED: evaluated score not visible");
             return;
         }
@@ -616,6 +625,10 @@ public final class SixPageUiTest {
                     : score >= 57 ? "EARLY_LOWER_QUALITY" : "NO_TRADE";
             assertTrue("Score outside 0..100", score >= 0 && score <= 100);
             org.junit.Assert.assertEquals("Rendered quality mismatch", expected, rows.group(3));
+            if (score < 57) {
+                org.junit.Assert.assertEquals("Below threshold engine status", "NO_TRADE", rows.group(4));
+                org.junit.Assert.assertEquals("Below threshold publication", "BLOCKED", rows.group(5));
+            }
             if ("PUBLISHED".equals(rows.group(5))) {
                 assertTrue("Published below minimum", score >= 57);
                 org.junit.Assert.assertEquals("Published without directional engine approval", rows.group(1), rows.group(4));
