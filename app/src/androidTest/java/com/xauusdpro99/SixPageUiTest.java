@@ -598,9 +598,28 @@ public final class SixPageUiTest {
                 auditCooldownAndQuietSettings(device);
                 auditNotificationHistory(device);
                 auditVoiceChoices(device);
+                auditSessionSettingsCancel(device);
                 auditDialog(device,"RIWAYAT SUARA","Riwayat Suara (50 terakhir)","TUTUP");
             }
         }
+    }
+
+    private static void auditSessionSettingsCancel(UiDevice device) {
+        String control="PENGATURAN SESI & AKTIVITAS BESAR";
+        findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
+        assertTrue("Session settings dialog missing",device.wait(Until.hasObject(By.text("Pilih notifikasi sesi")),10000L));
+        UiObject2 item=device.wait(Until.findObject(By.text("Sydney")),10000L);
+        assertTrue("Sydney option missing",item!=null&&item.isCheckable());
+        boolean before=item.isChecked();
+        item.click();
+        assertTrue("Session option did not toggle",device.wait(Until.hasObject(By.text("Sydney").checked(!before)),5000L));
+        click(device,"BATAL");
+        assertTrue("Session dialog not closed",device.wait(Until.gone(By.text("Pilih notifikasi sesi")),10000L));
+        findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
+        assertTrue("Cancelled session selection leaked",device.wait(Until.hasObject(By.text("Sydney").checked(before)),10000L));
+        click(device,"BATAL");
+        assertTrue("Session dialog not closed after reopen",device.wait(Until.gone(By.text("Pilih notifikasi sesi")),10000L));
+        android.util.Log.i("SettingsUiAudit","Session selection cancel and reopen verified");
     }
 
     private static void auditVoiceChoices(UiDevice device) {

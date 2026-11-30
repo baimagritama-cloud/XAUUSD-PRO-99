@@ -344,3 +344,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Voice choice dialog availability and cancellation
 - Build 46452988296 and UI 46452988184 SUCCESS at f1e24252; job 141968245144 confirms stages 1–4, six OK (1 test), eighteen screenshot capture. Mark-all persistence assertions included in passing instrumentation; artifact 15395578510 listed, ZIP not inspected. Empty-history scenario remains open.
 - MainActivity voice choice previously returned only a transient Toast when TTS unavailable and had no explicit close button when available. Provide persistent unavailable dialog and explicit TUTUP in both states; add actual UI open/list-or-unavailable/close assertions. No change to voice selection policy, market data or background service. Actual selection, persistence and audible female Indonesian speech remain unverified. CI pending.
+
+## Session settings cancel UI gate
+- Build 46459501999 and UI 46459501960 SUCCESS at f0f0b85f; job 141991527144 confirms stages 1–4 and eighteen screenshots. Artifact 15397709411 listed, ZIP not inspected. Voice dialog availability/close scenario included in passing instrumentation; actual voice selection and acoustic output remain open.
+- MainActivity session settings uses local staged boolean array, writes only on SIMPAN. Existing session delivery tests do not cover dialog cancellation. Add actual Sydney checkbox toggle, cancel, reopen and original-state assertion, without changing session preferences or market data. Save/persistence and verified holiday schedule remain open. CI pending.
