@@ -557,7 +557,10 @@ public final class SixPageUiTest {
                     + "; expected text contains=" + anchor);
             }
             if (page.equals("SIGNAL CENTER")) auditRenderedScores(device);
-            if (exerciseControls && page.equals("NEWS")) click(device, "REFRESH ECONOMIC CALENDAR");
+            if (exerciseControls && page.equals("NEWS")) {
+                click(device, "REFRESH ECONOMIC CALENDAR");
+                if (orientation.equals("landscape")) auditDialog(device, "ATUR SUMBER KALENDER EKONOMI", "Sumber kalender ekonomi", "BATAL");
+            }
             else if (exerciseControls && page.equals("NOTIFICATIONS")) {
                 // Exercise both states, then leave voice enabled for acceptance screenshots.
                 if (!device.hasObject(By.text("SUARA: AKTIF")))
@@ -576,7 +579,28 @@ public final class SixPageUiTest {
             if (page.equals("SIGNAL CENTER")) {
                 auditRiskEvidence(device, debug, orientation);
             }
+            if (exerciseControls && orientation.equals("landscape") && page.equals("NOTIFICATIONS")) {
+                auditDialog(device,"PILIH JENIS ALERT","Jenis alert aktif","BATAL");
+                auditDialog(device,"RIWAYAT SUARA","Riwayat Suara (50 terakhir)","TUTUP");
+            }
         }
+    }
+
+    private static void auditDialog(UiDevice device,String control,String heading,String close) {
+        UiObject2 button=null;
+        for(int i=0;i<15;i++){
+            button=device.findObject(By.pkg(PACKAGE).text(control));
+            if(button!=null)break;
+            int w=device.getDisplayWidth(),h=device.getDisplayHeight();
+            device.swipe(w/2,h*85/100,w/2,h*40/100,20);
+            device.waitForIdle(1000L);
+        }
+        assertTrue("Settings control not reachable: "+control,button!=null);
+        button.click();
+        assertTrue("Settings dialog not opened: "+heading,device.wait(Until.hasObject(By.text(heading)),10000L));
+        click(device,close);
+        assertTrue("Settings dialog did not close: "+heading,device.wait(Until.gone(By.text(heading)),10000L));
+        android.util.Log.i("SettingsUiAudit","Dialog open/cancel verified: "+control);
     }
 
     // Risk plan is below the long score summary; capture separate evidence without replacing the six-page screenshots.

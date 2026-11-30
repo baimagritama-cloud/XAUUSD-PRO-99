@@ -312,3 +312,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 
 ## Notification tray saturation
 - Build 46417996859 SUCCESS; UI 46417996802 FAILURE, job 141845529279: Android notification not posted within 15 seconds; active count=50, enabled=true, expected id=59. Stage 1 eighteen screenshots and stage 2 monitoring passed. AOSP NotificationManagerService limits outstanding notifications to 50; saturation is strongly supported, not merely timeout. Production fix reserves capacity by retiring oldest dismissible market-channel tray alerts at 40, retains SQLite history, preserves ongoing/foreground notifications and serializes delivery. Existing actual-post assertion unchanged; CI pending. Pre-26 devices not pruned because channel identity unavailable.
+
+## Remaining UI control audit
+- Build 46420473893 and UI 46420473865 SUCCESS at a9c02980. Job 141854018492 confirms stages 1–4 passed and both TTS requests accepted; artifact 15380111059 listed. Acoustic gender and independent saturation test remain open; ZIP details require independent verification.
+- Existing UI coverage exercises chart controls, navigation, refresh calendar and voice toggle, but not calendar source, alert type or voice history dialogs. Add landscape open/close assertions with bounded scrolling, no changes to credentials or alert preferences. CI pending. Other controls remain open.
