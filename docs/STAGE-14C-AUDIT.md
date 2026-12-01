@@ -402,3 +402,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Indonesian voice selection instrumentation
 - Build 46610443302 and UI 46610443935 SUCCESS at 6aa9b13a; job 142514010806 confirms stages 0–6, TTS pass 1/2 and 2/2 requested, artifact 15468118456 listed (14340273 bytes); ZIP not inspected.
 - Add Stage 7 actual UI selection, persisted name/locale assertion and independent VoiceEngine restoration, restoring original preferences afterward. Explicit BLOCKED evidence if no Indonesian voice exposed; workflow success alone does not establish voice acceptance. No synthetic voices or monitoring disablement. Cold process restart of selected voice, existing service adoption and acoustic gender remain open. CI pending.
+
+## Stage 7 real TTS provisioning
+- Build 46615832999 and UI 46615833123 succeeded at 0b384300; job 142532548846 explicitly recorded VOICE_SELECTION_BLOCKED, no Indonesian voice exposed. Artifact 15472685062 listed; ZIP not inspected.
+- Provision eSpeak 1.52.0 (22) from F-Droid only on disposable emulator before Stage 7, pin SHA256 from published manifest reported by package catalog, collect engine service/package diagnostics, select default engine and restart application process. No production APK dependency. Stage 7 blocked now fails CI rather than reporting green. Engine availability, Indonesian voice selection and restoration must be proven by subsequent run; female acoustic output and service adoption still open. CI pending.

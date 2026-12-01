@@ -278,6 +278,23 @@ test -z "$(adb shell pidof com.xauusdpro99 | tr -d '\r')"
 run_orchestrated stage6-reopen verifyNotificationSettingsAfterColdRestart
 stop_live_evidence_capture
 echo "STAGE 6 PASSED: cold process restart notification settings."
+# Install a real offline TTS engine only on the disposable CI emulator.
+# Pin version and digest; never bundle this APK into the production application.
+tts_apk="$(mktemp /tmp/xauusd-espeak-XXXXXX.apk)"
+curl --fail --location --retry 3 --connect-timeout 20 --max-time 180 \
+  https://f-droid.org/repo/com.reecedunn.espeak_22.apk -o "$tts_apk"
+echo "0a7822fec54d7f7ae759ffedc9afeaa77f809587b171fb2101998787821ec790  $tts_apk" | sha256sum -c -
+timeout 180 adb install -r "$tts_apk"
+rm -f "$tts_apk"
+adb shell settings put secure tts_default_synth com.reecedunn.espeak
+adb shell settings put secure tts_default_locale com.reecedunn.espeak:id_ID
+adb shell am force-stop com.xauusdpro99
+{
+  adb shell settings get secure tts_default_synth
+  adb shell cmd package query-services --brief -a android.intent.action.TTS_SERVICE
+  adb shell dumpsys package com.reecedunn.espeak
+} > artifacts/diagnostics/stage7-tts-provisioning.txt 2>&1
+test "$(adb shell settings get secure tts_default_synth | tr -d '\r')" = com.reecedunn.espeak
 wait_for_stable_framework stage7
 adb logcat -c
 start_live_evidence_capture stage7
@@ -288,6 +305,7 @@ if grep -F 'VOICE_SELECTION_VERIFIED:' artifacts/diagnostics/stage7-logcat.txt; 
   echo "STAGE 7 PASSED: Indonesian voice UI selection and independent engine restoration."
 elif grep -F 'VOICE_SELECTION_BLOCKED:' artifacts/diagnostics/stage7-logcat.txt; then
   echo "STAGE 7 BLOCKED: Indonesian voice unavailable; acceptance remains open."
+  exit 1
 else
   echo "Stage 7 evidence missing"; exit 1
 fi
