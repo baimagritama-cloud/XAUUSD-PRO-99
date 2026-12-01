@@ -45,16 +45,6 @@ public final class MarketMonitoringService extends Service
     private NotificationCenter notifications;
     private VoiceEngine voice;
     private SharedPreferences voiceSettings;
-    private final SharedPreferences.OnSharedPreferenceChangeListener voiceSelectionListener=(prefs,key)->{
-        if("selected_voice_name".equals(key)||"selected_voice_locale".equals(key)){
-            if(!stopping&&voice!=null&&voice.applySavedVoiceSelection()){
-                getSharedPreferences(RUNTIME,MODE_PRIVATE).edit()
-                    .putString("active_voice_name",voice.getActiveVoiceName())
-                    .putString("active_voice_locale",voice.getActiveVoiceLocale())
-                    .putLong("voice_selection_applied_at",SystemClock.elapsedRealtime()).apply();
-            }
-        }
-    };
     private EconomicNewsEngine news;
     private ConnectivityManager connectivity;
     private ConnectivityManager.NetworkCallback networkCallback;
@@ -77,6 +67,17 @@ public final class MarketMonitoringService extends Service
     private volatile Map<CandleTimeframe,CandleEngine.Snapshot> snapshots=Collections.emptyMap();
     private volatile boolean stopping;
     private volatile long lastCalendarPoll;
+    private final SharedPreferences.OnSharedPreferenceChangeListener voiceSelectionListener=(prefs,key)->{
+        if("selected_voice_name".equals(key)||"selected_voice_locale".equals(key)){
+            if(!stopping&&voice!=null&&voice.applySavedVoiceSelection()){
+                getSharedPreferences(RUNTIME,MODE_PRIVATE).edit()
+                    .putString("active_voice_name",voice.getActiveVoiceName())
+                    .putString("active_voice_locale",voice.getActiveVoiceLocale())
+                    .putLong("voice_selection_applied_at",SystemClock.elapsedRealtime()).apply();
+            }
+        }
+    };
+
 
     public static void start(Context c) {
         Intent i=new Intent(c,MarketMonitoringService.class).setAction(ACTION_START);
