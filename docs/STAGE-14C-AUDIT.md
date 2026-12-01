@@ -420,3 +420,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Stage 7 cold-save dialog traversal correction
 - UI 46634067934 failed at 7c5e2a2b, job 142595836991 step 10: Indonesian voice missing after proven provisioning. Stage 7 selection and 18 screenshot counts passed; failure occurred before force-stop. Artifact 15481937341 listed, ZIP not inspected.
 - Cold-save test searched only currently visible rows once, unlike passing selection test which retries dialog and scrolls ListView. Reuse that bounded traversal behavior, preserve hard failure and actual preference/PID assertions. Runtime distinction between offscreen voice and transient readiness remains unconfirmed. No production changes. CI pending.
+
+## Cold restart evidence hardening
+- Rechecked job 142595836991 log: eSpeak inventory 133 voices, selected id locale id, femaleMetadataHint=false. Subsequent cold-save failure precedes force-stop. Offscreen row versus transient readiness still unresolved.
+- Flush already UI-verified preferences synchronously before deliberate process stop; capture dedicated save/reopen logcat and save-failure screen/XML before exit. Assertions retained; production policy unchanged. This addresses independent durability/diagnostic risks, not a proven disk failure. CI pending.

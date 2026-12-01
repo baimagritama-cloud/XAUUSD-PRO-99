@@ -324,12 +324,24 @@ else
   echo "Stage 7 evidence missing"; exit 1
 fi
 wait_for_stable_framework stage7-cold
-run_orchestrated stage7-cold-save saveVoiceForColdRestart
+if ! run_orchestrated stage7-cold-save saveVoiceForColdRestart; then
+  adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage7-cold-save-logcat.txt || true
+  adb shell uiautomator dump /sdcard/stage7-cold-save.xml || true
+  adb pull /sdcard/stage7-cold-save.xml artifacts/diagnostics/ || true
+  adb exec-out screencap -p > artifacts/diagnostics/stage7-cold-save.png || true
+  grep -Ei 'TTS inventory|Selected voice=|SettingsUiAudit|TextToSpeech' artifacts/diagnostics/stage7-cold-save-logcat.txt | tail -150 || true
+  exit 1
+fi
+adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage7-cold-save-logcat.txt
 adb exec-out run-as com.xauusdpro99 cat files/voice-restart-audit.properties > artifacts/diagnostics/voice-restart-audit.properties
 timeout 30 adb shell am force-stop com.xauusdpro99
 test -z "$(adb shell pidof com.xauusdpro99 | tr -d '\r')"
 adb logcat -c
-run_orchestrated stage7-cold-reopen verifyVoiceAfterColdRestart
+if ! run_orchestrated stage7-cold-reopen verifyVoiceAfterColdRestart; then
+  adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage7-cold-logcat.txt || true
+  grep -Ei 'TTS inventory|Selected voice=|SettingsUiAudit|TextToSpeech' artifacts/diagnostics/stage7-cold-logcat.txt | tail -150 || true
+  exit 1
+fi
 adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage7-cold-logcat.txt
 grep -F 'VOICE_COLD_RESTART_VERIFIED:' artifacts/diagnostics/stage7-cold-logcat.txt
 echo "STAGE 7 COLD RESTART PASSED"

@@ -797,6 +797,7 @@ public final class SixPageUiTest {
             click(device,"TUTUP");
             Thread.sleep(500);
         }while(android.os.SystemClock.elapsedRealtime()<deadline);
+        if(label==null)android.util.Log.e("SettingsUiAudit","VOICE_COLD_SAVE_BLOCKED: no Indonesian row after dialog retries");
         assertTrue("Indonesian voice missing after bounded dialog retry and list traversal",label!=null);
         int split=label.lastIndexOf(" (");
         String name=label.substring(0,split),locale=label.substring(split+2,label.length()-1);
@@ -804,6 +805,7 @@ public final class SixPageUiTest {
         while((!name.equals(prefs.getString("selected_voice_name",""))||!locale.equals(prefs.getString("selected_voice_locale","")))&&android.os.SystemClock.elapsedRealtime()<until)Thread.sleep(100);
         org.junit.Assert.assertEquals(name,prefs.getString("selected_voice_name",""));
         org.junit.Assert.assertEquals(locale,prefs.getString("selected_voice_locale",""));
+        assertTrue("Voice preferences disk flush failed",prefs.edit().putString("selected_voice_name",name).putString("selected_voice_locale",locale).commit());
         evidence.setProperty("name",name);evidence.setProperty("locale",locale);
         evidence.setProperty("pid",Integer.toString(android.os.Process.myPid()));
         try(java.io.FileOutputStream out=new java.io.FileOutputStream(new File(context.getFilesDir(),"voice-restart-audit.properties"))){evidence.store(out,"CI voice restart evidence");out.getFD().sync();}
