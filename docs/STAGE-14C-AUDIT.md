@@ -409,3 +409,6 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 
 ## Stage 7 follow-up diagnosis
 - Run 46620879143 failed at step 10; job 142549976089 shows APK checksum OK, installation executed, stages 0–6 completed, Stage 7 no Indonesian voice exposed. Manifest already declares TTS_SERVICE visibility. Exact engine binding/voice inventory not printed in prior log; root cause not established. Android legacy Indonesian language code in and ISO 639-2 ind now accepted alongside id; UI matcher aligned. Log installed/default engine and actual voice names/locales, print diagnostic lines even on blocked outcome. No fabricated voice or bypass. CI pending.
+
+## Stage 7 voice resource installation
+- Run 46625560458 failed at step 10, job 142566230561: Android connected to com.reecedunn.espeak, default engine correct, voices=0, selected voice unavailable. Locale matching is not the immediate blocker. Upstream eSpeak source documents bundled voice data extraction via DownloadVoiceData and required base resources. Explicitly launch INSTALL_TTS_DATA for the pinned older APK, allow bounded extraction, capture installer log/activity, restart engine before app selection. Exact missing-resource cause remains unconfirmed until new diagnostics; no synthetic voice or acceptance bypass. CI pending.

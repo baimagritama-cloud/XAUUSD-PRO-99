@@ -286,6 +286,19 @@ curl --fail --location --retry 3 --connect-timeout 20 --max-time 180 \
 echo "0a7822fec54d7f7ae759ffedc9afeaa77f809587b171fb2101998787821ec790  $tts_apk" | sha256sum -c -
 timeout 180 adb install -r "$tts_apk"
 rm -f "$tts_apk"
+# For this older engine release explicitly run its bundled voice-data installer.
+adb shell am start -W -a android.speech.tts.engine.INSTALL_TTS_DATA -p com.reecedunn.espeak | tee artifacts/diagnostics/stage7-voice-install.txt
+# Wait for asynchronous extraction / installer activity to finish, retaining evidence.
+for attempt in $(seq 1 60); do
+  adb shell dumpsys activity activities > artifacts/diagnostics/stage7-installer-activity.txt
+  if ! grep -E 'mResumedActivity|topResumedActivity' artifacts/diagnostics/stage7-installer-activity.txt | grep -q 'com.reecedunn.espeak'; then
+    break
+  fi
+  sleep 2
+done
+adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage7-voice-install-logcat.txt
+grep -Ei 'eSpeakTTS|SpeechSynthesis|DownloadVoiceData|Missing base resource|Missing voice data' artifacts/diagnostics/stage7-voice-install-logcat.txt | tail -100 || true
+adb shell am force-stop com.reecedunn.espeak
 adb shell settings put secure tts_default_synth com.reecedunn.espeak
 adb shell settings put secure tts_default_locale com.reecedunn.espeak:id_ID
 adb shell am force-stop com.xauusdpro99
