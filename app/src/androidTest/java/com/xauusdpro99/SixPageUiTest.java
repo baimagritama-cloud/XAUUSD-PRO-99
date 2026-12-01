@@ -36,7 +36,7 @@ public final class SixPageUiTest {
         try {
             assertTrue("Fresh emulator history must be empty before launch", history.recent(1).isEmpty());
             launchApp(device, false);
-            click(device, "NOTIFICATIONS");
+            openNotificationPage(device);
             for (int i = 0; i < 2; i++) {
                 assertTrue("Real notification arrived before empty-history check", history.recent(1).isEmpty());
                 findSettingsControl(device, By.pkg(PACKAGE).text("RIWAYAT NOTIFIKASI"), "RIWAYAT NOTIFIKASI").click();
@@ -735,7 +735,7 @@ public final class SixPageUiTest {
         java.util.concurrent.atomic.AtomicReference<com.xauusdpro99.voice.VoiceEngine> probe=new java.util.concurrent.atomic.AtomicReference<>();
         try {
             launchApp(device,false);
-            click(device,"NOTIFICATIONS");
+            openNotificationPage(device);
             String label=null;
             long deadline=android.os.SystemClock.elapsedRealtime()+30000L;
             do {
@@ -792,7 +792,7 @@ public final class SixPageUiTest {
             if(prefs.contains(key))evidence.setProperty("old."+key,prefs.getString(key,""));
         }
         launchApp(device,false);
-        click(device,"NOTIFICATIONS");
+        openNotificationPage(device);
         String label=null;
         long deadline=android.os.SystemClock.elapsedRealtime()+30000L;
         do {
@@ -922,7 +922,7 @@ public final class SixPageUiTest {
             android.util.Log.i("SettingsUiAudit","VOICE_SERVICE_BASELINE: gate="+gateStarted+" start="+started+" heartbeat="+runtime.getLong("service_heartbeat_at",0));
             assertTrue("Cannot reset test selection",prefs.edit().remove("selected_voice_name").remove("selected_voice_locale").commit());
             long before=android.os.SystemClock.elapsedRealtime();
-            click(device,"NOTIFICATIONS");
+            openNotificationPage(device);
             String label=null;
             deadline=android.os.SystemClock.elapsedRealtime()+30000L;
             do {
@@ -1078,14 +1078,7 @@ public final class SixPageUiTest {
     public void saveNotificationSettingsForColdRestart() throws Exception {
         UiDevice device=device();
         launchApp(device,false);
-        click(device,"NOTIFICATIONS");
-        // Confirm the page body, not merely the navigation tab, before scrolling.
-        UiObject2 page=device.wait(Until.findObject(By.pkg(PACKAGE).textStartsWith("COOLDOWN:")),1500L);
-        if(page==null){
-            // A resumed task may retain the previous page or scroll position.
-            click(device,"LIVE CHART");
-            click(device,"NOTIFICATIONS");
-        }
+        openNotificationPage(device);
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         android.content.SharedPreferences prefs=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
         int cooldown=prefs.getInt("cooldown_minutes",5),start=prefs.getInt("quiet_start",1320),end=prefs.getInt("quiet_end",420);
@@ -1113,7 +1106,7 @@ public final class SixPageUiTest {
             assertTrue("Instrumentation process PID did not change",oldPid!=android.os.Process.myPid());
             UiDevice device=device();
             launchApp(device,false);
-            click(device,"NOTIFICATIONS");
+            openNotificationPage(device);
             assertTrue("Cold restart cooldown mismatch",prefs.getInt("cooldown_minutes",-1)==next);
             assertQuietPreferences(prefs,ns,ne,!enabled);
             String label="COOLDOWN: "+next+" MENIT";
@@ -1174,7 +1167,7 @@ public final class SixPageUiTest {
             }
             assertTrue("New MainActivity instance not resumed",replaced.get());
             assertTrue("Navigation missing after recreation",device.wait(Until.hasObject(By.text("NOTIFICATIONS")),30000L));
-            click(device,"NOTIFICATIONS");
+            openNotificationPage(device);
             assertTrue("Cooldown preference lost on recreation",prefs.getInt("cooldown_minutes",-1)==nextCooldown);
             assertQuietPreferences(prefs,nextStart,nextEnd,enabled);
             String saved="COOLDOWN: "+nextCooldown+" MENIT";
@@ -1205,7 +1198,7 @@ public final class SixPageUiTest {
                     click(device,"BATAL");
                     assertTrue("Cooldown cleanup not dismissed",device.wait(Until.gone(By.clazz("android.widget.EditText")),10000L));
                 }
-                if(device.hasObject(By.text("NOTIFICATIONS")))click(device,"NOTIFICATIONS");
+                if(device.hasObject(By.text("NOTIFICATIONS")))openNotificationPage(device);
                 if(prefs.getInt("cooldown_minutes",5)!=cooldown)
                     saveCooldownThroughUi(device,prefs,prefs.getInt("cooldown_minutes",5),cooldown);
                 if(prefs.getInt("quiet_start",1320)!=start||prefs.getInt("quiet_end",420)!=end)
@@ -1519,6 +1512,31 @@ public final class SixPageUiTest {
         BySelector selector = By.text(text);
         if (!device.wait(Until.hasObject(selector), timeoutMs)) return null;
         return device.findObject(selector);
+    }
+
+    private static void openNotificationPage(UiDevice device) {
+        BySelector heading=By.pkg(PACKAGE).clazz("android.widget.TextView").textContains("VOICE ENGINE & NOTIFICATION CENTER");
+        for(int attempt=0;attempt<5;attempt++){
+            UiObject2 tab=waitForText(device,"NOTIFICATIONS",3000L);
+            if(tab!=null){
+                tab.click();
+                device.waitForWindowUpdate(PACKAGE,2000L);
+                if(device.wait(Until.hasObject(heading),5000L)){
+                    android.util.Log.i("SettingsUiAudit","NOTIFICATION_PAGE_CONFIRMED attempt="+attempt);
+                    return;
+                }
+            }else{
+                UiObject2 strip=device.findObject(By.desc("MAIN_PAGE_NAVIGATION"));
+                if(strip!=null){
+                    android.graphics.Rect bounds=strip.getVisibleBounds();
+                    device.swipe(bounds.right-bounds.width()/8,bounds.centerY(),bounds.left+bounds.width()/8,bounds.centerY(),25);
+                }
+            }
+        }
+        File output=outputDirectory();
+        device.takeScreenshot(new File(output,"notification_navigation_failure.png"));
+        try{device.dumpWindowHierarchy(new File(output,"notification_navigation_failure.xml"));}catch(Exception e){android.util.Log.w("SettingsUiAudit","Navigation hierarchy capture failed",e);}
+        throw new AssertionError("NOTIFICATIONS page body not confirmed after five navigation attempts; foreground="+device.getCurrentPackageName());
     }
 
     private static void click(UiDevice device, String text) {
