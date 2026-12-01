@@ -323,4 +323,14 @@ elif grep -F 'VOICE_SELECTION_BLOCKED:' artifacts/diagnostics/stage7-logcat.txt;
 else
   echo "Stage 7 evidence missing"; exit 1
 fi
+wait_for_stable_framework stage7-cold
+run_orchestrated stage7-cold-save saveVoiceForColdRestart
+adb exec-out run-as com.xauusdpro99 cat files/voice-restart-audit.properties > artifacts/diagnostics/voice-restart-audit.properties
+timeout 30 adb shell am force-stop com.xauusdpro99
+test -z "$(adb shell pidof com.xauusdpro99 | tr -d '\r')"
+adb logcat -c
+run_orchestrated stage7-cold-reopen verifyVoiceAfterColdRestart
+adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage7-cold-logcat.txt
+grep -F 'VOICE_COLD_RESTART_VERIFIED:' artifacts/diagnostics/stage7-cold-logcat.txt
+echo "STAGE 7 COLD RESTART PASSED"
 echo "ALL INSTRUMENTATION STAGES PASSED; history capacity acceptance is reported separately."

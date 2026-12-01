@@ -412,3 +412,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 
 ## Stage 7 voice resource installation
 - Run 46625560458 failed at step 10, job 142566230561: Android connected to com.reecedunn.espeak, default engine correct, voices=0, selected voice unavailable. Locale matching is not the immediate blocker. Upstream eSpeak source documents bundled voice data extraction via DownloadVoiceData and required base resources. Explicitly launch INSTALL_TTS_DATA for the pinned older APK, allow bounded extraction, capture installer log/activity, restart engine before app selection. Exact missing-resource cause remains unconfirmed until new diagnostics; no synthetic voice or acceptance bypass. CI pending.
+
+## Stage 7 selection verified; cold process restart gate
+- Build 46630136624 and UI 46630136676 SUCCESS at f0d95199; job 142582180219 explicitly records VOICE_SELECTION_VERIFIED id (id) and STAGE 7 PASSED after bundled data installation. Artifact 15479731732 (15664834 bytes) listed; ZIP not inspected. No further provisioning changes required.
+- Add separate UI save and cold-process reopen instrumentation with actual persisted name/locale, PID evidence, explicit force-stop on disposable emulator, independent VoiceEngine active voice assertions and restoration of original preferences. No production edits. Existing service adoption and acoustic female voice remain open. CI pending.

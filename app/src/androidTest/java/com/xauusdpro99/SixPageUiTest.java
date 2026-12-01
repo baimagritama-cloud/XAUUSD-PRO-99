@@ -769,6 +769,64 @@ public final class SixPageUiTest {
         }
     }
 
+    @Test
+    public void saveVoiceForColdRestart() throws Exception {
+        UiDevice device=device();
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences prefs=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
+        java.util.Properties evidence=new java.util.Properties();
+        for(String key:new String[]{"selected_voice_name","selected_voice_locale"}){
+            if(prefs.contains(key))evidence.setProperty("old."+key,prefs.getString(key,""));
+        }
+        launchApp(device,false);
+        click(device,"NOTIFICATIONS");
+        findSettingsControl(device,By.pkg(PACKAGE).text("PILIH SUARA"),"PILIH SUARA").click();
+        assertTrue("Voice dialog missing",device.wait(Until.hasObject(By.text("Pilih suara perangkat")),10000L));
+        UiObject2 candidate=device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile(".*\\((?:id|in|ind)(?:-[^)]*)?\\)$"))),10000L);
+        assertTrue("Indonesian voice missing after proven provisioning",candidate!=null);
+        String label=candidate.getText();
+        int split=label.lastIndexOf(" (");
+        String name=label.substring(0,split),locale=label.substring(split+2,label.length()-1);
+        candidate.click();
+        long until=android.os.SystemClock.elapsedRealtime()+5000L;
+        while((!name.equals(prefs.getString("selected_voice_name",""))||!locale.equals(prefs.getString("selected_voice_locale","")))&&android.os.SystemClock.elapsedRealtime()<until)Thread.sleep(100);
+        org.junit.Assert.assertEquals(name,prefs.getString("selected_voice_name",""));
+        org.junit.Assert.assertEquals(locale,prefs.getString("selected_voice_locale",""));
+        evidence.setProperty("name",name);evidence.setProperty("locale",locale);
+        evidence.setProperty("pid",Integer.toString(android.os.Process.myPid()));
+        try(java.io.FileOutputStream out=new java.io.FileOutputStream(new File(context.getFilesDir(),"voice-restart-audit.properties"))){evidence.store(out,"CI voice restart evidence");out.getFD().sync();}
+    }
+
+    @Test
+    public void verifyVoiceAfterColdRestart() throws Exception {
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences prefs=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
+        java.util.Properties evidence=new java.util.Properties();
+        try(java.io.FileInputStream in=new java.io.FileInputStream(new File(context.getFilesDir(),"voice-restart-audit.properties"))){evidence.load(in);}
+        java.util.concurrent.atomic.AtomicReference<com.xauusdpro99.voice.VoiceEngine> probe=new java.util.concurrent.atomic.AtomicReference<>();
+        try {
+            assertTrue("PID unchanged",Integer.parseInt(evidence.getProperty("pid"))!=android.os.Process.myPid());
+            org.junit.Assert.assertEquals(evidence.getProperty("name"),prefs.getString("selected_voice_name",""));
+            org.junit.Assert.assertEquals(evidence.getProperty("locale"),prefs.getString("selected_voice_locale",""));
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->probe.set(new com.xauusdpro99.voice.VoiceEngine(context,status->android.util.Log.i("SettingsUiAudit",status))));
+            long until=android.os.SystemClock.elapsedRealtime()+30000L;
+            while(!probe.get().isReady()&&android.os.SystemClock.elapsedRealtime()<until)Thread.sleep(200);
+            assertTrue("VoiceEngine not ready after restart",probe.get().isReady());
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                org.junit.Assert.assertEquals(evidence.getProperty("name"),probe.get().getActiveVoiceName());
+                org.junit.Assert.assertEquals(evidence.getProperty("locale"),probe.get().getActiveVoiceLocale());
+            });
+            android.util.Log.i("SettingsUiAudit","VOICE_COLD_RESTART_VERIFIED: old PID="+evidence.getProperty("pid")+" new PID="+android.os.Process.myPid()+" voice="+evidence.getProperty("name"));
+        } finally {
+            if(probe.get()!=null)InstrumentationRegistry.getInstrumentation().runOnMainSync(()->probe.get().shutdown());
+            android.content.SharedPreferences.Editor restore=prefs.edit();
+            for(String key:new String[]{"selected_voice_name","selected_voice_locale"}){
+                if(evidence.containsKey("old."+key))restore.putString(key,evidence.getProperty("old."+key));else restore.remove(key);
+            }
+            assertTrue("Voice restore failed",restore.commit());
+        }
+    }
+
     private static void auditVoiceChoices(UiDevice device) {
         findSettingsControl(device,By.pkg(PACKAGE).text("PILIH SUARA"),"PILIH SUARA").click();
         assertTrue("Voice choices dialog missing",device.wait(Until.hasObject(By.text("Pilih suara perangkat")),10000L));
