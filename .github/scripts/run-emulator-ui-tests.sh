@@ -197,6 +197,11 @@ verify_page_evidence() {
   done
 }
 verify_page_evidence "$evidence_root" landscape
+wait_for_stable_framework stage1-compact
+start_live_evidence_capture stage1-compact
+run_orchestrated stage1-compact allSixPagesRenderInCompactLandscape
+stop_live_evidence_capture
+export_instrumentation_evidence
 verify_page_evidence "$evidence_root/compact-4x3" landscape
 echo "STAGE 1B: six-page portrait UI test"
 start_live_evidence_capture stage1-portrait

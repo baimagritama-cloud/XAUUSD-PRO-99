@@ -74,7 +74,16 @@ public final class SixPageUiTest {
         exerciseChartControls(device);
         captureAllPages(device, output, "landscape");
         assertScreenshots(output, "landscape");
+        android.util.Log.i("ChartUiTest","STANDARD_LANDSCAPE_VERIFIED");
+    }
+
+    @Test
+    public void allSixPagesRenderInCompactLandscape() throws Exception {
+        UiDevice device=device();
+        File output=outputDirectory();
+        android.util.Log.i("ChartUiTest","COMPACT_NAVIGATION_BEGIN");
         verifyCompactSixPageNavigation(device,output);
+        android.util.Log.i("ChartUiTest","COMPACT_NAVIGATION_VERIFIED");
     }
 
     @Test
@@ -166,6 +175,7 @@ public final class SixPageUiTest {
         String restoreSize=sizeOverride.find()?sizeOverride.group(1):"reset";
         String restoreDensity=densityOverride.find()?densityOverride.group(1):"reset";
         try{
+            android.util.Log.i("ChartUiTest","COMPACT_DISPLAY_CHANGE_BEGIN");
             device.executeShellCommand("wm density 160");
             device.executeShellCommand("wm size 480x640");
             launchApp(device,false);
@@ -176,7 +186,9 @@ public final class SixPageUiTest {
             assertTrue("Compact 4:3 display not applied: "+device.getDisplayWidth()+"x"+device.getDisplayHeight(),device.getDisplayWidth()==640&&device.getDisplayHeight()==480);
             File compact=new File(output,"compact-4x3");
             assertTrue("Cannot create compact evidence directory",compact.isDirectory()||compact.mkdirs());
+            android.util.Log.i("ChartUiTest","COMPACT_CAPTURE_BEGIN");
             captureAllPages(device,compact,"landscape",false);
+            android.util.Log.i("ChartUiTest","COMPACT_CAPTURE_END");
             assertScreenshots(compact,"landscape");
             for(String page:PAGES){
                 android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();
@@ -186,6 +198,7 @@ public final class SixPageUiTest {
             }
             android.util.Log.i("ChartUiTest","All six pages verified at 640x480 px, 160 dpi");
         }finally{
+            android.util.Log.i("ChartUiTest","COMPACT_DISPLAY_RESTORE_BEGIN");
             device.executeShellCommand("wm size "+restoreSize);
             device.executeShellCommand("wm density "+restoreDensity);
             awaitOrientation(device,false);

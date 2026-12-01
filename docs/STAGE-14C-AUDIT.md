@@ -439,3 +439,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Stage 7 actual audio evidence
 - Run 46664953568 job 142704242550 SUCCESS, commit 7341c2b27d164b39a3aa329643d7d9ff5fc213fb; VOICE_ACTIVE_SERVICE_VERIFIED unchanged service start=1796135879355 voice=id locale=id. Artifact 15499263202 metadata verified. Subtarget 9 passed.
 - Add independent Android TTS inventory and real synthesized WAV capture, prefer Indonesian female metadata candidate where exposed, await completion callback, export audio and validate non-silence. This is an evidence gate, not proof of audible female identity or production playback. No production changes. CI and listening review pending.
+
+## Landscape instrumentation isolation
+- Run 46670332344 job 142723478532 failed step 10 exit 124 after exactly 600 seconds in allSixPagesRenderInLandscape; build/unit passed, six standard landscape PNGs and risk-plan detail listed, compact evidence not listed. Artifact 15502350803. Audio stage not reached. ZIP contents not inspected; precise blocking call unconfirmed.
+- Separate standard landscape and compact 4:3 navigation into independent orchestrated invocations with framework readiness gate and phase logs; retain all assertions, 18 screenshots, and 600-second per-test limit. No production changes or feature disabling. CI pending.
