@@ -1540,14 +1540,31 @@ public final class SixPageUiTest {
         return device.findObject(selector);
     }
 
+    // The page retains its vertical scroll offset when another tab is selected.
+    // Require an exclusive body control, never the navigation tab itself.
+    private static boolean notificationBodyVisible(UiDevice device) {
+        String[] anchors={"VOICE ENGINE & NOTIFICATION CENTER","PENGATURAN SESI & AKTIVITAS BESAR","TEST VOICE (BELL → SUARA)","PILIH SUARA","PILIH JENIS ALERT","RIWAYAT NOTIFIKASI","RIWAYAT SUARA"};
+        for(String anchor:anchors)
+            if(device.hasObject(By.pkg(PACKAGE).text(anchor)))return true;
+        return device.hasObject(By.pkg(PACKAGE).clazz("android.widget.Button").textStartsWith("COOLDOWN: "))
+            || device.hasObject(By.pkg(PACKAGE).clazz("android.widget.Button").textStartsWith("QUIET HOURS: "))
+            || device.hasObject(By.pkg(PACKAGE).clazz("android.widget.Button").textStartsWith("ATUR JAM TENANG"));
+    }
+
     private static void openNotificationPage(UiDevice device) {
-        BySelector heading=By.pkg(PACKAGE).clazz("android.widget.TextView").textContains("VOICE ENGINE & NOTIFICATION CENTER");
+        if(notificationBodyVisible(device)){
+            android.util.Log.i("SettingsUiAudit","NOTIFICATION_PAGE_CONFIRMED existing body");
+            return;
+        }
         for(int attempt=0;attempt<5;attempt++){
             UiObject2 tab=waitForText(device,"NOTIFICATIONS",3000L);
             if(tab!=null){
                 tab.click();
                 device.waitForWindowUpdate(PACKAGE,2000L);
-                if(device.wait(Until.hasObject(heading),5000L)){
+                long deadline=android.os.SystemClock.elapsedRealtime()+5000L;
+                while(!notificationBodyVisible(device)&&android.os.SystemClock.elapsedRealtime()<deadline)
+                    android.os.SystemClock.sleep(200);
+                if(notificationBodyVisible(device)){
                     android.util.Log.i("SettingsUiAudit","NOTIFICATION_PAGE_CONFIRMED attempt="+attempt);
                     return;
                 }
