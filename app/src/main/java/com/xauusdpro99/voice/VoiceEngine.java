@@ -10,16 +10,20 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   Set<Voice> voices=tts.getVoices();if(voices!=null)available.addAll(voices);available.sort(Comparator.comparing(v->v.getName().toLowerCase(Locale.ROOT)));
   Voice female=null,idVoice=null;for(Voice v:available)if("id".equalsIgnoreCase(v.getLocale().getLanguage())){if(idVoice==null)idVoice=v;if(isFemale(v)){female=v;break;}}
   Voice chosen=female!=null?female:idVoice;String note;
-  if(chosen!=null){int r=tts.setVoice(chosen);note=female!=null?"Suara perempuan Bahasa Indonesia dipilih: "+chosen.getName():"Suara perempuan tidak teridentifikasi; memakai suara Bahasa Indonesia tersedia: "+chosen.getName();if(r==TextToSpeech.ERROR){int fallback=tts.setLanguage(new Locale("id","ID"));note=fallback>=TextToSpeech.LANG_AVAILABLE?"Gagal memilih Voice Indonesia; bahasa Indonesia dipilih, gender belum terverifikasi.":"Gagal memilih bahasa Indonesia; memakai suara default, bahasa dan gender belum terverifikasi.";}}
+  Voice saved=findSavedVoice();if(saved!=null)chosen=saved;
+  if(chosen!=null){int r=tts.setVoice(chosen);note=isFemale(chosen)?"Suara perempuan Bahasa Indonesia terindikasi metadata: "+chosen.getName():"Suara perempuan tidak teridentifikasi; memakai suara Bahasa Indonesia tersedia: "+chosen.getName();if(r==TextToSpeech.ERROR){int fallback=tts.setLanguage(new Locale("id","ID"));note=fallback>=TextToSpeech.LANG_AVAILABLE?"Gagal memilih Voice Indonesia; bahasa Indonesia dipilih, gender belum terverifikasi.":"Gagal memilih bahasa Indonesia; memakai suara default, bahasa dan gender belum terverifikasi.";}}
   else{int r=tts.setLanguage(new Locale("id","ID"));note=(r==TextToSpeech.LANG_MISSING_DATA||r==TextToSpeech.LANG_NOT_SUPPORTED)?"Suara Bahasa Indonesia tidak tersedia; memakai suara default perangkat.":"Bahasa Indonesia dipilih melalui setLanguage; Voice dan gender belum terverifikasi.";}
   tts.setSpeechRate(.94f);ready=true;update(note);logVoiceSelection();
   tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){public void onStart(String id){}public void onDone(String id){handler.post(()->complete(id,true));}public void onError(String id){handler.post(()->complete(id,false));}});
   playNext();
  }
  private void logVoiceSelection(){Voice v=tts.getVoice();android.util.Log.i("VoiceEngine","Selected voice="+(v==null?"unavailable":v.getName()+"; locale="+v.getLocale().toLanguageTag()+"; femaleMetadataHint="+isFemale(v))+"; acoustic gender unverified");}
- private static boolean isFemale(Voice v){String n=v.getName().toLowerCase(Locale.ROOT),f=String.valueOf(v.getFeatures()).toLowerCase(Locale.ROOT);return n.contains("female")||n.contains("woman")||n.contains("fem")||f.contains("female");}
+ private static boolean isFemale(Voice v){if(v==null)return false;String n=v.getName().toLowerCase(Locale.ROOT),f=String.valueOf(v.getFeatures()).toLowerCase(Locale.ROOT);return n.contains("female")||n.contains("woman")||n.contains("fem")||f.contains("female");}
+ private SharedPreferences voicePreferences(){return context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE);}
+ private Voice findSavedVoice(){String name=voicePreferences().getString("selected_voice_name","");String locale=voicePreferences().getString("selected_voice_locale","");for(Voice v:available)if(v.getName().equals(name)&&v.getLocale().toLanguageTag().equals(locale)&&"id".equalsIgnoreCase(v.getLocale().getLanguage()))return v;return null;}
+ private void refreshSavedVoice(){Voice saved=findSavedVoice();if(saved!=null&&!saved.equals(tts.getVoice())){if(tts.setVoice(saved)==TextToSpeech.SUCCESS)logVoiceSelection();else update("Suara tersimpan tidak dapat diterapkan; suara aktif dipertahankan.");}}
  public List<String> getVoiceNames(){List<String>x=new ArrayList<>();for(Voice v:available)x.add(v.getName()+" ("+v.getLocale().toLanguageTag()+")");return x;}
- public void selectVoice(int index){if(!ready||tts==null||index<0||index>=available.size())return;Voice v=available.get(index);if(tts.setVoice(v)==TextToSpeech.ERROR)update("Tidak dapat memilih suara "+v.getName());else update("Suara dipilih: "+v.getName()+" ("+v.getLocale().toLanguageTag()+")");}
+ public void selectVoice(int index){if(!ready||tts==null||index<0||index>=available.size())return;Voice v=available.get(index);if(!"id".equalsIgnoreCase(v.getLocale().getLanguage())){update("Pilih suara Bahasa Indonesia (id).");return;}if(tts.setVoice(v)!=TextToSpeech.SUCCESS){update("Tidak dapat memilih suara "+v.getName());return;}voicePreferences().edit().putString("selected_voice_name",v.getName()).putString("selected_voice_locale",v.getLocale().toLanguageTag()).apply();update("Suara dipilih: "+v.getName()+" ("+v.getLocale().toLanguageTag()+"); gender berdasarkan metadata belum membuktikan suara aktual");logVoiceSelection();}
  private volatile int acceptedPassCount;
  public int getAcceptedPassCount(){return acceptedPassCount;}
  public String getStatus(){return status;}
@@ -51,6 +55,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  private void finishSession(){activeId=null;activeRequest=null;speaking=false;playNext();}
  private void playPass(){
   if(closed||tts==null||!allowed(activeRequest)){finishSession();return;}
+  refreshSavedVoice();
   final String id="xauusd-"+System.nanoTime();activeId=id;
   if(pass==2&&firstDoneElapsed>0)android.util.Log.i("VoiceEngine","Repeat delay before bell ms="+(android.os.SystemClock.elapsedRealtime()-firstDoneElapsed)+"; required="+REPEAT_DELAY_MS);
   if(bell!=null)try{boolean started=bell.startTone(ToneGenerator.TONE_PROP_BEEP,380);android.util.Log.i("VoiceEngine","Bell requested; accepted="+started);}catch(RuntimeException ignored){}
