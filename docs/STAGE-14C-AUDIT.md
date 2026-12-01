@@ -435,3 +435,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 
 ## Active service baseline correction
 - Run 46658865480 job 142682620660: build/unit/instrumentation APK success; Stage 7 and cold restart passed; active service test failed line 887 comparing start 1796133554263 to 1796133732224. Prior assertions including voice acknowledgment passed. Old timestamp predates gate; persisted runtime running/status can survive force-stop. Require fresh heartbeat after gate entry before capturing service start, log baseline and retain strict unchanged-start assertion. Actual unexpected restart not ruled out until CI. No production change. CI pending.
+
+## Stage 7 actual audio evidence
+- Run 46664953568 job 142704242550 SUCCESS, commit 7341c2b27d164b39a3aa329643d7d9ff5fc213fb; VOICE_ACTIVE_SERVICE_VERIFIED unchanged service start=1796135879355 voice=id locale=id. Artifact 15499263202 metadata verified. Subtarget 9 passed.
+- Add independent Android TTS inventory and real synthesized WAV capture, prefer Indonesian female metadata candidate where exposed, await completion callback, export audio and validate non-silence. This is an evidence gate, not proof of audible female identity or production playback. No production changes. CI and listening review pending.

@@ -354,4 +354,22 @@ fi
 adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage7-service-logcat.txt
 grep -F 'VOICE_ACTIVE_SERVICE_VERIFIED:' artifacts/diagnostics/stage7-service-logcat.txt
 echo "STAGE 7 ACTIVE SERVICE PASSED"
+wait_for_stable_framework stage7-audio
+adb logcat -c
+if ! run_orchestrated stage7-audio captureIndonesianVoiceAudio; then
+  adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage7-audio-logcat.txt || true
+  exit 1
+fi
+adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage7-audio-logcat.txt
+grep -F 'INDONESIAN_AUDIO_CAPTURED:' artifacts/diagnostics/stage7-audio-logcat.txt
+adb exec-out run-as com.xauusdpro99 cat files/indonesian-voice-audit.wav > artifacts/diagnostics/indonesian-voice-audit.wav
+python3 - <<'PY'
+import wave, audioop
+with wave.open('artifacts/diagnostics/indonesian-voice-audit.wav','rb') as w:
+    frames=w.readframes(w.getnframes())
+    assert w.getnframes()/w.getframerate()>0.5, 'Audio too short'
+    assert audioop.rms(frames,w.getsampwidth())>0, 'Silent audio'
+    print('INDONESIAN_AUDIO_NON_SILENT',w.getframerate(),w.getnframes(),w.getsampwidth())
+PY
+echo "STAGE 7 AUDIO CAPTURE PASSED; female voice listening review remains open"
 echo "ALL INSTRUMENTATION STAGES PASSED; history capacity acceptance is reported separately."

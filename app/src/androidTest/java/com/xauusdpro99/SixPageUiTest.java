@@ -842,6 +842,52 @@ public final class SixPageUiTest {
     }
 
     @Test
+    public void captureIndonesianVoiceAudio() throws Exception {
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        java.util.concurrent.CountDownLatch init=new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger state=new java.util.concurrent.atomic.AtomicInteger(-1);
+        java.util.concurrent.atomic.AtomicReference<android.speech.tts.TextToSpeech> ref=new java.util.concurrent.atomic.AtomicReference<>();
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->ref.set(new android.speech.tts.TextToSpeech(context,status->{state.set(status);init.countDown();})));
+        try {
+            assertTrue("TTS init timeout",init.await(60,java.util.concurrent.TimeUnit.SECONDS));
+            org.junit.Assert.assertEquals(android.speech.tts.TextToSpeech.SUCCESS,state.get());
+            android.speech.tts.TextToSpeech engine=ref.get();
+            java.util.Set<android.speech.tts.Voice> voices=engine.getVoices();
+            assertTrue("No voice inventory",voices!=null&&!voices.isEmpty());
+            android.speech.tts.Voice chosen=null;
+            boolean female=false;
+            java.util.List<android.speech.tts.Voice> ordered=new java.util.ArrayList<>(voices);
+            ordered.sort(java.util.Comparator.comparing(android.speech.tts.Voice::getName));
+            for(android.speech.tts.Voice voice:ordered){
+                String lang=voice.getLocale().getLanguage();
+                if(!("id".equals(lang)||"in".equals(lang)||"ind".equals(lang)))continue;
+                String metadata=(voice.getName()+" "+voice.getFeatures()).toLowerCase(java.util.Locale.ROOT);
+                boolean hint=metadata.contains("female")||metadata.contains("woman")||metadata.contains("fem");
+                android.util.Log.i("SettingsUiAudit","INDONESIAN_AUDIO_CANDIDATE: "+voice.getName()+" "+voice.getLocale()+" femaleHint="+hint);
+                if(chosen==null||(!female&&hint)){chosen=voice;female=hint;}
+            }
+            assertTrue("No Indonesian voice available",chosen!=null);
+            org.junit.Assert.assertEquals(android.speech.tts.TextToSpeech.SUCCESS,engine.setVoice(chosen));
+            java.io.File audio=new java.io.File(context.getFilesDir(),"indonesian-voice-audit.wav");
+            if(audio.exists())assertTrue(audio.delete());
+            java.util.concurrent.CountDownLatch done=new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.atomic.AtomicBoolean success=new java.util.concurrent.atomic.AtomicBoolean(false);
+            engine.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener(){
+                public void onStart(String id){}
+                public void onDone(String id){if("voice-audit".equals(id)){success.set(true);done.countDown();}}
+                public void onError(String id){if("voice-audit".equals(id))done.countDown();}
+            });
+            org.junit.Assert.assertEquals(android.speech.tts.TextToSpeech.SUCCESS,engine.synthesizeToFile("Ini adalah uji suara notifikasi XAUUSD Pro sembilan sembilan dalam bahasa Indonesia.",new android.os.Bundle(),audio,"voice-audit"));
+            assertTrue("Synthesis timeout",done.await(90,java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue("Synthesis failed",success.get());
+            assertTrue("Audio file empty",audio.length()>44);
+            android.util.Log.i("SettingsUiAudit","INDONESIAN_AUDIO_CAPTURED: voice="+chosen.getName()+" femaleMetadataHint="+female+" bytes="+audio.length()+"; listening review required");
+        } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->ref.get().shutdown());
+        }
+    }
+
+    @Test
     public void activeMonitoringAdoptsVoiceSelection() throws Exception {
         UiDevice device=device();
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
