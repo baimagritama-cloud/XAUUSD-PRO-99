@@ -27,6 +27,11 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  public boolean applySavedVoiceSelection(){if(!isReady()||tts==null)return false;Voice saved=findSavedVoice();if(saved==null)return false;if(!saved.equals(tts.getVoice())&&tts.setVoice(saved)!=TextToSpeech.SUCCESS)return false;Voice active=tts.getVoice();return active!=null&&saved.getName().equals(active.getName())&&saved.getLocale().equals(active.getLocale());}
  public List<String> getVoiceNames(){List<String>x=new ArrayList<>();for(Voice v:available)x.add(v.getName()+" ("+v.getLocale().toLanguageTag()+")");return x;}
  public void selectVoice(int index){if(!ready||tts==null||index<0||index>=available.size())return;Voice v=available.get(index);if(!isIndonesian(v.getLocale())){update("Pilih suara Bahasa Indonesia (id).");return;}if(tts.setVoice(v)!=TextToSpeech.SUCCESS){update("Tidak dapat memilih suara "+v.getName());return;}voicePreferences().edit().putString("selected_voice_name",v.getName()).putString("selected_voice_locale",v.getLocale().toLanguageTag()).apply();update("Suara dipilih: "+v.getName()+" ("+v.getLocale().toLanguageTag()+"); gender berdasarkan metadata belum membuktikan suara aktual");logVoiceSelection();}
+ private volatile int acceptedBellCount, completedPassCount;
+ private volatile long lastRepeatDelayMs;
+ public int getAcceptedBellCount(){return acceptedBellCount;}
+ public int getCompletedPassCount(){return completedPassCount;}
+ public long getLastRepeatDelayMs(){return lastRepeatDelayMs;}
  private volatile int acceptedPassCount;
  public int getAcceptedPassCount(){return acceptedPassCount;}
  public String getStatus(){return status;}
@@ -49,6 +54,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   activeId=null;
   long completedAt=android.os.SystemClock.elapsedRealtime();
   android.util.Log.i("VoiceEngine","TTS callback; pass="+pass+"/2; success="+success+"; elapsedMs="+completedAt);
+  if(success)completedPassCount++;
   if(success&&pass==1){firstDoneElapsed=completedAt;pass=2;handler.postDelayed(()->{
    if(closed||!speaking)return;
    if(!allowed(activeRequest)){finishSession();return;}
@@ -62,8 +68,8 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   if(closed||tts==null||!allowed(activeRequest)){finishSession();return;}
   refreshSavedVoice();
   final String id="xauusd-"+System.nanoTime();activeId=id;
-  if(pass==2&&firstDoneElapsed>0)android.util.Log.i("VoiceEngine","Repeat delay before bell ms="+(android.os.SystemClock.elapsedRealtime()-firstDoneElapsed)+"; required="+REPEAT_DELAY_MS);
-  if(bell!=null)try{boolean started=bell.startTone(ToneGenerator.TONE_PROP_BEEP,380);android.util.Log.i("VoiceEngine","Bell requested; accepted="+started);}catch(RuntimeException ignored){}
+  if(pass==2&&firstDoneElapsed>0){lastRepeatDelayMs=android.os.SystemClock.elapsedRealtime()-firstDoneElapsed;android.util.Log.i("VoiceEngine","Repeat delay before bell ms="+lastRepeatDelayMs+"; required="+REPEAT_DELAY_MS);}
+  if(bell!=null)try{boolean started=bell.startTone(ToneGenerator.TONE_PROP_BEEP,380);if(started)acceptedBellCount++;android.util.Log.i("VoiceEngine","Bell requested; accepted="+started);}catch(RuntimeException ignored){}
   handler.postDelayed(()->{
    if(closed||tts==null||!Objects.equals(activeId,id))return;
    if(!allowed(activeRequest)){finishSession();return;}

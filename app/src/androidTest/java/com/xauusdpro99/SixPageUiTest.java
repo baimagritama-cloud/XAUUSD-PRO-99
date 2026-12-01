@@ -881,6 +881,32 @@ public final class SixPageUiTest {
     }
 
     @Test
+    public void verifyVoiceRepeatSession() throws Exception {
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        java.util.concurrent.atomic.AtomicReference<com.xauusdpro99.voice.VoiceEngine> ref=new java.util.concurrent.atomic.AtomicReference<>();
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->ref.set(new com.xauusdpro99.voice.VoiceEngine(context,status->{})));
+        com.xauusdpro99.voice.VoiceEngine engine=ref.get();
+        try {
+            long deadline=android.os.SystemClock.elapsedRealtime()+60000L;
+            while(!engine.isReady()&&android.os.SystemClock.elapsedRealtime()<deadline)android.os.SystemClock.sleep(200);
+            assertTrue("Voice engine not ready",engine.isReady());
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(engine::testVoice);
+            deadline=android.os.SystemClock.elapsedRealtime()+180000L;
+            while(engine.getCompletedPassCount()<2&&android.os.SystemClock.elapsedRealtime()<deadline)android.os.SystemClock.sleep(200);
+            org.junit.Assert.assertEquals("Two completed TTS passes",2,engine.getCompletedPassCount());
+            org.junit.Assert.assertEquals("Two accepted TTS requests",2,engine.getAcceptedPassCount());
+            org.junit.Assert.assertEquals("Two accepted bells",2,engine.getAcceptedBellCount());
+            assertTrue("Repeat delay shorter than 3000 ms",engine.getLastRepeatDelayMs()>=3000L);
+            android.os.SystemClock.sleep(4500L);
+            org.junit.Assert.assertEquals("Unexpected third bell",2,engine.getAcceptedBellCount());
+            org.junit.Assert.assertEquals("Unexpected third TTS request",2,engine.getAcceptedPassCount());
+            android.util.Log.i("SettingsUiAudit","VOICE_REPEAT_SESSION_VERIFIED: bells=2 accepted=2 completed=2 delayMs="+engine.getLastRepeatDelayMs()+"; acoustic output not asserted");
+        } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(engine::shutdown);
+        }
+    }
+
+    @Test
     public void captureIndonesianVoiceAudio() throws Exception {
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         java.util.concurrent.CountDownLatch init=new java.util.concurrent.CountDownLatch(1);

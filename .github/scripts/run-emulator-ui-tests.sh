@@ -383,4 +383,13 @@ with wave.open('artifacts/diagnostics/indonesian-voice-audit.wav','rb') as w:
     print('INDONESIAN_AUDIO_NON_SILENT',w.getframerate(),w.getnframes(),w.getsampwidth())
 PY
 echo "STAGE 7 AUDIO CAPTURE PASSED; female voice listening review remains open"
+wait_for_stable_framework stage7-repeat
+adb logcat -c
+if ! run_orchestrated stage7-repeat verifyVoiceRepeatSession; then
+  adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage7-repeat-logcat.txt || true
+  exit 1
+fi
+adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage7-repeat-logcat.txt
+grep -F 'VOICE_REPEAT_SESSION_VERIFIED:' artifacts/diagnostics/stage7-repeat-logcat.txt
+echo "STAGE 7 REPEAT SESSION PASSED"
 echo "ALL INSTRUMENTATION STAGES PASSED; history capacity acceptance is reported separately."
