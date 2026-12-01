@@ -380,3 +380,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Quiet-hours changed-value gate
 - Build 46535256032 and UI 46535255912 SUCCESS at 66ccdb44; job 142259364950 confirms 18 screenshots and stages 1–4 passed; artifact 15434377676 (11835210 bytes) listed, ZIP not inspected. Cancellation assertions passed within landscape suite.
 - Add actual changed start/end values via Android keyboard-mode TimePicker, cancel after changed selections, verify preferences unchanged, save both values, reopen and verify displayed values, restore original schedule in finally preserving primary failure. Platform resource selectors require CI verification; process restart persistence remains open. No production changes or synthetic data.
+
+## Notification settings activity recreation gate
+- Build 46538497537 and UI 46538497547 SUCCESS at 958188c5; job 142270700087 confirms 18 screenshots and stages 1–4 passed. Artifact 15436821737 (11744387 bytes) listed, ZIP not inspected. Changed-value quiet cancellation/save/reopen/restore passed in landscape suite.
+- Add real UI settings changes followed by MainActivity.recreate(), verify distinct resumed activity instance, persisted cooldown/quiet times and rendered values, restore original settings in finally. No force stop or process kill; this proves activity recreation only, not cold process restart/disk persistence. Quiet enabled flag checked unchanged, not toggled. CI pending. No production edits.

@@ -798,6 +798,81 @@ public final class SixPageUiTest {
         assertTrue("Quiet time changed during toggle",prefs.getInt("quiet_start",1320)==start&&prefs.getInt("quiet_end",420)==end);
         android.util.Log.i("SettingsUiAudit","Cooldown cancel and quiet toggle verified");
         auditQuietTimePickers(device,prefs,start,end,enabled);
+        auditNotificationSettingsActivityRestart(device,prefs,original,start,end,enabled);
+    }
+
+    // Recreate MainActivity without killing instrumentation, SignalR or the foreground service.
+    private static void auditNotificationSettingsActivityRestart(UiDevice device,android.content.SharedPreferences prefs,int cooldown,int start,int end,boolean enabled) throws Exception {
+        String control="ATUR JAM TENANG (DEFAULT 22:00–07:00)";
+        int nextCooldown=cooldown==1440?1439:cooldown+1;
+        int nextStart=(start+60)%1440,nextEnd=(end+60)%1440;
+        Throwable primary=null;
+        try {
+            saveCooldownThroughUi(device,prefs,cooldown,nextCooldown);
+            saveQuietTimes(device,control,nextStart,nextEnd);
+            assertQuietPreferences(prefs,nextStart,nextEnd,enabled);
+            java.util.concurrent.atomic.AtomicReference<android.app.Activity> before=new java.util.concurrent.atomic.AtomicReference<>();
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                for(android.app.Activity activity:androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)){
+                    if(activity instanceof MainActivity){before.set(activity);break;}
+                }
+                assertTrue("MainActivity not resumed before recreation",before.get()!=null);
+                before.get().recreate();
+            });
+            long deadline=android.os.SystemClock.elapsedRealtime()+30000L;
+            java.util.concurrent.atomic.AtomicBoolean replaced=new java.util.concurrent.atomic.AtomicBoolean(false);
+            while(!replaced.get()&&android.os.SystemClock.elapsedRealtime()<deadline){
+                InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                    for(android.app.Activity activity:androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)){
+                        if(activity instanceof MainActivity&&activity!=before.get())replaced.set(true);
+                    }
+                });
+                if(!replaced.get())android.os.SystemClock.sleep(200);
+            }
+            assertTrue("New MainActivity instance not resumed",replaced.get());
+            assertTrue("Navigation missing after recreation",device.wait(Until.hasObject(By.text("NOTIFICATIONS")),30000L));
+            click(device,"NOTIFICATIONS");
+            assertTrue("Cooldown preference lost on recreation",prefs.getInt("cooldown_minutes",-1)==nextCooldown);
+            assertQuietPreferences(prefs,nextStart,nextEnd,enabled);
+            String saved="COOLDOWN: "+nextCooldown+" MENIT";
+            findSettingsControl(device,By.pkg(PACKAGE).text(saved),saved).click();
+            UiObject2 input=device.wait(Until.findObject(By.clazz("android.widget.EditText")),10000L);
+            assertTrue("Recreated cooldown UI mismatch",input!=null&&Integer.toString(nextCooldown).equals(input.getText()));
+            click(device,"BATAL");
+            assertTrue("Cooldown dialog not dismissed",device.wait(Until.gone(By.clazz("android.widget.EditText")),10000L));
+            String quiet="QUIET HOURS: "+(enabled?"AKTIF":"NONAKTIF");
+            findSettingsControl(device,By.pkg(PACKAGE).text(quiet),quiet);
+            findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
+            assertQuietPickerTime(device,nextStart);
+            confirmQuietPicker(device);
+            assertQuietPickerTime(device,nextEnd);
+            device.pressBack();
+            assertTrue("Quiet picker not dismissed",device.wait(Until.gone(By.res("android","timePicker")),10000L));
+            android.util.Log.i("SettingsUiAudit","Notification settings survived verified MainActivity recreation");
+        } catch(Exception | AssertionError failure) {
+            primary=failure;
+            throw failure;
+        } finally {
+            try {
+                if(device.hasObject(By.res("android","timePicker"))) {
+                    device.pressBack();
+                    assertTrue("Quiet cleanup picker not dismissed",device.wait(Until.gone(By.res("android","timePicker")),10000L));
+                }
+                if(device.hasObject(By.clazz("android.widget.EditText"))) {
+                    click(device,"BATAL");
+                    assertTrue("Cooldown cleanup not dismissed",device.wait(Until.gone(By.clazz("android.widget.EditText")),10000L));
+                }
+                if(device.hasObject(By.text("NOTIFICATIONS")))click(device,"NOTIFICATIONS");
+                if(prefs.getInt("cooldown_minutes",5)!=cooldown)
+                    saveCooldownThroughUi(device,prefs,prefs.getInt("cooldown_minutes",5),cooldown);
+                if(prefs.getInt("quiet_start",1320)!=start||prefs.getInt("quiet_end",420)!=end)
+                    saveQuietTimes(device,control,start,end);
+                assertQuietPreferences(prefs,start,end,enabled);
+                assertTrue("Cooldown restore after recreation failed",prefs.getInt("cooldown_minutes",5)==cooldown);
+            } catch(Exception | AssertionError cleanup) {
+                if(primary!=null)primary.addSuppressed(cleanup);else throw cleanup;
+            }
+        }
     }
 
     private static void auditQuietTimePickers(UiDevice device,android.content.SharedPreferences prefs,int start,int end,boolean enabled) throws Exception {
