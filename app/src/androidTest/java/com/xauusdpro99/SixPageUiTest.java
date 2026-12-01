@@ -28,6 +28,34 @@ public final class SixPageUiTest {
     };
 
     @Test
+    public void emptyNotificationHistoryOnFreshInstall() throws Exception {
+        UiDevice device = device();
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        com.xauusdpro99.notification.NotificationCenter history =
+            new com.xauusdpro99.notification.NotificationCenter(context);
+        try {
+            assertTrue("Fresh emulator history must be empty before launch", history.recent(1).isEmpty());
+            launchApp(device, false);
+            click(device, "NOTIFICATIONS");
+            for (int i = 0; i < 2; i++) {
+                assertTrue("Real notification arrived before empty-history check", history.recent(1).isEmpty());
+                findSettingsControl(device, By.pkg(PACKAGE).text("RIWAYAT NOTIFIKASI"), "RIWAYAT NOTIFIKASI").click();
+                assertTrue("Empty history message missing", device.wait(Until.hasObject(By.text("Belum ada riwayat notifikasi.")), 10000L));
+                assertTrue("Mark-all must not appear for empty history", !device.hasObject(By.text("TANDAI SEMUA DIBACA")));
+                File debug = new File(outputDirectory(), "debug");
+                assertTrue("Cannot create evidence directory", debug.isDirectory() || debug.mkdirs());
+                assertTrue("Empty history screenshot failed", device.takeScreenshot(new File(debug, "empty-history-"+i+".png")));
+                device.dumpWindowHierarchy(new File(debug, "empty-history-"+i+".xml"));
+                click(device, "OK");
+                assertTrue("Empty history dialog did not close", device.wait(Until.gone(By.text("Belum ada riwayat notifikasi.")), 10000L));
+            }
+            android.util.Log.i("SettingsUiAudit", "Empty notification history open/close/reopen verified");
+        } finally {
+            history.close();
+        }
+    }
+
+    @Test
     public void allSixPagesRenderInPortrait() throws Exception {
         UiDevice device = device();
         File output = outputDirectory();

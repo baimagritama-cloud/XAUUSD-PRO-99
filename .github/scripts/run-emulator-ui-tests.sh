@@ -167,6 +167,13 @@ run_orchestrated() {
 } > artifacts/diagnostics/pre-ui-tts-and-display.txt 2>&1 || true
 cat artifacts/diagnostics/pre-ui-tts-and-display.txt
 
+# Fresh-install empty history gate before other tests create notification records.
+start_live_evidence_capture stage0-empty-history
+run_orchestrated stage0-empty-history emptyNotificationHistoryOnFreshInstall
+stop_live_evidence_capture
+export_instrumentation_evidence
+echo "STAGE 0 PASSED: empty notification history open/close/reopen."
+
 # Stage 1: independently test both orientations.
 echo "STAGE 1/2: six-page landscape UI test"
 start_live_evidence_capture stage1
