@@ -432,3 +432,6 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Active service compilation correction
 - UI 46658135011 job 142680051746 failed step 6 Java compiler MarketMonitoringService.java:50 illegal forward reference. Emulator never started; artifact 15490919949 metadata only.
 - Move listener initializer below stopping and all referenced instance fields, avoiding Java forward-reference error. Preserve registration/unregistration, actual voice acknowledgment and test assertions. CI pending.
+
+## Active service baseline correction
+- Run 46658865480 job 142682620660: build/unit/instrumentation APK success; Stage 7 and cold restart passed; active service test failed line 887 comparing start 1796133554263 to 1796133732224. Prior assertions including voice acknowledgment passed. Old timestamp predates gate; persisted runtime running/status can survive force-stop. Require fresh heartbeat after gate entry before capturing service start, log baseline and retain strict unchanged-start assertion. Actual unexpected restart not ruled out until CI. No production change. CI pending.

@@ -849,13 +849,18 @@ public final class SixPageUiTest {
         android.content.SharedPreferences runtime=context.getSharedPreferences("monitoring_runtime",Context.MODE_PRIVATE);
         String oldName=prefs.getString("selected_voice_name",null),oldLocale=prefs.getString("selected_voice_locale",null);
         try {
+            // Force-stop in the preceding gate can leave persisted runtime markers intact.
+            // Require a fresh heartbeat from this gate before capturing the service identity.
+            long gateStarted=System.currentTimeMillis();
             launchApp(device,false);
             InstrumentationRegistry.getInstrumentation().runOnMainSync(()->com.xauusdpro99.monitoring.MarketMonitoringService.start(context));
-            long deadline=android.os.SystemClock.elapsedRealtime()+60000L;
-            while((!runtime.getBoolean("service_running",false)||!runtime.getString("voice_status","").contains("Indonesia"))&&android.os.SystemClock.elapsedRealtime()<deadline)Thread.sleep(250);
+            long deadline=android.os.SystemClock.elapsedRealtime()+90000L;
+            while((!runtime.getBoolean("service_running",false)||runtime.getLong("service_heartbeat_at",0)<gateStarted||!runtime.getString("voice_status","").contains("Indonesia"))&&android.os.SystemClock.elapsedRealtime()<deadline)Thread.sleep(250);
             assertTrue("Monitoring not running",runtime.getBoolean("service_running",false));
+            assertTrue("No fresh service heartbeat",runtime.getLong("service_heartbeat_at",0)>=gateStarted);
             long started=runtime.getLong("service_started_at",0);
             assertTrue("Missing service start",started>0);
+            android.util.Log.i("SettingsUiAudit","VOICE_SERVICE_BASELINE: gate="+gateStarted+" start="+started+" heartbeat="+runtime.getLong("service_heartbeat_at",0));
             assertTrue("Cannot reset test selection",prefs.edit().remove("selected_voice_name").remove("selected_voice_locale").commit());
             long before=android.os.SystemClock.elapsedRealtime();
             click(device,"NOTIFICATIONS");
@@ -884,7 +889,7 @@ public final class SixPageUiTest {
             org.junit.Assert.assertEquals(name,runtime.getString("active_voice_name",""));
             org.junit.Assert.assertEquals(locale,runtime.getString("active_voice_locale",""));
             assertTrue("Monitoring stopped",runtime.getBoolean("service_running",false));
-            org.junit.Assert.assertEquals(started,runtime.getLong("service_started_at",0));
+            org.junit.Assert.assertEquals("Service restarted after fresh heartbeat baseline",started,runtime.getLong("service_started_at",0));
             android.util.Log.i("SettingsUiAudit","VOICE_ACTIVE_SERVICE_VERIFIED: unchanged service start="+started+" voice="+name+" locale="+locale);
         } finally {
             android.content.SharedPreferences.Editor restore=prefs.edit();
