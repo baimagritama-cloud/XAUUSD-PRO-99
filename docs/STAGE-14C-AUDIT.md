@@ -469,3 +469,8 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 
 ## Stage 7 voice picker accessibility
 - Run 46739255758, job 142971547714, HEAD e4d1adff: build/unit and stages 0–4, 6 passed; Stage 7 blocked at picker traversal. Logs 20:53:21 show eSpeak inventory 133 and selected id locale=id, yet 20:54:19 test reports no Indonesian row. Thus engine availability is established, picker discovery failed; exact scroll failure not established. Existing alphabetical sorting places Indonesian among other languages, while UI test has bounded traversal. Prioritize Indonesian voices, then female metadata hints, then name in existing inventory, preserving all voices and index mapping. No change to alert scheduling or saved selection. Artifact 15539600574 downloaded; ZIP content review pending. CI pending.
+
+## Voice picker and complete repeat session verified
+- Run 46761565992, job 143051223989, HEAD 9d1b028f167f5222727401f9326c2b1b497c7c30: SUCCESS, all instrumentation stages passed, including 18 screenshots, voice selection, cold restart and active service. Artifact 15549481013, 19705680 bytes, SHA256 95307faf8d668ef8b6dbfe05c4803efe268c22e2123c5cc92e6817736981cfb9 (metadata, ZIP not inspected in this cycle).
+- VOICE_REPEAT_SESSION_VERIFIED bells=2 accepted=2 completed=2 delayMs=3004; acoustic output not asserted. Indonesian synthesized audio non-silent 22050 Hz, 117213 frames, 234470 bytes, voice=id femaleMetadataHint=false. Female voice and speaker playback remain open. No repeat-session code changes needed based on this run.
+- Actual history audit log TOTAL=2090, deficit=1510, CAPACITY_NOT_MET against 3600. Successful instrumentation is not history acceptance. No production changes in this documentation update.
