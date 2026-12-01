@@ -278,4 +278,17 @@ test -z "$(adb shell pidof com.xauusdpro99 | tr -d '\r')"
 run_orchestrated stage6-reopen verifyNotificationSettingsAfterColdRestart
 stop_live_evidence_capture
 echo "STAGE 6 PASSED: cold process restart notification settings."
+wait_for_stable_framework stage7
+adb logcat -c
+start_live_evidence_capture stage7
+run_orchestrated stage7 indonesianVoiceSelectionPersistsAcrossEngines
+stop_live_evidence_capture
+adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage7-logcat.txt
+if grep -F 'VOICE_SELECTION_VERIFIED:' artifacts/diagnostics/stage7-logcat.txt; then
+  echo "STAGE 7 PASSED: Indonesian voice UI selection and independent engine restoration."
+elif grep -F 'VOICE_SELECTION_BLOCKED:' artifacts/diagnostics/stage7-logcat.txt; then
+  echo "STAGE 7 BLOCKED: Indonesian voice unavailable; acceptance remains open."
+else
+  echo "Stage 7 evidence missing"; exit 1
+fi
 echo "ALL INSTRUMENTATION STAGES PASSED; history capacity acceptance is reported separately."

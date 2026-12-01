@@ -27,6 +27,8 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  private volatile int acceptedPassCount;
  public int getAcceptedPassCount(){return acceptedPassCount;}
  public String getStatus(){return status;}
+ public String getActiveVoiceName(){Voice v=tts==null?null:tts.getVoice();return v==null?"":v.getName();}
+ public String getActiveVoiceLocale(){Voice v=tts==null?null:tts.getVoice();return v==null?"":v.getLocale().toLanguageTag();}
  public boolean isReady(){return ready&&!closed; }
  public void testVoice(){enqueue("Tes suara XAUUSD Pro sembilan sembilan. Ini adalah uji suara notifikasi Bahasa Indonesia.",true);}
  public void speakAlert(String type,String tf,double price,String reason,String confirmation,boolean fresh){speakAlert(type,tf,price,reason,confirmation,fresh,()->fresh);}

@@ -713,6 +713,62 @@ public final class SixPageUiTest {
 
     }
 
+    @Test
+    public void indonesianVoiceSelectionPersistsAcrossEngines() throws Exception {
+        UiDevice device=device();
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences prefs=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
+        String oldName=prefs.getString("selected_voice_name",null),oldLocale=prefs.getString("selected_voice_locale",null);
+        java.util.concurrent.atomic.AtomicReference<com.xauusdpro99.voice.VoiceEngine> probe=new java.util.concurrent.atomic.AtomicReference<>();
+        try {
+            launchApp(device,false);
+            click(device,"NOTIFICATIONS");
+            String label=null;
+            long deadline=android.os.SystemClock.elapsedRealtime()+30000L;
+            do {
+                findSettingsControl(device,By.pkg(PACKAGE).text("PILIH SUARA"),"PILIH SUARA").click();
+                assertTrue("Voice dialog missing",device.wait(Until.hasObject(By.text("Pilih suara perangkat")),10000L));
+                UiObject2 list=device.findObject(By.clazz("android.widget.ListView"));
+                if(list!=null){
+                    for(int i=0;i<30;i++){
+                        UiObject2 candidate=device.findObject(By.text(java.util.regex.Pattern.compile(".*\\(id(?:-[^)]*)?\\)$")));
+                        if(candidate!=null){label=candidate.getText();candidate.click();break;}
+                        if(!list.scroll(androidx.test.uiautomator.Direction.DOWN,0.8f))break;
+                    }
+                }
+                if(label!=null)break;
+                click(device,"TUTUP");
+                Thread.sleep(500);
+            }while(android.os.SystemClock.elapsedRealtime()<deadline);
+            if(label==null){
+                android.util.Log.w("SettingsUiAudit","VOICE_SELECTION_BLOCKED: no Indonesian voice exposed by device");
+                return;
+            }
+            final String selected=label;
+            int split=selected.lastIndexOf(" (");
+            String name=selected.substring(0,split),locale=selected.substring(split+2,selected.length()-1);
+            long until=android.os.SystemClock.elapsedRealtime()+5000L;
+            while((!name.equals(prefs.getString("selected_voice_name",""))||!locale.equals(prefs.getString("selected_voice_locale","")))&&android.os.SystemClock.elapsedRealtime()<until)Thread.sleep(100);
+            org.junit.Assert.assertEquals(name,prefs.getString("selected_voice_name",""));
+            org.junit.Assert.assertEquals(locale,prefs.getString("selected_voice_locale",""));
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->probe.set(new com.xauusdpro99.voice.VoiceEngine(context,status->android.util.Log.i("SettingsUiAudit",status))));
+            until=android.os.SystemClock.elapsedRealtime()+30000L;
+            while(!probe.get().isReady()&&android.os.SystemClock.elapsedRealtime()<until)Thread.sleep(200);
+            assertTrue("Independent VoiceEngine not ready",probe.get().isReady());
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                org.junit.Assert.assertEquals(name,probe.get().getActiveVoiceName());
+                org.junit.Assert.assertEquals(locale,probe.get().getActiveVoiceLocale());
+            });
+            android.util.Log.i("SettingsUiAudit","VOICE_SELECTION_VERIFIED: UI preference and independent engine restoration; "+selected);
+        } finally {
+            if(probe.get()!=null)InstrumentationRegistry.getInstrumentation().runOnMainSync(()->probe.get().shutdown());
+            android.content.SharedPreferences.Editor restore=prefs.edit();
+            if(oldName==null)restore.remove("selected_voice_name");else restore.putString("selected_voice_name",oldName);
+            if(oldLocale==null)restore.remove("selected_voice_locale");else restore.putString("selected_voice_locale",oldLocale);
+            assertTrue("Voice preference restoration failed",restore.commit());
+        }
+    }
+
     private static void auditVoiceChoices(UiDevice device) {
         findSettingsControl(device,By.pkg(PACKAGE).text("PILIH SUARA"),"PILIH SUARA").click();
         assertTrue("Voice choices dialog missing",device.wait(Until.hasObject(By.text("Pilih suara perangkat")),10000L));
