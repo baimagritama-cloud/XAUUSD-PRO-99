@@ -261,4 +261,14 @@ adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage5-logcat.txt
 adb exec-out run-as com.xauusdpro99 cat cache/actual-history-audit.tsv > artifacts/diagnostics/actual-history-audit.tsv
 test "$(wc -l < artifacts/diagnostics/actual-history-audit.tsv)" -eq 14
 cat artifacts/diagnostics/actual-history-audit.tsv
+# Separate instrumentation invocations and explicit process termination on disposable CI emulator only.
+wait_for_stable_framework stage6
+start_live_evidence_capture stage6
+run_orchestrated stage6-save saveNotificationSettingsForColdRestart
+adb exec-out run-as com.xauusdpro99 cat files/notification-restart-audit.txt > artifacts/diagnostics/notification-restart-audit.txt
+timeout 30 adb shell am force-stop com.xauusdpro99
+test -z "$(adb shell pidof com.xauusdpro99 | tr -d '\r')"
+run_orchestrated stage6-reopen verifyNotificationSettingsAfterColdRestart
+stop_live_evidence_capture
+echo "STAGE 6 PASSED: cold process restart notification settings."
 echo "ALL INSTRUMENTATION STAGES PASSED; history capacity acceptance is reported separately."

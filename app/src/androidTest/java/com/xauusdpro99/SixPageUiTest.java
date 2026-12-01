@@ -801,6 +801,69 @@ public final class SixPageUiTest {
         auditNotificationSettingsActivityRestart(device,prefs,original,start,end,enabled);
     }
 
+    @Test
+    public void saveNotificationSettingsForColdRestart() throws Exception {
+        UiDevice device=device();
+        launchApp(device,false);
+        click(device,"NOTIFICATIONS");
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences prefs=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
+        int cooldown=prefs.getInt("cooldown_minutes",5),start=prefs.getInt("quiet_start",1320),end=prefs.getInt("quiet_end",420);
+        boolean enabled=prefs.getBoolean("quiet_enabled",false);
+        int next=cooldown==1440?1439:cooldown+1,ns=(start+60)%1440,ne=(end+60)%1440;
+        saveCooldownThroughUi(device,prefs,cooldown,next);
+        saveQuietTimes(device,"ATUR JAM TENANG (DEFAULT 22:00–07:00)",ns,ne);
+        findSettingsControl(device,By.pkg(PACKAGE).text("QUIET HOURS: "+(enabled?"AKTIF":"NONAKTIF")),"Quiet Hours").click();
+        assertQuietPreferences(prefs,ns,ne,!enabled);
+        // Separate evidence file; never seed the production settings directly.
+        try(java.io.PrintWriter out=new java.io.PrintWriter(new File(context.getFilesDir(),"notification-restart-audit.txt"))){
+            out.println(android.os.Process.myPid()+" "+cooldown+" "+start+" "+end+" "+enabled+" "+next+" "+ns+" "+ne);
+            assertTrue("Evidence write failed",!out.checkError());
+        }
+    }
+
+    @Test
+    public void verifyNotificationSettingsAfterColdRestart() throws Exception {
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences prefs=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
+        try(java.util.Scanner in=new java.util.Scanner(new File(context.getFilesDir(),"notification-restart-audit.txt"))){
+            int oldPid=in.nextInt(),cooldown=in.nextInt(),start=in.nextInt(),end=in.nextInt();
+            boolean enabled=in.nextBoolean();
+            int next=in.nextInt(),ns=in.nextInt(),ne=in.nextInt();
+            assertTrue("Instrumentation process PID did not change",oldPid!=android.os.Process.myPid());
+            UiDevice device=device();
+            launchApp(device,false);
+            click(device,"NOTIFICATIONS");
+            assertTrue("Cold restart cooldown mismatch",prefs.getInt("cooldown_minutes",-1)==next);
+            assertQuietPreferences(prefs,ns,ne,!enabled);
+            String label="COOLDOWN: "+next+" MENIT";
+            findSettingsControl(device,By.pkg(PACKAGE).text(label),label).click();
+            UiObject2 input=device.wait(Until.findObject(By.clazz("android.widget.EditText")),10000L);
+            assertTrue("Cold restart cooldown UI mismatch",input!=null&&Integer.toString(next).equals(input.getText()));
+            click(device,"BATAL");
+            assertTrue("Cooldown dialog still open",device.wait(Until.gone(By.clazz("android.widget.EditText")),10000L));
+            String control="ATUR JAM TENANG (DEFAULT 22:00–07:00)";
+            findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
+            assertQuietPickerTime(device,ns);
+            confirmQuietPicker(device);
+            assertQuietPickerTime(device,ne);
+            device.pressBack();
+            assertTrue("Quiet dialog still open",device.wait(Until.gone(By.res("android","timePicker")),10000L));
+            String quiet="QUIET HOURS: "+(!enabled?"AKTIF":"NONAKTIF");
+            findSettingsControl(device,By.pkg(PACKAGE).text(quiet),quiet).click();
+            saveCooldownThroughUi(device,prefs,next,cooldown);
+            saveQuietTimes(device,control,start,end);
+            assertQuietPreferences(prefs,start,end,enabled);
+            assertTrue("Original cooldown not restored",prefs.getInt("cooldown_minutes",5)==cooldown);
+            MarketMonitoringService.start(context);
+            long deadline=android.os.SystemClock.elapsedRealtime()+45000L;
+            android.content.SharedPreferences runtime=context.getSharedPreferences("monitoring_runtime",Context.MODE_PRIVATE);
+            while(android.os.SystemClock.elapsedRealtime()<deadline&&(!runtime.getBoolean("service_running",false)||runtime.getString("connection_status","").isEmpty()))android.os.SystemClock.sleep(500);
+            assertTrue("Monitoring did not report running after restart",runtime.getBoolean("service_running",false)&&!runtime.getString("connection_status","").isEmpty());
+            android.util.Log.i("SettingsUiAudit","Cold restart settings verified and restored; old PID="+oldPid+" new PID="+android.os.Process.myPid());
+        }
+    }
+
     // Recreate MainActivity without killing instrumentation, SignalR or the foreground service.
     private static void auditNotificationSettingsActivityRestart(UiDevice device,android.content.SharedPreferences prefs,int cooldown,int start,int end,boolean enabled) throws Exception {
         String control="ATUR JAM TENANG (DEFAULT 22:00–07:00)";

@@ -384,3 +384,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Notification settings activity recreation gate
 - Build 46538497537 and UI 46538497547 SUCCESS at 958188c5; job 142270700087 confirms 18 screenshots and stages 1–4 passed. Artifact 15436821737 (11744387 bytes) listed, ZIP not inspected. Changed-value quiet cancellation/save/reopen/restore passed in landscape suite.
 - Add real UI settings changes followed by MainActivity.recreate(), verify distinct resumed activity instance, persisted cooldown/quiet times and rendered values, restore original settings in finally. No force stop or process kill; this proves activity recreation only, not cold process restart/disk persistence. Quiet enabled flag checked unchanged, not toggled. CI pending. No production edits.
+
+## Cold process restart notification gate
+- UI run 46544097269 SUCCESS at 91f1b98b; job 142290127735 stages 1–4 passed, 18 screenshots reported; artifact 15439296399 (11984070 bytes), ZIP not inspected. Activity recreation gate passed.
+- Stage 6 saves changed settings through real UI, records original/expected values and PID in separate evidence file, explicitly force-stops only disposable emulator app between independent instrumentation invocations, checks absent PID, verifies new PID and persisted values/UI, restores originals and starts production monitoring. Force-stop temporarily interrupts service by Android design; no production feature disabled. Monitoring status is not proof of fresh live ticks. CI pending. No production edits.
