@@ -301,6 +301,7 @@ start_live_evidence_capture stage7
 run_orchestrated stage7 indonesianVoiceSelectionPersistsAcrossEngines
 stop_live_evidence_capture
 adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage7-logcat.txt
+grep -E 'TTS inventory|Selected voice=|TextToSpeech|eSpeakTTS|SettingsUiAudit' artifacts/diagnostics/stage7-logcat.txt | tail -180 || true
 if grep -F 'VOICE_SELECTION_VERIFIED:' artifacts/diagnostics/stage7-logcat.txt; then
   echo "STAGE 7 PASSED: Indonesian voice UI selection and independent engine restoration."
 elif grep -F 'VOICE_SELECTION_BLOCKED:' artifacts/diagnostics/stage7-logcat.txt; then

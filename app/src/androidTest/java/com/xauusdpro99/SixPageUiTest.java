@@ -731,7 +731,7 @@ public final class SixPageUiTest {
                 UiObject2 list=device.findObject(By.clazz("android.widget.ListView"));
                 if(list!=null){
                     for(int i=0;i<30;i++){
-                        UiObject2 candidate=device.findObject(By.text(java.util.regex.Pattern.compile(".*\\(id(?:-[^)]*)?\\)$")));
+                        UiObject2 candidate=device.findObject(By.text(java.util.regex.Pattern.compile(".*\\((?:id|in|ind)(?:-[^)]*)?\\)$")));
                         if(candidate!=null){label=candidate.getText();candidate.click();break;}
                         if(!list.scroll(androidx.test.uiautomator.Direction.DOWN,0.8f))break;
                     }
