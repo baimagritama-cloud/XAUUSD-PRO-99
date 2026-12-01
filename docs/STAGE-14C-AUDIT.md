@@ -416,3 +416,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Stage 7 selection verified; cold process restart gate
 - Build 46630136624 and UI 46630136676 SUCCESS at f0d95199; job 142582180219 explicitly records VOICE_SELECTION_VERIFIED id (id) and STAGE 7 PASSED after bundled data installation. Artifact 15479731732 (15664834 bytes) listed; ZIP not inspected. No further provisioning changes required.
 - Add separate UI save and cold-process reopen instrumentation with actual persisted name/locale, PID evidence, explicit force-stop on disposable emulator, independent VoiceEngine active voice assertions and restoration of original preferences. No production edits. Existing service adoption and acoustic female voice remain open. CI pending.
+
+## Stage 7 cold-save dialog traversal correction
+- UI 46634067934 failed at 7c5e2a2b, job 142595836991 step 10: Indonesian voice missing after proven provisioning. Stage 7 selection and 18 screenshot counts passed; failure occurred before force-stop. Artifact 15481937341 listed, ZIP not inspected.
+- Cold-save test searched only currently visible rows once, unlike passing selection test which retries dialog and scrolls ListView. Reuse that bounded traversal behavior, preserve hard failure and actual preference/PID assertions. Runtime distinction between offscreen voice and transient readiness remains unconfirmed. No production changes. CI pending.

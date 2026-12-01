@@ -780,14 +780,26 @@ public final class SixPageUiTest {
         }
         launchApp(device,false);
         click(device,"NOTIFICATIONS");
-        findSettingsControl(device,By.pkg(PACKAGE).text("PILIH SUARA"),"PILIH SUARA").click();
-        assertTrue("Voice dialog missing",device.wait(Until.hasObject(By.text("Pilih suara perangkat")),10000L));
-        UiObject2 candidate=device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile(".*\\((?:id|in|ind)(?:-[^)]*)?\\)$"))),10000L);
-        assertTrue("Indonesian voice missing after proven provisioning",candidate!=null);
-        String label=candidate.getText();
+        String label=null;
+        long deadline=android.os.SystemClock.elapsedRealtime()+30000L;
+        do {
+            findSettingsControl(device,By.pkg(PACKAGE).text("PILIH SUARA"),"PILIH SUARA").click();
+            assertTrue("Voice dialog missing",device.wait(Until.hasObject(By.text("Pilih suara perangkat")),10000L));
+            UiObject2 list=device.findObject(By.clazz("android.widget.ListView"));
+            if(list!=null){
+                for(int i=0;i<30;i++){
+                    UiObject2 candidate=device.findObject(By.text(java.util.regex.Pattern.compile(".*\\((?:id|in|ind)(?:-[^)]*)?\\)$")));
+                    if(candidate!=null){label=candidate.getText();candidate.click();break;}
+                    if(!list.scroll(androidx.test.uiautomator.Direction.DOWN,0.8f))break;
+                }
+            }
+            if(label!=null)break;
+            click(device,"TUTUP");
+            Thread.sleep(500);
+        }while(android.os.SystemClock.elapsedRealtime()<deadline);
+        assertTrue("Indonesian voice missing after bounded dialog retry and list traversal",label!=null);
         int split=label.lastIndexOf(" (");
         String name=label.substring(0,split),locale=label.substring(split+2,label.length()-1);
-        candidate.click();
         long until=android.os.SystemClock.elapsedRealtime()+5000L;
         while((!name.equals(prefs.getString("selected_voice_name",""))||!locale.equals(prefs.getString("selected_voice_locale","")))&&android.os.SystemClock.elapsedRealtime()<until)Thread.sleep(100);
         org.junit.Assert.assertEquals(name,prefs.getString("selected_voice_name",""));
