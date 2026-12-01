@@ -345,4 +345,13 @@ fi
 adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage7-cold-logcat.txt
 grep -F 'VOICE_COLD_RESTART_VERIFIED:' artifacts/diagnostics/stage7-cold-logcat.txt
 echo "STAGE 7 COLD RESTART PASSED"
+wait_for_stable_framework stage7-service
+adb logcat -c
+if ! run_orchestrated stage7-service activeMonitoringAdoptsVoiceSelection; then
+  adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage7-service-logcat.txt || true
+  exit 1
+fi
+adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage7-service-logcat.txt
+grep -F 'VOICE_ACTIVE_SERVICE_VERIFIED:' artifacts/diagnostics/stage7-service-logcat.txt
+echo "STAGE 7 ACTIVE SERVICE PASSED"
 echo "ALL INSTRUMENTATION STAGES PASSED; history capacity acceptance is reported separately."

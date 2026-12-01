@@ -44,6 +44,17 @@ public final class MarketMonitoringService extends Service
     private MultiTimeframeEngine candleEngine;
     private NotificationCenter notifications;
     private VoiceEngine voice;
+    private SharedPreferences voiceSettings;
+    private final SharedPreferences.OnSharedPreferenceChangeListener voiceSelectionListener=(prefs,key)->{
+        if("selected_voice_name".equals(key)||"selected_voice_locale".equals(key)){
+            if(!stopping&&voice!=null&&voice.applySavedVoiceSelection()){
+                getSharedPreferences(RUNTIME,MODE_PRIVATE).edit()
+                    .putString("active_voice_name",voice.getActiveVoiceName())
+                    .putString("active_voice_locale",voice.getActiveVoiceLocale())
+                    .putLong("voice_selection_applied_at",SystemClock.elapsedRealtime()).apply();
+            }
+        }
+    };
     private EconomicNewsEngine news;
     private ConnectivityManager connectivity;
     private ConnectivityManager.NetworkCallback networkCallback;
@@ -80,6 +91,8 @@ public final class MarketMonitoringService extends Service
         notifications=new NotificationCenter(this);
         news=new EconomicNewsEngine();
         voice=new VoiceEngine(this,status->write("voice_status",status));
+        voiceSettings=getSharedPreferences("notification_settings",MODE_PRIVATE);
+        voiceSettings.registerOnSharedPreferenceChangeListener(voiceSelectionListener);
         quoteEngine=new BiquoteConnectionEngine(this);
         candleEngine=new MultiTimeframeEngine(this, this);
         registerNetworkCallback();
@@ -124,6 +137,7 @@ public final class MarketMonitoringService extends Service
         unregisterNetworkCallback();
         if(quoteEngine!=null)quoteEngine.disconnect();
         if(candleEngine!=null)candleEngine.close();
+        if(voiceSettings!=null)voiceSettings.unregisterOnSharedPreferenceChangeListener(voiceSelectionListener);
         if(voice!=null)voice.shutdown();
         if(notifications!=null)notifications.close();
         getSharedPreferences(RUNTIME,MODE_PRIVATE).edit().putBoolean("service_running",false)

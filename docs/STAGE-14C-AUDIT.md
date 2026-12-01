@@ -424,3 +424,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Cold restart evidence hardening
 - Rechecked job 142595836991 log: eSpeak inventory 133 voices, selected id locale id, femaleMetadataHint=false. Subsequent cold-save failure precedes force-stop. Offscreen row versus transient readiness still unresolved.
 - Flush already UI-verified preferences synchronously before deliberate process stop; capture dedicated save/reopen logcat and save-failure screen/XML before exit. Assertions retained; production policy unchanged. This addresses independent durability/diagnostic risks, not a proven disk failure. CI pending.
+
+## Stage 7 active monitoring voice adoption
+- UI 46653124874 and 46653494677 SUCCESS; jobs 142662318797 and 142663638370 explicitly report VOICE_COLD_RESTART_VERIFIED (9913→10103 and 10302→10498, voice=id). Artifacts 15492299534 and 15493090926 listed, ZIP not inspected. Cold restart gate passed twice.
+- Service previously refreshed selection only before alert playback. Register preference listener on actual service, apply saved voice without emitting alert, publish actual active name/locale and elapsed acknowledgment. Instrumentation selects real Indonesian voice via UI, checks fresh service acknowledgment and unchanged service start, restores preferences. No fake market data. Same-voice acknowledgment is not proof of switching between two distinct voices or audible female speech. CI pending.

@@ -841,6 +841,59 @@ public final class SixPageUiTest {
         }
     }
 
+    @Test
+    public void activeMonitoringAdoptsVoiceSelection() throws Exception {
+        UiDevice device=device();
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences prefs=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
+        android.content.SharedPreferences runtime=context.getSharedPreferences("monitoring_runtime",Context.MODE_PRIVATE);
+        String oldName=prefs.getString("selected_voice_name",null),oldLocale=prefs.getString("selected_voice_locale",null);
+        try {
+            launchApp(device,false);
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->com.xauusdpro99.monitoring.MarketMonitoringService.start(context));
+            long deadline=android.os.SystemClock.elapsedRealtime()+60000L;
+            while((!runtime.getBoolean("service_running",false)||!runtime.getString("voice_status","").contains("Indonesia"))&&android.os.SystemClock.elapsedRealtime()<deadline)Thread.sleep(250);
+            assertTrue("Monitoring not running",runtime.getBoolean("service_running",false));
+            long started=runtime.getLong("service_started_at",0);
+            assertTrue("Missing service start",started>0);
+            assertTrue("Cannot reset test selection",prefs.edit().remove("selected_voice_name").remove("selected_voice_locale").commit());
+            long before=android.os.SystemClock.elapsedRealtime();
+            click(device,"NOTIFICATIONS");
+            String label=null;
+            deadline=android.os.SystemClock.elapsedRealtime()+30000L;
+            do {
+                findSettingsControl(device,By.pkg(PACKAGE).text("PILIH SUARA"),"PILIH SUARA").click();
+                assertTrue("Voice dialog missing",device.wait(Until.hasObject(By.text("Pilih suara perangkat")),10000L));
+                UiObject2 list=device.findObject(By.clazz("android.widget.ListView"));
+                if(list!=null)for(int i=0;i<30;i++){
+                    UiObject2 candidate=device.findObject(By.text(java.util.regex.Pattern.compile(".*\\((?:id|in|ind)(?:-[^)]*)?\\)$")));
+                    if(candidate!=null){label=candidate.getText();candidate.click();break;}
+                    if(!list.scroll(androidx.test.uiautomator.Direction.DOWN,0.8f))break;
+                }
+                if(label!=null)break;
+                click(device,"TUTUP");Thread.sleep(500);
+            }while(android.os.SystemClock.elapsedRealtime()<deadline);
+            assertTrue("No Indonesian voice row",label!=null);
+            int split=label.lastIndexOf(" (");
+            String name=label.substring(0,split),locale=label.substring(split+2,label.length()-1);
+            deadline=android.os.SystemClock.elapsedRealtime()+15000L;
+            while((runtime.getLong("voice_selection_applied_at",0)<before||!name.equals(runtime.getString("active_voice_name",""))||!locale.equals(runtime.getString("active_voice_locale","")))&&android.os.SystemClock.elapsedRealtime()<deadline)Thread.sleep(200);
+            org.junit.Assert.assertEquals(name,prefs.getString("selected_voice_name",""));
+            org.junit.Assert.assertEquals(locale,prefs.getString("selected_voice_locale",""));
+            assertTrue("Service did not acknowledge new selection",runtime.getLong("voice_selection_applied_at",0)>=before);
+            org.junit.Assert.assertEquals(name,runtime.getString("active_voice_name",""));
+            org.junit.Assert.assertEquals(locale,runtime.getString("active_voice_locale",""));
+            assertTrue("Monitoring stopped",runtime.getBoolean("service_running",false));
+            org.junit.Assert.assertEquals(started,runtime.getLong("service_started_at",0));
+            android.util.Log.i("SettingsUiAudit","VOICE_ACTIVE_SERVICE_VERIFIED: unchanged service start="+started+" voice="+name+" locale="+locale);
+        } finally {
+            android.content.SharedPreferences.Editor restore=prefs.edit();
+            if(oldName==null)restore.remove("selected_voice_name");else restore.putString("selected_voice_name",oldName);
+            if(oldLocale==null)restore.remove("selected_voice_locale");else restore.putString("selected_voice_locale",oldLocale);
+            assertTrue("Voice restore failed",restore.commit());
+        }
+    }
+
     private static void auditVoiceChoices(UiDevice device) {
         findSettingsControl(device,By.pkg(PACKAGE).text("PILIH SUARA"),"PILIH SUARA").click();
         assertTrue("Voice choices dialog missing",device.wait(Until.hasObject(By.text("Pilih suara perangkat")),10000L));
