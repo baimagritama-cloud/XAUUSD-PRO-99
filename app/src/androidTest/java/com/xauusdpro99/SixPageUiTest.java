@@ -37,19 +37,45 @@ public final class SixPageUiTest {
             assertTrue("Fresh emulator history must be empty before launch", history.recent(1).isEmpty());
             launchApp(device, false);
             openNotificationPage(device);
-            for (int i = 0; i < 2; i++) {
-                assertTrue("Real notification arrived before empty-history check", history.recent(1).isEmpty());
-                findSettingsControl(device, By.pkg(PACKAGE).text("RIWAYAT NOTIFIKASI"), "RIWAYAT NOTIFIKASI").click();
-                assertTrue("Empty history message missing", device.wait(Until.hasObject(By.text("Belum ada riwayat notifikasi.")), 10000L));
-                assertTrue("Mark-all must not appear for empty history", !device.hasObject(By.text("TANDAI SEMUA DIBACA")));
-                File debug = new File(outputDirectory(), "debug");
-                assertTrue("Cannot create evidence directory", debug.isDirectory() || debug.mkdirs());
-                assertTrue("Empty history screenshot failed", device.takeScreenshot(new File(debug, "empty-history-"+i+".png")));
-                device.dumpWindowHierarchy(new File(debug, "empty-history-"+i+".xml"));
-                click(device, "OK");
-                assertTrue("Empty history dialog did not close", device.wait(Until.gone(By.text("Belum ada riwayat notifikasi.")), 10000L));
+            // Exercise the real production renderer with an isolated empty snapshot.
+            // Live alerts remain enabled and their database is never cleared.
+            File debug = new File(outputDirectory(), "debug");
+            assertTrue("Cannot create evidence directory", debug.isDirectory() || debug.mkdirs());
+            for (int i=0;i<2;i++){
+                InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                    MainActivity activity=null;
+                    for(android.app.Activity candidate:androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)){
+                        if(candidate instanceof MainActivity){activity=(MainActivity)candidate;break;}
+                    }
+                    assertTrue("MainActivity not resumed",activity!=null);
+                    activity.renderNotificationHistory(java.util.Collections.emptyList());
+                });
+                assertTrue("Empty history message missing",device.wait(Until.hasObject(By.text("Belum ada riwayat notifikasi.")),10000L));
+                assertTrue("Mark-all must not appear for empty history",!device.hasObject(By.text("TANDAI SEMUA DIBACA")));
+                assertTrue("Empty history screenshot failed",device.takeScreenshot(new File(debug,"empty-history-"+i+".png")));
+                device.dumpWindowHierarchy(new File(debug,"empty-history-"+i+".xml"));
+                click(device,"OK");
+                assertTrue("Empty history dialog did not close",device.wait(Until.gone(By.text("Belum ada riwayat notifikasi.")),10000L));
             }
-            android.util.Log.i("SettingsUiAudit", "Empty notification history open/close/reopen verified");
+            // Independently exercise the real button and accept only a valid snapshot state.
+            for(int i=0;i<2;i++){
+                findSettingsControl(device,By.pkg(PACKAGE).text("RIWAYAT NOTIFIKASI"),"RIWAYAT NOTIFIKASI").click();
+                BySelector empty=By.text("Belum ada riwayat notifikasi.");
+                BySelector populated=By.text("Pilih item untuk tandai dibaca");
+                long deadline=android.os.SystemClock.elapsedRealtime()+10000L;
+                while(!device.hasObject(empty)&&!device.hasObject(populated)&&android.os.SystemClock.elapsedRealtime()<deadline)android.os.SystemClock.sleep(200);
+                if(device.hasObject(empty)){
+                    assertTrue("Empty history has mark-all",!device.hasObject(By.text("TANDAI SEMUA DIBACA")));
+                    click(device,"OK");
+                }else{
+                    assertTrue("Real history dialog missing",device.hasObject(populated));
+                    assertTrue("Populated dialog without persisted history",!history.recent(1).isEmpty());
+                    assertTrue("Populated history missing mark-all",device.hasObject(By.text("TANDAI SEMUA DIBACA")));
+                    click(device,"TUTUP");
+                }
+                assertTrue("History dialog did not close",device.wait(Until.gone(empty),10000L)&&device.wait(Until.gone(populated),10000L));
+            }
+            android.util.Log.i("SettingsUiAudit","Empty renderer and real history open/close/reopen verified");
         } finally {
             history.close();
         }
