@@ -1079,6 +1079,13 @@ public final class SixPageUiTest {
         UiDevice device=device();
         launchApp(device,false);
         click(device,"NOTIFICATIONS");
+        // Confirm the page body, not merely the navigation tab, before scrolling.
+        UiObject2 page=device.wait(Until.findObject(By.pkg(PACKAGE).textStartsWith("COOLDOWN:")),1500L);
+        if(page==null){
+            // A resumed task may retain the previous page or scroll position.
+            click(device,"LIVE CHART");
+            click(device,"NOTIFICATIONS");
+        }
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         android.content.SharedPreferences prefs=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
         int cooldown=prefs.getInt("cooldown_minutes",5),start=prefs.getInt("quiet_start",1320),end=prefs.getInt("quiet_end",420);
@@ -1366,6 +1373,12 @@ public final class SixPageUiTest {
                 UiObject2 found=device.findObject(selector);
                 if(found!=null && !found.getVisibleBounds().isEmpty())return found;
                 UiObject2 scroll=device.findObject(By.pkg(PACKAGE).clazz("android.widget.ScrollView").scrollable(true));
+                // Choose the largest visible vertical scroll container; a nested
+                // history list or chart scroll surface must not intercept navigation.
+                for(UiObject2 candidate:device.findObjects(By.pkg(PACKAGE).clazz("android.widget.ScrollView").scrollable(true))){
+                    android.graphics.Rect cb=candidate.getVisibleBounds();
+                    if(scroll==null||cb.height()*cb.width()>scroll.getVisibleBounds().height()*scroll.getVisibleBounds().width())scroll=candidate;
+                }
                 if(scroll==null){
                     android.util.Log.w("SettingsUiAudit","No scrollable container; attempt="+i+"; target="+label);
                     android.os.SystemClock.sleep(250);

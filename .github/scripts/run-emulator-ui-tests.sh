@@ -276,7 +276,13 @@ cat artifacts/diagnostics/actual-history-audit.tsv
 # Separate instrumentation invocations and explicit process termination on disposable CI emulator only.
 wait_for_stable_framework stage6
 start_live_evidence_capture stage6
-run_orchestrated stage6-save saveNotificationSettingsForColdRestart
+if ! run_orchestrated stage6-save saveNotificationSettingsForColdRestart; then
+  adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage6-save-logcat.txt || true
+  grep -F 'SettingsUiAudit' artifacts/diagnostics/stage6-save-logcat.txt | tail -120 || true
+  adb shell uiautomator dump /sdcard/stage6-save.xml || true
+  adb pull /sdcard/stage6-save.xml artifacts/diagnostics/ || true
+  exit 1
+fi
 adb exec-out run-as com.xauusdpro99 cat files/notification-restart-audit.txt > artifacts/diagnostics/notification-restart-audit.txt
 timeout 30 adb shell am force-stop com.xauusdpro99
 test -z "$(adb shell pidof com.xauusdpro99 | tr -d '\r')"

@@ -443,3 +443,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Landscape instrumentation isolation
 - Run 46670332344 job 142723478532 failed step 10 exit 124 after exactly 600 seconds in allSixPagesRenderInLandscape; build/unit passed, six standard landscape PNGs and risk-plan detail listed, compact evidence not listed. Artifact 15502350803. Audio stage not reached. ZIP contents not inspected; precise blocking call unconfirmed.
 - Separate standard landscape and compact 4:3 navigation into independent orchestrated invocations with framework readiness gate and phase logs; retain all assertions, 18 screenshots, and 600-second per-test limit. No production changes or feature disabling. CI pending.
+
+## Stage 6 settings navigation regression
+- Run 46678893281 job 142754396345 commit 51bdadf: build/unit and stages 0–4 passed, all eighteen screenshots reported, stage 5 executed; stage 6 save failed control COOLDOWN: 5 MENIT not reachable, foreground app. Artifact 15506081013. Exact UI hierarchy not inspected; wrong page/scroll container hypothesis, not established root cause.
+- Re-enter notifications through Live Chart if cooldown not initially visible; select largest visible scrollable ScrollView, retain exact label and persisted value assertions. Publish search logs and hierarchy on stage6-save failure. No production changes. CI pending.
