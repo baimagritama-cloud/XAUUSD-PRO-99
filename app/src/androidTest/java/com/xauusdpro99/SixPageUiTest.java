@@ -813,7 +813,7 @@ public final class SixPageUiTest {
         int next=cooldown==1440?1439:cooldown+1,ns=(start+60)%1440,ne=(end+60)%1440;
         saveCooldownThroughUi(device,prefs,cooldown,next);
         saveQuietTimes(device,"ATUR JAM TENANG (DEFAULT 22:00–07:00)",ns,ne);
-        findSettingsControl(device,By.pkg(PACKAGE).text("QUIET HOURS: "+(enabled?"AKTIF":"NONAKTIF")),"Quiet Hours").click();
+        setQuietEnabledThroughUi(device,prefs,enabled,!enabled);
         assertQuietPreferences(prefs,ns,ne,!enabled);
         // Separate evidence file; never seed the production settings directly.
         try(java.io.PrintWriter out=new java.io.PrintWriter(new File(context.getFilesDir(),"notification-restart-audit.txt"))){
@@ -850,7 +850,7 @@ public final class SixPageUiTest {
             device.pressBack();
             assertTrue("Quiet dialog still open",device.wait(Until.gone(By.res("android","timePicker")),10000L));
             String quiet="QUIET HOURS: "+(!enabled?"AKTIF":"NONAKTIF");
-            findSettingsControl(device,By.pkg(PACKAGE).text(quiet),quiet).click();
+            setQuietEnabledThroughUi(device,prefs,!enabled,enabled);
             saveCooldownThroughUi(device,prefs,next,cooldown);
             saveQuietTimes(device,control,start,end);
             assertQuietPreferences(prefs,start,end,enabled);
@@ -1035,6 +1035,25 @@ public final class SixPageUiTest {
         setQuietPickerTime(device,end);
         confirmQuietPicker(device);
         assertTrue("Quiet save picker not dismissed",device.wait(Until.gone(By.res("android","timePicker")),10000L));
+    }
+
+    private static void setQuietEnabledThroughUi(UiDevice device,android.content.SharedPreferences prefs,boolean current,boolean desired) throws Exception {
+        String before="QUIET HOURS: "+(current?"AKTIF":"NONAKTIF");
+        String after="QUIET HOURS: "+(desired?"AKTIF":"NONAKTIF");
+        assertTrue("Quiet toggle initial preference mismatch",prefs.getBoolean("quiet_enabled",false)==current);
+        findSettingsControl(device,By.pkg(PACKAGE).text(before),before).click();
+        boolean rendered=device.wait(Until.hasObject(By.pkg(PACKAGE).text(after)),10000L);
+        long deadline=android.os.SystemClock.elapsedRealtime()+5000L;
+        while(prefs.getBoolean("quiet_enabled",false)!=desired&&android.os.SystemClock.elapsedRealtime()<deadline)
+            android.os.SystemClock.sleep(100);
+        boolean persisted=prefs.getBoolean("quiet_enabled",false)==desired;
+        android.util.Log.i("SettingsUiAudit","Quiet toggle expected="+desired+" actual="+prefs.getBoolean("quiet_enabled",false)+" rendered="+rendered);
+        if(!rendered||!persisted){
+            File output=outputDirectory();
+            device.takeScreenshot(new File(output,"quiet-toggle-failure.png"));
+            device.dumpWindowHierarchy(new File(output,"quiet-toggle-failure.xml"));
+        }
+        assertTrue("Quiet toggle failed: expected="+desired+" rendered="+rendered+" persisted="+persisted,rendered&&persisted);
     }
 
     private static void assertQuietPreferences(android.content.SharedPreferences prefs,int start,int end,boolean enabled) {
