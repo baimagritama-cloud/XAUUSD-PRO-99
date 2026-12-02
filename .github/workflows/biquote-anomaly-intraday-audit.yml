@@ -1,0 +1,64 @@
+name: BiQuote anomaly intraday audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/biquote-anomaly-intraday-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Probe historical intraday coverage
+        run: |
+          mkdir -p evidence
+          python3 - <<'PY'
+          import datetime as dt, urllib.request, urllib.parse, json, hashlib, math
+          results=[]
+          for day in ['2026-08-05','2026-08-18','2026-08-19']:
+              start=dt.datetime.fromisoformat(day).replace(tzinfo=dt.timezone.utc)
+              for interval,minutes in [('1m',1),('5m',5),('15m',15),('1h',60),('4h',240)]:
+                  result={'date':day,'interval':interval,'expected_calendar_slots':1440//minutes}
+                  try:
+                      bars={}
+                      hashes=[]
+                      for offset in range(0,1440,minutes*900):
+                          a=start+dt.timedelta(minutes=offset)
+                          b=min(start+dt.timedelta(days=1),a+dt.timedelta(minutes=minutes*900))
+                          fmt=lambda t:t.strftime('%Y-%m-%dT%H:%M:%SZ')
+                          url='https://biquote.io/api/XAUUSD/ohlc?'+urllib.parse.urlencode({'interval':interval,'limit':1000,'from':fmt(a),'to':fmt(b)})
+                          with urllib.request.urlopen(url,timeout=25) as response:
+                              raw=response.read()
+                          hashes.append(hashlib.sha256(raw).hexdigest())
+                          data=json.loads(raw)
+                          assert data['symbol']=='XAUUSD' and data['interval']==interval
+                          for row in data['bars']:
+                              t=dt.datetime.fromisoformat(row['openTime'].replace('Z','+00:00'))
+                              if not a<=t<b or row['isOpen'] is not False:
+                                  continue
+                              vals=tuple(float(row[k]) for k in ('open','high','low','close'))
+                              assert all(math.isfinite(v) and v>0 for v in vals) and vals[2]<=min(vals[0],vals[3])<=max(vals[0],vals[3])<=vals[1]
+                              assert t not in bars
+                              assert (t-start).total_seconds()%(minutes*60)==0
+                              bars[t]=vals
+                      times=sorted(bars)
+                      result.update(count=len(times),first=times[0].isoformat() if times else None,last=times[-1].isoformat() if times else None,sha256=hashes,status='AVAILABLE' if times else 'EMPTY')
+                      if times:
+                          result['aggregate_ohlc']=[bars[times[0]][0],max(v[1] for v in bars.values()),min(v[2] for v in bars.values()),bars[times[-1]][3]]
+                          result['missing_calendar_slots']=1440//minutes-len(times)
+                  except Exception as e:
+                      result.update(status='ERROR',error=str(e))
+                  results.append(result)
+                  print(json.dumps(result),flush=True)
+          with open('evidence/intraday-audit.json','w') as f: json.dump(results,f,indent=2)
+          assert len(results)==15
+          PY
+      - name: Upload audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: biquote-anomaly-intraday-audit
+          path: evidence/
+          if-no-files-found: error
