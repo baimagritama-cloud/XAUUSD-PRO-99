@@ -1,0 +1,52 @@
+name: Dukascopy holiday tick audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/dukascopy-holiday-tick-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Inspect hourly tick files
+        run: |
+          mkdir -p evidence
+          python3 - <<'PY'
+          import datetime as d, urllib.request, urllib.error, lzma, struct, json, hashlib
+          cases=[('2026-01-19',19,22),('2026-02-16',19,22),('2026-04-02',20,23),('2026-04-03',0,23),('2026-05-25',18,21),('2026-06-19',16,21),('2026-07-03',16,21),('2026-09-07',18,21)]
+          results=[]
+          for day,start,end in cases:
+              date=d.date.fromisoformat(day)
+              for hour in range(start,end+1):
+                  url=f'https://datafeed.dukascopy.com/datafeed/XAUUSD/{date.year}/{date.month-1:02d}/{date.day:02d}/{hour:02d}h_ticks.bi5'
+                  r=dict(date=day,hour_utc=hour)
+                  try:
+                      with urllib.request.urlopen(url,timeout=12) as response:
+                          raw=response.read()
+                          r['http']=response.status
+                      r['sha256']=hashlib.sha256(raw).hexdigest()
+                      decoded=lzma.decompress(raw) if raw else b''
+                      if len(decoded)%20: raise ValueError('Invalid record length')
+                      offsets=[x[0] for x in struct.iter_unpack('>IIIff',decoded)]
+                      if any(t>=3600000 for t in offsets) or offsets!=sorted(offsets): raise ValueError('Invalid tick offsets')
+                      r.update(status='AVAILABLE' if offsets else 'EMPTY',count=len(offsets),first_ms=min(offsets) if offsets else None,last_ms=max(offsets) if offsets else None,minute_offsets=sorted(set(t//60000 for t in offsets)))
+                  except urllib.error.HTTPError as e:
+                      r.update(status='HTTP_ERROR',http=e.code)
+                  except Exception as e:
+                      r.update(status='ERROR',error=str(e))
+                  results.append(r)
+                  print(json.dumps(r),flush=True)
+          with open('evidence/holiday-ticks.json','w') as f: json.dump(results,f,indent=2)
+          assert len(results)==len({(r['date'],r['hour_utc']) for r in results})
+          print('Audit records:',len(results),'available:',sum(r['status']=='AVAILABLE' for r in results))
+          PY
+      - name: Upload audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dukascopy-holiday-tick-audit
+          path: evidence/
+          if-no-files-found: error
