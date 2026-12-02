@@ -1,0 +1,58 @@
+name: BiQuote reference export
+on:
+  workflow_dispatch:
+    inputs:
+      redistribution_confirmed:
+        description: 'Confirm permission to distribute raw BiQuote OHLC via this repository artifact'
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  export:
+    if: inputs.redistribution_confirmed == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch and validate actual closed D1 reference
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          python3 - <<'PY'
+          import datetime as dt, hashlib, json, math, pathlib, urllib.request
+          url='https://biquote.io/api/XAUUSD/ohlc?interval=1d&limit=1000&from=2026-01-01T00%3A00%3A00Z&to=2026-11-23T00%3A00%3A00Z'
+          with urllib.request.urlopen(url, timeout=30) as response:
+              data=json.load(response)
+          if data['symbol'].upper()!='XAUUSD' or data['interval']!='1d':
+              raise ValueError('Unexpected symbol or interval')
+          start=dt.datetime(2026,1,1,tzinfo=dt.timezone.utc)
+          end=dt.datetime(2026,11,23,tzinfo=dt.timezone.utc)
+          seen=set()
+          bars=[]
+          for b in data['bars']:
+              if b.get('isOpen') is not False: continue
+              t=dt.datetime.fromisoformat(b['openTime'].replace('Z','+00:00'))
+              if t.utcoffset()!=dt.timedelta(0) or t.time()!=dt.time(0): raise ValueError('Invalid timestamp')
+              if not start<=t<end: continue
+              if t in seen: raise ValueError('Duplicate timestamp')
+              seen.add(t)
+              o,h,l,c=[float(b[k]) for k in ('open','high','low','close')]
+              if not all(math.isfinite(x) and x>0 for x in (o,h,l,c)) or not l<=min(o,c)<=max(o,c)<=h:
+                  raise ValueError('Invalid OHLC')
+              bars.append(dict(openTime=b['openTime'],isOpen=False,open=o,high=h,low=l,close=c))
+          if not bars: raise ValueError('Empty reference')
+          bars.sort(key=lambda b:b['openTime'])
+          payload=json.dumps(dict(symbol='XAUUSD',interval='1d',bars=bars),separators=(',',':')).encode()
+          pathlib.Path('artifacts/biquote-d1-2026.json').write_bytes(payload)
+          manifest=dict(count=len(bars),sha256=hashlib.sha256(payload).hexdigest(),first=bars[0]['openTime'],last=bars[-1]['openTime'],price_side='unverified',production_approved=False)
+          pathlib.Path('artifacts/manifest.json').write_text(json.dumps(manifest,indent=2))
+          print(json.dumps(manifest))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: biquote-d1-reference
+          path: artifacts/
+          retention-days: 1
+          if-no-files-found: error
