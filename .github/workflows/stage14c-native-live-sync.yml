@@ -1,0 +1,91 @@
+name: Stage 14C native live synchronization
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage14c-native-live-sync.yml','app/src/main/java/com/xauusdpro99/data/candle/CandleEngine.java','app/src/main/java/com/xauusdpro99/data/candle/CandleStore.java']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build staging fixture
+        run: |
+          mkdir -p app/src/androidTest/java/com/xauusdpro99/data/candle
+          cat > app/src/androidTest/java/com/xauusdpro99/data/candle/NativeLiveSyncTest.java <<'JAVA'
+          package com.xauusdpro99.data.candle;
+          import android.content.Context;
+          import androidx.test.platform.app.InstrumentationRegistry;
+          import org.junit.Test;
+          import java.util.*;
+          import static org.junit.Assert.*;
+          public class NativeLiveSyncTest {
+              long t=1704067200000L;
+              Candle bar(long ts,double close,long received,boolean open){
+                  return new Candle("XAUUSD",CandleTimeframe.M1,ts,2000,2010,1990,close,1,2,open,"BiQuote OHLC REST",received);
+              }
+              @Test public void sync(){
+                  Context ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
+                  String db="live_sync_fixture.db";ctx.deleteDatabase(db);
+                  try(CandleStore s=new CandleStore(ctx,db)){
+                      CandleEngine e=new CandleEngine(CandleTimeframe.M1);
+                      s.saveNative(CandleTimeframe.M1,Arrays.asList(bar(t,2001,t+60000,false)),t+60000);
+                      e.restoreNativeHistory(s.loadNative(CandleTimeframe.M1,300,t+60000),t+60000);
+                      long n=t+70000;
+                      e.replaceFromServer(Arrays.asList(bar(t+60000,2002,n,true)),n,null);
+                      assertEquals(1,e.snapshot(n).closed.size());assertEquals(2002,e.snapshot(n).running.close,0);
+                      e.replaceFromServer(Collections.emptyList(),n,null);
+                      assertEquals(0,e.snapshot(n).lastResponseAtMs);assertEquals(CandleEngine.SourceStatus.STALE,e.snapshot(n).sourceStatus);
+                      assertEquals(2002,e.snapshot(n).running.close,0);
+                      e.markUnavailable("disconnect");
+                      e.replaceFromServer(Arrays.asList(bar(t+60000,2009,n-1,true)),n-1,null);
+                      assertNull(e.snapshot(n).running);assertEquals(0,e.snapshot(n).lastResponseAtMs);
+                      long m=t+80000;
+                      e.replaceFromServer(Arrays.asList(bar(t+60000,2003,m,true)),m,null);
+                      assertEquals(2003,e.snapshot(m).running.close,0);
+                      assertEquals(CandleEngine.SourceStatus.LIVE,e.snapshot(m).sourceStatus);
+                      assertNull(e.snapshot(t+120000).running);
+                      assertEquals(1,e.snapshot(t+120000).closed.size());
+                      long k=t+121000;
+                      List<Candle> next=Arrays.asList(bar(t+60000,2004,k,false),bar(t+120000,2005,k,true));
+                      e.replaceFromServer(next,k,null);s.saveNative(CandleTimeframe.M1,next,k);
+                      assertEquals(2,e.snapshot(k).closed.size());assertEquals(2004,e.snapshot(k).closed.get(1).close,0);
+                      assertEquals(2005,e.snapshot(k).running.close,0);
+                      assertEquals(2,s.loadNative(CandleTimeframe.M1,300,k).size());
+                      e.replaceFromServer(Arrays.asList(bar(t+60000,2008,k-1,false)),k-1,null);
+                      assertEquals(2004,e.snapshot(k).closed.get(1).close,0);
+                      assertEquals(2005,e.snapshot(k).running.close,0);
+                  }finally{ctx.deleteDatabase(db);}
+              }
+          }
+          JAVA
+          gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          if [ -c /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -r -e class com.xauusdpro99.data.candle.NativeLiveSyncTest com.xauusdpro99.test/androidx.test.runner.AndroidJUnitRunner > live-sync.txt
+            cat live-sync.txt
+            grep -F 'OK (1 test)' live-sync.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-live-sync-evidence
+          path: live-sync.txt
