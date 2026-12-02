@@ -1,0 +1,107 @@
+name: Stage 14C quarantine restart
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage14c-quarantine-restart.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build restart fixture
+        run: |
+          mkdir -p app/src/androidTest/java/com/xauusdpro99/data/history
+          cat > app/src/androidTest/java/com/xauusdpro99/data/history/RestartAuditTest.java <<'JAVA'
+          package com.xauusdpro99.data.history;
+          import android.content.*;
+          import android.database.Cursor;
+          import android.database.sqlite.*;
+          import androidx.test.platform.app.InstrumentationRegistry;
+          import java.util.*;
+          import org.junit.Test;
+          import static org.junit.Assert.*;
+          import static com.xauusdpro99.data.history.HistoricalQuarantineEngine.*;
+          public class RestartAuditTest {
+              Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+              String digest=String.join("",Collections.nCopies(64,"a"));
+              Event event(String ref,long t){return new Event("fixture",digest,"row",ref,"v1",t,EnumSet.of(Reason.H_APPROVAL));}
+              @Test public void seed(){
+                  for(int version=1;version<=3;version++){
+                      c.deleteDatabase(HistoricalQuarantineStore.DATABASE);
+                      SQLiteDatabase d=c.openOrCreateDatabase(HistoricalQuarantineStore.DATABASE,0,null);
+                      d.execSQL("CREATE TABLE audit_events (id INTEGER PRIMARY KEY AUTOINCREMENT, dataset TEXT NOT NULL, digest TEXT NOT NULL, locator TEXT NOT NULL, evidence TEXT NOT NULL, validator TEXT NOT NULL, audited_at INTEGER NOT NULL, reasons TEXT NOT NULL, decision TEXT NOT NULL)");
+                      d.execSQL("CREATE INDEX audit_lookup ON audit_events(dataset,digest,locator,id)");
+                      if(version>=2) for(String f:new String[]{"provider","source_url","dataset_version","raw_timestamp","timestamp_unit","timeframe","quote_side","retrieved_at"}) d.execSQL("ALTER TABLE audit_events ADD COLUMN "+f+" TEXT");
+                      if(version>=3){d.execSQL("ALTER TABLE audit_events ADD COLUMN parent_id INTEGER");d.execSQL("ALTER TABLE audit_events ADD COLUMN evidence_digest TEXT");d.execSQL("CREATE UNIQUE INDEX revision_parent ON audit_events(parent_id)");}
+                      d.execSQL("INSERT INTO audit_events(id,dataset,digest,locator,evidence,validator,audited_at,reasons,decision) VALUES(1,'fixture',?,'row','initial','v1',1,'H_CALENDAR','HOLD_QUARANTINE')",new Object[]{digest});
+                      if(version>=2)d.execSQL("UPDATE audit_events SET provider='fixture-provider' WHERE id=1");
+                      d.setVersion(version);d.close();
+                      HistoricalQuarantineStore s=new HistoricalQuarantineStore(c);
+                      assertEquals(4,s.getReadableDatabase().getVersion());
+                      assertEquals(1,s.count());
+                      assertEquals(version>=2?"fixture-provider":null,s.readProvenance(1).getAsString("provider"));
+                      try{s.append(event("duplicate",2));fail("duplicate root");}catch(SQLiteConstraintException expected){}
+                      assertEquals(2,s.reevaluate(1,event("new",2),new byte[]{1,2,3}));
+                      assertEquals(2,s.count());s.close();
+                  }
+              }
+              @Test public void verify(){
+                  HistoricalQuarantineStore s=new HistoricalQuarantineStore(c);
+                  assertEquals(2,s.count());
+                  assertEquals("fixture-provider",s.readProvenance(2).getAsString("provider"));
+                  try(Cursor q=s.getReadableDatabase().rawQuery("SELECT id,parent_id,reasons,decision,evidence_bytes,evidence_digest FROM audit_events ORDER BY id",null)){
+                      assertTrue(q.moveToFirst());assertEquals(1,q.getLong(0));assertTrue(q.isNull(1));assertEquals("H_CALENDAR",q.getString(2));
+                      assertTrue(q.moveToNext());assertEquals(2,q.getLong(0));assertEquals(1,q.getLong(1));assertEquals("H_APPROVAL",q.getString(2));assertEquals("HOLD_QUARANTINE",q.getString(3));assertArrayEquals(new byte[]{1,2,3},q.getBlob(4));assertEquals("039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81",q.getString(5));assertFalse(q.moveToNext());
+                  }
+                  try(Cursor q=s.getReadableDatabase().rawQuery("PRAGMA integrity_check",null)){assertTrue(q.moveToFirst());assertEquals("ok",q.getString(0));}
+                  s.close();
+              }
+          }
+          JAVA
+          gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          if [ -c /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -r -e class 'com.xauusdpro99.data.history.RestartAuditTest#seed' com.xauusdpro99.test/androidx.test.runner.AndroidJUnitRunner > seed.txt
+            cat seed.txt
+            grep -F 'OK (1 test)' seed.txt
+            adb shell am force-stop com.xauusdpro99
+            adb shell cat /proc/sys/kernel/random/boot_id > boot-before.txt
+            adb reboot
+            adb wait-for-device
+            timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done'
+            adb shell cat /proc/sys/kernel/random/boot_id > boot-after.txt
+            test -s boot-before.txt
+            test -s boot-after.txt
+            if cmp -s boot-before.txt boot-after.txt; then exit 1; fi
+            adb shell am instrument -w -r -e class 'com.xauusdpro99.data.history.RestartAuditTest#verify' com.xauusdpro99.test/androidx.test.runner.AndroidJUnitRunner > restart.txt
+            cat restart.txt
+            grep -F 'OK (1 test)' restart.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quarantine-restart-evidence
+          path: |
+            seed.txt
+            boot-before.txt
+            boot-after.txt
+            restart.txt
