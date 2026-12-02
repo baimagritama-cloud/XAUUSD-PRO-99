@@ -1,0 +1,50 @@
+name: BiQuote D1 reference capture
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/biquote-d1-reference-capture.yml'
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch original response
+        run: |
+          mkdir -p evidence
+          curl --fail --show-error --silent --location --retry 2 --max-time 40 'https://biquote.io/api/XAUUSD/ohlc?interval=1d&limit=1000&from=2026-01-01T00%3A00%3A00Z&to=2026-11-23T00%3A00%3A00Z' -o evidence/reference.json
+      - name: Validate reference and record checksum
+        run: |
+          python3 - <<'PY'
+          import json, hashlib, datetime, pathlib, math
+          p = pathlib.Path('evidence/reference.json')
+          raw = p.read_bytes()
+          data = json.loads(raw)
+          assert data['symbol'] == 'XAUUSD' and data['interval'] == '1d'
+          bars = data['bars']
+          assert isinstance(bars, list) and bars
+          dates = []
+          for b in bars:
+              t = datetime.datetime.strptime(b['openTime'], '%Y-%m-%dT00:00:00Z').date()
+              assert datetime.date(2026,1,1) <= t <= datetime.date(2026,11,23)
+              assert b['isOpen'] is False
+              o,h,l,c = (b[k] for k in ('open','high','low','close'))
+              assert all(math.isfinite(x) and x > 0 for x in (o,h,l,c))
+              assert l <= min(o,c) <= max(o,c) <= h
+              dates.append(t.isoformat())
+          assert len(dates) == len(set(dates))
+          report = dict(sha256=hashlib.sha256(raw).hexdigest(), count=len(dates), first=min(dates), last=max(dates), dates=sorted(dates), closed=True, unique=True, utc_midnight=True)
+          pathlib.Path('evidence/reference-audit.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          assert min(dates)=='2026-01-01' and max(dates)=='2026-11-23'
+          PY
+      - name: Upload audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: biquote-d1-reference-audit
+          path: evidence/reference-audit.json
+          if-no-files-found: warn
