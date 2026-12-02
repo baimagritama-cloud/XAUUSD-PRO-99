@@ -9,16 +9,59 @@ import android.database.sqlite.SQLiteOpenHelper;
 /** Isolated review storage. Never exposes candles to the trading engine. */
 public final class HistoricalStagingStore extends SQLiteOpenHelper {
     public static final String DATABASE="historical_staging.db";
-    public HistoricalStagingStore(Context c){super(c.getApplicationContext(),DATABASE,null,2);}
+    public HistoricalStagingStore(Context c){super(c.getApplicationContext(),DATABASE,null,3);}
     @Override public void onCreate(SQLiteDatabase db){
         db.execSQL("CREATE TABLE candidates (id INTEGER PRIMARY KEY, digest TEXT NOT NULL, locator TEXT NOT NULL, timeframe TEXT NOT NULL, open_ms INTEGER NOT NULL, close_ms INTEGER NOT NULL, o REAL NOT NULL, h REAL NOT NULL, l REAL NOT NULL, c REAL NOT NULL, state TEXT NOT NULL CHECK(state='HOLD'), UNIQUE(digest,locator))");
         addReviewMetadata(db);
+        addProvenance(db);
     }
-    @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion){if(oldVersion==1&&newVersion==2){addReviewMetadata(db);return;}throw new IllegalStateException("Explicit staging migration required");}
+    @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion){if(oldVersion>=1&&oldVersion<=2&&newVersion==3){if(oldVersion==1)addReviewMetadata(db);addProvenance(db);return;}throw new IllegalStateException("Explicit staging migration required");}
     private static void addReviewMetadata(SQLiteDatabase db){
         db.execSQL("ALTER TABLE candidates ADD COLUMN provider TEXT");
         db.execSQL("ALTER TABLE candidates ADD COLUMN quote_side TEXT");
         db.execSQL("CREATE INDEX candidate_bucket ON candidates(timeframe,open_ms,quote_side)");
+    }
+    private static void addProvenance(SQLiteDatabase db){
+        for(String field:new String[]{"source_url","dataset_version","raw_timestamp","timestamp_unit","retrieved_at","comparison"})db.execSQL("ALTER TABLE candidates ADD COLUMN "+field+" TEXT");
+    }
+    public static final class Metadata {
+        public final String provider,side,url,version,retrievedAt,unit;
+        public Metadata(String provider,String side,String url,String version,String retrievedAt,String unit){
+            this.provider=provider;this.side=side;this.url=url;this.version=version;this.retrievedAt=retrievedAt;this.unit=unit;
+        }
+        private void validate(long now){
+            for(String x:new String[]{provider,side,url,version,retrievedAt,unit})if(x==null||x.trim().isEmpty()||"UNKNOWN".equalsIgnoreCase(x.trim()))throw new IllegalArgumentException("metadata required");
+            java.net.URI u=java.net.URI.create(url);
+            if(!"https".equalsIgnoreCase(u.getScheme())||u.getHost()==null||u.getUserInfo()!=null||u.getRawQuery()!=null||u.getRawFragment()!=null)throw new IllegalArgumentException("source URL");
+            if(!java.util.Arrays.asList("seconds","milliseconds").contains(unit)||!retrievedAt.endsWith("Z"))throw new IllegalArgumentException("timestamp metadata");
+            long retrieved=java.time.Instant.parse(retrievedAt).toEpochMilli();
+            if(retrieved<=0||retrieved>now)throw new IllegalArgumentException("retrieval time");
+        }
+    }
+    public static final class ProvenanceRow {
+        public final Row row;
+        public final long rawTimestamp;
+        public ProvenanceRow(Row row,long rawTimestamp){this.row=row;this.rawTimestamp=rawTimestamp;}
+    }
+    /** Metadata and comparison are persisted atomically; all candidates remain HOLD. */
+    public int stageProvenanceBatch(String digest,Metadata metadata,long now,java.util.List<ProvenanceRow> rows){
+        if(metadata==null||rows==null||rows.isEmpty()||rows.size()>1000)throw new IllegalArgumentException("batch metadata");
+        metadata.validate(now);
+        java.util.List<ProvenanceRow> snapshot=new java.util.ArrayList<>(rows);
+        if(snapshot.isEmpty()||snapshot.size()>1000)throw new IllegalArgumentException("batch size");
+        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+        try{
+            for(ProvenanceRow entry:snapshot){
+                if(entry==null||entry.row==null)throw new IllegalArgumentException("row");
+                Row row=entry.row;
+                long normalized="seconds".equals(metadata.unit)?Math.multiplyExact(entry.rawTimestamp,1000L):entry.rawTimestamp;
+                if(normalized!=row.open||java.time.Instant.parse(metadata.retrievedAt).toEpochMilli()<row.close)throw new IllegalArgumentException("timestamp mismatch");
+                Comparison comparison=stageCompared("XAUUSD",metadata.provider,metadata.side,digest,row.locator,row.tf,row.open,row.close,now,row.o,row.h,row.l,row.c);
+                ContentValues v=new ContentValues();v.put("source_url",metadata.url);v.put("dataset_version",metadata.version);v.put("raw_timestamp",Long.toString(entry.rawTimestamp));v.put("timestamp_unit",metadata.unit);v.put("retrieved_at",metadata.retrievedAt);v.put("comparison",comparison.name());
+                if(db.update("candidates",v,"digest=? AND locator=?",new String[]{digest,row.locator})!=1)throw new IllegalStateException("provenance update");
+            }
+            db.setTransactionSuccessful();return snapshot.size();
+        }finally{db.endTransaction();}
     }
     public enum Comparison { FIRST_HELD, IDENTICAL_HELD, CONFLICT_HELD, INCOMPARABLE_HELD }
     /** Retains all evidence; never chooses a production candle. XAUUSD only. */
@@ -39,7 +82,7 @@ public final class HistoricalStagingStore extends SQLiteOpenHelper {
                     }else if(result!=Comparison.CONFLICT_HELD)result=Comparison.IDENTICAL_HELD;
                 }
             }
-            ContentValues v=new ContentValues();v.put("provider",provider);v.put("quote_side",side);
+            ContentValues v=new ContentValues();v.put("provider",provider);v.put("quote_side",side);v.put("comparison",result.name());
             if(db.update("candidates",v,"id=?",new String[]{Long.toString(id)})!=1)throw new IllegalStateException("metadata update");
             db.setTransactionSuccessful();return result;
         }finally{db.endTransaction();}
