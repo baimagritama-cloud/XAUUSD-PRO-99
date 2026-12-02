@@ -1,0 +1,46 @@
+name: Stage 14C DST audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage14c-dst-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate DST and weekly boundaries
+        run: |
+          mkdir -p evidence
+          python3 - <<'PY'
+          from datetime import datetime, date, timedelta, timezone
+          from zoneinfo import ZoneInfo
+          import json
+          ny=ZoneInfo('America/New_York')
+          expected={2020:(8,1),2021:(14,7),2022:(13,6),2023:(12,5),2024:(10,3),2025:(9,2),2026:(8,1)}
+          rows=[]
+          for y,(mar,nov) in expected.items():
+              for month,day,old,new in [(3,mar,23,22),(11,nov,22,23)]:
+                  sunday=date(y,month,day)
+                  assert sunday.weekday()==6
+                  friday=sunday-timedelta(days=2)
+                  def utc_hour(day,h):
+                      return datetime(day.year,day.month,day.day,h,tzinfo=ny).astimezone(timezone.utc).hour
+                  assert utc_hour(friday,17)==old-1
+                  assert utc_hour(sunday,18)==new
+                  monday=sunday+timedelta(days=1)
+                  assert utc_hour(monday,17)==new-1
+                  assert utc_hour(monday,18)==new
+                  assert utc_hour(sunday-timedelta(days=7),18)==old
+                  rows.append(dict(date=str(sunday),friday_close_utc=old-1,sunday_open_utc=new,monday_break_utc=[new-1,new]))
+          assert len(rows)==14
+          with open('evidence/dst.json','w') as f: json.dump(rows,f,indent=2)
+          print(json.dumps(rows,indent=2))
+          print('PASS: 14 regular-session transitions; holiday exceptions excluded')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stage14c-dst-evidence
+          path: evidence/
+          if-no-files-found: error
