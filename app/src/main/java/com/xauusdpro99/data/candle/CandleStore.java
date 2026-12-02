@@ -52,8 +52,8 @@ public final class CandleStore extends SQLiteOpenHelper {
     public synchronized List<Candle> loadNative(CandleTimeframe tf,int limit,long now) {
         if(!tf.nativeSupported || limit<1 || limit>10000) throw new IllegalArgumentException("Invalid history request");
         List<Candle> result=new ArrayList<>();
-        try(Cursor c=getReadableDatabase().query(TABLE,null,"tf=?",new String[]{tf.name()},null,null,"ts DESC",Integer.toString(limit))) {
-            while(c.moveToNext()) {
+        try(Cursor c=getReadableDatabase().query(TABLE,null,"tf=?",new String[]{tf.name()},null,null,"ts DESC",null)) {
+            while(result.size()<limit && c.moveToNext()) {
                 Candle bar=new Candle("XAUUSD",tf,c.getLong(c.getColumnIndexOrThrow("ts")),c.getDouble(c.getColumnIndexOrThrow("o")),c.getDouble(c.getColumnIndexOrThrow("h")),c.getDouble(c.getColumnIndexOrThrow("l")),c.getDouble(c.getColumnIndexOrThrow("c")),c.getDouble(c.getColumnIndexOrThrow("volume")),c.getLong(c.getColumnIndexOrThrow("ticks")),false,"BiQuote OHLC SQLite",c.getLong(c.getColumnIndexOrThrow("received")));
                 if(CandleEngine.isValid(bar,now) && bar.receivedAtMs >= bar.closeTimeMs() && bar.receivedAtMs <= now) result.add(bar);
             }
