@@ -9,11 +9,41 @@ import android.database.sqlite.SQLiteOpenHelper;
 /** Isolated review storage. Never exposes candles to the trading engine. */
 public final class HistoricalStagingStore extends SQLiteOpenHelper {
     public static final String DATABASE="historical_staging.db";
-    public HistoricalStagingStore(Context c){super(c.getApplicationContext(),DATABASE,null,1);}
+    public HistoricalStagingStore(Context c){super(c.getApplicationContext(),DATABASE,null,2);}
     @Override public void onCreate(SQLiteDatabase db){
         db.execSQL("CREATE TABLE candidates (id INTEGER PRIMARY KEY, digest TEXT NOT NULL, locator TEXT NOT NULL, timeframe TEXT NOT NULL, open_ms INTEGER NOT NULL, close_ms INTEGER NOT NULL, o REAL NOT NULL, h REAL NOT NULL, l REAL NOT NULL, c REAL NOT NULL, state TEXT NOT NULL CHECK(state='HOLD'), UNIQUE(digest,locator))");
+        addReviewMetadata(db);
     }
-    @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion){throw new IllegalStateException("Explicit staging migration required");}
+    @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion){if(oldVersion==1&&newVersion==2){addReviewMetadata(db);return;}throw new IllegalStateException("Explicit staging migration required");}
+    private static void addReviewMetadata(SQLiteDatabase db){
+        db.execSQL("ALTER TABLE candidates ADD COLUMN provider TEXT");
+        db.execSQL("ALTER TABLE candidates ADD COLUMN quote_side TEXT");
+        db.execSQL("CREATE INDEX candidate_bucket ON candidates(timeframe,open_ms,quote_side)");
+    }
+    public enum Comparison { FIRST_HELD, IDENTICAL_HELD, CONFLICT_HELD, INCOMPARABLE_HELD }
+    /** Retains all evidence; never chooses a production candle. XAUUSD only. */
+    public Comparison stageCompared(String instrument,String provider,String side,String digest,String locator,String tf,long open,long close,long now,double o,double h,double l,double c){
+        if(!"XAUUSD".equals(instrument)||provider==null||provider.trim().isEmpty()||"UNKNOWN".equalsIgnoreCase(provider.trim())||
+           !java.util.Arrays.asList("BID","ASK","MID").contains(side))throw new IllegalArgumentException("explicit instrument, provider and quote side required");
+        SQLiteDatabase db=getWritableDatabase();
+        db.beginTransaction();
+        try{
+            long id=stage(HistoricalImportGate.Decision.HOLD,digest,locator,tf,open,close,now,o,h,l,c);
+            Comparison result=Comparison.FIRST_HELD;
+            try(Cursor q=db.rawQuery("SELECT provider,quote_side,o,h,l,c FROM candidates WHERE timeframe=? AND open_ms=? AND id<>?",new String[]{tf,Long.toString(open),Long.toString(id)})){
+                while(q.moveToNext()){
+                    if(q.isNull(0)||!side.equals(q.getString(1))){
+                        if(result==Comparison.FIRST_HELD)result=Comparison.INCOMPARABLE_HELD;
+                    }else if(q.getDouble(2)!=o||q.getDouble(3)!=h||q.getDouble(4)!=l||q.getDouble(5)!=c){
+                        result=Comparison.CONFLICT_HELD;
+                    }else if(result!=Comparison.CONFLICT_HELD)result=Comparison.IDENTICAL_HELD;
+                }
+            }
+            ContentValues v=new ContentValues();v.put("provider",provider);v.put("quote_side",side);
+            if(db.update("candidates",v,"id=?",new String[]{Long.toString(id)})!=1)throw new IllegalStateException("metadata update");
+            db.setTransactionSuccessful();return result;
+        }finally{db.endTransaction();}
+    }
     public long stage(HistoricalImportGate.Decision decision,String digest,String locator,String tf,long open,long close,long now,double o,double h,double l,double c){
         if(decision!=HistoricalImportGate.Decision.HOLD || digest==null || !digest.matches("[0-9a-f]{64}") || locator==null || locator.trim().isEmpty()) throw new IllegalArgumentException("held candidate identity required");
         long duration;
