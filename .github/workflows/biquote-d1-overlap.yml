@@ -1,0 +1,46 @@
+name: BiQuote D1 overlap reference probe
+on:
+  push:
+    paths:
+      - '.github/workflows/biquote-d1-overlap.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe documented D1 range without changing production
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          python - <<'PY' | tee artifacts/probe.txt
+          import urllib.request, urllib.parse, json, datetime, math
+          base = 'https://biquote.io/api/XAUUSD/ohlc'
+          for label, params in [('rolling', {'interval':'1d','limit':1000}), ('overlap', {'interval':'1d','limit':1000,'from':'2026-01-01T00:00:00Z','to':'2026-11-23T00:00:00Z'})]:
+              with urllib.request.urlopen(base+'?'+urllib.parse.urlencode(params), timeout=30) as r:
+                  data=json.load(r)
+              assert data['symbol'].upper()=='XAUUSD' and data['interval']=='1d'
+              bars={}
+              for b in data['bars']:
+                  if b.get('isOpen') is not False: continue
+                  t=datetime.datetime.fromisoformat(b['openTime'].replace('Z','+00:00'))
+                  assert t.utcoffset()==datetime.timedelta(0)
+                  assert t<=datetime.datetime.now(datetime.timezone.utc)
+                  p=[float(b[k]) for k in ('open','high','low','close')]
+                  assert all(math.isfinite(x) and x>0 for x in p)
+                  assert p[2]<=min(p[0],p[3])<=max(p[0],p[3])<=p[1]
+                  assert t not in bars
+                  bars[t]=p
+              matches=[t for t in bars if datetime.datetime(2026,1,1,tzinfo=datetime.timezone.utc)<=t<datetime.datetime(2026,11,23,tzinfo=datetime.timezone.utc)]
+              print(label, 'closed',len(bars),'candidate_date_range',len(matches),'oldest',min(bars,default=None),'latest',max(bars,default=None))
+              if label=='overlap' and not matches: raise RuntimeError('NO_REFERENCE_IN_CANDIDATE_DATE_RANGE')
+          print('REFERENCE_RANGE_AVAILABLE; no actual candidate comparison or redistribution approval')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: biquote-d1-overlap-probe
+          path: artifacts/probe.txt
