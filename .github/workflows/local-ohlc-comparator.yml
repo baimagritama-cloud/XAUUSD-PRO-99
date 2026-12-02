@@ -1,0 +1,56 @@
+name: Local OHLC comparator tests
+on:
+  push:
+    paths:
+      - 'scripts/local_biquote_evtradelabs_compare.py'
+      - '.github/workflows/local-ohlc-comparator.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test gzip and JSON CLI with synthetic fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          python3 - <<'PY' | tee artifacts/comparator-tests.txt
+          import gzip,json,subprocess,sys,tempfile,pathlib
+          script=pathlib.Path('scripts/local_biquote_evtradelabs_compare.py').resolve()
+          with tempfile.TemporaryDirectory() as d:
+              c=pathlib.Path(d)/'candidate.gz'
+              r=pathlib.Path(d)/'reference.json'
+              row=dict(ts=1767225600,o=2000,h=2003,l=1999,c=2001,ao=2001,ah=2004,al=2000,ac=2002)
+              bar=dict(openTime='2026-01-01T00:00:00Z',open=2000,high=2003,low=1999,close=2001,isOpen=False)
+              def run(rows,bars,symbol='XAUUSD'):
+                  with gzip.open(c,'wt') as f: json.dump(rows,f)
+                  r.write_text(json.dumps(dict(symbol=symbol,interval='1d',bars=bars)))
+                  return subprocess.run([sys.executable,str(script),str(c),'--reference',str(r)],capture_output=True,text=True)
+              def check(ok,label):
+                  if not ok: raise AssertionError(label)
+                  print('PASS',label)
+              p=run([row],[bar])
+              check(p.returncode==0,p.stderr or 'CLI execution')
+              j=json.loads(p.stdout)
+              check(j['overlap']==1 and j['candidate_only']==0 and j['reference_only']==0,'timestamp counts')
+              check(all(v==0 for m in j['metrics']['bid'].values() for v in m.values()),'bid metrics')
+              check(all(v==1 for m in j['metrics']['ask'].values() for v in m.values()),'ask metrics')
+              check(j['production_approved'] is False,'no automatic approval')
+              check(run([row,row],[bar]).returncode!=0,'duplicate candidate')
+              check(run([row],[bar,bar]).returncode!=0,'duplicate reference')
+              check(run([row],[dict(bar,isOpen=True)]).returncode!=0,'running candle excluded')
+              check(run([dict(row,h=1900)],[bar]).returncode!=0,'invalid candidate OHLC')
+              check(run([row],[dict(bar,high=1900)]).returncode!=0,'invalid reference OHLC')
+              check(run([row],[bar],'EURUSD').returncode!=0,'wrong symbol')
+              check(run([row],[dict(bar,openTime='2026-01-01T01:00:00+01:00')]).returncode!=0,'non UTC')
+              print('Synthetic fixtures only; actual compatibility not verified.')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: local-comparator-tests
+          path: artifacts/comparator-tests.txt
