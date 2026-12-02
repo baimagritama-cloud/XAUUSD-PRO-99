@@ -1,0 +1,64 @@
+name: Stage 14C aggregation edge audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage14c-aggregation-edge-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Test previously uncovered aggregation edges
+        run: |
+          cat > app/src/test/java/com/xauusdpro99/data/candle/AggregationEdgeAuditTest.java <<'JAVA'
+          package com.xauusdpro99.data.candle;
+          import org.junit.Test;
+          import java.util.*;
+          import static org.junit.Assert.*;
+          public class AggregationEdgeAuditTest {
+              static final long START=1703980800000L;
+              static final long NOW=START+14*86400000L;
+              Candle bar(CandleTimeframe tf,long t,int i,long received,boolean open){
+                  return new Candle("XAUUSD",tf,t,2000+i,2010+i,1990-i,2001+i,1,2,open,"BiQuote OHLC REST",received);
+              }
+              List<Candle> aggregate(List<Candle> in,CandleTimeframe tf,long now){
+                  return tf==CandleTimeframe.W1?MultiTimeframeEngine.aggregateClosedD1(in,now):MultiTimeframeEngine.aggregateClosedH4(in,tf,now);
+              }
+              @Test public void revisionsAndRunningConstituents(){
+                  for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.H8,CandleTimeframe.H12,CandleTimeframe.W1}){
+                      CandleTimeframe base=tf==CandleTimeframe.W1?CandleTimeframe.D1:CandleTimeframe.H4;
+                      int n=tf==CandleTimeframe.W1?6:(int)(tf.durationMs/base.durationMs);
+                      List<Candle> in=new ArrayList<>();
+                      for(int i=0;i<n;i++)in.add(bar(base,START+i*base.durationMs,i,NOW,false));
+                      in.add(bar(base,START+(n-1)*base.durationMs,20,NOW-1,false));
+                      Collections.reverse(in);
+                      List<Candle> out=aggregate(in,tf,NOW);
+                      assertEquals(tf.name(),1,out.size());
+                      assertEquals(2001+n-1,out.get(0).close,0);
+                      assertEquals(2010+n-1,out.get(0).high,0);
+                      assertEquals(1990-(n-1),out.get(0).low,0);
+                      assertEquals(2L*n,out.get(0).tickVolume);
+                      in.removeIf(c->c.openTimeMs==START+(n-1)*base.durationMs);
+                      in.add(bar(base,START+(n-1)*base.durationMs,n-1,NOW,true));
+                      assertTrue(tf.name(),aggregate(in,tf,NOW).isEmpty());
+                  }
+              }
+          }
+          JAVA
+          gradle --no-daemon :app:testDebugUnitTest --tests '*AggregationEdgeAuditTest'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage14c-aggregation-edge-evidence
+          path: app/build/test-results/testDebugUnitTest/TEST-*AggregationEdgeAuditTest.xml
+          if-no-files-found: error
