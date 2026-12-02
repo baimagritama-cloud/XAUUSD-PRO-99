@@ -1,0 +1,106 @@
+name: Stage 14C live protection
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage14c-live-protection.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Scoped revision tests
+        run: |
+          mkdir -p app/src/test/java/com/xauusdpro99/data/candle app/src/androidTest/java/com/xauusdpro99/data/candle
+          cat > app/src/test/java/com/xauusdpro99/data/candle/LiveProtectionTest.java <<'JAVA'
+          package com.xauusdpro99.data.candle;
+          import org.junit.Test;
+          import java.util.*;
+          import static org.junit.Assert.*;
+          public class LiveProtectionTest {
+              long t=1704067200000L,n=t+120000;
+              Candle bar(long ts,double close,boolean open,long received,String source){
+                  return new Candle("XAUUSD",CandleTimeframe.M1,ts,2000,2010,1990,close,1,2,open,source,received);
+              }
+              @Test public void revisionAndRunning(){
+                  CandleEngine e=new CandleEngine(CandleTimeframe.M1);
+                  String rest="BiQuote OHLC REST";
+                  Candle a=bar(t,2001,false,n,rest), run=bar(n,2002,true,n,rest);
+                  e.replaceFromServer(Arrays.asList(a,run),n,rest);
+                  e.replaceFromServer(Arrays.asList(bar(t,2009,false,n,rest),bar(n,2009,true,n,rest)),n,rest);
+                  assertEquals(2001,e.snapshot(n).closed.get(0).close,0);
+                  assertEquals(2002,e.snapshot(n).running.close,0);
+                  e.replaceFromServer(Collections.singletonList(bar(t,2008,false,n-1,rest)),n-1,rest);
+                  assertEquals(n,e.snapshot(n).lastResponseAtMs);
+                  e.replaceFromServer(Collections.singletonList(bar(t,2003,false,n+1,rest)),n+1,rest);
+                  assertEquals(2003,e.snapshot(n+1).closed.get(0).close,0);
+                  assertEquals(2002,e.snapshot(n+1).running.close,0);
+                  e.replaceFromServer(Arrays.asList(bar(t,2009,false,n+2,"external"),bar(t,2009,false,n+3,rest),bar(t,2009,false,t+1,rest)),n+2,rest);
+                  assertEquals(2003,e.snapshot(n+2).closed.get(0).close,0);
+                  assertEquals(2002,e.snapshot(n+2).running.close,0);
+                  assertEquals(CandleEngine.SourceStatus.STALE,e.snapshot(n+2).sourceStatus);
+              }
+          }
+          JAVA
+          cat > app/src/androidTest/java/com/xauusdpro99/data/candle/NativeRevisionTest.java <<'JAVA'
+          package com.xauusdpro99.data.candle;
+          import android.content.Context;
+          import androidx.test.platform.app.InstrumentationRegistry;
+          import java.util.*;
+          import org.junit.Test;
+          import static org.junit.Assert.*;
+          public class NativeRevisionTest {
+              @Test public void ordering(){
+                  Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+                  String db="revision_"+UUID.randomUUID()+".db";
+                  long t=1704067200000L,n=t+120000;
+                  CandleStore s=new CandleStore(c,db);
+                  CandleEngine e=new CandleEngine(CandleTimeframe.M1);
+                  try {
+                      for(long received:new long[]{n,n,n-1,n+1}){
+                          double close=received==n+1?2003:2001;
+                          if(received==n-1)close=2009;
+                          Candle a=new Candle("XAUUSD",CandleTimeframe.M1,t,2000,2010,1990,close,1,2,false,"BiQuote OHLC REST",received);
+                          s.saveNative(CandleTimeframe.M1,Collections.singletonList(a),n+1);
+                          e.replaceFromServer(Collections.singletonList(a),n+1,"BiQuote OHLC REST");
+                      }
+                      Candle conflict=new Candle("XAUUSD",CandleTimeframe.M1,t,2000,2010,1990,2009,1,2,false,"BiQuote OHLC REST",n+1);
+                      s.saveNative(CandleTimeframe.M1,Collections.singletonList(conflict),n+1);
+                      e.replaceFromServer(Collections.singletonList(conflict),n+1,"BiQuote OHLC REST");
+                      assertEquals(2003,s.loadNative(CandleTimeframe.M1,300,n+1).get(0).close,0);
+                      assertEquals(2003,e.snapshot(n+1).closed.get(0).close,0);
+                  } finally{s.close();c.deleteDatabase(db);}
+              }
+          }
+          JAVA
+          gradle --no-daemon :app:testDebugUnitTest --tests '*LiveProtectionTest' :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          if [ -c /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -r -e class com.xauusdpro99.data.candle.NativeRevisionTest com.xauusdpro99.test/androidx.test.runner.AndroidJUnitRunner > revision.txt
+            cat revision.txt
+            grep -F 'OK (1 test)' revision.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-protection-evidence
+          path: |
+            revision.txt
+            app/build/test-results/testDebugUnitTest/TEST-*LiveProtectionTest.xml
