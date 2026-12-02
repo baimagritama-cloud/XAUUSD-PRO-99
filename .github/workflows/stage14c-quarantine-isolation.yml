@@ -1,0 +1,102 @@
+name: Stage 14C quarantine isolation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage14c-quarantine-isolation.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Scoped isolation tests
+        run: |
+          mkdir -p app/src/test/java/com/xauusdpro99/data/candle app/src/androidTest/java/com/xauusdpro99/data/candle
+          cat > app/src/test/java/com/xauusdpro99/data/candle/QuarantineIsolationTest.java <<'JAVA'
+          package com.xauusdpro99.data.candle;
+          import org.junit.Test;
+          import java.util.*;
+          import static org.junit.Assert.*;
+          public class QuarantineIsolationTest {
+              @Test public void externalCannotEnterNativeMemory(){
+                  long t=1704067200000L, now=t+120000;
+                  CandleEngine e=new CandleEngine(CandleTimeframe.M1);
+                  Candle nativeBar=new Candle("XAUUSD",CandleTimeframe.M1,t,2000,2010,1990,2001,1,2,false,"BiQuote OHLC REST",now-1);
+                  Candle external=new Candle("XAUUSD",CandleTimeframe.M1,t,2000,2010,1990,2009,1,2,false,"EVTradeLabs",now);
+                  Candle extra=new Candle("XAUUSD",CandleTimeframe.M1,t+60000,2000,2010,1990,2009,1,2,false,"QUARANTINE",now);
+                  e.replaceFromServer(Collections.singletonList(nativeBar),now-1,"BiQuote OHLC REST");
+                  e.replaceFromServer(Arrays.asList(external,extra),now,"external");
+                  assertEquals(1,e.snapshot(now).closed.size());
+                  assertEquals(2001,e.snapshot(now).closed.get(0).close,0);
+                  assertEquals(2,e.snapshot(now).rejectedCount);
+                  assertEquals(CandleEngine.SourceStatus.STALE,e.snapshot(now).sourceStatus);
+                  e.restoreNativeHistory(Arrays.asList(external,extra),now);
+                  assertEquals(1,e.snapshot(now).closed.size());
+              }
+          }
+          JAVA
+          cat > app/src/androidTest/java/com/xauusdpro99/data/candle/QuarantineNativeStoreTest.java <<'JAVA'
+          package com.xauusdpro99.data.candle;
+          import android.content.Context;
+          import androidx.test.platform.app.InstrumentationRegistry;
+          import com.xauusdpro99.data.history.*;
+          import java.util.*;
+          import org.junit.Test;
+          import static org.junit.Assert.*;
+          public class QuarantineNativeStoreTest {
+              @Test public void separateStoreAndNativeProtection(){
+                  Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+                  String db="isolation_fixture_"+UUID.randomUUID()+".db";
+                  long t=1704067200000L, now=t+120000;
+                  CandleStore s=new CandleStore(c,db);
+                  HistoricalQuarantineStore q=new HistoricalQuarantineStore(c);
+                  try {
+                      Candle a=new Candle("XAUUSD",CandleTimeframe.M1,t,2000,2010,1990,2001,1,2,false,"BiQuote OHLC REST",now-1);
+                      Candle b=new Candle("XAUUSD",CandleTimeframe.M1,t,2000,2010,1990,2009,1,2,false,"EVTradeLabs",now);
+                      Candle d=new Candle("XAUUSD",CandleTimeframe.M1,t+60000,2000,2010,1990,2009,1,2,false,"QUARANTINE",now);
+                      s.saveNative(CandleTimeframe.M1,Collections.singletonList(a),now);
+                      q.append(new HistoricalQuarantineEngine.Event("fixture",String.join("",Collections.nCopies(64,"a")),"row","fixture","v1",now,EnumSet.of(HistoricalQuarantineEngine.Reason.H_APPROVAL)));
+                      s.saveNative(CandleTimeframe.M1,Arrays.asList(b,d),now);
+                      List<Candle> rows=s.loadNative(CandleTimeframe.M1,300,now);
+                      assertEquals(1,rows.size());
+                      assertEquals(2001,rows.get(0).close,0);
+                      CandleEngine e=new CandleEngine(CandleTimeframe.M1);
+                      e.restoreNativeHistory(rows,now);
+                      assertEquals(1,e.snapshot(now).closed.size());
+                      assertEquals(2001,e.snapshot(now).closed.get(0).close,0);
+                      assertEquals(CandleEngine.SourceStatus.STALE,e.snapshot(now).sourceStatus);
+                  } finally {s.close();q.close();c.deleteDatabase(db);}
+              }
+          }
+          JAVA
+          gradle --no-daemon :app:testDebugUnitTest --tests '*QuarantineIsolationTest' :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          if [ -c /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -r -e class com.xauusdpro99.data.candle.QuarantineNativeStoreTest com.xauusdpro99.test/androidx.test.runner.AndroidJUnitRunner > isolation.txt
+            cat isolation.txt
+            grep -F 'OK (1 test)' isolation.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quarantine-isolation-evidence
+          path: |
+            app/build/test-results/testDebugUnitTest/TEST-*QuarantineIsolationTest.xml
+            isolation.txt
