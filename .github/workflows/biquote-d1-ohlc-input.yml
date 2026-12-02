@@ -1,0 +1,25 @@
+name: BiQuote D1 OHLC input
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/biquote-d1-ohlc-input.yml']
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch reference
+        run: |
+          curl -fsSL --retry 2 --max-time 40 'https://biquote.io/api/XAUUSD/ohlc?interval=1d&limit=1000&from=2026-01-01T00%3A00%3A00Z&to=2026-11-23T00%3A00%3A00Z' -o reference.json
+          sha256sum reference.json
+          python3 -c 'import json; d=json.load(open("reference.json")); assert d["symbol"]=="XAUUSD" and d["interval"]=="1d" and len(d["bars"])>0'
+      - name: Retain temporary comparison input
+        uses: actions/upload-artifact@v4
+        with:
+          name: biquote-d1-comparison-input
+          path: reference.json
+          retention-days: 1
+          if-no-files-found: error
