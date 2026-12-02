@@ -515,3 +515,8 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Gate 5 — alternating-price numerical reference (2026-12-03 WIB)
 - Existing IndicatorEngineTest covers linear trends, pivots, EMA, stale and running bars, but not mixed gains/losses. Add isolated alternating-price fixture with analytical geometric-series Wilder RSI and DI, ATR, momentum and Ichimoku expectations. No production change or live feed injection. CI pending; actual market numerical acceptance remains open.
 - Quarantine run 46938390256 job 143665972969 raw log reviewed; OK (1 test). Build 46947183423 and UI 46947183329 SUCCESS metadata at d882454f. No manual rerun.
+
+
+## Gate 5 — mixed-direction ADX reference (2026-12-03 WIB)
+- At f9b8d62e, Build 46974488540 job 143798022636 and UI 46974488580 job 143798022287 raw logs confirm testDebugUnitTest and BUILD SUCCESSFUL. Per-method XML not inspected. UI logs confirm 6 landscape + 6 portrait + 6 compact screenshots, voice repeat 2/2 delay 3004 ms, history 2106/3600 deficit 1494 CAPACITY_NOT_MET. Artifact 15659275934 metadata SHA256 d0d58f8d148f23555dc55e4cb40dbbd24a1f3fa03f2171eda2d3686a2cef70d8; ZIP not inspected.
+- Source review: alternating-price reference lacked ADX assertion; existing ADX tests cover only directional extremes. Add analytical DX weighted-sum ADX and WEAK strength assertions to existing isolated test. No production change; CI pending. Actual market acceptance remains open.

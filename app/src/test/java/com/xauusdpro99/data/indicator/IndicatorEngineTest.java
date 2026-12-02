@@ -187,5 +187,14 @@ public class IndicatorEngineTest {
         assertEquals(101d,r.tenkan9,1e-8);
         assertEquals(101d,r.kijun26,1e-8);
         assertEquals(101d,r.senkouB52,1e-8);
+        // Independent weighted sum of analytical DX values, not recursive ADX.
+        // DX[k] = 100/27 * (1 - (-q)^k); first 14 values seed ADX.
+        double expectedAdx=0d;
+        for(int k=0;k<=205;k++) {
+            double dx=100d/27d*(1d-Math.pow(-q,k));
+            expectedAdx+=dx/14d*Math.pow(q,k<14?192:205-k);
+        }
+        assertEquals(expectedAdx,r.adx14,1e-8);
+        assertEquals(IndicatorEngine.Strength.WEAK,r.trendStrength);
     }
 }
