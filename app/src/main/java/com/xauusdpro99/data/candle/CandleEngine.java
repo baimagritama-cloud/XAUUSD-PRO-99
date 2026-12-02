@@ -126,7 +126,7 @@ public final class CandleEngine {
             if (bar != null && bar.timeframe == timeframe && !bar.isOpen
                     && "BiQuote OHLC SQLite".equals(bar.source) && isValid(bar, nowMs)
                     && bar.receivedAtMs >= bar.closeTimeMs() && bar.receivedAtMs <= nowMs)
-                closed.putIfAbsent(bar.openTimeMs, bar);
+                closed.compute(bar.openTimeMs, (key, previous) -> previous == null || bar.receivedAtMs > previous.receivedAtMs ? bar : previous);
         }
         while (closed.size() > RETAIN_CLOSED) closed.pollFirstEntry();
         if (!closed.isEmpty() && lastResponseAtMs == 0) {
