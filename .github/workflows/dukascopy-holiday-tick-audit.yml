@@ -1,6 +1,9 @@
 name: Dukascopy holiday tick audit
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/dukascopy-holiday-tick-audit.yml']
 permissions:
   contents: read
 jobs:
