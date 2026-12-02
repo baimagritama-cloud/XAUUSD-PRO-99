@@ -16,3 +16,6 @@ f83f4589a6571521c0616bf3ae911fdcee92318cf4f3fedbd449ef4b80230078  2026.json.gz
 
 ## Independent checksum verification — 2026-12-02
 Executed `sha256sum /mnt/data/evtrade/*.gz` on the eight original local files. All eight digests matched the table above exactly. This verifies local byte integrity, not provider authenticity. The complete BiQuote JSON was not recoverable from prior chat retrieval; the date intersection remains provisional. Target 1.5 remains open. No new emulator tests or production changes.
+
+## Actual timestamp transcription audit — 2026-12-02
+User resupplied full BiQuote JSON in chat. Explicitly transcribed every displayed date (not generated from a calendar) into Python; compared against original EVTradeLabs gzip timestamps. Reference monthly counts Jan–Nov: 26,24,27,25,26,26,26,25,26,26,20. Python output: reference 277 unique of 277; candidate 278 unique of 278; intersection 276; candidate-only 2026-07-31 and 2026-08-21; reference-only 2026-11-23 outside coverage. All candidate timestamps UTC midnight. Actual sha256sum execution on eight local files matches all documented hashes. Date-set comparison passed; full original JSON machine parsing, reference hash and closed-bar validation still outstanding under the existing target 1.5 gate. No raw data uploaded or production changes.
