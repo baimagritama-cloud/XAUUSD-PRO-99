@@ -1,5 +1,6 @@
 package com.xauusdpro99.data.candle;
 
+import com.xauusdpro99.data.history.HistoricalSourcePolicy;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -62,18 +63,19 @@ public final class CandleEngine {
 
     public synchronized void replaceFromServer(List<Candle> bars, long receivedAtMs, String sourceName) {
         if (!timeframe.nativeSupported) throw new IllegalArgumentException("Timeframe bukan native BiQuote: " + timeframe);
+        if (receivedAtMs < lastResponseAtMs) return;
         TreeMap<Long, Candle> nextClosed = new TreeMap<>();
         Candle nextRunning = null;
         int rejected = 0;
         if (bars != null) {
             for (Candle c : bars) {
-                if (!isValid(c, receivedAtMs) || c.timeframe != timeframe || !"BiQuote OHLC REST".equals(c.source)) { rejected++; continue; }
+                if (!isValid(c, receivedAtMs) || c.timeframe != timeframe || !nativeRest(c) || c.receivedAtMs > receivedAtMs || c.receivedAtMs < (c.isOpen ? c.openTimeMs : c.closeTimeMs())) { rejected++; continue; }
                 if (c.isOpen) {
-                    if (nextRunning == null || c.openTimeMs > nextRunning.openTimeMs) nextRunning = c;
+                    if (nextRunning == null || c.openTimeMs > nextRunning.openTimeMs || (c.openTimeMs == nextRunning.openTimeMs && c.receivedAtMs > nextRunning.receivedAtMs)) nextRunning = c;
                 } else if (c.isClosedAt(receivedAtMs)) {
                     Candle previous = nextClosed.get(c.openTimeMs);
                     if (previous != null) rejected++;
-                    if (previous == null || c.receivedAtMs >= previous.receivedAtMs) nextClosed.put(c.openTimeMs, c);
+                    if (previous == null || c.receivedAtMs > previous.receivedAtMs) nextClosed.put(c.openTimeMs, c);
                 } else {
                     rejected++;
                 }
@@ -82,13 +84,14 @@ public final class CandleEngine {
         latestResponseClosedAtMs = nextClosed.isEmpty() ? 0 : nextClosed.lastEntry().getValue().closeTimeMs();
         for (Candle bar : nextClosed.values()) {
             Candle previous = closed.get(bar.openTimeMs);
-            if (previous == null || bar.receivedAtMs >= previous.receivedAtMs) closed.put(bar.openTimeMs, bar);
+            if (previous == null || bar.receivedAtMs > previous.receivedAtMs) closed.put(bar.openTimeMs, bar);
         }
         while (closed.size() > RETAIN_CLOSED) closed.pollFirstEntry();
+        if (running != null && running.closeTimeMs() > receivedAtMs && (nextRunning == null || (running.openTimeMs == nextRunning.openTimeMs && running.receivedAtMs >= nextRunning.receivedAtMs))) nextRunning = running;
         running = nextRunning;
         kind = DataKind.NATIVE;
         source = sourceName == null ? "BiQuote OHLC REST" : sourceName;
-        lastResponseAtMs = (nextRunning != null || latestResponseClosedAtMs > 0) ? receivedAtMs : 0;
+        lastResponseAtMs = (!nextClosed.isEmpty() || (nextRunning != null && nextRunning.receivedAtMs == receivedAtMs)) ? receivedAtMs : 0;
         rejectedCount = rejected;
     }
 
@@ -153,6 +156,12 @@ public final class CandleEngine {
                 : (lastResponseAtMs > 0 && responseFresh && candleFresh ? SourceStatus.LIVE : SourceStatus.STALE);
         return new Snapshot(timeframe, list, running, kind, status, source,
                 lastResponseAtMs, latest, rejectedCount, gaps);
+    }
+
+    static boolean nativeRest(Candle c) {
+        return c != null && HistoricalSourcePolicy.evaluate(
+            "BiQuote OHLC REST".equals(c.source) ? HistoricalSourcePolicy.Source.BIQUOTE_REST : HistoricalSourcePolicy.Source.UNKNOWN,
+            null,true,true) == HistoricalSourcePolicy.Decision.NATIVE_CANDIDATE;
     }
 
     public static boolean isValid(Candle c, long nowMs) {
