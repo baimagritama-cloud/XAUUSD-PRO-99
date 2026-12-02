@@ -1,0 +1,13 @@
+name: Historical session slot validator
+on:
+  push:
+    paths:
+      - 'scripts/historical_session_slots.py'
+      - '.github/workflows/historical-session-slots.yml'
+  workflow_dispatch:
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/historical_session_slots.py
