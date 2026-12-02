@@ -1,0 +1,85 @@
+name: Stage 14C quarantine reevaluation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage14c-quarantine-reevaluation.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build scoped reevaluation test
+        run: |
+          mkdir -p app/src/androidTest/java/com/xauusdpro99/data/history
+          cat > app/src/androidTest/java/com/xauusdpro99/data/history/ReevaluationAuditTest.java <<'JAVA'
+          package com.xauusdpro99.data.history;
+          import android.content.*;
+          import android.database.Cursor;
+          import android.database.sqlite.SQLiteDatabase;
+          import androidx.test.platform.app.InstrumentationRegistry;
+          import java.util.*;
+          import org.junit.Test;
+          import static org.junit.Assert.*;
+          import static com.xauusdpro99.data.history.HistoricalQuarantineEngine.*;
+          public class ReevaluationAuditTest {
+              private Event event(String locator,String evidence,long time,Set<Reason> reasons) {
+                  return new Event("fixture",String.join("",Collections.nCopies(64,"a")),locator,evidence,"v1",time,reasons);
+              }
+              private void denied(Runnable r) {
+                  try {r.run(); fail("invalid revision accepted");} catch(IllegalArgumentException | android.database.sqlite.SQLiteConstraintException expected) {}
+              }
+              @Test public void linkedHistory(){
+                  Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+                  c.deleteDatabase(HistoricalQuarantineStore.DATABASE);
+                  HistoricalQuarantineStore s=new HistoricalQuarantineStore(c);
+                  try {
+                      long root=s.append(event("row","initial",1,EnumSet.of(Reason.H_CALENDAR)),new HistoricalQuarantineStore.Provenance("fixture","https://example.com/data","v1","1","seconds","D1","MID","UNKNOWN"));
+                      Event next=event("row","new evidence",2,Collections.emptySet());
+                      denied(()->s.reevaluate(root,next,new byte[0]));
+                      denied(()->s.reevaluate(root,event("other","new",2,Collections.emptySet()),new byte[]{1}));
+                      denied(()->s.reevaluate(root,event("row","initial",2,Collections.emptySet()),new byte[]{1}));
+                      denied(()->s.reevaluate(root,event("row","new",1,Collections.emptySet()),new byte[]{1}));
+                      long child=s.reevaluate(root,next,new byte[]{1});
+                      denied(()->s.reevaluate(root,event("row","fork",3,Collections.emptySet()),new byte[]{2}));
+                      denied(()->s.reevaluate(child,event("row","reuse",3,Collections.emptySet()),new byte[]{1}));
+                      assertEquals(2,s.count());
+                      assertEquals("fixture",s.readProvenance(child).getAsString("provider"));
+                      try(Cursor q=s.getReadableDatabase().rawQuery("SELECT id,parent_id,reasons,decision,evidence_digest FROM audit_events ORDER BY id",null)){
+                          assertTrue(q.moveToFirst()); assertEquals(root,q.getLong(0)); assertTrue(q.isNull(1)); assertEquals("H_CALENDAR",q.getString(2));
+                          assertTrue(q.moveToNext()); assertEquals(child,q.getLong(0)); assertEquals(root,q.getLong(1)); assertEquals("H_APPROVAL",q.getString(2)); assertEquals("HOLD_QUARANTINE",q.getString(3)); assertEquals(64,q.getString(4).length());
+                          assertFalse(q.moveToNext());
+                      }
+                  } finally {s.close();}
+              }
+          }
+          JAVA
+          gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          if [ -c /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -r -e class com.xauusdpro99.data.history.ReevaluationAuditTest com.xauusdpro99.test/androidx.test.runner.AndroidJUnitRunner > reevaluation.txt
+            cat reevaluation.txt
+            grep -F 'OK (1 test)' reevaluation.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quarantine-reevaluation-evidence
+          path: reevaluation.txt
