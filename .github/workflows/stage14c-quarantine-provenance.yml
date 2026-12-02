@@ -1,0 +1,75 @@
+name: Stage 14C quarantine provenance
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage14c-quarantine-provenance.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build scoped provenance test
+        run: |
+          mkdir -p app/src/androidTest/java/com/xauusdpro99/data/history
+          cat > app/src/androidTest/java/com/xauusdpro99/data/history/ProvenanceAuditTest.java <<'JAVA'
+          package com.xauusdpro99.data.history;
+          import android.content.*;
+          import android.database.sqlite.SQLiteDatabase;
+          import androidx.test.platform.app.InstrumentationRegistry;
+          import java.util.*;
+          import org.junit.Test;
+          import static org.junit.Assert.*;
+          public class ProvenanceAuditTest {
+              @Test public void migrationAndRoundtrip(){
+                  Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+                  c.deleteDatabase(HistoricalQuarantineStore.DATABASE);
+                  SQLiteDatabase old=c.openOrCreateDatabase(HistoricalQuarantineStore.DATABASE,0,null);
+                  old.execSQL("CREATE TABLE audit_events (id INTEGER PRIMARY KEY AUTOINCREMENT, dataset TEXT NOT NULL, digest TEXT NOT NULL, locator TEXT NOT NULL, evidence TEXT NOT NULL, validator TEXT NOT NULL, audited_at INTEGER NOT NULL, reasons TEXT NOT NULL, decision TEXT NOT NULL)");
+                  old.execSQL("CREATE INDEX audit_lookup ON audit_events(dataset,digest,locator,id)");
+                  old.execSQL("INSERT INTO audit_events VALUES(1,'legacy','digest','row','evidence','v1',1,'H_SOURCE','HOLD_QUARANTINE')");
+                  old.setVersion(1); old.close();
+                  HistoricalQuarantineStore s=new HistoricalQuarantineStore(c);
+                  assertEquals(1,s.count());
+                  assertNull(s.readProvenance(1).getAsString("provider"));
+                  HistoricalQuarantineEngine.Event e=new HistoricalQuarantineEngine.Event("fixture",String.join("",Collections.nCopies(64,"a")),"row","fixture","v2",2,EnumSet.of(HistoricalQuarantineEngine.Reason.H_APPROVAL));
+                  long id=s.append(e,new HistoricalQuarantineStore.Provenance("fixture-provider","https://example.com/data","2026","1767225600","seconds","D1","BID_ASK","2026-12-02T00:00:00Z"));
+                  s.close(); s=new HistoricalQuarantineStore(c);
+                  ContentValues v=s.readProvenance(id);
+                  String[] keys={"provider","source_url","dataset_version","raw_timestamp","timestamp_unit","timeframe","quote_side","retrieved_at"};
+                  String[] expected={"fixture-provider","https://example.com/data","2026","1767225600","seconds","D1","BID_ASK","2026-12-02T00:00:00Z"};
+                  for(int i=0;i<keys.length;i++) assertEquals(expected[i],v.getAsString(keys[i]));
+                  assertEquals(2,s.count()); s.close();
+                  try { new HistoricalQuarantineStore.Provenance("fixture","https://example.com/data?token=secret","v","1","seconds","D1","MID","UNKNOWN"); fail("query accepted"); } catch(IllegalArgumentException expectedError) {}
+              }
+          }
+          JAVA
+          gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          if [ -c /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -r -e class com.xauusdpro99.data.history.ProvenanceAuditTest com.xauusdpro99.test/androidx.test.runner.AndroidJUnitRunner > provenance.txt
+            cat provenance.txt
+            grep -F 'OK (1 test)' provenance.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quarantine-provenance-evidence
+          path: provenance.txt
