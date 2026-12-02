@@ -1,0 +1,46 @@
+name: Stage 14C rights audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage14c-rights-audit.yml','app/src/main/java/com/xauusdpro99/data/history/HistoricalRightsPolicy.java']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Rights decision matrix
+        run: |
+          mkdir -p /tmp/rights
+          cat > /tmp/rights/Audit.java <<'JAVA'
+          import com.xauusdpro99.data.history.HistoricalRightsPolicy;
+          import static com.xauusdpro99.data.history.HistoricalRightsPolicy.Right.*;
+          import static com.xauusdpro99.data.history.HistoricalRightsPolicy.Decision.*;
+          public class Audit {
+              public static void main(String[] args) {
+                  var states=new HistoricalRightsPolicy.Right[]{UNKNOWN,DENIED,VERIFIED,null};
+                  int count=0;
+                  for(var p:states)for(var u:states)for(var s:states)
+                  for(boolean required:new boolean[]{false,true})for(boolean present:new boolean[]{false,true}){
+                      var expected=p==DENIED||u==DENIED||s==DENIED?DENY:
+                          p==VERIFIED&&u==VERIFIED&&s==VERIFIED&&(!required||present)?ELIGIBLE_FOR_OTHER_GATES:HOLD_RIGHTS;
+                      if(HistoricalRightsPolicy.evaluate(p,u,s,required,present)!=expected)throw new AssertionError();
+                      count++;
+                  }
+                  System.out.println("PASS rights cases="+count+"; no provider license or import granted");
+              }
+          }
+          JAVA
+          javac -d /tmp/rights app/src/main/java/com/xauusdpro99/data/history/HistoricalRightsPolicy.java /tmp/rights/Audit.java
+          java -cp /tmp/rights Audit | tee rights-audit.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rights-audit-evidence
+          path: rights-audit.txt
