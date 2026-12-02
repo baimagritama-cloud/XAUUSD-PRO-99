@@ -1,0 +1,67 @@
+name: Offline history candidate audit tests
+on:
+  push:
+    paths:
+      - 'scripts/offline_history_candidate_audit.py'
+      - '.github/workflows/offline-history-candidate-test.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test offline audit with synthetic fixtures only
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          python - <<'PY' | tee artifacts/offline-audit-tests.txt
+          import csv, json, pathlib, subprocess, sys, tempfile
+          script = pathlib.Path("scripts/offline_history_candidate_audit.py").resolve()
+          with tempfile.TemporaryDirectory() as d:
+              ref, cand = [pathlib.Path(d)/n for n in ("ref.csv","cand.csv")]
+              def write(path, rows):
+                  with path.open("w", newline="") as f:
+                      w = csv.writer(f)
+                      w.writerow(["timestamp","open","high","low","close"])
+                      w.writerows(rows)
+              base = ["2024-01-02T00:00:00Z", 2000, 2003, 1999, 2001]
+              older = ["2024-01-01T00:00:00Z", 1998, 2002, 1997, 2000]
+              write(ref,[base])
+              def run(rows, auth="synthetic-test-only"):
+                  write(cand,rows)
+                  return subprocess.run([sys.executable,str(script),"--reference",str(ref),"--candidate",str(cand),"--interval-seconds","60","--authorization-reference",auth],capture_output=True,text=True)
+              def check(ok,name):
+                  if not ok: raise AssertionError(name)
+                  print("PASS",name)
+              changed = [base[0],2001,2004,2000,2002]
+              p=run([older,changed])
+              check(p.returncode==0,"valid overlap and older history")
+              j=json.loads(p.stdout)
+              check(j["exact_overlap"]==1 and j["older_candidate_count"]==1,"counts")
+              check(all(j[k]["median_abs_usd"]==1 and j[k]["p95_abs_usd"]==1 and j[k]["max_abs_usd"]==1 for k in ("open","high","low","close")),"OHLC metrics")
+              check(j["production_approved"] is False and j["authorization_independently_verified"] is False,"no production approval")
+              check(run([base]).returncode==2,"no older history")
+              check(run([older]).returncode==2,"no exact overlap")
+              for name,row in [
+                  ("non UTC",["2024-01-02T01:00:00+01:00",*base[1:]]),
+                  ("naive timestamp",["2024-01-02T00:00:00",*base[1:]]),
+                  ("misaligned",["2024-01-02T00:00:01Z",*base[1:]]),
+                  ("future",["2099-01-01T00:00:00Z",*base[1:]]),
+                  ("invalid OHLC",[base[0],2000,1990,1999,2001]),
+                  ("nonfinite",[base[0],2000,"nan",1999,2001])]:
+                  check(run([older,row]).returncode!=0,name)
+              check(run([older,base,base]).returncode!=0,"duplicate timestamp")
+              check(run([older,base]," ").returncode!=0,"missing authorization reference")
+              print("Synthetic fixtures only; no actual market capacity or license verified.")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: offline-history-audit-tests
+          path: artifacts/offline-audit-tests.txt
