@@ -77,6 +77,7 @@ public final class MultiTimeframeEngine {
             history.addAll(engines.get(CandleTimeframe.M1).snapshot(now).closed);
             if (m1 != null) history.addAll(m1);
             CandleEngine.Snapshot m1State = engines.get(CandleTimeframe.M1).snapshot(now);
+            logAggregationDepth(CandleTimeframe.M1, mergeM1History(history, now), 900);
             if (!history.isEmpty()) {
                 List<Candle> sorted = mergeM1History(history, now);
                 for (CandleTimeframe tf : new CandleTimeframe[]{CandleTimeframe.M2, CandleTimeframe.M3}) {
@@ -98,6 +99,7 @@ public final class MultiTimeframeEngine {
             CandleEngine.Snapshot h4State = engines.get(CandleTimeframe.H4).snapshot(h4Now);
             h4History.addAll(h4State.closed);
             if (h4 != null) h4History.addAll(h4);
+            logAggregationDepth(CandleTimeframe.H4, validatedNativeHistory(h4History, CandleTimeframe.H4, h4Now), 900);
             for (CandleTimeframe tf : new CandleTimeframe[]{CandleTimeframe.H8, CandleTimeframe.H12}) {
                 List<Candle> aggregated = aggregateClosedH4(h4History, tf, h4Now);
                 if (aggregated.isEmpty()) {
@@ -126,6 +128,7 @@ public final class MultiTimeframeEngine {
                     observedDays.put(c.openTimeMs, c);
                 }
             }
+            logAggregationDepth(CandleTimeframe.D1, new ArrayList<>(observedDays.values()), 1800);
             int[] weekdays = new int[7];
             for (long timestamp : observedDays.keySet()) {
                 int weekday = (int) Math.floorMod(Math.floorDiv(timestamp, CandleTimeframe.D1.durationMs) + 3L, 7L);
@@ -152,6 +155,27 @@ public final class MultiTimeframeEngine {
             }
             listener.onUpdated(result);
         });
+    }
+
+    private void logAggregationDepth(CandleTimeframe tf, List<Candle> bars, int minimum) {
+        long first = bars.isEmpty() ? 0 : bars.get(0).openTimeMs;
+        long last = bars.isEmpty() ? 0 : bars.get(bars.size()-1).openTimeMs;
+        listener.onLog("OHLC AGGREGATION DEPTH " + tf + ": uniqueValidated=" + bars.size()
+                + "; minimumFor300=" + minimum + "; minimumDeficit=" + Math.max(0, minimum-bars.size())
+                + "; firstOpenMs=" + first + "; lastOpenMs=" + last
+                + "; count alone does not prove complete buckets");
+    }
+
+    private static List<Candle> validatedNativeHistory(List<Candle> input, CandleTimeframe tf, long now) {
+        java.util.TreeMap<Long,Candle> unique = new java.util.TreeMap<>();
+        for (Candle c : input) {
+            if (c == null || c.timeframe != tf || c.isOpen || !CandleEngine.isValid(c, now)
+                    || c.receivedAtMs < c.closeTimeMs() || c.receivedAtMs > now
+                    || !("BiQuote OHLC REST".equals(c.source) || "BiQuote OHLC SQLite".equals(c.source))) continue;
+            Candle previous = unique.get(c.openTimeMs);
+            if (previous == null || c.receivedAtMs >= previous.receivedAtMs) unique.put(c.openTimeMs,c);
+        }
+        return new ArrayList<>(unique.values());
     }
 
     static List<Candle> mergeM1History(List<Candle> input, long nowMs) {
