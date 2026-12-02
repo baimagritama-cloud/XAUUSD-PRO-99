@@ -1,0 +1,79 @@
+name: Stage 14C staging comparison
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage14c-staging-comparison.yml','app/src/main/java/com/xauusdpro99/data/history/HistoricalStagingStore.java']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build staging fixture
+        run: |
+          mkdir -p app/src/androidTest/java/com/xauusdpro99/data/history
+          cat > app/src/androidTest/java/com/xauusdpro99/data/history/StagingComparisonTest.java <<'JAVA'
+          package com.xauusdpro99.data.history;
+          import android.content.Context;
+          import android.database.Cursor;
+          import androidx.test.platform.app.InstrumentationRegistry;
+          import org.junit.Test;
+          import static org.junit.Assert.*;
+          import static com.xauusdpro99.data.history.HistoricalStagingStore.Comparison.*;
+          public class StagingComparisonTest {
+              long t=1704067200000L;
+              String digest(char x){return String.join("",java.util.Collections.nCopies(64,String.valueOf(x)));}
+              HistoricalStagingStore.Comparison add(HistoricalStagingStore s,char d,String provider,String side,double close){
+                  return s.stageCompared("XAUUSD",provider,side,digest(d),"row","M1",t,t+60000,t+120000,2000,2003,1999,close);
+              }
+              @Test public void compare(){
+                  Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+                  c.deleteDatabase(HistoricalStagingStore.DATABASE);
+                  HistoricalStagingStore s=new HistoricalStagingStore(c);
+                  try{
+                      assertEquals(FIRST_HELD,add(s,'a',"fixture-A","BID",2001));
+                      assertEquals(IDENTICAL_HELD,add(s,'b',"fixture-B","BID",2001));
+                      assertEquals(INCOMPARABLE_HELD,add(s,'c',"fixture-B","ASK",2001));
+                      assertEquals(CONFLICT_HELD,add(s,'d',"fixture-C","BID",2002));
+                      assertEquals(CONFLICT_HELD,add(s,'e',"fixture-D","BID",2001));
+                      assertEquals(5,s.count());
+                      try(Cursor q=s.getReadableDatabase().rawQuery("SELECT c,state,provider,quote_side FROM candidates ORDER BY id",null)){
+                          assertTrue(q.moveToFirst());assertEquals(2001,q.getDouble(0),0);assertEquals("HOLD",q.getString(1));assertEquals("fixture-A",q.getString(2));assertEquals("BID",q.getString(3));
+                          int count=1;while(q.moveToNext()){assertEquals("HOLD",q.getString(1));count++;}assertEquals(5,count);
+                      }
+                      try{add(s,'f',"fixture-E","UNKNOWN",2001);fail("unknown side");}catch(IllegalArgumentException expected){}
+                      assertEquals(5,s.count());
+                  }finally{s.close();c.deleteDatabase(HistoricalStagingStore.DATABASE);}
+              }
+          }
+          JAVA
+          gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          if [ -c /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -r -e class com.xauusdpro99.data.history.StagingComparisonTest com.xauusdpro99.test/androidx.test.runner.AndroidJUnitRunner > comparison.txt
+            cat comparison.txt
+            grep -F 'OK (1 test)' comparison.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: staging-comparison-evidence
+          path: comparison.txt
