@@ -1,0 +1,54 @@
+name: Stage 14C source priority
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage14c-source-priority.yml','app/src/main/java/com/xauusdpro99/data/history/HistoricalSourcePolicy.java']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Exhaustive source policy matrix
+        run: |
+          mkdir -p /tmp/source-audit
+          cat > /tmp/source-audit/SourceAudit.java <<'JAVA'
+          import com.xauusdpro99.data.history.HistoricalSourcePolicy;
+          import static com.xauusdpro99.data.history.HistoricalSourcePolicy.Source.*;
+          import static com.xauusdpro99.data.history.HistoricalSourcePolicy.Decision.*;
+          public class SourceAudit {
+              public static void main(String[] args) {
+                  HistoricalSourcePolicy.Source[] sources={BIQUOTE_REST,BIQUOTE_SQLITE,EXTERNAL,QUARANTINE,SYNTHETIC,UNKNOWN,null};
+                  HistoricalSourcePolicy.Decision[][] expected={
+                      {NATIVE_CANDIDATE,NATIVE_CANDIDATE,NATIVE_CANDIDATE,NATIVE_CANDIDATE,NATIVE_CANDIDATE,NATIVE_CANDIDATE,NATIVE_CANDIDATE},
+                      {KEEP_EXISTING,KEEP_EXISTING,NATIVE_CANDIDATE,NATIVE_CANDIDATE,NATIVE_CANDIDATE,NATIVE_CANDIDATE,NATIVE_CANDIDATE},
+                      {KEEP_EXISTING,KEEP_EXISTING,HOLD_EXTERNAL,HOLD_EXTERNAL,HOLD_EXTERNAL,HOLD_EXTERNAL,HOLD_EXTERNAL},
+                      {HOLD_EXTERNAL,HOLD_EXTERNAL,HOLD_EXTERNAL,HOLD_EXTERNAL,HOLD_EXTERNAL,HOLD_EXTERNAL,HOLD_EXTERNAL},
+                      {REJECT,REJECT,REJECT,REJECT,REJECT,REJECT,REJECT},
+                      {REJECT,REJECT,REJECT,REJECT,REJECT,REJECT,REJECT},
+                      {REJECT,REJECT,REJECT,REJECT,REJECT,REJECT,REJECT}
+                  };
+                  int count=0;
+                  for(int i=0;i<sources.length;i++) for(int j=0;j<sources.length;j++) for(boolean valid:new boolean[]{false,true}) for(boolean closed:new boolean[]{false,true}){
+                      HistoricalSourcePolicy.Decision want=valid&&closed?expected[i][j]:REJECT;
+                      HistoricalSourcePolicy.Decision got=HistoricalSourcePolicy.evaluate(sources[i],sources[j],valid,closed);
+                      if(got!=want) throw new AssertionError(sources[i]+" / "+sources[j]+" / "+valid+" / "+closed+" expected "+want+" got "+got);
+                      count++;
+                  }
+                  System.out.println("PASS source policy combinations="+count+"; no external import authorization");
+              }
+          }
+          JAVA
+          javac -d /tmp/source-audit app/src/main/java/com/xauusdpro99/data/history/HistoricalSourcePolicy.java /tmp/source-audit/SourceAudit.java
+          java -cp /tmp/source-audit SourceAudit | tee source-priority.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: source-priority-evidence
+          path: source-priority.txt
