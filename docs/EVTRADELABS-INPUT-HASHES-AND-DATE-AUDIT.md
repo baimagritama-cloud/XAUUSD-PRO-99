@@ -13,3 +13,6 @@ d0121bfb60cedcc400eaeaf3f3424f59e539e6b5d8c01b81d7bfe0a6ab4d6eed  2023.json.gz
 b9565407fec5af9f8f4b15a0bfac2db2159efec6d57a20c381eb59877399df11  2026.json(1).gz
 f83f4589a6571521c0616bf3ae911fdcee92318cf4f3fedbd449ef4b80230078  2026.json.gz
 ```
+
+## Independent checksum verification — 2026-12-02
+Executed `sha256sum /mnt/data/evtrade/*.gz` on the eight original local files. All eight digests matched the table above exactly. This verifies local byte integrity, not provider authenticity. The complete BiQuote JSON was not recoverable from prior chat retrieval; the date intersection remains provisional. Target 1.5 remains open. No new emulator tests or production changes.
