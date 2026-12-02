@@ -9,3 +9,16 @@ Official calendar source and baseline identified. Full historical dated exceptio
 
 ## Additional official evidence
 https://wiki.dukascopy.com/en/manuals/jforex4-desktop/trading-sessions/ specifies XAU session 18:00–17:00 America/New_York. Derived regular Sunday opening 22:00 UTC summer / 23:00 winter; Friday close 21:00/22:00; daily break 21:00–22:00 / 22:00–23:00. These are baseline rules, not historical exceptions. https://www.dukascopy.com/swiss/english/about/ournews/daylight-saving-time-2025-in-the-us confirms US summer transition March 9 2025 explicitly for XAU/USD. https://www.dukascopy.com/europe/english/about/ournews/?page=2 lists notices dated Nov 18 2025 (Thanksgiving Nov 27 and following Friday), Dec 19 2025 (Christmas/New Year), Jan 15 2026 (MLK Jan 19). Notices refer to detailed trading-break calendar; exact special hours remain unverified. Full 2020–2026 archive not established. Retain UNKNOWN for undocumented exceptions; target 2.1 remains partial. No production changes or rerun.
+
+## Targeted 2026 holiday notice correlation
+Retrieved official notices from https://www.dukascopy.com/europe/english/about/ournews/?page=1 and https://www.dukascopy.com/swiss/french/home/?from=hp. Compared with existing docs/EVTRADELABS-GAP-INTERVALS.md, not a new raw-data execution.
+| Gap date | Notice date | Holiday | Recorded gap minutes |
+|---|---|---|---:|
+| Jan 19 | Jan 15 | MLK | 151 |
+| Feb 16 | Feb 12 | Presidents Day | 151 |
+| Apr 3 | Apr 2 | Easter | 1380 |
+| May 25 | May 20 | Memorial Day | 151 |
+| Jun 19 | Jun 15 | Juneteenth | 241 |
+| Jul 3 | Jul 1 | Independence Day observed | 241 |
+| Sep 7 | Sep 4 | Labor Day | 151 |
+Sum 2466; existing record additionally identifies one April 2 minute, giving 2467 holiday-associated minutes out of 2496 (98.838%). Notices support holiday association, not exact XAU closure boundaries. June notice contains weekday typo; use date only. No full 2020–2026 schedule recovered. Target 2.1 partial; exact exceptions UNKNOWN until verified. No synthetic fill, production import or repeated tests.
