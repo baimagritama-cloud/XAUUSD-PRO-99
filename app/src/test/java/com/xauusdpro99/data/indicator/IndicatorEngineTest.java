@@ -22,7 +22,7 @@ public class IndicatorEngineTest {
         long day = Math.floorDiv(NOW, 86_400_000L) * 86_400_000L - 86_400_000L;
         List<Candle> bars = new ArrayList<>();
         bars.add(new Candle("XAUUSD", CandleTimeframe.D1, day, 100, 110, 90, 105, 0, 0,
-                false, "fixture daily", NOW));
+                false, "BiQuote OHLC REST", NOW));
         return snapshot(bars, CandleTimeframe.D1);
     }
 
@@ -32,7 +32,7 @@ public class IndicatorEngineTest {
         long start=end-count*60_000L;
         for(int i=0;i<count;i++){
             double c=100+i;
-            bars.add(new Candle("XAUUSD",CandleTimeframe.M1,start+i*60_000L,c-0.5,c+1,c-1,c,0,0,false,"fixture",NOW));
+            bars.add(new Candle("XAUUSD",CandleTimeframe.M1,start+i*60_000L,c-0.5,c+1,c-1,c,0,0,false,"BiQuote OHLC REST",NOW));
         }
         return bars;
     }
@@ -101,7 +101,7 @@ public class IndicatorEngineTest {
         List<Candle> bars=new ArrayList<>();
         for(Candle b:rising(220)){
             double c=500-b.close;
-            bars.add(new Candle("XAUUSD",CandleTimeframe.M1,b.openTimeMs,c+0.5,c+1,c-1,c,0,0,false,"fixture",NOW));
+            bars.add(new Candle("XAUUSD",CandleTimeframe.M1,b.openTimeMs,c+0.5,c+1,c-1,c,0,0,false,"BiQuote OHLC REST",NOW));
         }
         IndicatorEngine.Result r=new IndicatorEngine().calculate(snapshot(bars,CandleTimeframe.M1),daily(),NOW);
         assertEquals(0d,r.rsi14,1e-8);
@@ -118,7 +118,7 @@ public class IndicatorEngineTest {
         IndicatorEngine engine=new IndicatorEngine();
         IndicatorEngine.Result before=engine.calculate(snapshot(bars,CandleTimeframe.M1),daily(),NOW);
         long start=Math.floorDiv(NOW,60000L)*60000L;
-        bars.add(new Candle("XAUUSD",CandleTimeframe.M1,start,319,900,310,899,0,0,true,"fixture",NOW));
+        bars.add(new Candle("XAUUSD",CandleTimeframe.M1,start,319,900,310,899,0,0,true,"BiQuote OHLC REST",NOW));
         IndicatorEngine.Result after=engine.calculate(snapshot(bars,CandleTimeframe.M1),daily(),NOW);
         assertEquals(before.closedBars,after.closedBars);
         assertEquals(before.rsi14,after.rsi14);

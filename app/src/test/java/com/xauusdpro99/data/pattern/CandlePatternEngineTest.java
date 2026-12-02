@@ -12,7 +12,7 @@ public class CandlePatternEngineTest {
     private static final long NOW=1_800_000_000_000L;
     private List<Candle> make(double[][] v){
         List<Candle> out=new ArrayList<>();long end=Math.floorDiv(NOW,60_000L)*60_000L,start=end-v.length*60_000L;
-        for(int i=0;i<v.length;i++)out.add(new Candle("XAUUSD",CandleTimeframe.M1,start+i*60_000L,v[i][0],v[i][1],v[i][2],v[i][3],0,0,false,"test",NOW));
+        for(int i=0;i<v.length;i++)out.add(new Candle("XAUUSD",CandleTimeframe.M1,start+i*60_000L,v[i][0],v[i][1],v[i][2],v[i][3],0,0,false,"BiQuote OHLC REST",NOW));
         return out;
     }
     private CandleEngine.Snapshot snapshot(List<Candle> bars){CandleEngine e=new CandleEngine(CandleTimeframe.M1);e.replaceFromServer(bars,NOW,"UNIT TEST");return e.snapshot(NOW);}
@@ -49,14 +49,14 @@ public class CandlePatternEngineTest {
     }
     @Test public void runningAndUnavailableCandlesAreNotUsed(){
         List<Candle> bars=make(new double[][]{{105,106,99,100},{99,108,98,107}});
-        bars.add(new Candle("XAUUSD",CandleTimeframe.M1,bars.get(1).openTimeMs+60_000L,107,111,106,110,0,0,true,"test",NOW));
+        bars.add(new Candle("XAUUSD",CandleTimeframe.M1,bars.get(1).openTimeMs+60_000L,107,111,106,110,0,0,true,"BiQuote OHLC REST",NOW));
         assertNotNull(find(new CandlePatternEngine().detect(snapshot(bars),null,NOW),"Bullish Engulfing"));
         CandleEngine empty=new CandleEngine(CandleTimeframe.M1);
         assertTrue(new CandlePatternEngine().detect(empty.snapshot(NOW),null,NOW).isEmpty());
     }
     @Test public void malformedOhlcIsRejected(){
         List<Candle> bars=make(new double[][]{{105,106,99,100},{99,108,98,107}});
-        Candle c=bars.get(1);bars.set(1,new Candle("XAUUSD",CandleTimeframe.M1,c.openTimeMs,99,97,98,107,0,0,false,"bad",NOW));
+        Candle c=bars.get(1);bars.set(1,new Candle("XAUUSD",CandleTimeframe.M1,c.openTimeMs,99,97,98,107,0,0,false,"BiQuote OHLC REST",NOW));
         assertTrue(new CandlePatternEngine().detect(snapshot(bars),null,NOW).isEmpty());
     }
 }

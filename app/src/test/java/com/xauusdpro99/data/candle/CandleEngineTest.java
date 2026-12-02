@@ -9,7 +9,7 @@ public class CandleEngineTest {
     private static final long NOW = 1_800_000_000_000L;
 
     private Candle candle(CandleTimeframe tf, long time, double o, double h, double l, double c, boolean open) {
-        return new Candle("XAUUSD", tf, time, o, h, l, c, 0, 0, open, "test", NOW);
+        return new Candle("XAUUSD", tf, time, o, h, l, c, 0, 0, open, "BiQuote OHLC REST", NOW);
     }
 
     @Test public void rejectsInvalidOhlcAndFutureBars() {
@@ -26,6 +26,16 @@ public class CandleEngineTest {
         CandleEngine.Snapshot s = engine.snapshot(NOW);
         assertEquals(1, s.closed.size());
         assertNotNull(s.running);
+    }
+
+    @Test public void rejectsExternalAndPrematureNativeRows() {
+        long t=NOW-60000L;
+        Candle external=new Candle("XAUUSD",CandleTimeframe.M1,t,10,12,9,11,0,0,false,"EVTradeLabs",NOW);
+        Candle premature=new Candle("XAUUSD",CandleTimeframe.M1,t,10,12,9,11,0,0,false,"BiQuote OHLC REST",t);
+        CandleEngine engine=new CandleEngine(CandleTimeframe.M1);
+        engine.replaceFromServer(Arrays.asList(external,premature),NOW,"UNIT TEST");
+        assertEquals(0,engine.snapshot(NOW).closed.size());
+        assertEquals(2,engine.snapshot(NOW).rejectedCount);
     }
 
     @Test public void aggregationRequiresEveryM1Part() {

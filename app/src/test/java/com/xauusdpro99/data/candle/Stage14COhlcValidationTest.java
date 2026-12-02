@@ -4,7 +4,7 @@ import static org.junit.Assert.*;
 import java.util.*;
 public class Stage14COhlcValidationTest {
     private Candle bar(CandleTimeframe tf,long time,boolean open,double volume){
-        return new Candle("XAUUSD",tf,time,2000,2003,1998,2001,volume,1,open,"TEST FIXTURE",time);
+        return new Candle("XAUUSD",tf,time,2000,2003,1998,2001,volume,1,open,"BiQuote OHLC REST",open?time:time+tf.durationMs);
     }
     @Test public void nativeRetentionAndValidation(){
         long now=System.currentTimeMillis();
