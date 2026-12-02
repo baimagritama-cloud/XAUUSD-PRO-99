@@ -1,0 +1,89 @@
+name: Stage 14C staging integrity
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage14c-staging-integrity.yml','app/src/main/java/com/xauusdpro99/data/history/StagingIntegrityAudit.java']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build staging fixture
+        run: |
+          mkdir -p app/src/androidTest/java/com/xauusdpro99/data/candle
+          cat > app/src/androidTest/java/com/xauusdpro99/data/candle/StagingIntegrityTest.java <<'JAVA'
+          package com.xauusdpro99.data.candle;
+          import android.content.Context;
+          import androidx.test.platform.app.InstrumentationRegistry;
+          import org.junit.Test;
+          import java.util.*;
+          import java.io.*;
+          import com.xauusdpro99.data.history.*;
+          import static com.xauusdpro99.data.history.HistoricalStagingStore.*;
+          import static com.xauusdpro99.data.history.StagingIntegrityAudit.Result.*;
+          import static org.junit.Assert.*;
+          public class StagingIntegrityTest {
+              @Test public void audit() throws Exception {
+                  Context ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
+                  ctx.deleteDatabase(DATABASE);
+                  File file=ctx.getDatabasePath(DATABASE),bad=new File(ctx.getCacheDir(),"broken-staging.db");
+                  String nativeDb="integrity_native_fixture.db";
+                  ctx.deleteDatabase(nativeDb);
+                  long t=1704067200000L,n=t+120000;
+                  String digest=String.join("",Collections.nCopies(64,"a"));
+                  try(CandleStore nativeStore=new CandleStore(ctx,nativeDb);HistoricalStagingStore s=new HistoricalStagingStore(ctx)){
+                      nativeStore.saveNative(CandleTimeframe.M1,Collections.singletonList(new Candle("XAUUSD",CandleTimeframe.M1,t,2000,2002,1999,2001,1,2,false,"BiQuote OHLC REST",n)),n);
+                      Metadata m=new Metadata("fixture","BID","https://example.com/data","v1","2024-01-01T00:02:00Z","milliseconds");
+                      s.stageDataset(digest,m,n,Collections.singletonList(new ProvenanceRow(new Row("row","M1",t,t+60000,2000,2002,1999,2001),t)));
+                      assertEquals(HELD_VALID,StagingIntegrityAudit.inspect(file,n));
+                      s.getWritableDatabase().execSQL("UPDATE candidates SET h=1");
+                      assertEquals(HOLD_ROW,StagingIntegrityAudit.inspect(file,n));
+                      s.getWritableDatabase().execSQL("UPDATE candidates SET h=2002,open_ms=open_ms+1");
+                      assertEquals(HOLD_ROW,StagingIntegrityAudit.inspect(file,n));
+                      s.getWritableDatabase().execSQL("UPDATE candidates SET open_ms=open_ms-1,provider=NULL");
+                      assertEquals(HOLD_METADATA,StagingIntegrityAudit.inspect(file,n));
+                      s.getWritableDatabase().execSQL("UPDATE candidates SET provider='fixture'");
+                      assertEquals(HELD_VALID,StagingIntegrityAudit.inspect(file,n));
+                      s.getWritableDatabase().execSQL("DROP INDEX candidate_bucket");
+                      assertEquals(HOLD_SCHEMA,StagingIntegrityAudit.inspect(file,n));
+                      try(FileOutputStream out=new FileOutputStream(bad)){out.write(new byte[4096]);}
+                      assertEquals(HOLD_STORAGE,StagingIntegrityAudit.inspect(bad,n));
+                      assertTrue(bad.isFile());assertEquals(4096,bad.length());
+                      assertEquals(1,s.count());
+                      assertEquals(1,nativeStore.loadNative(CandleTimeframe.M1,300,n).size());
+                      assertEquals(2001,nativeStore.loadNative(CandleTimeframe.M1,300,n).get(0).close,0);
+                  }finally{ctx.deleteDatabase(DATABASE);ctx.deleteDatabase(nativeDb);bad.delete();}
+              }
+          }
+          JAVA
+          gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          if [ -c /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -r -e class com.xauusdpro99.data.candle.StagingIntegrityTest com.xauusdpro99.test/androidx.test.runner.AndroidJUnitRunner > integrity.txt
+            cat integrity.txt
+            grep -F 'OK (1 test)' integrity.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: staging-integrity-evidence
+          path: integrity.txt
