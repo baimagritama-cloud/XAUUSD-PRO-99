@@ -1,0 +1,107 @@
+name: Stage 14C staging reboot persistence
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage14c-staging-reboot.yml','app/src/main/java/com/xauusdpro99/data/history/StagingIntegrityAudit.java']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build staging fixture
+        run: |
+          mkdir -p app/src/androidTest/java/com/xauusdpro99/data/candle
+          cat > app/src/androidTest/java/com/xauusdpro99/data/candle/StagingRebootTest.java <<'JAVA'
+          package com.xauusdpro99.data.candle;
+          import android.content.Context;
+          import android.database.Cursor;
+          import androidx.test.platform.app.InstrumentationRegistry;
+          import org.junit.Test;
+          import java.util.*;
+          import com.xauusdpro99.data.history.*;
+          import static com.xauusdpro99.data.history.HistoricalStagingStore.*;
+          import static org.junit.Assert.*;
+          public class StagingRebootTest {
+              Context ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
+              String nativeDb="reboot_native_fixture.db";
+              long t=1704067200000L,n=t+180000;
+              String digest=String.join("",Collections.nCopies(64,"a"));
+              @Test public void seed(){
+                  ctx.deleteDatabase(DATABASE);ctx.deleteDatabase(nativeDb);
+                  try(CandleStore ns=new CandleStore(ctx,nativeDb);HistoricalStagingStore s=new HistoricalStagingStore(ctx)){
+                      ns.saveNative(CandleTimeframe.M1,Collections.singletonList(new Candle("XAUUSD",CandleTimeframe.M1,t,2000,2002,1999,2001,1,2,false,"BiQuote OHLC REST",n)),n);
+                      Metadata m=new Metadata("fixture","BID","https://example.com/data","v1","2024-01-01T00:03:00Z","milliseconds");
+                      assertEquals(2,s.stageDataset(digest,m,n,Arrays.asList(new ProvenanceRow(new Row("a","M1",t,t+60000,2000,2003,1998,2002),t),new ProvenanceRow(new Row("b","M1",t+60000,t+120000,2002,2004,2001,2003),t+60000))));
+                  }
+                  verifyRows();
+              }
+              private void verifyRows(){
+                  assertTrue(ctx.getDatabasePath(DATABASE).isFile());assertTrue(ctx.getDatabasePath(nativeDb).isFile());
+                  assertEquals(StagingIntegrityAudit.Result.HELD_VALID,StagingIntegrityAudit.inspect(ctx.getDatabasePath(DATABASE),n));
+                  try(CandleStore ns=new CandleStore(ctx,nativeDb);HistoricalStagingStore s=new HistoricalStagingStore(ctx)){
+                      assertEquals(2,s.count());
+                      try(Cursor q=s.getReadableDatabase().rawQuery("SELECT digest,locator,timeframe,open_ms,close_ms,o,h,l,c,state,provider,quote_side,source_url,dataset_version,raw_timestamp,timestamp_unit,retrieved_at,comparison FROM candidates ORDER BY locator",null)){
+                          for(int i=0;i<2;i++){
+                              assertTrue(q.moveToNext());assertEquals(digest,q.getString(0));assertEquals(i==0?"a":"b",q.getString(1));assertEquals("M1",q.getString(2));
+                              assertEquals(t+i*60000,q.getLong(3));assertEquals(t+(i+1)*60000,q.getLong(4));
+                              assertEquals(i==0?2000:2002,q.getDouble(5),0);assertEquals(i==0?2003:2004,q.getDouble(6),0);assertEquals(i==0?1998:2001,q.getDouble(7),0);assertEquals(i==0?2002:2003,q.getDouble(8),0);
+                              assertEquals("HOLD",q.getString(9));assertEquals("fixture",q.getString(10));assertEquals("BID",q.getString(11));assertEquals("https://example.com/data",q.getString(12));assertEquals("v1",q.getString(13));assertEquals(t+i*60000,q.getLong(14));assertEquals("milliseconds",q.getString(15));assertEquals("2024-01-01T00:03:00Z",q.getString(16));assertEquals("FIRST_HELD",q.getString(17));
+                          }
+                          assertFalse(q.moveToNext());
+                      }
+                      List<Candle> bars=ns.loadNative(CandleTimeframe.M1,300,n);
+                      assertEquals(1,bars.size());Candle c=bars.get(0);
+                      assertEquals(2000,c.open,0);assertEquals(2002,c.high,0);assertEquals(1999,c.low,0);assertEquals(2001,c.close,0);
+                      try(Cursor q=ns.getReadableDatabase().rawQuery("PRAGMA integrity_check",null)){assertTrue(q.moveToFirst());assertEquals("ok",q.getString(0));assertFalse(q.moveToNext());}
+                  }
+              }
+              @Test public void afterReboot(){try{verifyRows();}finally{ctx.deleteDatabase(DATABASE);ctx.deleteDatabase(nativeDb);}}
+          }
+          JAVA
+          gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          if [ -c /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -r -e class 'com.xauusdpro99.data.candle.StagingRebootTest#seed' com.xauusdpro99.test/androidx.test.runner.AndroidJUnitRunner > seed.txt
+            cat seed.txt
+            grep -F 'OK (1 test)' seed.txt
+            adb shell am force-stop com.xauusdpro99
+            adb shell cat /proc/sys/kernel/random/boot_id > boot-before.txt
+            adb reboot
+            timeout 180 adb wait-for-device
+            timeout 180 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'
+            adb shell cat /proc/sys/kernel/random/boot_id > boot-after.txt
+            grep -E '^[0-9a-f-]{36}' boot-before.txt
+            grep -E '^[0-9a-f-]{36}' boot-after.txt
+            bash -c '! cmp -s boot-before.txt boot-after.txt'
+            adb shell am instrument -w -r -e class 'com.xauusdpro99.data.candle.StagingRebootTest#afterReboot' com.xauusdpro99.test/androidx.test.runner.AndroidJUnitRunner > reboot.txt
+            cat reboot.txt
+            grep -F 'OK (1 test)' reboot.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: staging-reboot-evidence
+          path: |
+            seed.txt
+            boot-before.txt
+            boot-after.txt
+            reboot.txt
