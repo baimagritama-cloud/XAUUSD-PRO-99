@@ -163,4 +163,29 @@ public class IndicatorEngineTest {
         assertNotNull(display.ema200);
         assertEquals(IndicatorEngine.Validity.STALE,engine.calculate(stale,daily(),NOW).validity);
     }
+
+    @Test public void alternatingPricesMatchIndependentWilderClosedForm() {
+        // Test-only oscillation: closes alternate 100 and 102; true range is 3.
+        List<Candle> bars=new ArrayList<>();
+        for(Candle b:rising(220)){
+            int i=bars.size();
+            double c=100+2*(i%2);
+            bars.add(new Candle("XAUUSD",CandleTimeframe.M1,b.openTimeMs,c,c+1,c-1,c,0,0,false,"BiQuote OHLC REST",NOW));
+        }
+        IndicatorEngine.Result r=new IndicatorEngine().calculate(snapshot(bars,CandleTimeframe.M1),daily(),NOW);
+        assertEquals(IndicatorEngine.Validity.LIVE,r.validity);
+        assertEquals(220,r.closedBars);
+        // At index 14, gain and loss averages are both 1. The following
+        // 205 updates alternate +2/-2, ending +2. Geometric-series solution.
+        double q=13d/14d;
+        double gain=1d+ (1d/27d)*(1d+Math.pow(q,205));
+        assertEquals(50d*gain,r.rsi14,1e-8);
+        assertEquals(100d,r.momentum14,1e-8);
+        assertEquals(3d,r.atr14,1e-8);
+        assertEquals(100d*gain/3d,r.plusDi14,1e-8);
+        assertEquals(100d*(2d-gain)/3d,r.minusDi14,1e-8);
+        assertEquals(101d,r.tenkan9,1e-8);
+        assertEquals(101d,r.kijun26,1e-8);
+        assertEquals(101d,r.senkouB52,1e-8);
+    }
 }
