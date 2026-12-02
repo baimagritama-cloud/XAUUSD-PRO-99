@@ -1,0 +1,87 @@
+name: Stage 14C staging transaction
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage14c-staging-transaction.yml','app/src/main/java/com/xauusdpro99/data/history/HistoricalStagingStore.java']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build staging fixture
+        run: |
+          mkdir -p app/src/androidTest/java/com/xauusdpro99/data/history
+          cat > app/src/androidTest/java/com/xauusdpro99/data/history/StagingTransactionTest.java <<'JAVA'
+          package com.xauusdpro99.data.history;
+          import android.content.Context;
+          import android.database.Cursor;
+          import android.database.sqlite.SQLiteConstraintException;
+          import androidx.test.platform.app.InstrumentationRegistry;
+          import java.util.*;
+          import org.junit.Test;
+          import static org.junit.Assert.*;
+          import static com.xauusdpro99.data.history.HistoricalImportGate.Decision.HOLD;
+          public class StagingTransactionTest {
+              final long t=1704067200000L,n=t+60000000L;
+              final String digest=String.join("",Collections.nCopies(64,"a"));
+              HistoricalStagingStore.Row row(String id,int offset,double high){
+                  long open=t+offset*60000L;
+                  return new HistoricalStagingStore.Row(id,"M1",open,open+60000,2000,high,1999,2001);
+              }
+              @Test public void atomicBatch(){
+                  Context ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
+                  ctx.deleteDatabase(HistoricalStagingStore.DATABASE);
+                  HistoricalStagingStore s=new HistoricalStagingStore(ctx);
+                  try{
+                      assertEquals(2,s.stageBatch(HOLD,digest,n,Arrays.asList(row("a",0,2002),row("b",1,2002))));
+                      assertEquals(2,s.count());
+                      try{s.stageBatch(HOLD,digest,n,Arrays.asList(row("c",2,2002),row("bad",3,1998)));fail("invalid batch");}catch(IllegalArgumentException expected){}
+                      assertEquals(2,s.count());
+                      try{s.stageBatch(HOLD,digest,n,Arrays.asList(row("d",3,2002),row("a",4,2002)));fail("conflict batch");}catch(SQLiteConstraintException expected){}
+                      assertEquals(2,s.count());
+                      try{s.stageBatch(HOLD,digest,n,Arrays.asList(row("e",4,2002),null));fail("null row");}catch(IllegalArgumentException expected){}
+                      assertEquals(2,s.count());
+                      try{s.stageBatch(HOLD,digest,n,Collections.emptyList());fail("empty");}catch(IllegalArgumentException expected){}
+                      try{s.stageBatch(HOLD,digest,n,Collections.nCopies(1001,row("x",0,2002)));fail("limit");}catch(IllegalArgumentException expected){}
+                      assertEquals(2,s.count());
+                      try(Cursor q=s.getReadableDatabase().rawQuery("SELECT locator,c,state FROM candidates ORDER BY locator",null)){
+                          assertTrue(q.moveToFirst());assertEquals("a",q.getString(0));assertEquals(2001,q.getDouble(1),0);assertEquals("HOLD",q.getString(2));
+                          assertTrue(q.moveToNext());assertEquals("b",q.getString(0));assertFalse(q.moveToNext());
+                      }
+                      assertEquals(1,s.stageBatch(HOLD,digest,n,Collections.singletonList(row("c",2,2002))));
+                      assertEquals(3,s.count());
+                  }finally{s.close();ctx.deleteDatabase(HistoricalStagingStore.DATABASE);}
+              }
+          }
+          JAVA
+          gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          if [ -c /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -r -e class com.xauusdpro99.data.history.StagingTransactionTest com.xauusdpro99.test/androidx.test.runner.AndroidJUnitRunner > transaction.txt
+            cat transaction.txt
+            grep -F 'OK (1 test)' transaction.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: staging-transaction-evidence
+          path: transaction.txt
