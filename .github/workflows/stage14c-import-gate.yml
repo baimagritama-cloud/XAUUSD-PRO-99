@@ -1,0 +1,54 @@
+name: Stage 14C import gate
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage14c-import-gate.yml','app/src/main/java/com/xauusdpro99/data/history/HistoricalImportGate.java']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Import gate matrix
+        run: |
+          mkdir -p /tmp/gate
+          cat > /tmp/gate/Audit.java <<'JAVA'
+          import com.xauusdpro99.data.history.*;
+          import java.util.*;
+          public class Audit {
+              public static void main(String[] args){
+                  int count=0;
+                  String digest="a".repeat(64);
+                  for(var q:HistoricalQuarantineEngine.Decision.values())
+                  for(var s:HistoricalSourcePolicy.Decision.values())
+                  for(var p:HistoricalProvenanceValidator.Result.values())
+                  for(var r:HistoricalRightsPolicy.Decision.values())
+                  for(boolean complete:new boolean[]{false,true})
+                  for(boolean consent:new boolean[]{false,true})
+                  for(String token:new String[]{null,digest,"b".repeat(64)}){
+                      var gates=complete?EnumSet.allOf(HistoricalImportGate.Requirement.class):EnumSet.noneOf(HistoricalImportGate.Requirement.class);
+                      var got=HistoricalImportGate.evaluate(q,s,p,r,gates,digest,token,consent);
+                      boolean reject=q==HistoricalQuarantineEngine.Decision.REJECT_INVALID||s==HistoricalSourcePolicy.Decision.REJECT||p==HistoricalProvenanceValidator.Result.INVALID_METADATA||p==HistoricalProvenanceValidator.Result.CHECKSUM_MISMATCH||r==HistoricalRightsPolicy.Decision.DENY;
+                      boolean skip=q==HistoricalQuarantineEngine.Decision.SKIP||s==HistoricalSourcePolicy.Decision.KEEP_EXISTING;
+                      var want=reject?HistoricalImportGate.Decision.REJECT:skip?HistoricalImportGate.Decision.SKIP:HistoricalImportGate.Decision.HOLD;
+                      if(got!=want)throw new AssertionError("expected "+want+" got "+got);
+                      count++;
+                  }
+                  System.out.println("PASS import preflight cases="+count+"; production import remains locked");
+              }
+          }
+          JAVA
+          base=app/src/main/java/com/xauusdpro99/data/history
+          javac -d /tmp/gate "$base/HistoricalImportGate.java" "$base/HistoricalQuarantineEngine.java" "$base/HistoricalSourcePolicy.java" "$base/HistoricalProvenanceValidator.java" "$base/HistoricalRightsPolicy.java" /tmp/gate/Audit.java
+          java -cp /tmp/gate Audit | tee import-gate.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: import-gate-evidence
+          path: import-gate.txt
