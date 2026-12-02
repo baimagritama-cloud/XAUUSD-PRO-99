@@ -67,7 +67,7 @@ public final class CandleEngine {
         int rejected = 0;
         if (bars != null) {
             for (Candle c : bars) {
-                if (!isValid(c, receivedAtMs) || c.timeframe != timeframe) { rejected++; continue; }
+                if (!isValid(c, receivedAtMs) || c.timeframe != timeframe || !"BiQuote OHLC REST".equals(c.source)) { rejected++; continue; }
                 if (c.isOpen) {
                     if (nextRunning == null || c.openTimeMs > nextRunning.openTimeMs) nextRunning = c;
                 } else if (c.isClosedAt(receivedAtMs)) {
