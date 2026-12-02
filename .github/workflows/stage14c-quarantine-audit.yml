@@ -1,0 +1,90 @@
+name: Stage 14C quarantine audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage14c-quarantine-audit.yml','app/src/main/java/com/xauusdpro99/data/history/**']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Prepare scoped tests
+        run: |
+          mkdir -p app/src/test/java/com/xauusdpro99/data/history app/src/androidTest/java/com/xauusdpro99/data/history
+          cat > app/src/test/java/com/xauusdpro99/data/history/QuarantineDecisionTest.java <<'JAVA'
+          package com.xauusdpro99.data.history;
+          import org.junit.Test;
+          import java.util.*;
+          import static org.junit.Assert.*;
+          import static com.xauusdpro99.data.history.HistoricalQuarantineEngine.*;
+          public class QuarantineDecisionTest {
+              @Test public void allCodesAndPrecedence() {
+                  assertEquals(23,Reason.values().length);
+                  for(Reason r:Reason.values()){
+                      Decision expected=r.name().startsWith("R_")?Decision.REJECT_INVALID:r.name().startsWith("S_")?Decision.SKIP:Decision.HOLD_QUARANTINE;
+                      assertEquals(expected,decide(EnumSet.of(r)));
+                  }
+                  assertEquals(Decision.REJECT_INVALID,decide(EnumSet.of(Reason.R_PRICE,Reason.S_NATIVE,Reason.H_APPROVAL)));
+                  assertEquals(Decision.HOLD_QUARANTINE,decide(Collections.emptySet()));
+                  Event e=new Event("fixture","a".repeat(64),"row1","fixture","v1",1,Collections.emptySet());
+                  assertEquals("H_APPROVAL",e.reasonCodes());
+              }
+          }
+          JAVA
+          cat > app/src/androidTest/java/com/xauusdpro99/data/history/QuarantinePersistenceTest.java <<'JAVA'
+          package com.xauusdpro99.data.history;
+          import android.content.Context;
+          import androidx.test.platform.app.InstrumentationRegistry;
+          import org.junit.Test;
+          import java.util.*;
+          import static org.junit.Assert.*;
+          import static com.xauusdpro99.data.history.HistoricalQuarantineEngine.*;
+          public class QuarantinePersistenceTest {
+              @Test public void reopenAndAppend() {
+                  Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+                  HistoricalQuarantineStore s=new HistoricalQuarantineStore(c);
+                  long before=s.count();
+                  String digest=String.join("",Collections.nCopies(64,"a"));
+                  long first=s.append(new Event("fixture",digest,"row1","initial","v1",1,EnumSet.of(Reason.H_CALENDAR)));
+                  s.close();
+                  s=new HistoricalQuarantineStore(c);
+                  assertEquals(before+1,s.count());
+                  long second=s.append(new Event("fixture",digest,"row1","new evidence","v2",2,EnumSet.of(Reason.H_APPROVAL)));
+                  assertTrue(second>first);
+                  assertEquals(before+2,s.count());
+                  s.close();
+              }
+          }
+          JAVA
+          gradle --no-daemon :app:testDebugUnitTest --tests '*QuarantineDecisionTest' :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          if [ -c /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      - name: Test isolated SQLite reopen
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -r -e class com.xauusdpro99.data.history.QuarantinePersistenceTest com.xauusdpro99.test/androidx.test.runner.AndroidJUnitRunner | tee quarantine-instrumentation.txt
+            grep -F 'OK (1 test)' quarantine-instrumentation.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quarantine-audit-evidence
+          path: |
+            app/build/test-results/testDebugUnitTest/TEST-*QuarantineDecisionTest.xml
+            quarantine-instrumentation.txt
