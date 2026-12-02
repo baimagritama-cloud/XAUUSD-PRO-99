@@ -1,0 +1,92 @@
+name: Stage 14C native staging review
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage14c-native-staging-review.yml','app/src/main/java/com/xauusdpro99/data/history/HistoricalStagingStore.java']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build staging fixture
+        run: |
+          mkdir -p app/src/androidTest/java/com/xauusdpro99/data/candle
+          cat > app/src/androidTest/java/com/xauusdpro99/data/candle/NativeStagingReviewTest.java <<'JAVA'
+          package com.xauusdpro99.data.candle;
+          import android.content.Context;
+          import androidx.test.platform.app.InstrumentationRegistry;
+          import org.junit.Test;
+          import java.util.*;
+          import com.xauusdpro99.data.history.*;
+          import static org.junit.Assert.*;
+          import static com.xauusdpro99.data.history.NativeHistoryReview.Decision.*;
+          public class NativeStagingReviewTest {
+              @Test public void review(){
+                  Context ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
+                  String db="native_review_"+UUID.randomUUID()+".db";
+                  ctx.deleteDatabase(HistoricalStagingStore.DATABASE);
+                  CandleStore nativeStore=new CandleStore(ctx,db);
+                  HistoricalStagingStore staging=new HistoricalStagingStore(ctx);
+                  long t=1704067200000L,n=t+600000;
+                  String digest=String.join("",Collections.nCopies(64,"a"));
+                  Candle nativeBar=new Candle("XAUUSD",CandleTimeframe.M1,t,2000,2010,1990,2001,1,2,false,"BiQuote OHLC REST",n);
+                  Candle running=new Candle("XAUUSD",CandleTimeframe.M1,n,2000,2010,1990,2002,1,2,true,"BiQuote OHLC REST",n);
+                  CandleEngine engine=new CandleEngine(CandleTimeframe.M1);
+                  try{
+                      nativeStore.saveNative(CandleTimeframe.M1,Collections.singletonList(nativeBar),n);
+                      engine.replaceFromServer(Arrays.asList(nativeBar,running),n,"BiQuote OHLC REST");
+                      var before=engine.snapshot(n);
+                      staging.stageCompared("XAUUSD","fixture","BID",digest,"conflict","M1",t,t+60000,n,2000,2010,1990,2009);
+                      staging.stageCompared("XAUUSD","fixture","BID",digest,"missing","M1",t+60000,t+120000,n,2000,2010,1990,2009);
+                      staging.stageCompared("XAUUSD","fixture","BID",digest,"derived","M2",t,t+120000,n,2000,2010,1990,2009);
+                      assertEquals(KEEP_NATIVE,NativeHistoryReview.review(staging,nativeStore,digest,"conflict"));
+                      assertEquals(HOLD_NO_NATIVE_KEY,NativeHistoryReview.review(staging,nativeStore,digest,"missing"));
+                      assertEquals(HOLD_DERIVED,NativeHistoryReview.review(staging,nativeStore,digest,"derived"));
+                      assertEquals(3,staging.count());
+                      assertEquals(1,nativeStore.loadNative(CandleTimeframe.M1,300,n).size());
+                      assertEquals(2001,nativeStore.loadNative(CandleTimeframe.M1,300,n).get(0).close,0);
+                      var after=engine.snapshot(n);
+                      assertEquals(before.lastResponseAtMs,after.lastResponseAtMs);
+                      assertEquals(before.sourceStatus,after.sourceStatus);
+                      assertEquals(2002,after.running.close,0);
+                      CandleEngine restored=new CandleEngine(CandleTimeframe.M1);
+                      restored.restoreNativeHistory(nativeStore.loadNative(CandleTimeframe.M1,300,n),n);
+                      var stale=restored.snapshot(n);
+                      assertEquals(KEEP_NATIVE,NativeHistoryReview.review(staging,nativeStore,digest,"conflict"));
+                      assertEquals(stale.sourceStatus,restored.snapshot(n).sourceStatus);
+                      assertEquals(stale.lastResponseAtMs,restored.snapshot(n).lastResponseAtMs);
+                  }finally{staging.close();nativeStore.close();ctx.deleteDatabase(db);ctx.deleteDatabase(HistoricalStagingStore.DATABASE);}
+              }
+          }
+          JAVA
+          gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          if [ -c /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -r -e class com.xauusdpro99.data.candle.NativeStagingReviewTest com.xauusdpro99.test/androidx.test.runner.AndroidJUnitRunner > native-review.txt
+            cat native-review.txt
+            grep -F 'OK (1 test)' native-review.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-staging-review-evidence
+          path: native-review.txt
