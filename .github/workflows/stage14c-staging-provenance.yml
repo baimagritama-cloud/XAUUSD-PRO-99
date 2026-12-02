@@ -1,0 +1,88 @@
+name: Stage 14C staging provenance
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage14c-staging-provenance.yml','app/src/main/java/com/xauusdpro99/data/history/HistoricalStagingStore.java']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build staging fixture
+        run: |
+          mkdir -p app/src/androidTest/java/com/xauusdpro99/data/history
+          cat > app/src/androidTest/java/com/xauusdpro99/data/history/StagingProvenanceTest.java <<'JAVA'
+          package com.xauusdpro99.data.history;
+          import android.content.Context;
+          import android.database.Cursor;
+          import android.database.sqlite.SQLiteDatabase;
+          import androidx.test.platform.app.InstrumentationRegistry;
+          import org.junit.Test;
+          import java.util.*;
+          import static org.junit.Assert.*;
+          import static com.xauusdpro99.data.history.HistoricalStagingStore.*;
+          public class StagingProvenanceTest {
+              long t=1704067200000L,n=t+180000;
+              String digest=String.join("",Collections.nCopies(64,"a"));
+              ProvenanceRow row(String id,int offset,long raw){
+                  long open=t+offset*60000;
+                  return new ProvenanceRow(new Row(id,"M1",open,open+60000,2000,2002,1999,2001),raw);
+              }
+              @Test public void provenance(){
+                  Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+                  for(int version=1;version<=2;version++){
+                      c.deleteDatabase(DATABASE);
+                      SQLiteDatabase d=c.openOrCreateDatabase(DATABASE,0,null);
+                      d.execSQL("CREATE TABLE candidates (id INTEGER PRIMARY KEY, digest TEXT NOT NULL, locator TEXT NOT NULL, timeframe TEXT NOT NULL, open_ms INTEGER NOT NULL, close_ms INTEGER NOT NULL, o REAL NOT NULL, h REAL NOT NULL, l REAL NOT NULL, c REAL NOT NULL, state TEXT NOT NULL CHECK(state='HOLD'), UNIQUE(digest,locator))");
+                      if(version==2){d.execSQL("ALTER TABLE candidates ADD COLUMN provider TEXT");d.execSQL("ALTER TABLE candidates ADD COLUMN quote_side TEXT");d.execSQL("CREATE INDEX candidate_bucket ON candidates(timeframe,open_ms,quote_side)");}
+                      d.execSQL("INSERT INTO candidates(digest,locator,timeframe,open_ms,close_ms,o,h,l,c,state) VALUES(?,'legacy','M1',?,?,2000,2002,1999,2001,'HOLD')",new Object[]{digest,t,t+60000});
+                      d.setVersion(version);d.close();
+                      HistoricalStagingStore s=new HistoricalStagingStore(c);
+                      try{
+                          assertEquals(3,s.getReadableDatabase().getVersion());assertEquals(1,s.count());
+                          Metadata m=new Metadata("fixture-A","BID","https://example.com/data","v1","2024-01-01T00:03:00Z","seconds");
+                          assertEquals(2,s.stageProvenanceBatch(digest,m,n,Arrays.asList(row("a",0,t/1000),row("b",1,t/1000+60))));
+                          try{s.stageProvenanceBatch(digest,m,n,Arrays.asList(row("c",1,t/1000+60),row("bad",2,1)));fail("timestamp");}catch(IllegalArgumentException expected){}
+                          assertEquals(3,s.count());
+                          s.close();s=new HistoricalStagingStore(c);
+                          try(Cursor q=s.getReadableDatabase().rawQuery("SELECT locator,provider,quote_side,source_url,dataset_version,raw_timestamp,timestamp_unit,retrieved_at,comparison,state FROM candidates ORDER BY id",null)){
+                              assertTrue(q.moveToFirst());assertEquals("legacy",q.getString(0));assertTrue(q.isNull(3));assertTrue(q.isNull(8));assertEquals("HOLD",q.getString(9));
+                              assertTrue(q.moveToNext());assertEquals("a",q.getString(0));assertEquals("fixture-A",q.getString(1));assertEquals("BID",q.getString(2));assertEquals("https://example.com/data",q.getString(3));assertEquals("v1",q.getString(4));assertEquals(Long.toString(t/1000),q.getString(5));assertEquals("seconds",q.getString(6));assertEquals("2024-01-01T00:03:00Z",q.getString(7));assertEquals("INCOMPARABLE_HELD",q.getString(8));assertEquals("HOLD",q.getString(9));
+                              assertTrue(q.moveToNext());assertEquals("FIRST_HELD",q.getString(8));assertFalse(q.moveToNext());
+                          }
+                      }finally{s.close();c.deleteDatabase(DATABASE);}
+                  }
+              }
+          }
+          JAVA
+          gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          if [ -c /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -r -e class com.xauusdpro99.data.history.StagingProvenanceTest com.xauusdpro99.test/androidx.test.runner.AndroidJUnitRunner > provenance.txt
+            cat provenance.txt
+            grep -F 'OK (1 test)' provenance.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: staging-provenance-evidence
+          path: provenance.txt
