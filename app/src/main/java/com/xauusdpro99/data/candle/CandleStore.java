@@ -42,6 +42,13 @@ public final class CandleStore extends SQLiteOpenHelper {
             db.setTransactionSuccessful();
         } finally {db.endTransaction();}
     }
+    /** Exact key lookup, including bars outside the recent chart window. No row writes. */
+    public synchronized boolean hasNativeKey(CandleTimeframe tf,long openTimeMs){
+        if(tf==null||!tf.nativeSupported||openTimeMs<=0||!tf.isAligned(openTimeMs))throw new IllegalArgumentException("native key");
+        try(Cursor c=getReadableDatabase().query(TABLE,new String[]{"ts"},"tf=? AND ts=?",new String[]{tf.name(),Long.toString(openTimeMs)},null,null,null,"1")){
+            return c.moveToFirst();
+        }
+    }
     public synchronized List<Candle> loadNative(CandleTimeframe tf,int limit,long now) {
         if(!tf.nativeSupported || limit<1 || limit>10000) throw new IllegalArgumentException("Invalid history request");
         List<Candle> result=new ArrayList<>();
