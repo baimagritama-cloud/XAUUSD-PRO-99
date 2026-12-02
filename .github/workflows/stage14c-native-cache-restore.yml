@@ -1,0 +1,87 @@
+name: Stage 14C native cache restore
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage14c-native-cache-restore.yml','app/src/main/java/com/xauusdpro99/data/candle/CandleEngine.java','app/src/main/java/com/xauusdpro99/data/candle/CandleStore.java']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build staging fixture
+        run: |
+          mkdir -p app/src/androidTest/java/com/xauusdpro99/data/candle
+          cat > app/src/androidTest/java/com/xauusdpro99/data/candle/NativeCacheRestoreTest.java <<'JAVA'
+          package com.xauusdpro99.data.candle;
+          import android.content.Context;
+          import androidx.test.platform.app.InstrumentationRegistry;
+          import org.junit.Test;
+          import java.util.*;
+          import static org.junit.Assert.*;
+          public class NativeCacheRestoreTest {
+              long t=1704067200000L,n=t+302*60000L;
+              Candle bar(long ts,double close,long received){
+                  return new Candle("XAUUSD",CandleTimeframe.M1,ts,2000,2010,1990,close,1,2,false,"BiQuote OHLC REST",received);
+              }
+              @Test public void restore(){
+                  Context ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
+                  String db="cache_restore_fixture.db";ctx.deleteDatabase(db);
+                  try(CandleStore s=new CandleStore(ctx,db)){
+                      List<Candle> rows=new ArrayList<>();
+                      for(int i=0;i<301;i++)rows.add(bar(t+i*60000L,2001,n-2));
+                      s.saveNative(CandleTimeframe.M1,rows,n);
+                      CandleEngine e=new CandleEngine(CandleTimeframe.M1);
+                      e.restoreNativeHistory(s.loadNative(CandleTimeframe.M1,300,n),n);
+                      assertEquals(300,e.snapshot(n).closed.size());
+                      assertEquals(t+60000,e.snapshot(n).closed.get(0).openTimeMs);
+                      s.saveNative(CandleTimeframe.M1,Collections.singletonList(bar(t+299*60000L,2005,n-1)),n);
+                      s.getWritableDatabase().execSQL("UPDATE biquote_closed SET h=1 WHERE ts="+(t+300*60000L));
+                      List<Candle> valid=s.loadNative(CandleTimeframe.M1,300,n);
+                      assertEquals(300,valid.size());assertEquals(t,valid.get(0).openTimeMs);
+                      assertEquals(2005,valid.get(299).close,0);
+                      // Restore into a clean engine; a previously cached valid row is not revoked by a corrupt disk row.
+                      CandleEngine clean=new CandleEngine(CandleTimeframe.M1);
+                      clean.restoreNativeHistory(valid,n);
+                      assertEquals(300,clean.snapshot(n).closed.size());
+                      assertEquals(2005,clean.snapshot(n).closed.get(299).close,0);
+                      e.restoreNativeHistory(valid,n);
+                      assertEquals(2005,e.snapshot(n).closed.get(298).close,0);
+                      e.restoreNativeHistory(Collections.singletonList(new Candle("XAUUSD",CandleTimeframe.M1,t+299*60000L,2000,2010,1990,2009,1,2,false,"BiQuote OHLC SQLite",n-2)),n);
+                      assertEquals(2005,e.snapshot(n).closed.get(298).close,0);
+                      assertEquals(0,e.snapshot(n).lastResponseAtMs);
+                      assertEquals(CandleEngine.SourceStatus.STALE,e.snapshot(n).sourceStatus);
+                  }finally{ctx.deleteDatabase(db);}
+              }
+          }
+          JAVA
+          gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          if [ -c /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -r -e class com.xauusdpro99.data.candle.NativeCacheRestoreTest com.xauusdpro99.test/androidx.test.runner.AndroidJUnitRunner > cache-restore.txt
+            cat cache-restore.txt
+            grep -F 'OK (1 test)' cache-restore.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-cache-restore-evidence
+          path: cache-restore.txt
