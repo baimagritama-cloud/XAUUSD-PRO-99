@@ -8,16 +8,20 @@ import android.database.Cursor;
 
 public final class HistoricalQuarantineStore extends SQLiteOpenHelper {
     public static final String DATABASE="historical_quarantine.db";
-    public HistoricalQuarantineStore(Context context) { super(context.getApplicationContext(),DATABASE,null,3); }
+    public HistoricalQuarantineStore(Context context) { super(context.getApplicationContext(),DATABASE,null,4); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE audit_events (id INTEGER PRIMARY KEY AUTOINCREMENT, dataset TEXT NOT NULL, digest TEXT NOT NULL, locator TEXT NOT NULL, evidence TEXT NOT NULL, validator TEXT NOT NULL, audited_at INTEGER NOT NULL, reasons TEXT NOT NULL, decision TEXT NOT NULL)");
         db.execSQL("CREATE INDEX audit_lookup ON audit_events(dataset,digest,locator,id)");
         addProvenance(db);
         addRevision(db);
+        addEvidence(db);
     }
     @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion) {
-        if(oldVersion==1 && newVersion==3) { addProvenance(db); addRevision(db); return; }
-        if(oldVersion==2 && newVersion==3) { addRevision(db); return; }
+        if(oldVersion>=1 && oldVersion<=3 && newVersion==4) {
+            if(oldVersion==1) addProvenance(db);
+            if(oldVersion<=2) addRevision(db);
+            addEvidence(db); return;
+        }
         throw new IllegalStateException("Explicit quarantine migration required");
     }
     private static void addProvenance(SQLiteDatabase db) {
@@ -27,6 +31,10 @@ public final class HistoricalQuarantineStore extends SQLiteOpenHelper {
         db.execSQL("ALTER TABLE audit_events ADD COLUMN parent_id INTEGER");
         db.execSQL("ALTER TABLE audit_events ADD COLUMN evidence_digest TEXT");
         db.execSQL("CREATE UNIQUE INDEX revision_parent ON audit_events(parent_id)");
+    }
+    private static void addEvidence(SQLiteDatabase db) {
+        db.execSQL("ALTER TABLE audit_events ADD COLUMN evidence_bytes BLOB");
+        db.execSQL("CREATE TRIGGER prevent_duplicate_root BEFORE INSERT ON audit_events WHEN NEW.parent_id IS NULL AND EXISTS (SELECT 1 FROM audit_events WHERE dataset=NEW.dataset AND digest=NEW.digest AND locator=NEW.locator) BEGIN SELECT RAISE(ABORT,'existing record requires reevaluation'); END");
     }
     public long append(HistoricalQuarantineEngine.Event e) { return append(e,null); }
     public long append(HistoricalQuarantineEngine.Event e, Provenance p) {
@@ -41,7 +49,8 @@ public final class HistoricalQuarantineStore extends SQLiteOpenHelper {
         return v;
     }
     public long reevaluate(long parentId, HistoricalQuarantineEngine.Event next, byte[] evidenceBytes) {
-        if(evidenceBytes==null || evidenceBytes.length==0) throw new IllegalArgumentException("new evidence required");
+        if(evidenceBytes==null || evidenceBytes.length==0 || evidenceBytes.length>262144) throw new IllegalArgumentException("new evidence required");
+        evidenceBytes=evidenceBytes.clone();
         String digest;
         try {
             byte[] hash=java.security.MessageDigest.getInstance("SHA-256").digest(evidenceBytes);
@@ -67,7 +76,7 @@ public final class HistoricalQuarantineStore extends SQLiteOpenHelper {
                 int i=c.getColumnIndexOrThrow(field);
                 if(c.isNull(i)) v.putNull(field); else v.put(field,c.getString(i));
             }
-            v.put("parent_id",parentId); v.put("evidence_digest",digest);
+            v.put("parent_id",parentId); v.put("evidence_digest",digest); v.put("evidence_bytes",evidenceBytes);
             long id=db.insertOrThrow("audit_events",null,v);
             db.setTransactionSuccessful();
             return id;
