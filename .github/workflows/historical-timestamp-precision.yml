@@ -1,0 +1,17 @@
+name: Historical timestamp precision gate
+on:
+  push:
+    paths:
+      - 'scripts/local_biquote_evtradelabs_compare.py'
+      - 'scripts/test_historical_timestamp_precision.py'
+      - '.github/workflows/historical-timestamp-precision.yml'
+  workflow_dispatch:
+jobs:
+  precision:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/test_historical_timestamp_precision.py -v

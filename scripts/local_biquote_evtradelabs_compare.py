@@ -31,7 +31,8 @@ def main():
         rows=json.load(f)
     candidate={}
     for row in rows:
-        t=int(row['ts'])
+        t=row['ts']
+        if type(t) is not int: raise ValueError('Noninteger candidate timestamp')
         if t%86400 or t in candidate: raise ValueError('Invalid or duplicate candidate timestamp')
         for keys in [('o','h','l','c'),('ao','ah','al','ac')]:
             o,h,l,c=[float(row[k]) for k in keys]
@@ -47,6 +48,7 @@ def main():
         if b.get('isOpen') is not False: continue
         date=dt.datetime.fromisoformat(b['openTime'].replace('Z','+00:00'))
         if date.utcoffset()!=dt.timedelta(0): raise ValueError('Non UTC reference')
+        if date.microsecond: raise ValueError('Fractional reference timestamp')
         t=int(date.timestamp())
         if not min(candidate)<=t<=max(candidate): continue
         if t%86400 or t in reference: raise ValueError('Invalid or duplicate reference timestamp')
