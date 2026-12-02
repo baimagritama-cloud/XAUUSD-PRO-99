@@ -1,0 +1,6 @@
+# Stage 14C — 3.8 data rights audit
+Reviewed 2026-12-02.
+- https://biquote.io/ and https://biquote.io/docs/ advertise public free REST/SignalR and OHLC; explicit dataset redistribution and persistent storage license not established.
+- https://evtradelabs.com/data explicitly states "License: free use with attribution to EV Trading Labs". Catalogue says candles are derived from Dukascopy ticks, UTC epoch seconds. Attribution required. Scope of downstream redistribution and upstream permissions not established.
+- https://www.dukascopy.com/swiss/english/legal-pages/terms-of-use/ reserves rights except specifically permitted; https://www.dukascopy.com/api/data/get/historical-data-export provides export. No dataset-specific grant for APK redistribution verified. Do not infer API-specific prohibition solely from website terms.
+Decision: external production import, persistent database and public APK/CI dataset distribution stay HOLD_RIGHTS until scope and upstream rights evidenced. No dataset bundled. Existing BiQuote integration unchanged; its public release rights remain review item. Do not equate free access or user consent with license. Seek written clarification for intended local storage, derived analytics and public redistribution. No provider contacted. This is technical risk screening, not legal advice.
