@@ -31,5 +31,29 @@ public final class HistoricalStagingStore extends SQLiteOpenHelper {
         ContentValues v=new ContentValues();v.put("digest",digest);v.put("locator",locator);v.put("timeframe",tf);v.put("open_ms",open);v.put("close_ms",close);v.put("o",o);v.put("h",h);v.put("l",l);v.put("c",c);v.put("state","HOLD");
         return getWritableDatabase().insertOrThrow("candidates",null,v);
     }
+    public static final class Row {
+        public final String locator,tf;
+        public final long open,close;
+        public final double o,h,l,c;
+        public Row(String locator,String tf,long open,long close,double o,double h,double l,double c){
+            this.locator=locator;this.tf=tf;this.open=open;this.close=close;this.o=o;this.h=h;this.l=l;this.c=c;
+        }
+    }
+    /** Atomic held-only batch; maximum 1000 rows per transaction. */
+    public int stageBatch(HistoricalImportGate.Decision decision,String digest,long now,java.util.List<Row> rows){
+        if(rows==null||rows.isEmpty()||rows.size()>1000)throw new IllegalArgumentException("batch size");
+        java.util.List<Row> snapshot=new java.util.ArrayList<>(rows);
+        if(snapshot.isEmpty()||snapshot.size()>1000)throw new IllegalArgumentException("batch size");
+        SQLiteDatabase db=getWritableDatabase();
+        db.beginTransaction();
+        try {
+            for(Row row:snapshot){
+                if(row==null)throw new IllegalArgumentException("null row");
+                stage(decision,digest,row.locator,row.tf,row.open,row.close,now,row.o,row.h,row.l,row.c);
+            }
+            db.setTransactionSuccessful();
+            return snapshot.size();
+        } finally {db.endTransaction();}
+    }
     public long count(){try(Cursor c=getReadableDatabase().rawQuery("SELECT COUNT(*) FROM candidates",null)){if(!c.moveToFirst())throw new IllegalStateException();return c.getLong(0);}}
 }
