@@ -59,7 +59,14 @@ jobs:
                   s.close();
                   s=new HistoricalQuarantineStore(c);
                   assertEquals(before+1,s.count());
-                  long second=s.append(new Event("fixture",digest,"row1","new evidence","v2",2,EnumSet.of(Reason.H_APPROVAL)));
+                  Event next=new Event("fixture",digest,"row1","new evidence","v2",2,EnumSet.of(Reason.H_APPROVAL));
+                  try {
+                      s.append(next);
+                      fail("duplicate root must be rejected");
+                  } catch(android.database.sqlite.SQLiteConstraintException expected) {
+                      assertEquals(before+1,s.count());
+                  }
+                  long second=s.reevaluate(first,next,"isolated fixture evidence".getBytes(java.nio.charset.StandardCharsets.UTF_8));
                   assertTrue(second>first);
                   assertEquals(before+2,s.count());
                   s.close();

@@ -502,3 +502,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 
 ## Gate 12 — native provenance fixture regression (2026-12-02)
 - HEAD 0e68cdbe04f586fe17ae867dd14274a26b143024: Build 46915319918 job 143581607447 and UI 46915319756 job 143581593833 fail before emulator at testDebugUnitTest; raw logs report 89 tests, 20 failures, 1 skipped. Native REST guard now requires exact BiQuote source and receipt at/after close; seven legacy test classes use incompatible fixture provenance, and retention fixture timestamps predate close. Align test-only fixtures with native contract; preserve malformed OHLC assertions and add explicit external/premature rejection. No production changes or fabricated live feed. CI pending. Scoped staging run 46912890965 succeeded; full regression remains open.
+
+## Gate 4 — quarantine persistence contract regression (2026-12-03 WIB)
+- Raw jobs 143619518807 (run 46925653998) and 143635197214 (run 46929882450) both fail at QuarantinePersistenceTest.reopenAndAppend line 18: SQLITE_CONSTRAINT_TRIGGER existing record requires reevaluation. Current v4 store intentionally rejects duplicate roots; old workflow calls append twice for same identity. Update test to assert duplicate rejection and unchanged count, then use reevaluate with isolated fixture evidence bytes and retain count/id assertions. No production guard weakened. CI pending.
+- Staging integrity run 46929891807 job 143635252583 raw log confirms OK (1 test). Artifact contents not inspected. Historical production acceptance remains open.
