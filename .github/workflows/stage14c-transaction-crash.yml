@@ -1,0 +1,118 @@
+name: Stage 14C transaction crash recovery
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage14c-transaction-crash.yml','app/src/main/java/com/xauusdpro99/data/history/HistoricalStagingStore.java']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build staging fixture
+        run: |
+          mkdir -p app/src/androidTest/java/com/xauusdpro99/data/candle
+          cat > app/src/androidTest/java/com/xauusdpro99/data/candle/TransactionCrashTest.java <<'JAVA'
+          package com.xauusdpro99.data.candle;
+          import android.content.Context;
+          import android.database.Cursor;
+          import android.database.sqlite.SQLiteDatabase;
+          import androidx.test.platform.app.InstrumentationRegistry;
+          import org.junit.Test;
+          import java.util.*;
+          import java.io.*;
+          import com.xauusdpro99.data.history.*;
+          import static com.xauusdpro99.data.history.HistoricalStagingStore.*;
+          import static org.junit.Assert.*;
+          public class TransactionCrashTest {
+              long t=1704067200000L,n=t+120000;
+              String digest=String.join("",Collections.nCopies(64,"a"));
+              String nativeDb="crash_native_fixture.db";
+              Metadata m=new Metadata("fixture","BID","https://example.com/data","v1","2024-01-01T00:02:00Z","milliseconds");
+              Context ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
+              ProvenanceRow row(String id){return new ProvenanceRow(new Row(id,"M1",t,t+60000,2000,2002,1999,2001),t);}
+              @Test public void seedAndInterrupt() throws Exception {
+                  ctx.deleteDatabase(DATABASE);ctx.deleteDatabase(nativeDb);
+                  File marker=new File(ctx.getFilesDir(),"transaction-ready");
+                  marker.delete();
+                  try(CandleStore nativeStore=new CandleStore(ctx,nativeDb)){
+                      nativeStore.saveNative(CandleTimeframe.M1,Collections.singletonList(new Candle("XAUUSD",CandleTimeframe.M1,t,2000,2002,1999,2001,1,2,false,"BiQuote OHLC REST",n)),n);
+                  }
+                  HistoricalStagingStore s=new HistoricalStagingStore(ctx);
+                  s.stageDataset(digest,m,n,Collections.singletonList(row("existing")));
+                  SQLiteDatabase db=s.getWritableDatabase();
+                  db.beginTransaction();
+                  List<ProvenanceRow> rows=new ArrayList<>();
+                  for(int i=0;i<1001;i++)rows.add(row("pending"+i));
+                  assertEquals(1000,s.stageProvenanceBatch(digest,m,n,rows.subList(0,1000)));
+                  assertEquals(1,s.stageProvenanceBatch(digest,m,n,rows.subList(1000,1001)));
+                  assertEquals(1002,s.count());assertTrue(db.inTransaction());
+                  try(FileOutputStream out=new FileOutputStream(marker)){
+                      out.write(("READY "+android.os.Process.myPid()+" 1002").getBytes(java.nio.charset.StandardCharsets.UTF_8));out.getFD().sync();
+                  }
+                  // Host kills the actual instrumentation process while the outer transaction is open.
+                  Thread.sleep(180000);
+                  fail("host did not terminate process");
+              }
+              @Test public void recover(){
+                  try(HistoricalStagingStore s=new HistoricalStagingStore(ctx);CandleStore nativeStore=new CandleStore(ctx,nativeDb)){
+                      assertEquals(1,s.count());
+                      try(Cursor q=s.getReadableDatabase().rawQuery("SELECT locator,c,state,provider FROM candidates",null)){
+                          assertTrue(q.moveToFirst());assertEquals("existing",q.getString(0));assertEquals(2001,q.getDouble(1),0);assertEquals("HOLD",q.getString(2));assertEquals("fixture",q.getString(3));assertFalse(q.moveToNext());
+                      }
+                      assertEquals(1,nativeStore.loadNative(CandleTimeframe.M1,300,n).size());
+                      assertEquals(2001,nativeStore.loadNative(CandleTimeframe.M1,300,n).get(0).close,0);
+                      assertEquals(1,s.stageDataset(digest,m,n,Collections.singletonList(row("pending0"))));assertEquals(2,s.count());
+                  }finally{ctx.deleteDatabase(DATABASE);ctx.deleteDatabase(nativeDb);new File(ctx.getFilesDir(),"transaction-ready").delete();}
+              }
+          }
+          JAVA
+          gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          if [ -c /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -r -e class 'com.xauusdpro99.data.candle.TransactionCrashTest#seedAndInterrupt' com.xauusdpro99.test/androidx.test.runner.AndroidJUnitRunner > crash-seed.txt 2>&1 &
+            seed=$!
+            ready=""
+            for i in $(seq 1 120); do
+              ready=$(adb shell run-as com.xauusdpro99 cat files/transaction-ready 2>/dev/null | tr -d '\r' || true)
+              if echo "$ready" | grep -Eq '^READY [0-9]+ 1002$'; then break; fi
+              sleep 1
+            done
+            echo "$ready" | tee crash-marker.txt
+            echo "$ready" | grep -Eq '^READY [0-9]+ 1002$'
+            pid=$(echo "$ready" | awk '{print $2}')
+            adb shell pidof com.xauusdpro99 | tr -d '\r' | tr ' ' '\n' | grep -Fx "$pid"
+            adb shell am force-stop com.xauusdpro99
+            wait "$seed" || true
+            if adb shell pidof com.xauusdpro99 | tr -d '\r' | tr ' ' '\n' | grep -Fx "$pid"; then exit 1; fi
+            echo "PROCESS_TERMINATED $pid" | tee -a crash-marker.txt
+            adb shell am instrument -w -r -e class 'com.xauusdpro99.data.candle.TransactionCrashTest#recover' com.xauusdpro99.test/androidx.test.runner.AndroidJUnitRunner > crash-recovery.txt
+            cat crash-recovery.txt
+            grep -F 'OK (1 test)' crash-recovery.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: transaction-crash-evidence
+          path: |
+            crash-seed.txt
+            crash-marker.txt
+            crash-recovery.txt
