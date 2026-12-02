@@ -50,6 +50,7 @@ public final class CandleEngine {
     private long lastResponseAtMs;
     private int rejectedCount;
     private long latestResponseClosedAtMs;
+    private long nativeResponseWatermarkMs;
 
     public CandleEngine(CandleTimeframe timeframe) { this.timeframe = timeframe; }
 
@@ -63,7 +64,8 @@ public final class CandleEngine {
 
     public synchronized void replaceFromServer(List<Candle> bars, long receivedAtMs, String sourceName) {
         if (!timeframe.nativeSupported) throw new IllegalArgumentException("Timeframe bukan native BiQuote: " + timeframe);
-        if (receivedAtMs < lastResponseAtMs) return;
+        if (receivedAtMs <= 0 || receivedAtMs < nativeResponseWatermarkMs) return;
+        nativeResponseWatermarkMs = receivedAtMs;
         TreeMap<Long, Candle> nextClosed = new TreeMap<>();
         Candle nextRunning = null;
         int rejected = 0;
@@ -87,11 +89,12 @@ public final class CandleEngine {
             if (previous == null || bar.receivedAtMs > previous.receivedAtMs) closed.put(bar.openTimeMs, bar);
         }
         while (closed.size() > RETAIN_CLOSED) closed.pollFirstEntry();
+        boolean responseHasRunning = nextRunning != null;
         if (running != null && running.closeTimeMs() > receivedAtMs && (nextRunning == null || (running.openTimeMs == nextRunning.openTimeMs && running.receivedAtMs >= nextRunning.receivedAtMs))) nextRunning = running;
         running = nextRunning;
         kind = DataKind.NATIVE;
         source = sourceName == null ? "BiQuote OHLC REST" : sourceName;
-        lastResponseAtMs = (!nextClosed.isEmpty() || (nextRunning != null && nextRunning.receivedAtMs == receivedAtMs)) ? receivedAtMs : 0;
+        lastResponseAtMs = (!nextClosed.isEmpty() || responseHasRunning) ? receivedAtMs : 0;
         rejectedCount = rejected;
     }
 
@@ -154,7 +157,7 @@ public final class CandleEngine {
         SourceStatus status = kind == DataKind.UNAVAILABLE
                 ? SourceStatus.UNAVAILABLE
                 : (lastResponseAtMs > 0 && responseFresh && candleFresh ? SourceStatus.LIVE : SourceStatus.STALE);
-        return new Snapshot(timeframe, list, running, kind, status, source,
+        return new Snapshot(timeframe, list, running != null && running.openTimeMs <= nowMs && running.closeTimeMs() > nowMs ? running : null, kind, status, source,
                 lastResponseAtMs, latest, rejectedCount, gaps);
     }
 
