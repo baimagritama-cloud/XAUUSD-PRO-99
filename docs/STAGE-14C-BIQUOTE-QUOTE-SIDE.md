@@ -6,3 +6,6 @@ High: .367,.4275,.1335; 71,21,184.
 Low: .302,.4965,.163; 76,44,156.
 Close: .339,.471,.1605; 69,33,174.
 Totals closest: bid 306, ask 150, mid proxy 648, total 1104. Metadata only symbol and interval; bar fields openTime, open, high, low, close, volume, tickVolume, isOpen. Mid proxy is not true tick-derived mid OHLC. Statistical proximity is not provider semantics. Target 1.8 remains open pending authoritative provider documentation or direct same-feed quote aggregation evidence. Do not assume mid or approve production import. No raw data committed, no emulator rerun requested.
+
+## Authoritative confirmation — 2026-12-02
+Official API reference https://biquote.io/docs/ inspected on 2026-12-02. OHLC / Candlestick section explicitly states: "Bars are built from the mid price". ReceiveCandle section confirms the same basis and UTC openTime. Data Models defines tick mid as midpoint of bid/ask. Target 1.8 PASS for documented API semantics; supersedes the open gate above. Historical bootstrap sources include Yahoo Finance and MT5 historical feeds, so individual historical bar provenance and exact same-feed tick reconstruction are not independently established. EVTradeLabs arithmetic OHLC midpoint remains a proxy, not true tick-mid aggregation. No production import approval. Next target 1.9; no emulator rerun required.
