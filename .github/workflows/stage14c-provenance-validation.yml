@@ -1,0 +1,57 @@
+name: Stage 14C provenance validation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stage14c-provenance-validation.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Provenance validation matrix
+        run: |
+          mkdir -p /tmp/provenance
+          cat > /tmp/provenance/Audit.java <<'JAVA'
+          import com.xauusdpro99.data.history.HistoricalProvenanceValidator;
+          import static com.xauusdpro99.data.history.HistoricalProvenanceValidator.Result.*;
+          import java.io.*;
+          public class Audit {
+              static int count;
+              static String[] base={"fixture","https://example.com/data","2026","039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81","2026-01-01T00:00:00Z","seconds","D1","BID_ASK"};
+              static void check(String[] a,byte[] bytes,HistoricalProvenanceValidator.Result want)throws Exception{
+                  var got=HistoricalProvenanceValidator.validate(a[0],a[1],a[2],a[3],a[4],a[5],a[6],a[7],new ByteArrayInputStream(bytes),1796169600000L);
+                  if(got!=want)throw new AssertionError("expected "+want+" got "+got);
+                  count++;
+              }
+              static void bad(int i,String... values)throws Exception{
+                  for(String v:values){String[] a=base.clone();a[i]=v;check(a,new byte[]{1,2,3},INVALID_METADATA);}
+              }
+              public static void main(String[] args)throws Exception{
+                  for(String tf:new String[]{"M1","M2","M3","M5","M15","M30","H1","H4","H8","H12","D1","W1"})
+                  for(String unit:new String[]{"seconds","milliseconds"})
+                  for(String side:new String[]{"BID","ASK","MID","BID_ASK"}){
+                      String[] a=base.clone();a[5]=unit;a[6]=tf;a[7]=side;check(a,new byte[]{1,2,3},HOLD_UNVERIFIED_ORIGIN);
+                  }
+                  bad(0,null,"","UNKNOWN");bad(1,null,"http://example.com","https://user@example.com","https://example.com?a=b","https://example.com/#x","https:///path");
+                  bad(2,null," ","UNKNOWN");bad(3,null,"abc");bad(4,null,"2027-01-01T00:00:00Z","2026-01-01T00:00:00+01:00","invalid");
+                  bad(5,null,"minutes");bad(6,null,"M4");bad(7,null,"UNKNOWN");
+                  check(base,new byte[]{1,2,4},CHECKSUM_MISMATCH);check(base,new byte[0],INVALID_METADATA);
+                  String[] forged=base.clone();forged[0]="BiQuote";check(forged,new byte[]{1,2,3},HOLD_UNVERIFIED_ORIGIN);
+                  System.out.println("PASS provenance checks="+count+"; no authenticated origin or import permission");
+              }
+          }
+          JAVA
+          javac -d /tmp/provenance app/src/main/java/com/xauusdpro99/data/history/HistoricalProvenanceValidator.java /tmp/provenance/Audit.java
+          java -cp /tmp/provenance Audit | tee provenance-validation.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: provenance-validation-evidence
+          path: provenance-validation.txt
