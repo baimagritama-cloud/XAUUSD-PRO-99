@@ -1,0 +1,13 @@
+name: Historical gap interval evidence
+on:
+  push:
+    paths:
+      - 'scripts/historical_regular_session.py'
+      - '.github/workflows/historical-gap-intervals.yml'
+  workflow_dispatch:
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/historical_regular_session.py --gap-test
