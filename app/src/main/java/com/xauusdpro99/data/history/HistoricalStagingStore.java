@@ -63,6 +63,23 @@ public final class HistoricalStagingStore extends SQLiteOpenHelper {
             db.setTransactionSuccessful();return snapshot.size();
         }finally{db.endTransaction();}
     }
+    /** Atomic bounded dataset submission, not a streaming importer. No production writes. */
+    public int stageDataset(String digest,Metadata metadata,long now,java.util.List<ProvenanceRow> rows){
+        if(rows==null||rows.isEmpty()||rows.size()>10000)throw new IllegalArgumentException("dataset size");
+        java.util.List<ProvenanceRow> snapshot=new java.util.ArrayList<>(rows);
+        if(snapshot.isEmpty()||snapshot.size()>10000)throw new IllegalArgumentException("dataset size");
+        SQLiteDatabase db=getWritableDatabase();
+        if(db.inTransaction())throw new IllegalStateException("dataset must own transaction");
+        db.beginTransaction();
+        try{
+            int total=0;
+            for(int start=0;start<snapshot.size();start+=1000){
+                total+=stageProvenanceBatch(digest,metadata,now,snapshot.subList(start,Math.min(start+1000,snapshot.size())));
+            }
+            if(total!=snapshot.size())throw new IllegalStateException("incomplete dataset");
+            db.setTransactionSuccessful();return total;
+        }finally{db.endTransaction();}
+    }
     public enum Comparison { FIRST_HELD, IDENTICAL_HELD, CONFLICT_HELD, INCOMPARABLE_HELD }
     /** Retains all evidence; never chooses a production candle. XAUUSD only. */
     public Comparison stageCompared(String instrument,String provider,String side,String digest,String locator,String tf,long open,long close,long now,double o,double h,double l,double c){
