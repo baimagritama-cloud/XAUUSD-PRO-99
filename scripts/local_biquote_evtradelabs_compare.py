@@ -43,6 +43,7 @@ def main():
     else:
         with urllib.request.urlopen('https://biquote.io/api/XAUUSD/ohlc?interval=1d&limit=1000&from=2026-01-01T00%3A00%3A00Z&to=2026-11-23T00%3A00%3A00Z',timeout=30) as f: data=json.load(f)
     if data['symbol'].upper()!='XAUUSD' or data['interval']!='1d': raise ValueError('Unexpected reference')
+    if not candidate: raise ValueError('Empty candidate')
     reference={}
     for b in data['bars']:
         if b.get('isOpen') is not False: continue
@@ -50,11 +51,13 @@ def main():
         if date.utcoffset()!=dt.timedelta(0): raise ValueError('Non UTC reference')
         if date.microsecond: raise ValueError('Fractional reference timestamp')
         t=int(date.timestamp())
-        if not min(candidate)<=t<=max(candidate): continue
         if t%86400 or t in reference: raise ValueError('Invalid or duplicate reference timestamp')
         o,h,l,c=[float(b[k]) for k in ('open','high','low','close')]
         if not all(math.isfinite(x) and x>0 for x in (o,h,l,c)) or not l<=min(o,c)<=max(o,c)<=h: raise ValueError('Invalid reference OHLC')
         reference[t]=(o,h,l,c)
-    print(json.dumps(compare(candidate,reference),indent=2))
+    result=compare(candidate,reference)
+    result['reference_outside_candidate_range']=sum(t<min(candidate) or t>max(candidate) for t in reference)
+    result['reference_only_inside_candidate_range']=result['reference_only']-result['reference_outside_candidate_range']
+    print(json.dumps(result,indent=2))
 if __name__=='__main__':
     main()

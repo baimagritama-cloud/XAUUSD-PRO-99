@@ -492,3 +492,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 
 ## Historical timestamp precision gate (2026-12-02)
 - HEAD 853df88e7fcc71b9cba662494ed4b00bc88e7a49; Build 46859253171 SUCCESS, job 143383845235 unit/build step success; UI 46859253053 in progress. Comparator code review found int() silently truncates fractional candidate and reference timestamps before alignment checks. Reject noninteger candidate and fractional reference timestamps before matching; add three independent CLI tests. CI pending. No production change or raw redistribution. Full cross-provider comparison and calendar verification remain open; prior numerical anomaly claims not independently reproduced this cycle.
+
+## Gate 4 — reference coverage accounting (2026-12-02)
+- HEAD 79f7ea186367446f6f7854246b547fb50bf201a3; Build 46865520178 SUCCESS, UI 46865520335 running. Precision run 46861952871 job 143393250684 raw log confirms three tests OK. Comparator run 46861952969 SUCCESS metadata.
+- Source audit found reference bars outside candidate range were silently discarded before validation and counting, hiding coverage deficits (e.g. Nov 23). Retain and validate all closed reference bars; report outside-range and inside-range reference-only counts separately, reject empty candidate explicitly. Add independent CLI assertions. CI pending. No raw data or production changes; full actual comparison remains open.

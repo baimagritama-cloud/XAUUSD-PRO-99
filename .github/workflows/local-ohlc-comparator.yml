@@ -47,6 +47,12 @@ jobs:
               check(run([row],[dict(bar,high=1900)]).returncode!=0,'invalid reference OHLC')
               check(run([row],[bar],'EURUSD').returncode!=0,'wrong symbol')
               check(run([row],[dict(bar,openTime='2026-01-01T01:00:00+01:00')]).returncode!=0,'non UTC')
+              p=run([row],[bar,dict(bar,openTime='2026-01-02T00:00:00Z')])
+              check(p.returncode==0,p.stderr or 'outside range execution')
+              j=json.loads(p.stdout)
+              check(j['reference_only']==1 and j['reference_outside_candidate_range']==1 and j['reference_only_inside_candidate_range']==0,'outside range reference retained')
+              check(run([row],[bar,dict(bar,openTime='2026-01-02T00:00:00Z',high=1900)]).returncode!=0,'invalid outside range reference rejected')
+              check(run([],[bar]).returncode!=0,'empty candidate rejected')
               print('Synthetic fixtures only; actual compatibility not verified.')
           PY
       - uses: actions/upload-artifact@v4
