@@ -57,4 +57,28 @@ public class MarketJourneyEngineTest {
    assertEquals(MarketJourneyEngine.PriceState.RETEST,engine.analyze(in).state);
   }
  }
+
+ @Test public void malformedLevelsCannotCreateSafetyOrDestinations()throws Exception{
+  long now=1800000000000L;
+  for(boolean buy:new boolean[]{true,false}){
+   SupplyDemandEngine.ZoneType type=buy?SupplyDemandEngine.ZoneType.SUPPLY:SupplyDemandEngine.ZoneType.DEMAND;
+   List<SupplyDemandEngine.Zone> bad=new ArrayList<>();
+   for(double[] bounds:new double[][]{{2010,2020},{Double.NaN,1990},{2010,Double.POSITIVE_INFINITY},{-1,-2}}){
+    bad.add(fixture(SupplyDemandEngine.Zone.class,"bad","M5",type,bounds[0],bounds[1],now-5000,0,SupplyDemandEngine.ZoneStatus.FRESH,0d,now,"fixture"));
+   }
+   MarketStructureEngine.Swing swing=fixture(MarketStructureEngine.Swing.class,buy?MarketStructureEngine.SwingType.SWING_HIGH:MarketStructureEngine.SwingType.SWING_LOW,MarketStructureEngine.Label.UNCLASSIFIED,buy?2010d:1990d,now-5000,now+1,1,3);
+   MarketStructureEngine.Result m=fixture(MarketStructureEngine.Result.class,"M5",Collections.singletonList(swing),Collections.emptyList(),MarketStructureEngine.Trend.UNKNOWN,buy?swing:null,buy?null:swing,220,now,"VALID fixture");
+   Map<CandleTimeframe,SupplyDemandEngine.Result> zones=new HashMap<>();
+   zones.put(CandleTimeframe.M5,fixture(SupplyDemandEngine.Result.class,"M5",bad,Collections.emptyList(),now,"VALID fixture"));
+   MarketJourneyEngine.Input in=new MarketJourneyEngine.Input(2000,1999.9,2000.1,.2,true,true,now,now,Collections.emptyMap(),Collections.emptyMap(),Collections.singletonMap(CandleTimeframe.M5,m),zones,Collections.emptyMap());
+   MarketJourneyEngine engine=new MarketJourneyEngine();
+   MarketJourneyEngine.Result actual=engine.analyze(in);
+   assertTrue(actual.nearbyLevels.isEmpty());assertEquals(MarketJourneyEngine.Safety.UNKNOWN,actual.safety);
+   SupplyDemandEngine.Zone good=fixture(SupplyDemandEngine.Zone.class,"good","M5",type,buy?2020d:1990d,buy?2010d:1980d,now-5000,0,SupplyDemandEngine.ZoneStatus.FRESH,0d,now,"fixture");
+   zones.put(CandleTimeframe.M5,fixture(SupplyDemandEngine.Result.class,"M5",Collections.singletonList(good),Collections.emptyList(),now,"VALID fixture"));
+   actual=engine.analyze(in);
+   assertEquals(1,actual.nearbyLevels.size());assertEquals(MarketJourneyEngine.Safety.UNKNOWN,actual.safety);
+   assertTrue(actual.safeArea.contains("ATR"));assertFalse(actual.safeArea.contains("N/A"));
+  }
+ }
 }

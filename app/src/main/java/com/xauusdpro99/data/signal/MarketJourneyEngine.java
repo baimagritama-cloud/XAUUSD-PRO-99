@@ -50,7 +50,7 @@ public final class MarketJourneyEngine {
   boolean inside=(dem!=null&&dem.distance==0)||(sup!=null&&sup.distance==0);
   Safety safety=!pos(near)||lv.isEmpty()?Safety.UNKNOWN:inside||lv.get(0).distance<=near?Safety.CAUTION:Safety.SAFE;
   String pos="Harga "+f(x.price)+"; "+(dem!=null&&dem.distance==0?"di dalam Demand "+dem.timeframe:sup!=null&&sup.distance==0?"di dalam Supply "+sup.timeframe:"di luar zona terdekat");
-  String safe=lv.isEmpty()?"Belum ada level valid untuk menilai area aman":"Relatif lebih aman bila berjarak > "+f(near)+" dari level terdekat; bukan jaminan";
+  String safe=lv.isEmpty()?"Belum ada level valid untuk menilai area aman":!pos(near)?"ATR valid belum tersedia untuk menilai area aman":"Relatif lebih aman bila berjarak > "+f(near)+" dari level terdekat; bukan jaminan";
   String caution=inside?"WASPADA: harga berada di dalam zona aktif":safety==Safety.CAUTION?"WASPADA: harga dekat level struktural":"Waspadai spread/volatilitas dan reaksi pada level terdekat";
   Level bullishTarget=nextOpposingZone(x,"BULLISH"),bearishTarget=nextOpposingZone(x,"BEARISH");
   if(bullishTarget==null)bullishTarget=resistance;
@@ -111,7 +111,7 @@ public final class MarketJourneyEngine {
   for(SupplyDemandEngine.Zone z:r.activeZones())if(z.type==type&&validZone(z)){Level n=new Level(z.label,z.timeframe,type.name(),z.lower,z.upper,x.price);if(best==null||n.distance<best.distance)best=n;}return best;}
  private static Level swing(Input x,boolean high){Level best=null;if(x.structures!=null)for(Map.Entry<CandleTimeframe,MarketStructureEngine.Result> it:x.structures.entrySet()){
   MarketStructureEngine.Result r=it.getValue();if(r==null||!validSource(r.validity))continue;MarketStructureEngine.Swing s=high?r.lastSwingHigh:r.lastSwingLow;
-  if(s==null||!pos(s.price)||high&&s.price<=x.price||!high&&s.price>=x.price)continue;Level n=new Level((high?"Swing High ":"Swing Low ")+s.label,it.getKey().name(),high?"RESISTANCE":"SUPPORT",s.price,s.price,x.price);if(best==null||n.distance<best.distance)best=n;}return best;}
+  if(s==null||!pos(s.price)||s.type!=(high?MarketStructureEngine.SwingType.SWING_HIGH:MarketStructureEngine.SwingType.SWING_LOW)||s.pivotTimeMs<=0||s.confirmedAtMs<=s.pivotTimeMs||s.confirmedAtMs>x.now||high&&s.price<=x.price||!high&&s.price>=x.price)continue;Level n=new Level((high?"Swing High ":"Swing Low ")+s.label,it.getKey().name(),high?"RESISTANCE":"SUPPORT",s.price,s.price,x.price);if(best==null||n.distance<best.distance)best=n;}return best;}
  private static Candle last(Input x,CandleTimeframe tf){CandleEngine.Snapshot s=x.candles==null?null:x.candles.get(tf);return s==null||s.sourceStatus!=CandleEngine.SourceStatus.LIVE||s.closed.isEmpty()?null:s.closed.get(s.closed.size()-1);}
  private static double atr(Input x){IndicatorEngine.Result r=x.indicators==null?null:x.indicators.get(CandleTimeframe.M5);return r==null||r.validity!=IndicatorEngine.Validity.LIVE||r.atr14==null?Double.NaN:r.atr14;}
  private static String describe(Level l){return l==null?"Belum tersedia":l.label+" "+l.timeframe+" ["+f(l.lower)+"–"+f(l.upper)+"]";}

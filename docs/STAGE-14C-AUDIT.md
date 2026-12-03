@@ -580,3 +580,8 @@ Run 47017269070 completed successfully, history 2108/3600; individual Gate 6 XML
 ## Voice regression — restore omitted diagnostics (Kamis, 3 Desember 2026, WIB)
 - Build 47103252259 job 144242211377 failed at 19:12:22 WIB and UI 47103252239 job 144242211327 failed at 19:12:27 WIB: compileDebugJavaWithJavac missing completedPassCount, lastRepeatDelayMs, acceptedBellCount, acceptedPassCount.
 - Comparison with 97a427b confirms the selectVoice replacement inadvertently removed adjacent diagnostic fields and public getters including getStatus. Restore exact previous block, retain selection verification and all existing assertions. CI pending; original active-service voice regression remains open.
+
+
+## Gate 7/9 — regression recovery and invalid structural levels (Kamis, 3 Desember 2026, 20:26 WIB)
+- HEAD 9298d584: Build 47109890435 job 144265513178 SUCCESS; UI 47109890377 job 144265512651 SUCCESS. Stage 7 active service passed 20:24:50 WIB, audio capture 20:25:17, repeat 2/2 delay 3003 ms at 20:26:05; acoustic gender still unverified. 18 screenshots reported, history 2119/3600 deficit1481 CAPACITY_NOT_MET. Artifacts 15721916031 (XML), 15724401664 (UI evidence), metadata only. Compile and active-service regression resolved by CI.
+- Market Journey audit: missing ATR produced misleading distance N/A in safe-area text; swing selection did not independently enforce type or causal confirmation. Add explicit unavailable ATR message and reject wrong-type/future/noncausal swings. Independent both-direction malformed-zone/future-swing and missing-ATR tests, test-only fixtures. CI pending; numerical safety boundary remains open. No feed or scoring changes.
