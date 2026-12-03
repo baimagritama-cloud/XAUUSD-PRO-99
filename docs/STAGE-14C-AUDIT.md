@@ -550,3 +550,8 @@ Run 47017269070 completed successfully, history 2108/3600; individual Gate 6 XML
 ## Gate 7 — EntryRisk source validity (2026-12-03)
 - UI 47041948152 job 144032206511 SUCCESS at ee25151e; raw log confirms 18 screenshots, monitoring, SQLite, cold restart, voice repeat 2/2 delay 3002 ms; history 2112/3600 deficit1488 CAPACITY_NOT_MET. Artifact 15689582593 metadata only. False breakout suite passed; individual XML not inspected.
 - Source review confirms location fallback, stop zone, stop swing and target zone lacked source validity guards. Apply same VALID-prefix contract as existing structure target selection, null-safe throughout EntryRiskEngine. Add isolated target-source regression both directions for valid, historical, invalid and null validity. Pattern location metadata path unchanged; direct stop/location integration still open. No feed changes. CI pending.
+
+
+## Gate 7 — publication-to-risk integration (2026-12-03)
+- UI 47064741597 job 144108743678 SUCCESS at 984d0e7; raw log confirms 18 screenshots, stages 0–4 and 6–7, repeat 2/2 delay 3001 ms. Actual history 2107/3600 deficit1493 CAPACITY_NOT_MET. Artifact 15701230185 metadata only; individual XML not inspected.
+- Add independent publication-to-calculate test using existing isolated module-output fixtures, directional close position only for new case. Assert executable BUY/SELL entry, buffer, SL, technical TP1, RR, exact setup identity rejection and 15000/15001 ms quote boundary. No production changes; direct invalid zone entry/SL and three distinct integrated targets remain open. CI pending.

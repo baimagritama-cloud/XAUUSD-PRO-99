@@ -50,7 +50,7 @@ public class SignalPublicationIntegrationTest {
    zones.put(tf,make(SupplyDemandEngine.Result.class,tf.name(),zz,Collections.emptyList(),NOW,"VALID fixture"));
   }
   Class<?> metrics=Class.forName(CandlePatternEngine.class.getName()+"$Metrics");
-  Object m=make(metrics,1d,.5d,.5d,2d,.5d,1d,2d,.5d);
+  Object m=make(metrics,1d,.5d,.5d,2d,.5d,1d,2d,fault.equals("entryRisk")?(buy?.8d:.2d):.5d);
   if(!fault.equals("pattern"))patterns.put(CandleTimeframe.M1,Collections.singletonList(make(CandlePatternEngine.Pattern.class,"fixture",buy?CandlePatternEngine.Direction.BULLISH:CandlePatternEngine.Direction.BEARISH,"M1",2000d,timestamp,"zone",100,fault.equals("entry")?CandlePatternEngine.Status.LOCATION_CONFIRMED:CandlePatternEngine.Status.ENTRY_CONFIRMED,"fixture",2001d,1999d,m)));
   if(fault.equals("candle"))candles.remove(CandleTimeframe.W1);
   if(fault.equals("indicator"))indicators.remove(CandleTimeframe.W1);
@@ -87,6 +87,34 @@ public class SignalPublicationIntegrationTest {
    assertTrue(faults[j]+blocked.rejectedReasons,blocked.rejectedReasons.stream().anyMatch(x->x.startsWith(reason)));
    if(Arrays.asList("candle","indicator","structureMissing","zoneMissing","connection","quote","age","spread","risk","entry").contains(faults[j]))assertTrue(faults[j],blocked.totalScore>=85);
    assertEquals(buy?SignalScoringEngine.Status.BUY:SignalScoringEngine.Status.SELL,e.evaluateDirection(input(buy,"",NOW-120000),d).status);
+  }
+ }
+
+ private static EntryRiskEngine.Result plan(SignalScoringEngine.Result score,SignalScoringEngine.Input in,long received){
+  return new EntryRiskEngine().calculate(new EntryRiskEngine.Input(score,in.candles,in.indicators,in.structures,in.zones,in.patterns,in.bid,in.ask,in.spread,2000d,received,NOW,true,true));
+ }
+ @Test public void publishedSetupBindsRiskPlanAndRejectsReplacementOrStaleQuote() throws Exception {
+  for(boolean buy:new boolean[]{true,false}){
+   SignalScoringEngine.Direction dir=buy?BUY:SELL;
+   SignalScoringEngine.Input in=input(buy,"entryRisk",NOW-120000);
+   SignalScoringEngine.Result score=new SignalScoringEngine().evaluateDirection(in,dir);
+   assertEquals(score.rejectedReasons.toString(),buy?SignalScoringEngine.Status.BUY:SignalScoringEngine.Status.SELL,score.status);
+   EntryRiskEngine.Result actual=plan(score,in,NOW);
+   assertTrue(actual.rejected.toString(),actual.valid);
+   assertEquals(buy?2000.2:2000d,actual.entry,1e-8);
+   assertEquals(.3d,actual.buffer,1e-8);
+   assertEquals(buy?1998.7:2001.3,actual.sl,1e-8);
+   assertEquals(1,actual.targets.size());
+   assertEquals(buy?2010d:1990d,actual.targets.get(0).price,1e-8);
+   assertEquals(Math.abs(actual.targets.get(0).price-actual.entry)/actual.risk,actual.rr,1e-8);
+   assertTrue(actual.rr>=1.5);
+   EntryRiskEngine.Result replaced=plan(score,input(buy,"entryRisk",NOW-60000),NOW);
+   assertFalse(replaced.valid);
+   assertTrue(replaced.rejected.stream().anyMatch(x->x.startsWith("Pola entry tidak ditemukan")));
+   assertTrue(plan(score,in,NOW-15000).valid);
+   EntryRiskEngine.Result stale=plan(score,in,NOW-15001);
+   assertFalse(stale.valid);
+   assertTrue(stale.rejected.stream().anyMatch(x->x.startsWith("Quote tidak LIVE")));
   }
  }
 }
