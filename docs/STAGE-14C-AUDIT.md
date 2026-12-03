@@ -541,3 +541,7 @@ Run 47017269070 completed successfully, history 2108/3600; individual Gate 6 XML
 ## 2026-12-03 WIB — Gate 7 quote and setup binding
 - Build 47023709654 job 143971390305 completed successfully, including individual XML upload. Gate 6 source contains both directions and 13 gate fault variants per direction.
 - Commit 8e29df5e binds EntryRiskEngine pattern selection to exact published setupKey and validates supplied spread against executable ask minus bid (absolute tolerance 1e-8; zero spread permitted consistently with scoring). Commit d58ad85a adds isolated spread regression assertions. CI pending; setup mismatch integration, positive calculate(), freshness and journey acceptance remain open. No production feed or monitoring changes.
+
+
+## Gate 7 — zone false-breakout classification (2026-12-03)
+- HEAD a6607bf6: Build 47037387511 and UI 47037387702 SUCCESS. Existing EntryRiskEngineTest has seven methods; MarketJourneyEngineTest has one invalid-quote method. Preserve all existing tests. Source inspection found FALSE_UP/FALSE_DOWN zone events with RetestStatus.NONE fell through to UNKNOWN/CONSOLIDATION when no structure event existed. Classify these explicit zone false breakouts as REJECTION and add isolated module-output regression for both directions. No market feed injection, no monitoring changes. CI pending; positive risk calculate and setup mismatch remain open.

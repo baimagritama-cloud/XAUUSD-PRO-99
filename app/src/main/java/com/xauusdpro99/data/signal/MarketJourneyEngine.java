@@ -75,6 +75,7 @@ public final class MarketJourneyEngine {
    if(t==MarketStructureEngine.EventType.FALSE_BREAKOUT_UP||t==MarketStructureEngine.EventType.FALSE_BREAKOUT_DOWN)return PriceState.REJECTION;}
   if(x.zones!=null)for(SupplyDemandEngine.Result z:x.zones.values())if(z!=null&&z.validity!=null&&z.validity.startsWith("VALID")&&!z.breakouts.isEmpty()){
    SupplyDemandEngine.Breakout b=z.breakouts.get(z.breakouts.size()-1);
+   if(b.type==SupplyDemandEngine.BreakoutType.FALSE_UP||b.type==SupplyDemandEngine.BreakoutType.FALSE_DOWN)return PriceState.REJECTION;
    if(b.retest==SupplyDemandEngine.RetestStatus.RETESTED_REJECTED)return PriceState.REJECTION;
    if(b.retest==SupplyDemandEngine.RetestStatus.RETESTED_ACCEPTED)return PriceState.RETEST;
    if(b.type==SupplyDemandEngine.BreakoutType.VALID_UP||b.type==SupplyDemandEngine.BreakoutType.VALID_DOWN)return PriceState.BREAKOUT;}
