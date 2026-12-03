@@ -534,3 +534,6 @@ Run 47006969799 / job 143914594778: build and unit tests succeeded; framework an
 
 ## 2026-12-03 — Gate 6 module-output integration
 Run 47010049095 succeeded after isolation; 18 screenshots and all instrumentation stages completed; history 2115/3600, deficit 1485. Added test-only module-output fixtures for both directions, positive 100-point publication, duplicate rejection, new setup, 13 failure variants and recovery without consuming setup. Reflection confined to tests; no production changes or live-data claim. W1 live acceptance remains open. CI pending.
+
+## 2026-12-03 — Gate 7 first corrections
+Run 47017269070 completed successfully, history 2108/3600; individual Gate 6 XML not previously exported. Add XML artifact to Android Build. Fix directional scenario destinations, remove zone-touch-only retest classification, reject invalid structure/zone events and nonfinite/wrong-side TP levels. Add TP regression test; journey fixture coverage and full risk acceptance remain open. CI pending.

@@ -52,12 +52,15 @@ public final class MarketJourneyEngine {
   String pos="Harga "+f(x.price)+"; "+(dem!=null&&dem.distance==0?"di dalam Demand "+dem.timeframe:sup!=null&&sup.distance==0?"di dalam Supply "+sup.timeframe:"di luar zona terdekat");
   String safe=lv.isEmpty()?"Belum ada level valid untuk menilai area aman":"Relatif lebih aman bila berjarak > "+f(near)+" dari level terdekat; bukan jaminan";
   String caution=inside?"WASPADA: harga berada di dalam zona aktif":safety==Safety.CAUTION?"WASPADA: harga dekat level struktural":"Waspadai spread/volatilitas dan reaksi pada level terdekat";
-  Level destination=nextOpposingZone(x,dir); if(destination==null)destination=dir.equals("BULLISH")?resistance:dir.equals("BEARISH")?support:null; String dest=describe(destination);
+  Level bullishTarget=nextOpposingZone(x,"BULLISH"),bearishTarget=nextOpposingZone(x,"BEARISH");
+  if(bullishTarget==null)bullishTarget=resistance;
+  if(bearishTarget==null)bearishTarget=support;
+  String dest=describe(dir.equals("BULLISH")?bullishTarget:dir.equals("BEARISH")?bearishTarget:null);
   Candle m5=last(x,CandleTimeframe.M5);
   if(dem!=null){bull.add("Demand "+dem.timeframe+" berada pada "+f(dem.lower)+"–"+f(dem.upper)+".");
-   if(m5!=null)bull.add("Skenario BUY: tunggu candle M5 close di atas high candle konfirmasi aktual "+f(m5.high)+" dan retest bertahan; tujuan teknis berikutnya "+dest+".");}
+   if(m5!=null)bull.add("Skenario BUY: tunggu candle M5 close di atas high candle konfirmasi aktual "+f(m5.high)+" dan retest bertahan; tujuan teknis berikutnya "+describe(bullishTarget)+".");}
   if(sup!=null){bear.add("Supply "+sup.timeframe+" berada pada "+f(sup.lower)+"–"+f(sup.upper)+".");
-   if(m5!=null)bear.add("Skenario SELL: tunggu candle M5 close di bawah low candle konfirmasi aktual "+f(m5.low)+" dan retest gagal; tujuan teknis berikutnya "+dest+".");}
+   if(m5!=null)bear.add("Skenario SELL: tunggu candle M5 close di bawah low candle konfirmasi aktual "+f(m5.low)+" dan retest gagal; tujuan teknis berikutnya "+describe(bearishTarget)+".");}
   String cb=dem==null?"Level invalidasi bullish belum tersedia":"Bullish batal jika candle tertutup menembus Demand bawah "+f(dem.lower)+" lalu retest dari bawah gagal.";
   String cr=sup==null?"Level invalidasi bearish belum tersedia":"Bearish batal jika candle tertutup menembus Supply atas "+f(sup.upper)+" lalu retest dari atas gagal.";
   if(dem!=null&&dem.distance==0)rev.add("Potensi reversal bullish: tunggu rejection dan close M5/M15 terkonfirmasi; jangan entry hanya karena harga menyentuh Demand.");
@@ -67,16 +70,16 @@ public final class MarketJourneyEngine {
  }
  private static PriceState state(Input x,Level dem,Level sup){
   MarketStructureEngine.Result m=x.structures==null?null:x.structures.get(CandleTimeframe.M5);
-  if(m!=null&&!m.events.isEmpty()){MarketStructureEngine.EventType t=m.events.get(m.events.size()-1).type;
+  if(m!=null&&m.validity!=null&&m.validity.startsWith("VALID")&&!m.events.isEmpty()){MarketStructureEngine.EventType t=m.events.get(m.events.size()-1).type;
    if(t==MarketStructureEngine.EventType.BOS_BULLISH||t==MarketStructureEngine.EventType.BOS_BEARISH)return PriceState.BREAKOUT;
    if(t==MarketStructureEngine.EventType.FALSE_BREAKOUT_UP||t==MarketStructureEngine.EventType.FALSE_BREAKOUT_DOWN)return PriceState.REJECTION;}
-  if(x.zones!=null)for(SupplyDemandEngine.Result z:x.zones.values())if(z!=null&&!z.breakouts.isEmpty()){
+  if(x.zones!=null)for(SupplyDemandEngine.Result z:x.zones.values())if(z!=null&&z.validity!=null&&z.validity.startsWith("VALID")&&!z.breakouts.isEmpty()){
    SupplyDemandEngine.Breakout b=z.breakouts.get(z.breakouts.size()-1);
    if(b.retest==SupplyDemandEngine.RetestStatus.RETESTED_REJECTED)return PriceState.REJECTION;
    if(b.retest==SupplyDemandEngine.RetestStatus.RETESTED_ACCEPTED)return PriceState.RETEST;
    if(b.type==SupplyDemandEngine.BreakoutType.VALID_UP||b.type==SupplyDemandEngine.BreakoutType.VALID_DOWN)return PriceState.BREAKOUT;}
-  if(dem!=null&&dem.distance==0||sup!=null&&sup.distance==0)return PriceState.RETEST;
-  return m!=null&&m.trend==MarketStructureEngine.Trend.CONSOLIDATION?PriceState.CONSOLIDATION:PriceState.UNKNOWN;
+  // A zone touch alone does not establish a confirmed retest.
+  return m!=null&&m.validity!=null&&m.validity.startsWith("VALID")&&m.trend==MarketStructureEngine.Trend.CONSOLIDATION?PriceState.CONSOLIDATION:PriceState.UNKNOWN;
  }
  private static String direction(Input x){int b=0,s=0;if(x.structures!=null)for(CandleTimeframe t:new CandleTimeframe[]{CandleTimeframe.W1,CandleTimeframe.D1,CandleTimeframe.H4}){
   MarketStructureEngine.Result r=x.structures.get(t);if(r!=null&&r.validity.startsWith("VALID")){if(r.trend==MarketStructureEngine.Trend.BULLISH)b++;if(r.trend==MarketStructureEngine.Trend.BEARISH)s++;}}

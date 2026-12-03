@@ -160,11 +160,13 @@ public final class EntryRiskEngine {
   return selectTargets(ls,d,e,risk,x.spread);
  }
  static List<Target> selectTargets(List<Level> ls,SignalScoringEngine.Direction d,double e,double risk,double spread){
+  if(!pos(e)||!pos(risk)||!Double.isFinite(spread)||spread<0)return Collections.emptyList();
   ls=new ArrayList<>(ls);
+  ls.removeIf(l->l==null||!pos(l.price)||(d==SignalScoringEngine.Direction.BUY?l.price<=e:l.price>=e));
   ls.sort((a,b)->d==SignalScoringEngine.Direction.BUY?Double.compare(a.price,b.price):Double.compare(b.price,a.price));
   List<Target> out=new ArrayList<>();double last=Double.NaN;
   for(Level l:ls){if(Double.isFinite(last)&&Math.abs(last-l.price)<=Math.max(spread*.5,.01))continue;double rr=Math.abs(l.price-e)/risk;
-   if(rr<MIN_RR)continue;out.add(new Target("TP"+(out.size()+1),l.tf,l.source,l.price,rr));last=l.price;if(out.size()==3)break;}
+   if(!Double.isFinite(rr)||rr<MIN_RR)continue;out.add(new Target("TP"+(out.size()+1),l.tf,l.source,l.price,rr));last=l.price;if(out.size()==3)break;}
   return out;
  }
  private static CandleTimeframe tf(String s){try{return CandleTimeframe.valueOf(s);}catch(Exception e){return CandleTimeframe.M5;}}

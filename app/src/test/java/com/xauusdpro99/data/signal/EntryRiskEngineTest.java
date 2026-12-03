@@ -46,4 +46,14 @@ public class EntryRiskEngineTest {
   assertEquals(1,targets.size());
   assertEquals(1.5,targets.get(0).rr,1e-8);
  }
+ @Test public void invalidAndWrongSideTargetsNeverPublish(){
+  for(SignalScoringEngine.Direction d:SignalScoringEngine.Direction.values()){
+   double sign=d==SignalScoringEngine.Direction.BUY?1:-1;
+   List<EntryRiskEngine.Level> levels=Arrays.asList(new EntryRiskEngine.Level(Double.NaN,"M5","invalid"),new EntryRiskEngine.Level(Double.POSITIVE_INFINITY,"M5","invalid"),new EntryRiskEngine.Level(2000-sign*10,"M5","wrong side"),new EntryRiskEngine.Level(2000+sign*3,"M5","valid"));
+   List<EntryRiskEngine.Target> targets=EntryRiskEngine.selectTargets(levels,d,2000,2,.2);
+   assertEquals(1,targets.size());assertEquals(2000+sign*3,targets.get(0).price,1e-8);
+   assertTrue(EntryRiskEngine.selectTargets(levels,d,2000,0,.2).isEmpty());
+   assertTrue(EntryRiskEngine.selectTargets(levels,d,2000,Double.NaN,.2).isEmpty());
+  }
+ }
 }
