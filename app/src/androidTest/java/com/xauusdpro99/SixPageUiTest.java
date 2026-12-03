@@ -1003,13 +1003,22 @@ public final class SixPageUiTest {
                 UiObject2 list=device.findObject(By.clazz("android.widget.ListView"));
                 if(list!=null)for(int i=0;i<30;i++){
                     UiObject2 candidate=device.findObject(By.text(java.util.regex.Pattern.compile(".*\\((?:id|in|ind)(?:-[^)]*)?\\)$")));
-                    if(candidate!=null){label=candidate.getText();candidate.click();break;}
+                    if(candidate!=null){String attempted=candidate.getText();candidate.click();
+                        int sep=attempted.lastIndexOf(" (");
+                        String attemptedName=attempted.substring(0,sep),attemptedLocale=attempted.substring(sep+2,attempted.length()-1);
+                        long selectionDeadline=android.os.SystemClock.elapsedRealtime()+2500L;
+                        while(android.os.SystemClock.elapsedRealtime()<selectionDeadline){
+                            if(attemptedName.equals(prefs.getString("selected_voice_name",""))&&attemptedLocale.equals(prefs.getString("selected_voice_locale",""))){label=attempted;break;}
+                            Thread.sleep(100);
+                        }
+                        android.util.Log.i("SettingsUiAudit","VOICE_SELECTION_ATTEMPT: "+attempted+" persisted="+(label!=null));
+                        break;}
                     if(!list.scroll(androidx.test.uiautomator.Direction.DOWN,0.8f))break;
                 }
                 if(label!=null)break;
-                click(device,"TUTUP");Thread.sleep(500);
+                if(device.hasObject(By.text("TUTUP")))click(device,"TUTUP");Thread.sleep(500);
             }while(android.os.SystemClock.elapsedRealtime()<deadline);
-            assertTrue("No Indonesian voice row",label!=null);
+            assertTrue("No Indonesian voice selection persisted within bounded deadline; inspect VOICE_SELECTION_ATTEMPT and VoiceEngine logs",label!=null);
             int split=label.lastIndexOf(" (");
             String name=label.substring(0,split),locale=label.substring(split+2,label.length()-1);
             deadline=android.os.SystemClock.elapsedRealtime()+15000L;
