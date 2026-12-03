@@ -609,3 +609,6 @@ Run 47017269070 completed successfully, history 2108/3600; individual Gate 6 XML
 
 ## 2026-12-03 — Priority 1 M15 candidate coverage
 User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage probe for Nov 16–23 overlap and two subsequent windows; validates closed OHLC and UTC alignment, reports counts and response hashes only. No raw redistribution, no production approval. Exact OHLC comparison and rights remain open. No emulator rerun requested.
+
+
+2026-12-03 22:29:18 WIB: M15 overlap run 47139075324 failed: first two windows empty, latest 192 closed; artifact 15744380358. New bounded Dukascopy bridge research Nov 23–Dec 3 reuses daily M1 decoder and complete buckets; stops on HTTP 429, reports BID versus midpoint differences only. No raw export or production approval; rights and calendar remain open.

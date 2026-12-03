@@ -1,0 +1,54 @@
+name: Dukascopy M15 bridge research
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/dukascopy-m15-bridge.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probe bridge and exact overlap
+        run: |
+          mkdir -p evidence
+          python3 - <<'PY'
+          import sys, datetime as dt, json, statistics, urllib.error, time
+          sys.path.insert(0,'scripts')
+          from audit_dukascopy_history import daily, aggregate, baseline, UTC
+          report=dict(days={},production_approved=False,price_side='BID versus BiQuote midpoint')
+          rows={}
+          for offset in range(11):
+              day=dt.date(2026,11,23)+dt.timedelta(days=offset)
+              try:
+                  data=daily(day)
+                  rows.update(data)
+                  report['days'][str(day)]=dict(m1=len(data),m15=len(aggregate(data,900)))
+              except Exception as e:
+                  report['days'][str(day)]=dict(error=str(e))
+                  if isinstance(e,urllib.error.HTTPError) and e.code==429: break
+              time.sleep(1)
+          candidate=aggregate(rows,900)
+          report['m15_count']=len(candidate)
+          try:
+              ref=baseline('15m',900)
+              common=sorted(candidate.keys() & ref.keys())
+              report['reference_count']=len(ref)
+              report['overlap']=len(common)
+              report['median_abs_ohlc']=[statistics.median(abs(candidate[t][i]-ref[t][i]) for t in common) if common else None for i in range(4)]
+              report['max_abs_ohlc']=[max(abs(candidate[t][i]-ref[t][i]) for t in common) if common else None for i in range(4)]
+          except Exception as e:
+              report['reference_error']=str(e)
+          print(json.dumps(report,indent=2))
+          with open('evidence/bridge.json','w') as f: json.dump(report,f,indent=2)
+          if not report.get('overlap') or any('error' in d for d in report['days'].values()): raise SystemExit('Bridge research incomplete')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dukascopy-m15-bridge-summary
+          path: evidence/
+          if-no-files-found: error
