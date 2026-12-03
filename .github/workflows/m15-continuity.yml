@@ -1,0 +1,14 @@
+name: M15 continuity comparator
+on:
+  push:
+    paths:
+      - 'scripts/local_biquote_evtradelabs_compare.py'
+      - 'scripts/test_m15_continuity.py'
+      - '.github/workflows/m15-continuity.yml'
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s scripts -p test_m15_continuity.py -v

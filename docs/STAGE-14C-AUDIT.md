@@ -615,3 +615,7 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 
 
 2026-12-03 22:39:40 WIB: bridge run 47140340713 obtained 288 M15 from Nov 23/27/30, zero overlap, eight network failures, artifact 15745491401. Focused Dec 1–3 BID/ASK probe with bounded retry and stop on 403/429. Calendar and production approval remain false; no raw export.
+
+
+## Priority 1 M15 continuity
+2026-12-03 22:49:58 WIB: run 47142251963 failed; 96 ASK M15, 92 exact overlaps, zero BID, four timeout sides and one 404; artifact 15743133739. Stop blind Dukascopy retries. Extend local comparator to M15, explicit local reference, closed timestamp checks and gap counts even without overlap. Gap counts are unclassified calendar slots, not confirmed missing trading candles. Fixture tests only; actual file and production approval remain open.
