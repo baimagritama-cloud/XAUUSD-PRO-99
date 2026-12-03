@@ -595,3 +595,8 @@ Run 47017269070 completed successfully, history 2108/3600; individual Gate 6 XML
 ## Navigation regression — Kamis, 3 Desember 2026, 20:38:26 WIB
 - UI 47115954838 job 144286880418 failed landscape Notifications at line 666; build and Stage 0 passed. Downloaded artifact 15726852669, verified SHA256 f3f73ed187e5aa98925fb35f3d345eb7f203c552db39cbbc68f76ec3f8fa6cda. Failure XML shows NEWS content still visible, NOTIFICATIONS button fully visible [1249,142][1480,247]. No evidence of missing heading on actual Notifications page. Exact tap failure mechanism not proven.
 - Replace generic retry with scoped exact navigation button lookup and bounded coordinate tap retries, log bounds; retain original content assertion and all controls. CI pending. No production or monitoring changes.
+
+
+## Gate 7 — isolated causal structure events (Kamis, 3 Desember 2026, 21:19 WIB)
+- Build 47116843602 job 144289996241 SUCCESS at 20:34:19 WIB, unit XML artifact 15727217716 metadata only; numerical safety boundary suite passed. Build 47121182186 job 144305314613 SUCCESS at 20:58:07 WIB; UI 47121182177 still running at inspection. Navigation acceptance remains open.
+- Existing combined BOS/CHOCH test could pass if either event type was ignored. Add independent four-type tests with zero, past, exact-now and future timestamps, 16 cases. No production changes or manual rerun; CI pending.

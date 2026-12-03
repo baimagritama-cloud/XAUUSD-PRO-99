@@ -81,4 +81,19 @@ public class MarketJourneyEngineTest {
    assertTrue(actual.safeArea.contains("ATR"));assertFalse(actual.safeArea.contains("N/A"));
   }
  }
+
+ @Test public void isolatedStructureEventsRespectCausalTimestamp()throws Exception{
+  long now=1800000000000L;
+  for(MarketStructureEngine.EventType type:new MarketStructureEngine.EventType[]{
+   MarketStructureEngine.EventType.BOS_BULLISH,MarketStructureEngine.EventType.BOS_BEARISH,
+   MarketStructureEngine.EventType.CHOCH_BULLISH,MarketStructureEngine.EventType.CHOCH_BEARISH}){
+   for(long ts:new long[]{0,now-1,now,now+1}){
+    MarketStructureEngine.Event event=fixture(MarketStructureEngine.Event.class,type,2000d,2001d,ts,"fixture");
+    MarketStructureEngine.Result m=fixture(MarketStructureEngine.Result.class,"M5",Collections.emptyList(),Collections.singletonList(event),MarketStructureEngine.Trend.CONSOLIDATION,null,null,220,now,"VALID fixture");
+    MarketJourneyEngine.Result actual=new MarketJourneyEngine().analyze(new MarketJourneyEngine.Input(2000,1999.9,2000.1,.2,true,true,now,now,Collections.emptyMap(),Collections.emptyMap(),Collections.singletonMap(CandleTimeframe.M5,m),Collections.emptyMap(),Collections.emptyMap()));
+    assertTrue(actual.dataValid);
+    assertEquals(type+" timestamp="+ts,ts>0&&ts<=now?MarketJourneyEngine.PriceState.BREAKOUT:MarketJourneyEngine.PriceState.CONSOLIDATION,actual.state);
+   }
+  }
+ }
 }
