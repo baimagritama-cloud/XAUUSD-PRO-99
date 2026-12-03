@@ -545,3 +545,8 @@ Run 47017269070 completed successfully, history 2108/3600; individual Gate 6 XML
 
 ## Gate 7 — zone false-breakout classification (2026-12-03)
 - HEAD a6607bf6: Build 47037387511 and UI 47037387702 SUCCESS. Existing EntryRiskEngineTest has seven methods; MarketJourneyEngineTest has one invalid-quote method. Preserve all existing tests. Source inspection found FALSE_UP/FALSE_DOWN zone events with RetestStatus.NONE fell through to UNKNOWN/CONSOLIDATION when no structure event existed. Classify these explicit zone false breakouts as REJECTION and add isolated module-output regression for both directions. No market feed injection, no monitoring changes. CI pending; positive risk calculate and setup mismatch remain open.
+
+
+## Gate 7 — EntryRisk source validity (2026-12-03)
+- UI 47041948152 job 144032206511 SUCCESS at ee25151e; raw log confirms 18 screenshots, monitoring, SQLite, cold restart, voice repeat 2/2 delay 3002 ms; history 2112/3600 deficit1488 CAPACITY_NOT_MET. Artifact 15689582593 metadata only. False breakout suite passed; individual XML not inspected.
+- Source review confirms location fallback, stop zone, stop swing and target zone lacked source validity guards. Apply same VALID-prefix contract as existing structure target selection, null-safe throughout EntryRiskEngine. Add isolated target-source regression both directions for valid, historical, invalid and null validity. Pattern location metadata path unchanged; direct stop/location integration still open. No feed changes. CI pending.

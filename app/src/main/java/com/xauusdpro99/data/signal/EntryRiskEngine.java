@@ -94,25 +94,25 @@ public final class EntryRiskEngine {
  private static boolean mainTrend(Input x,SignalScoringEngine.Direction d){
   if(x.structures==null)return false;
   for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.W1,CandleTimeframe.D1,CandleTimeframe.H4}){
-   MarketStructureEngine.Result r=x.structures.get(tf);if(r!=null&&r.validity.startsWith("VALID")&&trend(r.trend,d))return true;
+   MarketStructureEngine.Result r=x.structures.get(tf);if(r!=null&&validSource(r.validity)&&trend(r.trend,d))return true;
   }return false;
  }
  private static boolean hasChoch(Input x,SignalScoringEngine.Direction d){
   if(x.structures==null)return false;MarketStructureEngine.EventType wanted=d==SignalScoringEngine.Direction.BUY?MarketStructureEngine.EventType.CHOCH_BULLISH:MarketStructureEngine.EventType.CHOCH_BEARISH;
   for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.H4,CandleTimeframe.D1,CandleTimeframe.H1,CandleTimeframe.M30,CandleTimeframe.M15}){
-   MarketStructureEngine.Result r=x.structures.get(tf);if(r!=null&&r.validity.startsWith("VALID"))for(MarketStructureEngine.Event e:r.events)if(e.type==wanted)return true;
+   MarketStructureEngine.Result r=x.structures.get(tf);if(r!=null&&validSource(r.validity))for(MarketStructureEngine.Event e:r.events)if(e.type==wanted)return true;
   }return false;
  }
  private static boolean location(Input x,SignalScoringEngine.Direction d,CandlePatternEngine.Pattern p){
   if(p==null)return false;if(p.location!=null&&!p.location.equals("NO STRUCTURAL LOCATION"))return true;
-  if(x.zones!=null)for(SupplyDemandEngine.Result r:x.zones.values())if(r!=null)for(SupplyDemandEngine.Zone z:r.activeZones())
+  if(x.zones!=null)for(SupplyDemandEngine.Result r:x.zones.values())if(r!=null&&validSource(r.validity))for(SupplyDemandEngine.Zone z:r.activeZones())
    if((d==SignalScoringEngine.Direction.BUY?z.type==SupplyDemandEngine.ZoneType.DEMAND:z.type==SupplyDemandEngine.ZoneType.SUPPLY)&&p.formationPrice>=z.lower&&p.formationPrice<=z.upper)return true;
   return false;
  }
  private static boolean structure(Input x,SignalScoringEngine.Direction d){
   if(x.structures==null)return false;boolean a=false,b=false;
-  for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.W1,CandleTimeframe.D1,CandleTimeframe.H4}){MarketStructureEngine.Result r=x.structures.get(tf);if(r!=null&&r.validity.startsWith("VALID")&&trend(r.trend,d))a=true;}
-  for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.M5,CandleTimeframe.M3,CandleTimeframe.M2,CandleTimeframe.M1}){MarketStructureEngine.Result r=x.structures.get(tf);if(r!=null&&r.validity.startsWith("VALID")&&trend(r.trend,d))b=true;}
+  for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.W1,CandleTimeframe.D1,CandleTimeframe.H4}){MarketStructureEngine.Result r=x.structures.get(tf);if(r!=null&&validSource(r.validity)&&trend(r.trend,d))a=true;}
+  for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.M5,CandleTimeframe.M3,CandleTimeframe.M2,CandleTimeframe.M1}){MarketStructureEngine.Result r=x.structures.get(tf);if(r!=null&&validSource(r.validity)&&trend(r.trend,d))b=true;}
   return a&&b;
  }
  private static boolean indicator(Input x,SignalScoringEngine.Direction d){
@@ -129,14 +129,14 @@ public final class EntryRiskEngine {
  }
  private static double stop(Input x,SignalScoringEngine.Direction d,CandlePatternEngine.Pattern p,double e,double b){
   if(p==null||!pos(b))return Double.NaN;double anchor=d==SignalScoringEngine.Direction.BUY?p.patternLow:p.patternHigh;
-  if(x.zones!=null)for(SupplyDemandEngine.Result r:x.zones.values())if(r!=null)for(SupplyDemandEngine.Zone z:r.activeZones()){
+  if(x.zones!=null)for(SupplyDemandEngine.Result r:x.zones.values())if(r!=null&&validSource(r.validity))for(SupplyDemandEngine.Zone z:r.activeZones()){
    boolean right=d==SignalScoringEngine.Direction.BUY?z.type==SupplyDemandEngine.ZoneType.DEMAND:z.type==SupplyDemandEngine.ZoneType.SUPPLY;
    if(right&&p.formationPrice>=z.lower&&p.formationPrice<=z.upper){double v=d==SignalScoringEngine.Direction.BUY?z.lower:z.upper;
     if(d==SignalScoringEngine.Direction.BUY&&v<e)anchor=Math.min(anchor,v);
     if(d==SignalScoringEngine.Direction.SELL&&v>e)anchor=Math.max(anchor,v);}
   }
   MarketStructureEngine.Result m=x.structures==null?null:x.structures.get(tf(p.timeframe));
-  if(m!=null){MarketStructureEngine.Swing sw=d==SignalScoringEngine.Direction.BUY?m.lastSwingLow:m.lastSwingHigh;
+  if(m!=null&&validSource(m.validity)){MarketStructureEngine.Swing sw=d==SignalScoringEngine.Direction.BUY?m.lastSwingLow:m.lastSwingHigh;
    if(sw!=null&&pos(atr(x,p))&&Math.abs(e-sw.price)<=atr(x,p)*1.5){
     if(d==SignalScoringEngine.Direction.BUY&&sw.price<e)anchor=Math.min(anchor,sw.price);
     if(d==SignalScoringEngine.Direction.SELL&&sw.price>e)anchor=Math.max(anchor,sw.price);
@@ -145,7 +145,7 @@ public final class EntryRiskEngine {
  }
  private static List<Target> targets(Input x,SignalScoringEngine.Direction d,double e,double risk){
   List<Level> ls=new ArrayList<>();
-  if(x.zones!=null)for(Map.Entry<CandleTimeframe,SupplyDemandEngine.Result> it:x.zones.entrySet())if(it.getValue()!=null)
+  if(x.zones!=null)for(Map.Entry<CandleTimeframe,SupplyDemandEngine.Result> it:x.zones.entrySet())if(it.getValue()!=null&&validSource(it.getValue().validity))
    for(SupplyDemandEngine.Zone z:it.getValue().activeZones()){
     if(d==SignalScoringEngine.Direction.BUY&&z.type==SupplyDemandEngine.ZoneType.SUPPLY&&z.lower>e)ls.add(new Level(z.lower,z.timeframe,"SUPPLY "+z.label));
     if(d==SignalScoringEngine.Direction.SELL&&z.type==SupplyDemandEngine.ZoneType.DEMAND&&z.upper<e)ls.add(new Level(z.upper,z.timeframe,"DEMAND "+z.label));
@@ -154,7 +154,7 @@ public final class EntryRiskEngine {
    List<Double> vals=d==SignalScoringEngine.Direction.BUY?it.getValue().swingResistances:it.getValue().swingSupports;
    for(Double v:vals)if(v!=null&&(d==SignalScoringEngine.Direction.BUY?v>e:v<e))ls.add(new Level(v,it.getKey().name(),"SWING S/R"));
   }
-  if(x.structures!=null)for(Map.Entry<CandleTimeframe,MarketStructureEngine.Result> it:x.structures.entrySet())if(it.getValue()!=null&&it.getValue().validity.startsWith("VALID")){
+  if(x.structures!=null)for(Map.Entry<CandleTimeframe,MarketStructureEngine.Result> it:x.structures.entrySet())if(it.getValue()!=null&&validSource(it.getValue().validity)){
    MarketStructureEngine.Swing sw=d==SignalScoringEngine.Direction.BUY?it.getValue().lastSwingHigh:it.getValue().lastSwingLow;
    if(sw!=null&&(d==SignalScoringEngine.Direction.BUY?sw.price>e:sw.price<e))ls.add(new Level(sw.price,it.getKey().name(),"CONFIRMED SWING "+sw.label));
   }
@@ -177,6 +177,7 @@ public final class EntryRiskEngine {
   double actual=ask-bid;
   return pos(bid)&&pos(ask)&&Double.isFinite(spread)&&spread>=0&&actual>=0&&actual<=SignalScoringEngine.DEFAULT_MAX_SPREAD&&Math.abs(actual-spread)<=1e-8;
  }
+ static boolean validSource(String validity){return validity!=null&&validity.startsWith("VALID");}
  private static boolean pos(double n){return Double.isFinite(n)&&n>0;}
  private static String f(double n){return Double.isFinite(n)?String.format(Locale.US,"%.2f",n):"N/A";}
 }

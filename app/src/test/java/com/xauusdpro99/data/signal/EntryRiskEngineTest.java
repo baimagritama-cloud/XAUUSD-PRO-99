@@ -64,4 +64,23 @@ public class EntryRiskEngineTest {
   assertFalse(EntryRiskEngine.spreadMatches(2000,2000.2,Double.NaN));
   assertFalse(EntryRiskEngine.spreadMatches(2000,2010,10));
  }
+
+ @Test public void invalidZoneSourcesCannotSupplyTargets() throws Exception {
+  Class<com.xauusdpro99.data.structure.SupplyDemandEngine.Zone> zc=com.xauusdpro99.data.structure.SupplyDemandEngine.Zone.class;
+  java.lang.reflect.Constructor<?> zctor=zc.getDeclaredConstructors()[0];zctor.setAccessible(true);
+  Class<com.xauusdpro99.data.structure.SupplyDemandEngine.Result> rc=com.xauusdpro99.data.structure.SupplyDemandEngine.Result.class;
+  java.lang.reflect.Constructor<?> rctor=rc.getDeclaredConstructors()[0];rctor.setAccessible(true);
+  java.lang.reflect.Method targets=EntryRiskEngine.class.getDeclaredMethod("targets",EntryRiskEngine.Input.class,SignalScoringEngine.Direction.class,double.class,double.class);targets.setAccessible(true);
+  long now=1800000000000L;
+  for(SignalScoringEngine.Direction dir:SignalScoringEngine.Direction.values()){
+   boolean buy=dir==SignalScoringEngine.Direction.BUY;
+   Object zone=zctor.newInstance("fixture","M5",buy?com.xauusdpro99.data.structure.SupplyDemandEngine.ZoneType.SUPPLY:com.xauusdpro99.data.structure.SupplyDemandEngine.ZoneType.DEMAND,buy?2005d:1997d,buy?2003d:1995d,now-1000,0,com.xauusdpro99.data.structure.SupplyDemandEngine.ZoneStatus.FRESH,3d,now,"fixture");
+   for(String validity:new String[]{"VALID CLOSED OHLC","STALE HISTORICAL CHART ONLY; VALID CLOSED OHLC","DATA NOT LIVE",null}){
+    com.xauusdpro99.data.structure.SupplyDemandEngine.Result source=rc.cast(rctor.newInstance("M5",Collections.singletonList(zone),Collections.emptyList(),now,validity));
+    EntryRiskEngine.Input input=new EntryRiskEngine.Input(null,Collections.emptyMap(),Collections.emptyMap(),Collections.emptyMap(),Collections.singletonMap(com.xauusdpro99.data.candle.CandleTimeframe.M5,source),Collections.emptyMap(),1999.9,2000.1,.2,2000,now,now,true,true);
+    List<?> actual=(List<?>)targets.invoke(null,input,dir,2000d,2d);
+    assertEquals(String.valueOf(validity), "VALID CLOSED OHLC".equals(validity)?1:0,actual.size());
+   }
+  }
+ }
 }
