@@ -628,16 +628,16 @@ public final class SixPageUiTest {
             assertTrue("No audited content anchor configured for page: " + page, anchor != null);
             BySelector contentSelector = By.pkg(PACKAGE).textContains(anchor);
             boolean contentVisible = device.wait(Until.hasObject(contentSelector), 15_000L);
-            // A horizontal navigation tab can receive a tap while the scroll container is
-            // still settling on slow TCG emulators. Retry the same tab once before failing.
-            if (!contentVisible) {
-                UiObject2 retryNav = waitForText(device, page, 3_000L);
-                if (retryNav != null) {
-                    retryNav.click();
-                    device.waitForWindowUpdate(PACKAGE, 5_000L);
-                    device.waitForIdle(5_000L);
-                    contentVisible = device.wait(Until.hasObject(contentSelector), 10_000L);
-                }
+            // Reacquire the exact button inside the navigation strip, not a page text node.
+            // The failed hierarchy showed NEWS still visible and NOTIFICATIONS fully visible.
+            for(int retry=0; !contentVisible && retry<3; retry++){
+                UiObject2 strip=device.findObject(By.desc("MAIN_PAGE_NAVIGATION"));
+                UiObject2 retryNav=strip==null?null:strip.findObject(By.text(page).clazz("android.widget.Button"));
+                if(retryNav==null)break;
+                android.graphics.Rect bounds=retryNav.getVisibleBounds();
+                android.util.Log.i("PageNavigationAudit","Retry "+retry+" page="+page+" bounds="+bounds);
+                if(bounds.width()>0&&bounds.height()>0)device.click(bounds.centerX(),bounds.centerY());
+                contentVisible=device.wait(Until.hasObject(contentSelector),10_000L);
             }
             if (!exerciseControls && page.equals("LIVE CHART") && contentVisible) {
                 clickTimeframe(device, "M1");

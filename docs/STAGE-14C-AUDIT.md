@@ -590,3 +590,8 @@ Run 47017269070 completed successfully, history 2108/3600; individual Gate 6 XML
 ## Gate 7 — numerical safety boundaries (Kamis, 3 Desember 2026 WIB)
 - HEAD b08f4e50: Android Build 47115954979 SUCCESS, updated 20:28:56 WIB; UI 47115954838 in progress at inspection. No final UI acceptance yet.
 - Add isolated both-direction safety boundary integration: ATR-dominant and spread-dominant thresholds, zone touch, below/equal/above threshold, no valid levels UNKNOWN, and non-guarantee wording. Exact binary fractions avoid floating-point boundary ambiguity. No production changes; CI pending. Existing malformed-zone and missing-ATR tests retained.
+
+
+## Navigation regression — Kamis, 3 Desember 2026, 20:38:26 WIB
+- UI 47115954838 job 144286880418 failed landscape Notifications at line 666; build and Stage 0 passed. Downloaded artifact 15726852669, verified SHA256 f3f73ed187e5aa98925fb35f3d345eb7f203c552db39cbbc68f76ec3f8fa6cda. Failure XML shows NEWS content still visible, NOTIFICATIONS button fully visible [1249,142][1480,247]. No evidence of missing heading on actual Notifications page. Exact tap failure mechanism not proven.
+- Replace generic retry with scoped exact navigation button lookup and bounded coordinate tap retries, log bounds; retain original content assertion and all controls. CI pending. No production or monitoring changes.
