@@ -68,19 +68,29 @@ public final class MarketJourneyEngine {
   if(rev.isEmpty())rev.add("Belum ada reversal pada zona aktif yang terkonfirmasi.");
   return new Result(true,x.price,dir,pos,state,safety,describe(dem),describe(sup),dest,safe,caution,cb,cr,lv,bull,bear,rev);
  }
+ private static int precedence(PriceState s){return s==PriceState.REJECTION?3:s==PriceState.RETEST?2:s==PriceState.BREAKOUT?1:0;}
  private static PriceState state(Input x,Level dem,Level sup){
   MarketStructureEngine.Result m=x.structures==null?null:x.structures.get(CandleTimeframe.M5);
-  if(m!=null&&m.validity!=null&&m.validity.startsWith("VALID")&&!m.events.isEmpty()){MarketStructureEngine.EventType t=m.events.get(m.events.size()-1).type;
-   if(t==MarketStructureEngine.EventType.BOS_BULLISH||t==MarketStructureEngine.EventType.BOS_BEARISH)return PriceState.BREAKOUT;
-   if(t==MarketStructureEngine.EventType.FALSE_BREAKOUT_UP||t==MarketStructureEngine.EventType.FALSE_BREAKOUT_DOWN)return PriceState.REJECTION;}
-  if(x.zones!=null)for(SupplyDemandEngine.Result z:x.zones.values())if(z!=null&&z.validity!=null&&z.validity.startsWith("VALID")&&!z.breakouts.isEmpty()){
-   SupplyDemandEngine.Breakout b=z.breakouts.get(z.breakouts.size()-1);
-   if(b.type==SupplyDemandEngine.BreakoutType.FALSE_UP||b.type==SupplyDemandEngine.BreakoutType.FALSE_DOWN)return PriceState.REJECTION;
-   if(b.retest==SupplyDemandEngine.RetestStatus.RETESTED_REJECTED)return PriceState.REJECTION;
-   if(b.retest==SupplyDemandEngine.RetestStatus.RETESTED_ACCEPTED)return PriceState.RETEST;
-   if(b.type==SupplyDemandEngine.BreakoutType.VALID_UP||b.type==SupplyDemandEngine.BreakoutType.VALID_DOWN)return PriceState.BREAKOUT;}
-  // A zone touch alone does not establish a confirmed retest.
-  return m!=null&&m.validity!=null&&m.validity.startsWith("VALID")&&m.trend==MarketStructureEngine.Trend.CONSOLIDATION?PriceState.CONSOLIDATION:PriceState.UNKNOWN;
+  PriceState best=PriceState.UNKNOWN;long latest=0;
+  if(m!=null&&validSource(m.validity))for(MarketStructureEngine.Event e:m.events){
+   if(e.timestampMs<=0||e.timestampMs>x.now)continue;
+   PriceState candidate=PriceState.UNKNOWN;
+   switch(e.type){
+    case BOS_BULLISH:case BOS_BEARISH:case CHOCH_BULLISH:case CHOCH_BEARISH:candidate=PriceState.BREAKOUT;break;
+    case FALSE_BREAKOUT_UP:case FALSE_BREAKOUT_DOWN:candidate=PriceState.REJECTION;break;
+   }
+   if(candidate!=PriceState.UNKNOWN&&(e.timestampMs>latest||e.timestampMs==latest&&precedence(candidate)>precedence(best))){best=candidate;latest=e.timestampMs;}
+  }
+  if(x.zones!=null)for(SupplyDemandEngine.Result z:x.zones.values())if(z!=null&&validSource(z.validity))for(SupplyDemandEngine.Breakout b:z.breakouts){
+   if(b.timestampMs<=0||b.timestampMs>x.now)continue;
+   PriceState candidate=PriceState.UNKNOWN;
+   if(b.type==SupplyDemandEngine.BreakoutType.FALSE_UP||b.type==SupplyDemandEngine.BreakoutType.FALSE_DOWN||b.retest==SupplyDemandEngine.RetestStatus.RETESTED_REJECTED)candidate=PriceState.REJECTION;
+   else if(b.retest==SupplyDemandEngine.RetestStatus.RETESTED_ACCEPTED)candidate=PriceState.RETEST;
+   else if(b.type==SupplyDemandEngine.BreakoutType.VALID_UP||b.type==SupplyDemandEngine.BreakoutType.VALID_DOWN)candidate=PriceState.BREAKOUT;
+   if(candidate!=PriceState.UNKNOWN&&(b.timestampMs>latest||b.timestampMs==latest&&precedence(candidate)>precedence(best))){best=candidate;latest=b.timestampMs;}
+  }
+  if(best!=PriceState.UNKNOWN)return best;
+  return m!=null&&validSource(m.validity)&&m.trend==MarketStructureEngine.Trend.CONSOLIDATION?PriceState.CONSOLIDATION:PriceState.UNKNOWN;
  }
  private static String direction(Input x){int b=0,s=0;if(x.structures!=null)for(CandleTimeframe t:new CandleTimeframe[]{CandleTimeframe.W1,CandleTimeframe.D1,CandleTimeframe.H4}){
   MarketStructureEngine.Result r=x.structures.get(t);if(r!=null&&validSource(r.validity)){if(r.trend==MarketStructureEngine.Trend.BULLISH)b++;if(r.trend==MarketStructureEngine.Trend.BEARISH)s++;}}

@@ -565,3 +565,8 @@ Run 47017269070 completed successfully, history 2108/3600; individual Gate 6 XML
 ## Gate 7 — Market Journey directional scenarios and input integrity (2026-12-03)
 - UI 47075159068 job 144144355746 SUCCESS at 60a8a856; log confirms 18 screenshots, stages 0–4 and 6–7, repeat 2/2 delay 3002 ms, history 2105/3600 deficit1495 CAPACITY_NOT_MET. Artifact 15705811237 metadata only; XML individual not inspected.
 - Source audit found inconsistent/nonfinite spread accepted and null source validity could crash journey; invalid zone bounds and nonfinite swing prices could enter level selection. Add guards and isolated integration covering directional destinations, both conditional scenarios, invalidation, caution and malformed spread/null source. No live feed changes. CI pending; event chronology/CHOCH and additional safety coverage remain open.
+
+
+## Gate 7 — Market Journey event chronology (2026-12-03)
+- UI 47082971878 job 144171438800 SUCCESS at 5ffbac9e; 18 screenshots, stages 0–4 and 6–7, repeat 2/2 delay 3001 ms; history 2109/3600 deficit1491 CAPACITY_NOT_MET. Artifact 15709338204 metadata only.
+- Audit found M5 BOS always outranked newer zone retests and CHOCH was ignored. Select newest recognized event by timestamp across M5 structure and valid zone sources, reject future/nonpositive timestamps, deterministic equal-time priority rejection > retest > breakout. CHOCH classified as structural breakout, not an entry confirmation. Isolated both-direction chronology tests; CI pending. No feed changes.
