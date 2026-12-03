@@ -148,6 +148,7 @@ run_orchestrated() {
   local stage="$1" method="$2" result=0
   local test_class="${3:-com.xauusdpro99.SixPageUiTest}"
   local output="artifacts/diagnostics/${stage}-instrumentation.txt"
+  echo "BEGIN instrumentation $stage: $test_class#$method"
   timeout 600 adb shell 'CLASSPATH=$(pm path androidx.test.services | cut -d: -f2) app_process / androidx.test.services.shellexecutor.ShellMain am instrument -w -r -e class '"$test_class#$method"' -e targetInstrumentation com.xauusdpro99.test/androidx.test.runner.AndroidJUnitRunner androidx.test.orchestrator/androidx.test.orchestrator.AndroidTestOrchestrator' > "$output" 2>&1 || result=$?
   cat "$output"
   [[ "$result" -eq 0 ]] || return "$result"
@@ -197,6 +198,12 @@ verify_page_evidence() {
   done
 }
 verify_page_evidence "$evidence_root" landscape
+for audit_method in landscapeAlertSettingsAudit landscapeNotificationSettingsAudit; do
+  wait_for_stable_framework "$audit_method"
+  start_live_evidence_capture "$audit_method"
+  run_orchestrated "$audit_method" "$audit_method"
+  stop_live_evidence_capture
+done
 wait_for_stable_framework stage1-compact
 start_live_evidence_capture stage1-compact
 run_orchestrated stage1-compact allSixPagesRenderInCompactLandscape

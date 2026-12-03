@@ -103,6 +103,49 @@ public final class SixPageUiTest {
         android.util.Log.i("ChartUiTest","STANDARD_LANDSCAPE_VERIFIED");
     }
 
+    @Test public void landscapeAlertSettingsAudit() throws Exception {
+        UiDevice device=device();
+        launchApp(device,false);
+        openNotificationPage(device);
+        android.util.Log.i("SettingsUiAudit","ALERT_SETTINGS_BEGIN");
+                auditDialog(device,"PILIH JENIS ALERT","Jenis alert aktif","BATAL");
+                click(device,"PILIH JENIS ALERT");
+                String first=com.xauusdpro99.data.alert.MarketAlertEngine.Type.values()[0].name();
+                UiObject2 option=waitForText(device,first,10000L);
+                assertTrue("Alert option missing",option!=null);
+                boolean original=option.isChecked();
+                option.click();
+                option=waitForText(device,first,10000L);
+                assertTrue("Alert option did not toggle",option!=null&&option.isChecked()!=original);
+                click(device,"BATAL");
+                click(device,"PILIH JENIS ALERT");
+                option=waitForText(device,first,10000L);
+                assertTrue("Canceled alert change leaked into active settings",option!=null&&option.isChecked()==original);
+                click(device,"BATAL");
+                android.util.Log.i("SettingsUiAudit","Alert type cancel rollback verified");
+
+    }
+
+    @Test public void landscapeNotificationSettingsAudit() throws Exception {
+        UiDevice device=device();
+        launchApp(device,false);
+        openNotificationPage(device);
+        android.util.Log.i("SettingsUiAudit","BEGIN auditCooldownAndQuietSettings");
+                auditCooldownAndQuietSettings(device);
+        android.util.Log.i("SettingsUiAudit","BEGIN auditNotificationHistory");
+                auditNotificationHistory(device);
+        android.util.Log.i("SettingsUiAudit","BEGIN auditVoiceChoices");
+                auditVoiceChoices(device);
+        android.util.Log.i("SettingsUiAudit","BEGIN auditSessionSettingsCancel");
+                auditSessionSettingsCancel(device);
+        android.util.Log.i("SettingsUiAudit","BEGIN auditBatterySettings");
+                auditBatterySettings(device);
+        android.util.Log.i("SettingsUiAudit","BEGIN auditMonitoringLog");
+                auditMonitoringLog(device);
+        android.util.Log.i("SettingsUiAudit","BEGIN auditDialog");
+                auditDialog(device,"RIWAYAT SUARA","Riwayat Suara (50 terakhir)","TUTUP");
+    }
+
     @Test
     public void allSixPagesRenderInCompactLandscape() throws Exception {
         UiDevice device=device();
@@ -646,30 +689,7 @@ public final class SixPageUiTest {
             if (page.equals("SIGNAL CENTER")) {
                 auditRiskEvidence(device, debug, orientation);
             }
-            if (exerciseControls && orientation.equals("landscape") && page.equals("NOTIFICATIONS")) {
-                auditDialog(device,"PILIH JENIS ALERT","Jenis alert aktif","BATAL");
-                click(device,"PILIH JENIS ALERT");
-                String first=com.xauusdpro99.data.alert.MarketAlertEngine.Type.values()[0].name();
-                UiObject2 option=waitForText(device,first,10000L);
-                assertTrue("Alert option missing",option!=null);
-                boolean original=option.isChecked();
-                option.click();
-                option=waitForText(device,first,10000L);
-                assertTrue("Alert option did not toggle",option!=null&&option.isChecked()!=original);
-                click(device,"BATAL");
-                click(device,"PILIH JENIS ALERT");
-                option=waitForText(device,first,10000L);
-                assertTrue("Canceled alert change leaked into active settings",option!=null&&option.isChecked()==original);
-                click(device,"BATAL");
-                android.util.Log.i("SettingsUiAudit","Alert type cancel rollback verified");
-                auditCooldownAndQuietSettings(device);
-                auditNotificationHistory(device);
-                auditVoiceChoices(device);
-                auditSessionSettingsCancel(device);
-                auditBatterySettings(device);
-                auditMonitoringLog(device);
-                auditDialog(device,"RIWAYAT SUARA","Riwayat Suara (50 terakhir)","TUTUP");
-            }
+
         }
     }
 

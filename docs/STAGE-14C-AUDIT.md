@@ -528,3 +528,6 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Gate 6 — publication decision isolation (2026-12-03 WIB)
 - Android Build 47000202112 job 143890424173 reports successful unit-test/build step and artifact upload; individual XML not inspected.
 - Extract existing publication decision unchanged and test every score 0–100 for both directions with aggregate hard gate true/false. No market fixtures or production feed changes. Individual gate isolation and duplicate/new setup integration remain open. W1 remains STALE by policy; actual positive publication is not established. CI pending.
+
+## 2026-12-03 — landscape timeout isolation
+Run 47006969799 / job 143914594778: build and unit tests succeeded; framework and Stage 0 passed. Stage 1 allSixPagesRenderInLandscape hit exact 600s timeout after all six screenshots existed (artifact 15671704577). Source shows extensive notification settings assertions after final screenshot. Split these unchanged assertions into two independently orchestrated methods with readiness checks and progress logs. Keep 600s per method and all existing assertions; no production changes. Exact blocked suboperation not proven without artifact logcat inspection. CI pending.
