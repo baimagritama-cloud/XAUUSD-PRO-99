@@ -627,3 +627,7 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 
 ## Gate 4 — connection ownership and reconnect freshness
 2026-12-03 WIB. Code audit: connect lacked started guard; previous reception timestamp could label new subscription LIVE; obsolete hub callbacks lacked identity check. Add started guard, detach/stop prior hub, reset reception timestamp, ignore obsolete callbacks and mark reconnecting before forced stop. No SignalR or monitoring removal. CI pending; actual network interruption and concurrent callback races remain unverified. No manual rerun of passed fixture tests.
+
+
+## Gate 4 actual network interruption
+2026-12-04 WIB. Prior build 47154719192 and UI 47154719174 SUCCESS; last stage 00:11:48 WIB, capacity 2111/3600. Service onLost did not persist STALE; guard offline LIVE and tick callback, persist STALE. Add stage8 actual emulator wifi/data interruption, require real live baseline, no default network, offline non-LIVE, same service start, restored network and new tick. Restore radios in finally. No fake data or service stop. CI pending; duplicate connection count and signal gate not independently asserted. Market availability may block baseline.

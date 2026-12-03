@@ -202,6 +202,42 @@ public final class SixPageUiTest {
                 .getString("connection_status", "").isEmpty());
     }
 
+    @Test
+    public void actualNetworkLossAndRecovery() throws Exception {
+        UiDevice device=device();
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences runtime=context.getSharedPreferences("monitoring_runtime",Context.MODE_PRIVATE);
+        android.net.ConnectivityManager cm=(android.net.ConnectivityManager)context.getSystemService(Context.CONNECTIVITY_SERVICE);
+        launchApp(device,false);
+        MarketMonitoringService.start(context);
+        long deadline=android.os.SystemClock.elapsedRealtime()+90000;
+        while(android.os.SystemClock.elapsedRealtime()<deadline && (!runtime.getBoolean("service_running",false)||!"LIVE".equals(runtime.getString("connection_status",""))||System.currentTimeMillis()-Long.parseLong(runtime.getString("last_tick_at","0"))>15000)) Thread.sleep(500);
+        assertTrue("Actual live baseline unavailable", "LIVE".equals(runtime.getString("connection_status","")) && System.currentTimeMillis()-Long.parseLong(runtime.getString("last_tick_at","0"))<=15000);
+        long serviceStart=runtime.getLong("service_started_at",0);
+        assertTrue("Service not running",serviceStart>0&&runtime.getBoolean("service_running",false));
+        try {
+            device.executeShellCommand("svc wifi disable");
+            device.executeShellCommand("svc data disable");
+            deadline=android.os.SystemClock.elapsedRealtime()+45000;
+            while(android.os.SystemClock.elapsedRealtime()<deadline && (cm.getActiveNetwork()!=null||"LIVE".equals(runtime.getString("connection_status","")))) Thread.sleep(500);
+            assertTrue("Actual default network still available",cm.getActiveNetwork()==null);
+            assertTrue("Offline status remains LIVE",!"LIVE".equals(runtime.getString("connection_status","")));
+            Thread.sleep(16000);
+            assertTrue("Offline status returned LIVE",!"LIVE".equals(runtime.getString("connection_status","")));
+            assertTrue("Service stopped offline",runtime.getBoolean("service_running",false)&&serviceStart==runtime.getLong("service_started_at",0));
+            android.util.Log.i("NetworkRecoveryAudit","ACTUAL_NETWORK_LOST_VERIFIED");
+        } finally {
+            device.executeShellCommand("svc wifi enable");
+            device.executeShellCommand("svc data enable");
+        }
+        long restored=System.currentTimeMillis();
+        deadline=android.os.SystemClock.elapsedRealtime()+120000;
+        while(android.os.SystemClock.elapsedRealtime()<deadline && (cm.getActiveNetwork()==null||!"LIVE".equals(runtime.getString("connection_status",""))||Long.parseLong(runtime.getString("last_tick_at","0"))<restored)) Thread.sleep(500);
+        assertTrue("Network recovery or fresh tick unavailable",cm.getActiveNetwork()!=null&&"LIVE".equals(runtime.getString("connection_status",""))&&Long.parseLong(runtime.getString("last_tick_at","0"))>=restored);
+        assertTrue("Service restarted during recovery",runtime.getBoolean("service_running",false)&&serviceStart==runtime.getLong("service_started_at",0));
+        android.util.Log.i("NetworkRecoveryAudit","ACTUAL_NETWORK_RECOVERY_VERIFIED");
+    }
+
     // Isolated chart layout fixture; never injected into market feed or trading engine.
     private static void verifyCompactChartRendering(){
         InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{

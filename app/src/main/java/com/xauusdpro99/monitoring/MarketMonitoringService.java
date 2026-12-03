@@ -190,6 +190,7 @@ public final class MarketMonitoringService extends Service
                 }
                 @Override public void onLost(Network n){
                     networkAvailable=false;connection=BiquoteConnectionEngine.Status.STALE;
+                    write("connection_status","STALE");
                     log("NETWORK LOST — menunggu jaringan; quote tidak dianggap LIVE");
                     updateNotification("JARINGAN TERPUTUS — menunggu koneksi kembali");
                 }
@@ -212,10 +213,12 @@ public final class MarketMonitoringService extends Service
         }
     }
     @Override public void onStatus(BiquoteConnectionEngine.Status s,String detail){
+        if(!networkAvailable && s==BiquoteConnectionEngine.Status.LIVE) s=BiquoteConnectionEngine.Status.STALE;
         connection=s;write("connection_status",s.name());log("CONNECTION "+s+": "+detail);
         updateNotification("Service RUNNING | BiQuote "+s+" | "+(networkAvailable?"Network tersedia":"Network terputus"));
     }
     @Override public void onTick(BiquoteTick tick,long received,Long sourceTime){
+        if(!networkAvailable)return;
         latestTick=tick;latestTickAt=received;
         marketObservation=tick!=null&&tick.isValidFor("XAUUSD")?new MarketObservation(tick,received):null;
         boolean valid=tick!=null&&tick.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(tick.stale)

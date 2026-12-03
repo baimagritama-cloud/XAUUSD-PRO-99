@@ -399,4 +399,11 @@ fi
 adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage7-repeat-logcat.txt
 grep -F 'VOICE_REPEAT_SESSION_VERIFIED:' artifacts/diagnostics/stage7-repeat-logcat.txt
 echo "STAGE 7 REPEAT SESSION PASSED"
+wait_for_stable_framework stage8-network
+start_live_evidence_capture stage8-network
+run_orchestrated stage8-network actualNetworkLossAndRecovery
+stop_live_evidence_capture
+adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage8-network-logcat.txt
+grep -F 'ACTUAL_NETWORK_LOST_VERIFIED' artifacts/diagnostics/stage8-network-logcat.txt
+grep -F 'ACTUAL_NETWORK_RECOVERY_VERIFIED' artifacts/diagnostics/stage8-network-logcat.txt
 echo "ALL INSTRUMENTATION STAGES PASSED; history capacity acceptance is reported separately."
