@@ -27,6 +27,14 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  public boolean applySavedVoiceSelection(){if(!isReady()||tts==null)return false;Voice saved=findSavedVoice();if(saved==null)return false;if(!saved.equals(tts.getVoice())&&tts.setVoice(saved)!=TextToSpeech.SUCCESS)return false;Voice active=tts.getVoice();return active!=null&&saved.getName().equals(active.getName())&&saved.getLocale().equals(active.getLocale());}
  public List<String> getVoiceNames(){List<String>x=new ArrayList<>();for(Voice v:available)x.add(v.getName()+" ("+v.getLocale().toLanguageTag()+")");return x;}
  public boolean selectVoice(int index){if(!ready||tts==null||index<0||index>=available.size()){android.util.Log.w("VoiceEngine","Voice selection rejected: engine not ready or invalid index="+index);return false;}Voice v=available.get(index);if(!isIndonesian(v.getLocale())){update("Pilih suara Bahasa Indonesia (id).");return false;}int result=tts.setVoice(v);if(result!=TextToSpeech.SUCCESS){android.util.Log.w("VoiceEngine","Voice selection rejected by TTS: "+v.getName()+" result="+result);update("Tidak dapat memilih suara "+v.getName());return false;}Voice active=tts.getVoice();if(active==null||!v.getName().equals(active.getName())||!v.getLocale().equals(active.getLocale())){android.util.Log.w("VoiceEngine","Voice selection not confirmed by TTS: "+v.getName());update("Mesin TTS belum mengonfirmasi suara pilihan.");return false;}voicePreferences().edit().putString("selected_voice_name",v.getName()).putString("selected_voice_locale",v.getLocale().toLanguageTag()).apply();update("Suara dipilih: "+v.getName()+" ("+v.getLocale().toLanguageTag()+"); gender berdasarkan metadata belum membuktikan suara aktual");logVoiceSelection();return true;}
+ private volatile int acceptedBellCount, completedPassCount;
+ private volatile long lastRepeatDelayMs;
+ public int getAcceptedBellCount(){return acceptedBellCount;}
+ public int getCompletedPassCount(){return completedPassCount;}
+ public long getLastRepeatDelayMs(){return lastRepeatDelayMs;}
+ private volatile int acceptedPassCount;
+ public int getAcceptedPassCount(){return acceptedPassCount;}
+ public String getStatus(){return status;}
  public String getActiveVoiceName(){Voice v=tts==null?null:tts.getVoice();return v==null?"":v.getName();}
  public String getActiveVoiceLocale(){Voice v=tts==null?null:tts.getVoice();return v==null?"":v.getLocale().toLanguageTag();}
  public boolean isReady(){return ready&&!closed; }

@@ -575,3 +575,8 @@ Run 47017269070 completed successfully, history 2108/3600; individual Gate 6 XML
 ## Gate 7 regression — active service voice selection (2026-12-03 19:10 WIB)
 - Build 47091061229 SUCCESS, job 144199810625, artifacts 15711575371 and 15710624532. UI 47091061242 FAILURE, job 144199810315, artifact 15711063918 (22301447 bytes). Stages 0–4, 6, 7 selection and cold restart passed; 18 screenshots captured; history 2109/3600 deficit1491 CAPACITY_NOT_MET.
 - 18:22:21 WIB failure SixPageUiTest.activeMonitoringAdoptsVoiceSelection line 1017: expected selected_voice_name=id, actual empty. Failure precedes service acknowledgement assertions; exact TTS rejection versus UI click delivery not established from available log. Source shows dialog closes even when selectVoice fails and test treats click as successful persistence. Make selection outcome explicit, verify actual active voice before saving, log failure and notify user; bounded UI retry requires persisted name AND locale before proceeding, retains service acknowledgement and unchanged start assertions. No weakened acceptance or feed changes. CI pending; ZIP contents not inspected.
+
+
+## Voice regression — restore omitted diagnostics (Kamis, 3 Desember 2026, WIB)
+- Build 47103252259 job 144242211377 failed at 19:12:22 WIB and UI 47103252239 job 144242211327 failed at 19:12:27 WIB: compileDebugJavaWithJavac missing completedPassCount, lastRepeatDelayMs, acceptedBellCount, acceptedPassCount.
+- Comparison with 97a427b confirms the selectVoice replacement inadvertently removed adjacent diagnostic fields and public getters including getStatus. Restore exact previous block, retain selection verification and all existing assertions. CI pending; original active-service voice regression remains open.
