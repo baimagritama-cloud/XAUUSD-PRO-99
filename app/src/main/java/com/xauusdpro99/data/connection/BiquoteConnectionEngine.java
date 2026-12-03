@@ -61,16 +61,23 @@ public final class BiquoteConnectionEngine {
     }
 
     public synchronized void connect() {
-        if (closed.get() || !connecting.compareAndSet(false, true)) return;
+        if (closed.get() || started.get() || !connecting.compareAndSet(false, true)) return;
         setStatus(Status.RECONNECTING, "Menghubungkan ke BiQuote SignalR…");
         io.execute(() -> {
             try {
                 HubConnection connection = HubConnectionBuilder.create(HUB_URL).build();
-                connection.on("ReceiveTick", (BiquoteTick tick) -> acceptTick(tick), BiquoteTick.class);
+                connection.on("ReceiveTick", (BiquoteTick tick) -> {
+                    if (!closed.get() && hub == connection) acceptTick(tick);
+                }, BiquoteTick.class);
                 connection.onClosed(error -> {
+                    if (closed.get() || hub != connection) return;
                     started.set(false);
                     if (!closed.get()) scheduleReconnect("Hub ditutup: " + messageOf(error));
                 });
+                HubConnection previous = hub;
+                hub = null;
+                if (previous != null) try { previous.stop().blockingAwait(); } catch (Throwable ignored) { }
+                lastReceiveAtMs = 0;
                 hub = connection;
                 connection.start().blockingAwait();
                 connection.send("Subscribe", (Object) new String[]{SYMBOL});
@@ -78,7 +85,7 @@ public final class BiquoteConnectionEngine {
                 connecting.set(false);
                 nextBackoffMs = INITIAL_BACKOFF_MS;
                 log("SignalR connected; Subscribe([XAUUSD]) terkirim.");
-                setStatus(lastReceiveAtMs == 0 ? Status.STALE : Status.LIVE,
+                if (lastReceiveAtMs == 0) setStatus(Status.STALE,
                         "Terhubung; menunggu ReceiveTick XAUUSD.");
             } catch (Throwable error) {
                 connecting.set(false);
@@ -139,6 +146,7 @@ public final class BiquoteConnectionEngine {
     }
 
     private void acceptTick(BiquoteTick tick) {
+        if (closed.get()) return;
         if (tick == null || !tick.isValidFor(SYMBOL)) {
             setStatus(Status.ERROR, "Payload tick tidak valid atau simbol bukan XAUUSD.");
             log("Payload ReceiveTick ditolak: null/field harga tidak valid/simbol salah.");
@@ -205,6 +213,9 @@ public final class BiquoteConnectionEngine {
         io.execute(()->{
             HubConnection current=hub;
             started.set(false);
+            hub=null;
+            lastReceiveAtMs=0;
+            setStatus(Status.RECONNECTING, "Memulihkan koneksi BiQuote.");
             if(current!=null)try{current.stop().blockingAwait();}catch(Throwable ignored){}
             hub=null;
             connecting.set(false);

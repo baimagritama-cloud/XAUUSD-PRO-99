@@ -623,3 +623,7 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 
 ## Priority 1 — actual M15 candidate byte audit
 2026-12-03 WIB. Continuity comparator run 47147709531 job 144400235622 passed 3/3 at 23:12:02 WIB. Local original gzip independently parsed: SHA256 07046e89ebd664c1db1c48d09a664fe2abebb749de03a3d85c865d191ae29dd0; 21092 rows, UTC 2026-01-01 23:00 to 2026-11-22 23:45, zero duplicates, misalignment, nonascending timestamps, invalid bid/ask OHLC or crossed fields; 230 gaps. Compared timestamp boundary with recorded BiQuote run 47139075324 first 2026-12-01 13:15 UTC: 821 intervening 15-minute slots, not confirmed missing market candles. No raw reference reparse, calendar classification, rights or production approval. No raw data redistribution.
+
+
+## Gate 4 — connection ownership and reconnect freshness
+2026-12-03 WIB. Code audit: connect lacked started guard; previous reception timestamp could label new subscription LIVE; obsolete hub callbacks lacked identity check. Add started guard, detach/stop prior hub, reset reception timestamp, ignore obsolete callbacks and mark reconnecting before forced stop. No SignalR or monitoring removal. CI pending; actual network interruption and concurrent callback races remain unverified. No manual rerun of passed fixture tests.
