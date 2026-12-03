@@ -1,0 +1,92 @@
+package com.xauusdpro99.data.signal;
+import org.junit.Test;
+import static org.junit.Assert.*;
+import java.util.*;
+import java.lang.reflect.Constructor;
+import com.xauusdpro99.data.candle.*;
+import com.xauusdpro99.data.indicator.IndicatorEngine;
+import com.xauusdpro99.data.pattern.CandlePatternEngine;
+import com.xauusdpro99.data.structure.*;
+import static com.xauusdpro99.data.signal.SignalScoringEngine.Direction.*;
+import static com.xauusdpro99.data.signal.SignalScoringEngine.Status.WAIT;
+import static com.xauusdpro99.data.signal.SignalScoringEngine.Status.NO_TRADE;
+
+/** Isolated module-output fixtures only. Never market data or live-feed acceptance. */
+public class SignalPublicationIntegrationTest {
+ private static final long NOW=1800000000000L;
+ private static <T> T make(Class<T> type,Object... args) throws Exception {
+  Constructor<?>[] cs=type.getDeclaredConstructors();
+  for(Constructor<?> c:cs) if(c.getParameterCount()==args.length && !c.isSynthetic()){
+   c.setAccessible(true);return type.cast(c.newInstance(args));
+  }
+  throw new AssertionError("Fixture constructor changed: "+type);
+ }
+ private static SignalScoringEngine.Input input(boolean buy,String fault,long timestamp) throws Exception {
+  Map<CandleTimeframe,CandleEngine.Snapshot> candles=new EnumMap<>(CandleTimeframe.class);
+  Map<CandleTimeframe,IndicatorEngine.Result> indicators=new EnumMap<>(CandleTimeframe.class);
+  Map<CandleTimeframe,MarketStructureEngine.Result> structures=new EnumMap<>(CandleTimeframe.class);
+  Map<CandleTimeframe,SupplyDemandEngine.Result> zones=new EnumMap<>(CandleTimeframe.class);
+  Map<CandleTimeframe,List<CandlePatternEngine.Pattern>> patterns=new EnumMap<>(CandleTimeframe.class);
+  IndicatorEngine.Bias bias=buy?IndicatorEngine.Bias.BULLISH:IndicatorEngine.Bias.BEARISH;
+  for(CandleTimeframe tf:CandleTimeframe.values()){
+   long end=NOW-NOW%tf.durationMs;
+   List<Candle> bars=new ArrayList<>();
+   for(int j=0;j<220;j++){
+    double p=2000+(buy?1:-1)*(j-219)*.1;
+    bars.add(new Candle("XAUUSD",tf,end-(220L-j)*tf.durationMs,p-.02,p+.2,p-.2,p,0,0,false,"unit fixture",NOW));
+   }
+   CandleEngine.Snapshot snap=make(CandleEngine.Snapshot.class,tf,bars,null,CandleEngine.DataKind.NATIVE,CandleEngine.SourceStatus.LIVE,"unit fixture",NOW,end-tf.durationMs,0,0);
+   candles.put(tf,snap);
+   indicators.put(tf,make(IndicatorEngine.Result.class,tf.name(),IndicatorEngine.Validity.LIVE,"fixture",NOW,220,
+    buy?70d:30d,buy?101d:99d,30d,buy?30d:10d,buy?10d:30d,
+    2000d,2000d,2000d,2000d,2000d,2000d,2000d,2000d,2000d,
+    1d,1d,1d,2000d,2001d,2002d,2003d,1999d,1998d,1997d,
+    Collections.emptyList(),Collections.emptyList(),bias,bias,IndicatorEngine.Strength.STRONG,IndicatorEngine.Volatility.NORMAL));
+   structures.put(tf,make(MarketStructureEngine.Result.class,tf.name(),Collections.emptyList(),Collections.emptyList(),
+    fault.equals("structure")?MarketStructureEngine.Trend.UNKNOWN:buy?MarketStructureEngine.Trend.BULLISH:MarketStructureEngine.Trend.BEARISH,null,null,220,NOW,"VALID fixture"));
+   List<SupplyDemandEngine.Zone> zz=new ArrayList<>();
+   if(!fault.equals("location"))zz.add(make(SupplyDemandEngine.Zone.class,"loc",tf.name(),buy?SupplyDemandEngine.ZoneType.DEMAND:SupplyDemandEngine.ZoneType.SUPPLY,2001d,1999d,NOW,0,SupplyDemandEngine.ZoneStatus.FRESH,0d,NOW,"fixture"));
+   if(!fault.equals("risk"))zz.add(make(SupplyDemandEngine.Zone.class,"target",tf.name(),buy?SupplyDemandEngine.ZoneType.SUPPLY:SupplyDemandEngine.ZoneType.DEMAND,buy?2011d:1990d,buy?2010d:1989d,NOW,0,SupplyDemandEngine.ZoneStatus.FRESH,10d,NOW,"fixture"));
+   zones.put(tf,make(SupplyDemandEngine.Result.class,tf.name(),zz,Collections.emptyList(),NOW,"VALID fixture"));
+  }
+  Class<?> metrics=Class.forName(CandlePatternEngine.class.getName()+"$Metrics");
+  Object m=make(metrics,1d,.5d,.5d,2d,.5d,1d,2d,.5d);
+  if(!fault.equals("pattern"))patterns.put(CandleTimeframe.M1,Collections.singletonList(make(CandlePatternEngine.Pattern.class,"fixture",buy?CandlePatternEngine.Direction.BULLISH:CandlePatternEngine.Direction.BEARISH,"M1",2000d,timestamp,"zone",100,fault.equals("entry")?CandlePatternEngine.Status.LOCATION_CONFIRMED:CandlePatternEngine.Status.ENTRY_CONFIRMED,"fixture",2001d,1999d,m)));
+  if(fault.equals("candle"))candles.remove(CandleTimeframe.W1);
+  if(fault.equals("indicator"))indicators.remove(CandleTimeframe.W1);
+  if(fault.equals("structureMissing"))structures.remove(CandleTimeframe.H8);
+  if(fault.equals("zoneMissing"))zones.remove(CandleTimeframe.H8);
+  return new SignalScoringEngine.Input(candles,indicators,structures,zones,patterns,!fault.equals("connection"),!fault.equals("quote"),NOW-(fault.equals("age")?15001:0),NOW,2000d, fault.equals("spread")?2001d:2000.2,.2,.8);
+ }
+ @Test public void positivePublicationDuplicateAndNewSetup() throws Exception {
+  for(boolean buy:new boolean[]{true,false}){
+   SignalScoringEngine e=new SignalScoringEngine();
+   SignalScoringEngine.Direction d=buy?BUY:SELL;
+   SignalScoringEngine.Input in=input(buy,"",NOW-120000);
+   SignalScoringEngine.Result first=e.evaluateDirection(in,d);
+   assertEquals(first.rejectedReasons.toString(),100,first.totalScore);
+   assertEquals(first.rejectedReasons.toString(),buy?SignalScoringEngine.Status.BUY:SignalScoringEngine.Status.SELL,first.status);
+   SignalScoringEngine.Result duplicate=e.evaluateDirection(in,d);
+   assertEquals(WAIT,duplicate.status);
+   assertEquals(100,duplicate.totalScore);
+   assertTrue(duplicate.rejectedReasons.stream().anyMatch(x->x.contains("duplikat")));
+   SignalScoringEngine.Result next=e.evaluateDirection(input(buy,"",NOW-60000),d);
+   assertNotEquals(first.setupKey,next.setupKey);
+   assertEquals(first.status,next.status);
+  }
+ }
+ @Test public void eachGateBlocksAndDoesNotConsumeSetup() throws Exception {
+  String[] faults={"candle","indicator","structureMissing","zoneMissing","connection","quote","age","spread","pattern","location","structure","risk","entry"};
+  String[] reasons={"W1: candle","W1: indikator","H8: struktur","H8: Supply/Demand","Tick/koneksi","Tick/koneksi","Tick/koneksi","Spread tidak layak","Pola kosong","Lokasi Supply/Demand","Struktur utama/setup","SL/TP tidak valid","Menunggu konfirmasi"};
+  for(boolean buy:new boolean[]{true,false})for(int j=0;j<faults.length;j++){
+   SignalScoringEngine e=new SignalScoringEngine();
+   SignalScoringEngine.Direction d=buy?BUY:SELL;
+   SignalScoringEngine.Result blocked=e.evaluateDirection(input(buy,faults[j],NOW-120000),d);
+   assertTrue(faults[j],blocked.status==WAIT||blocked.status==NO_TRADE);
+   final String reason=reasons[j];
+   assertTrue(faults[j]+blocked.rejectedReasons,blocked.rejectedReasons.stream().anyMatch(x->x.startsWith(reason)));
+   if(Arrays.asList("candle","indicator","structureMissing","zoneMissing","connection","quote","age","spread","risk","entry").contains(faults[j]))assertTrue(faults[j],blocked.totalScore>=85);
+   assertEquals(buy?SignalScoringEngine.Status.BUY:SignalScoringEngine.Status.SELL,e.evaluateDirection(input(buy,"",NOW-120000),d).status);
+  }
+ }
+}
