@@ -605,3 +605,7 @@ Run 47017269070 completed successfully, history 2108/3600; individual Gate 6 XML
 ## Voice cold-save regression — Kamis, 3 Desember 2026, 21:24:56 WIB
 - UI 47121182177 job 144305314566 failed saveVoiceForColdRestart line 865; stage1 all 18 screenshots and stages2–4,6,7 passed. History 2113/3600. Artifact 15732562751 inspected: cold-save XML is launcher after teardown; logcat WindowLeaked at MainActivity.showVoiceChoices 14:24:56.064 UTC. No proof whether leak preceded assertion or resulted from teardown; exact missed tap mechanism unresolved.
 - Production dialog now owned and dismissed on destroy, explicit row callback logs, dismiss only after successful selection. VoiceEngine commits preference synchronously and checks result. Cold-save test no longer rewrites selected preferences; requires dialog dismissal and retains restart assertions. No trading or monitoring changes. CI pending.
+
+
+## 2026-12-03 — Priority 1 M15 candidate coverage
+User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage probe for Nov 16–23 overlap and two subsequent windows; validates closed OHLC and UTC alignment, reports counts and response hashes only. No raw redistribution, no production approval. Exact OHLC comparison and rights remain open. No emulator rerun requested.

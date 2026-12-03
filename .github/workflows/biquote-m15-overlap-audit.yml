@@ -1,0 +1,55 @@
+name: BiQuote M15 overlap audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/biquote-m15-overlap-audit.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Audit closed M15 coverage
+        run: |
+          mkdir -p evidence
+          python3 - <<'PY'
+          import datetime as dt, urllib.request, urllib.parse, json, hashlib, math
+          results=[]
+          for start,end in [('2026-11-16','2026-11-23'),('2026-11-23','2026-11-30'),('2026-11-30','2026-12-04')]:
+              result=dict(start=start,end=end)
+              try:
+                  a=dt.datetime.fromisoformat(start).replace(tzinfo=dt.timezone.utc)
+                  b=dt.datetime.fromisoformat(end).replace(tzinfo=dt.timezone.utc)
+                  url='https://biquote.io/api/XAUUSD/ohlc?'+urllib.parse.urlencode(dict(interval='15m',limit=1000,**{'from':start+'T00:00:00Z','to':end+'T00:00:00Z'}))
+                  with urllib.request.urlopen(url,timeout=30) as response:
+                      raw=response.read()
+                  data=json.loads(raw)
+                  if data['symbol']!='XAUUSD' or data['interval']!='15m': raise ValueError('Wrong instrument or interval')
+                  seen=set()
+                  outside=0
+                  for row in data['bars']:
+                      if row.get('isOpen') is not False: continue
+                      t=dt.datetime.fromisoformat(row['openTime'].replace('Z','+00:00'))
+                      if not a<=t<b:
+                          outside+=1
+                          continue
+                      if t.utcoffset()!=dt.timedelta(0) or t.microsecond or int(t.timestamp())%900 or t in seen: raise ValueError('Invalid timestamp')
+                      o,h,l,c=[float(row[k]) for k in ('open','high','low','close')]
+                      if not all(math.isfinite(v) and v>0 for v in (o,h,l,c)) or not l<=min(o,c)<=max(o,c)<=h: raise ValueError('Invalid OHLC')
+                      seen.add(t)
+                  result.update(count=len(seen),outside=outside,first=min(seen).isoformat() if seen else None,last=max(seen).isoformat() if seen else None,response_sha256=hashlib.sha256(raw).hexdigest(),status='AVAILABLE' if seen else 'EMPTY')
+              except Exception as e:
+                  result.update(status='ERROR',error=str(e))
+              results.append(result)
+              print(json.dumps(result),flush=True)
+          with open('evidence/m15-coverage.json','w') as f: json.dump(dict(results=results,production_approved=False,raw_export=False),f,indent=2)
+          if results[0]['status']!='AVAILABLE': raise SystemExit('Overlap reference unavailable')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: biquote-m15-coverage
+          path: evidence/
+          if-no-files-found: error
