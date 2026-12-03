@@ -74,6 +74,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private BiquoteConnectionEngine engine;
     private MultiTimeframeEngine candleEngine;
     private VoiceEngine voiceEngine;
+    private AlertDialog voiceChoicesDialog;
     private NotificationCenter notificationCenter;
     private final NotificationPolicy notificationPolicy = new NotificationPolicy();
     private SharedPreferences notificationPrefs;
@@ -736,7 +737,25 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     }
     private void requestNotificationPermission(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},1101);}
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==1101){boolean ok=results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED;Toast.makeText(this,ok?"Izin notifikasi diberikan":"Izin ditolak; riwayat tetap tersimpan di aplikasi",Toast.LENGTH_LONG).show();}}
-    private void showVoiceChoices(){List<String>x=voiceEngine==null?new ArrayList<>():voiceEngine.getVoiceNames();if(x.isEmpty()){new AlertDialog.Builder(this).setTitle("Pilih suara perangkat").setMessage("Daftar suara TTS belum tersedia").setPositiveButton("TUTUP",null).show();return;}new AlertDialog.Builder(this).setTitle("Pilih suara perangkat").setItems(x.toArray(new String[0]),(d,w)->{if(!voiceEngine.selectVoice(w))Toast.makeText(this,"Suara belum berhasil diterapkan. Silakan pilih kembali.",Toast.LENGTH_LONG).show();}).setNegativeButton("TUTUP",null).show();}
+    private void showVoiceChoices(){
+        if(isFinishing()||isDestroyed())return;
+        if(voiceChoicesDialog!=null&&voiceChoicesDialog.isShowing())return;
+        List<String> x=voiceEngine==null?new ArrayList<>():voiceEngine.getVoiceNames();
+        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle("Pilih suara perangkat").setNegativeButton("TUTUP",null);
+        if(x.isEmpty())builder.setMessage("Daftar suara TTS belum tersedia");
+        else builder.setItems(x.toArray(new String[0]),null);
+        AlertDialog dialog=builder.create();
+        voiceChoicesDialog=dialog;
+        dialog.setOnDismissListener(d->{if(voiceChoicesDialog==dialog)voiceChoicesDialog=null;});
+        dialog.show();
+        if(!x.isEmpty())dialog.getListView().setOnItemClickListener((parent,view,position,id)->{
+            android.util.Log.i("VoiceSelectionUi","VOICE_ROW_CLICK position="+position+" label="+x.get(position));
+            boolean saved=voiceEngine!=null&&voiceEngine.selectVoice(position);
+            android.util.Log.i("VoiceSelectionUi","VOICE_ROW_RESULT saved="+saved);
+            if(saved)dialog.dismiss();
+            else Toast.makeText(this,"Suara belum berhasil diterapkan. Silakan pilih kembali.",Toast.LENGTH_LONG).show();
+        });
+    }
     private void showAlertTypes(){MarketAlertEngine.Type[] a=MarketAlertEngine.Type.values();String[] names=new String[a.length];boolean[] checked=new boolean[a.length];for(int i=0;i<a.length;i++){names[i]=a[i].name();checked[i]=enabledAlertTypes.contains(names[i]);}
         new AlertDialog.Builder(this).setTitle("Jenis alert aktif").setMultiChoiceItems(names,checked,(d,w,on)->{checked[w]=on;}).setPositiveButton("SIMPAN",(d,w)->{enabledAlertTypes.clear();for(int i=0;i<names.length;i++)if(checked[i])enabledAlertTypes.add(names[i]);saveNotificationSettings();}).setNegativeButton("BATAL",null).show();}
     private void showCooldownDialog(Button b){EditText input=new EditText(this);input.setInputType(2);input.setText(Integer.toString(cooldownMinutes));new AlertDialog.Builder(this).setTitle("Cooldown (menit, 0–1440)").setView(input).setPositiveButton("SIMPAN",(d,w)->{try{cooldownMinutes=Math.max(0,Math.min(1440,Integer.parseInt(input.getText().toString())));saveNotificationSettings();b.setText("COOLDOWN: "+cooldownMinutes+" MENIT");}catch(NumberFormatException e){Toast.makeText(this,"Cooldown tidak valid",Toast.LENGTH_SHORT).show();}}).setNegativeButton("BATAL",null).show();}
@@ -895,6 +914,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     }
 
     @Override protected void onDestroy() {
+        if(voiceChoicesDialog!=null){voiceChoicesDialog.dismiss();voiceChoicesDialog=null;}
         if (engine != null) engine.disconnect();
         if (candleEngine != null) candleEngine.close();
         if (voiceEngine != null) voiceEngine.shutdown();

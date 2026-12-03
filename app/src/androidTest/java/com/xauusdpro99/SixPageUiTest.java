@@ -848,7 +848,7 @@ public final class SixPageUiTest {
             if(list!=null){
                 for(int i=0;i<30;i++){
                     UiObject2 candidate=device.findObject(By.text(java.util.regex.Pattern.compile(".*\\((?:id|in|ind)(?:-[^)]*)?\\)$")));
-                    if(candidate!=null){label=candidate.getText();candidate.click();break;}
+                    if(candidate!=null){label=candidate.getText();android.util.Log.i("SettingsUiAudit","VOICE_COLD_ROW "+label+" bounds="+candidate.getVisibleBounds());candidate.click();break;}
                     if(!list.scroll(androidx.test.uiautomator.Direction.DOWN,0.8f))break;
                 }
             }
@@ -864,7 +864,7 @@ public final class SixPageUiTest {
         while((!name.equals(prefs.getString("selected_voice_name",""))||!locale.equals(prefs.getString("selected_voice_locale","")))&&android.os.SystemClock.elapsedRealtime()<until)Thread.sleep(100);
         org.junit.Assert.assertEquals(name,prefs.getString("selected_voice_name",""));
         org.junit.Assert.assertEquals(locale,prefs.getString("selected_voice_locale",""));
-        assertTrue("Voice preferences disk flush failed",prefs.edit().putString("selected_voice_name",name).putString("selected_voice_locale",locale).commit());
+        assertTrue("Voice dialog still open after selection",device.wait(Until.gone(By.text("Pilih suara perangkat")),5000L));
         evidence.setProperty("name",name);evidence.setProperty("locale",locale);
         evidence.setProperty("pid",Integer.toString(android.os.Process.myPid()));
         try(java.io.FileOutputStream out=new java.io.FileOutputStream(new File(context.getFilesDir(),"voice-restart-audit.properties"))){evidence.store(out,"CI voice restart evidence");out.getFD().sync();}
