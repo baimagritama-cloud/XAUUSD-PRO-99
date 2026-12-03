@@ -537,3 +537,7 @@ Run 47010049095 succeeded after isolation; 18 screenshots and all instrumentatio
 
 ## 2026-12-03 — Gate 7 first corrections
 Run 47017269070 completed successfully, history 2108/3600; individual Gate 6 XML not previously exported. Add XML artifact to Android Build. Fix directional scenario destinations, remove zone-touch-only retest classification, reject invalid structure/zone events and nonfinite/wrong-side TP levels. Add TP regression test; journey fixture coverage and full risk acceptance remain open. CI pending.
+
+## 2026-12-03 WIB — Gate 7 quote and setup binding
+- Build 47023709654 job 143971390305 completed successfully, including individual XML upload. Gate 6 source contains both directions and 13 gate fault variants per direction.
+- Commit 8e29df5e binds EntryRiskEngine pattern selection to exact published setupKey and validates supplied spread against executable ask minus bid (absolute tolerance 1e-8; zero spread permitted consistently with scoring). Commit d58ad85a adds isolated spread regression assertions. CI pending; setup mismatch integration, positive calculate(), freshness and journey acceptance remain open. No production feed or monitoring changes.
