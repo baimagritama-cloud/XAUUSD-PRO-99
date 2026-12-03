@@ -49,4 +49,12 @@ public class SignalScoringEngineTest {
    }
   }
  }
+ @Test public void publicationDecisionRejectsHighScoreWhenGateFails(){
+  for(SignalScoringEngine.Direction d:SignalScoringEngine.Direction.values()){
+   for(int score=0;score<=100;score++){
+    assertEquals(score<57?SignalScoringEngine.Status.NO_TRADE:SignalScoringEngine.Status.WAIT,SignalScoringEngine.publicationStatus(score,false,d));
+    assertEquals(score<57?SignalScoringEngine.Status.NO_TRADE:d==SignalScoringEngine.Direction.BUY?SignalScoringEngine.Status.BUY:SignalScoringEngine.Status.SELL,SignalScoringEngine.publicationStatus(score,true,d));
+   }
+  }
+ }
 }

@@ -77,7 +77,7 @@ public final class SignalScoringEngine {
   int total=Math.min(100,patternPts+locationPts+indicatorPts+structurePts+alignPts+entryPts);
   Quality q=quality(total);if(total<57)bad.add("Skor di bawah 57: NO TRADE");
   boolean gates=tfOk&&quoteOk&&spreadOk&&patternOk&&locationOk&&structureOk&&riskOk&&entryConfirmed&&!duplicate;
-  Status status=total<57?Status.NO_TRADE:!gates?Status.WAIT:d==Direction.BUY?Status.BUY:Status.SELL;
+  Status status=publicationStatus(total,gates,d);
   if(status==Status.BUY||status==Status.SELL){ok.add("Seluruh syarat wajib lolos");emitted.add(key);while(emitted.size()>300)emitted.remove(emitted.iterator().next());}
   List<Component> components=Arrays.asList(new Component("Candle Pattern",20,patternPts,p==null?"Tidak ada pola":p.name+" / "+p.status),
    new Component("Supply/Demand + S/R",25,locationPts,locationOk?p.location:"Lokasi belum valid"),
@@ -167,6 +167,7 @@ public final class SignalScoringEngine {
  private static int roleWeight(CandleTimeframe t){switch(t){case W1:case D1:case H4:return 4;case H1:case H8:case H12:case M30:case M15:return 2;default:return 1;}}
  private static String role(CandleTimeframe t){switch(t){case W1:case D1:case H4:return "ARAH UTAMA";case H1:case H8:case H12:case M30:case M15:return "KONFIRMASI";default:return "SETUP/TIMING";}}
  private static void addConflict(List<Conflict> a,CandleTimeframe t,String role,IndicatorEngine.Bias b,MarketStructureEngine.Result s,String why){for(Conflict c:a)if(c.timeframe.equals(t.name())&&c.explanation.equals(why))return;a.add(new Conflict(t,role,b,s==null?null:s.trend,why));}
+ static Status publicationStatus(int total,boolean gates,Direction d){return total<57?Status.NO_TRADE:!gates?Status.WAIT:d==Direction.BUY?Status.BUY:Status.SELL;}
  static Quality qualityForTest(int n){return quality(n);}
  private static Quality quality(int n){return n>=85?Quality.HIGH_QUALITY:n>=70?Quality.MODERATE_QUALITY:n>=57?Quality.EARLY_LOWER_QUALITY:Quality.NO_TRADE;}
  private static boolean pos(double n){return Double.isFinite(n)&&n>0;}private static String f(double n){return Double.isFinite(n)?String.format(Locale.US,"%.2f",n):"N/A";}

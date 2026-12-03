@@ -524,3 +524,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Gate 6 — exact component weights and quote boundaries (2026-12-03 WIB)
 - Build 46992366995 job 143862512081 raw log confirms testDebugUnitTest executed and BUILD SUCCESSFUL; UI 46992366938 SUCCESS metadata at 809968a0. Individual XML not inspected.
 - Existing scoring tests cover all quality scores and missing data, but do not isolate quote rejection reasons or assert each weight. Add exact weight and component sum checks, quote age -1/0/14999/15000/15001 ms and spread below/at/above limit, crossed and NaN quotes for both directions. Isolated unit inputs only; no production change. Positive BUY/SELL and duplicate emission remain open. CI pending.
+
+## Gate 6 — publication decision isolation (2026-12-03 WIB)
+- Android Build 47000202112 job 143890424173 reports successful unit-test/build step and artifact upload; individual XML not inspected.
+- Extract existing publication decision unchanged and test every score 0–100 for both directions with aggregate hard gate true/false. No market fixtures or production feed changes. Individual gate isolation and duplicate/new setup integration remain open. W1 remains STALE by policy; actual positive publication is not established. CI pending.
