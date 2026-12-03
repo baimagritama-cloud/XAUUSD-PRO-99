@@ -51,7 +51,7 @@ public final class EntryRiskEngine {
   if(s.totalScore<57)bad.add("Skor di bawah 57");
   if(!x.live||!x.quoteValid||!pos(x.bid)||!pos(x.ask)||x.ask<x.bid||!pos(x.currentPrice)
     ||x.receivedAt<=0||x.now<x.receivedAt||x.now-x.receivedAt>15000)bad.add("Quote tidak LIVE/valid atau lebih tua 15 detik");
-  if(!pos(x.spread)||x.spread>SignalScoringEngine.DEFAULT_MAX_SPREAD)bad.add("Spread tidak layak");
+  if(!spreadMatches(x.bid,x.ask,x.spread))bad.add("Spread tidak layak atau tidak cocok dengan ask-bid");
   CandlePatternEngine.Pattern p=findPattern(x,s);
   if(p==null)bad.add("Pola entry tidak ditemukan pada M1/M2/M3/M5");
   else if(p.status!=CandlePatternEngine.Status.ENTRY_CONFIRMED)bad.add("Pola belum ENTRY_CONFIRMED");
@@ -85,7 +85,8 @@ public final class EntryRiskEngine {
   if(x.patterns==null)return null;CandlePatternEngine.Pattern best=null;
   for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.M1,CandleTimeframe.M2,CandleTimeframe.M3,CandleTimeframe.M5}){
    List<CandlePatternEngine.Pattern> ps=x.patterns.get(tf);if(ps==null)continue;
-   for(CandlePatternEngine.Pattern p:ps)if(p.name.equals(s.patternName)&&
+   for(CandlePatternEngine.Pattern p:ps)if(p!=null&&p.name.equals(s.patternName)&&tf.name().equals(p.timeframe)&&
+    (s.direction+"|"+p.timeframe+"|"+p.name+"|"+p.timestampMs).equals(s.setupKey)&&
     p.direction==(s.direction==SignalScoringEngine.Direction.BUY?CandlePatternEngine.Direction.BULLISH:CandlePatternEngine.Direction.BEARISH)
     &&(best==null||p.timestampMs>best.timestampMs))best=p;
   }return best;
@@ -172,6 +173,10 @@ public final class EntryRiskEngine {
  private static CandleTimeframe tf(String s){try{return CandleTimeframe.valueOf(s);}catch(Exception e){return CandleTimeframe.M5;}}
  private static boolean trend(MarketStructureEngine.Trend t,SignalScoringEngine.Direction d){return d==SignalScoringEngine.Direction.BUY?t==MarketStructureEngine.Trend.BULLISH:t==MarketStructureEngine.Trend.BEARISH;}
  private static boolean bias(IndicatorEngine.Bias b,SignalScoringEngine.Direction d){return d==SignalScoringEngine.Direction.BUY?b==IndicatorEngine.Bias.BULLISH:b==IndicatorEngine.Bias.BEARISH;}
+ static boolean spreadMatches(double bid,double ask,double spread){
+  double actual=ask-bid;
+  return pos(bid)&&pos(ask)&&Double.isFinite(spread)&&spread>=0&&actual>=0&&actual<=SignalScoringEngine.DEFAULT_MAX_SPREAD&&Math.abs(actual-spread)<=1e-8;
+ }
  private static boolean pos(double n){return Double.isFinite(n)&&n>0;}
  private static String f(double n){return Double.isFinite(n)?String.format(Locale.US,"%.2f",n):"N/A";}
 }
