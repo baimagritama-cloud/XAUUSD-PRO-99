@@ -585,3 +585,8 @@ Run 47017269070 completed successfully, history 2108/3600; individual Gate 6 XML
 ## Gate 7/9 — regression recovery and invalid structural levels (Kamis, 3 Desember 2026, 20:26 WIB)
 - HEAD 9298d584: Build 47109890435 job 144265513178 SUCCESS; UI 47109890377 job 144265512651 SUCCESS. Stage 7 active service passed 20:24:50 WIB, audio capture 20:25:17, repeat 2/2 delay 3003 ms at 20:26:05; acoustic gender still unverified. 18 screenshots reported, history 2119/3600 deficit1481 CAPACITY_NOT_MET. Artifacts 15721916031 (XML), 15724401664 (UI evidence), metadata only. Compile and active-service regression resolved by CI.
 - Market Journey audit: missing ATR produced misleading distance N/A in safe-area text; swing selection did not independently enforce type or causal confirmation. Add explicit unavailable ATR message and reject wrong-type/future/noncausal swings. Independent both-direction malformed-zone/future-swing and missing-ATR tests, test-only fixtures. CI pending; numerical safety boundary remains open. No feed or scoring changes.
+
+
+## Gate 7 — numerical safety boundaries (Kamis, 3 Desember 2026 WIB)
+- HEAD b08f4e50: Android Build 47115954979 SUCCESS, updated 20:28:56 WIB; UI 47115954838 in progress at inspection. No final UI acceptance yet.
+- Add isolated both-direction safety boundary integration: ATR-dominant and spread-dominant thresholds, zone touch, below/equal/above threshold, no valid levels UNKNOWN, and non-guarantee wording. Exact binary fractions avoid floating-point boundary ambiguity. No production changes; CI pending. Existing malformed-zone and missing-ATR tests retained.

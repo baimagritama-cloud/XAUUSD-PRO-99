@@ -185,4 +185,30 @@ public class SignalPublicationIntegrationTest {
    assertTrue(remaining.nearbyLevels.stream().noneMatch(x->x.timeframe.equals("M1")));
   }
  }
+
+ @Test public void journeySafetyUsesAtrAndSpreadBoundariesInBothDirections() throws Exception {
+  for(boolean buy:new boolean[]{true,false}){
+   SignalScoringEngine.Input in=input(buy,"entryRisk",NOW-120000);
+   in.zones.clear();
+   in.structures.clear();
+   MarketJourneyEngine engine=new MarketJourneyEngine();
+   assertEquals(1d,in.indicators.get(CandleTimeframe.M5).atr14,1e-8);
+   for(double spread:new double[]{.125,.5}){
+    double threshold=Math.max(.5,2*spread);
+    for(double distance:new double[]{0,threshold-.125,threshold,threshold+.125}){
+     double edge=2000+(buy?distance:-distance);
+     SupplyDemandEngine.Zone zone=make(SupplyDemandEngine.Zone.class,"safety","M5",buy?SupplyDemandEngine.ZoneType.SUPPLY:SupplyDemandEngine.ZoneType.DEMAND,buy?edge+1:edge,buy?edge:edge-1,NOW-5000,0,SupplyDemandEngine.ZoneStatus.FRESH,distance,NOW,"fixture");
+     in.zones.put(CandleTimeframe.M5,make(SupplyDemandEngine.Result.class,"M5",Collections.singletonList(zone),Collections.emptyList(),NOW,"VALID fixture"));
+     MarketJourneyEngine.Result j=engine.analyze(new MarketJourneyEngine.Input(2000,2000-spread/2,2000+spread/2,spread,true,true,NOW,NOW,in.candles,in.indicators,in.structures,in.zones,in.patterns));
+     assertTrue(j.dataValid);
+     assertEquals(distance,j.nearbyLevels.get(0).distance,1e-8);
+     assertEquals("spread="+spread+" distance="+distance,distance<=threshold?MarketJourneyEngine.Safety.CAUTION:MarketJourneyEngine.Safety.SAFE,j.safety);
+     assertTrue(j.safeArea.contains("bukan jaminan"));
+    }
+   }
+   in.zones.clear();
+   MarketJourneyEngine.Result noLevels=engine.analyze(new MarketJourneyEngine.Input(2000,1999.75,2000.25,.5,true,true,NOW,NOW,in.candles,in.indicators,in.structures,in.zones,in.patterns));
+   assertTrue(noLevels.dataValid);assertEquals(MarketJourneyEngine.Safety.UNKNOWN,noLevels.safety);
+  }
+ }
 }
