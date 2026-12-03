@@ -159,4 +159,30 @@ public class SignalPublicationIntegrationTest {
    }
   }
  }
+
+ @Test public void journeyScenariosUseDirectionalTargetsAndRejectInvalidSources() throws Exception {
+  for(boolean buy:new boolean[]{true,false}){
+   SignalScoringEngine.Input in=input(buy,"entryRisk",NOW-120000);
+   MarketJourneyEngine engine=new MarketJourneyEngine();
+   MarketJourneyEngine.Result j=engine.analyze(new MarketJourneyEngine.Input(2000d,in.bid,in.ask,in.spread,true,true,NOW,NOW,in.candles,in.indicators,in.structures,in.zones,in.patterns));
+   assertTrue(j.dataValid);
+   assertEquals(buy?"BULLISH":"BEARISH",j.mainDirection);
+   assertTrue(j.nextDestination,j.nextDestination.contains(buy?"2010.00":"1990.00"));
+   assertTrue(j.bullishScenario.stream().anyMatch(x->x.contains("Skenario BUY")));
+   assertTrue(j.bearishScenario.stream().anyMatch(x->x.contains("Skenario SELL")));
+   assertTrue(j.cancelBullish.contains("Demand bawah"));
+   assertTrue(j.cancelBearish.contains("Supply atas"));
+   assertEquals(MarketJourneyEngine.Safety.CAUTION,j.safety);
+   for(double spread:new double[]{Double.NaN,-.2,.01}){
+    MarketJourneyEngine.Result invalid=engine.analyze(new MarketJourneyEngine.Input(2000d,in.bid,in.ask,spread,true,true,NOW,NOW,in.candles,in.indicators,in.structures,in.zones,in.patterns));
+    assertFalse(invalid.dataValid);assertTrue(invalid.nearbyLevels.isEmpty());
+   }
+   in.zones.put(CandleTimeframe.M1,make(SupplyDemandEngine.Result.class,"M1",in.zones.get(CandleTimeframe.M1).activeZones(),Collections.emptyList(),NOW,null));
+   in.structures.put(CandleTimeframe.W1,make(MarketStructureEngine.Result.class,"W1",Collections.emptyList(),Collections.emptyList(),MarketStructureEngine.Trend.UNKNOWN,null,null,220,NOW,null));
+   MarketJourneyEngine.Result remaining=engine.analyze(new MarketJourneyEngine.Input(2000d,in.bid,in.ask,in.spread,true,true,NOW,NOW,in.candles,in.indicators,in.structures,in.zones,in.patterns));
+   assertTrue(remaining.dataValid);
+   assertEquals(j.mainDirection,remaining.mainDirection);
+   assertTrue(remaining.nearbyLevels.stream().noneMatch(x->x.timeframe.equals("M1")));
+  }
+ }
 }

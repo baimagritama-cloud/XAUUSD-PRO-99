@@ -39,7 +39,7 @@ public final class MarketJourneyEngine {
  }
  public Result analyze(Input x){
   List<Level> lv=new ArrayList<>();List<String> bull=new ArrayList<>(),bear=new ArrayList<>(),rev=new ArrayList<>();
-  if(x==null||!x.live||!x.valid||!pos(x.price)||!pos(x.bid)||!pos(x.ask)||x.ask<x.bid||x.received<=0||x.now<x.received||x.now-x.received>15000)
+  if(x==null||!x.live||!x.valid||!pos(x.price)||!pos(x.bid)||!pos(x.ask)||x.ask<x.bid||!Double.isFinite(x.spread)||x.spread<0||Math.abs(x.ask-x.bid-x.spread)>1e-8||x.received<=0||x.now<x.received||x.now-x.received>15000)
    return new Result(false,Double.NaN,"UNKNOWN","Quote tidak valid",PriceState.UNKNOWN,Safety.UNKNOWN,"N/A","N/A","N/A","Belum dapat dinilai","Belum dapat dinilai","Tidak tersedia","Tidak tersedia",lv,bull,bear,rev);
   Level dem=zone(x,SupplyDemandEngine.ZoneType.DEMAND),sup=zone(x,SupplyDemandEngine.ZoneType.SUPPLY);
   Level support=swing(x,false),resistance=swing(x,true);
@@ -83,28 +83,30 @@ public final class MarketJourneyEngine {
   return m!=null&&m.validity!=null&&m.validity.startsWith("VALID")&&m.trend==MarketStructureEngine.Trend.CONSOLIDATION?PriceState.CONSOLIDATION:PriceState.UNKNOWN;
  }
  private static String direction(Input x){int b=0,s=0;if(x.structures!=null)for(CandleTimeframe t:new CandleTimeframe[]{CandleTimeframe.W1,CandleTimeframe.D1,CandleTimeframe.H4}){
-  MarketStructureEngine.Result r=x.structures.get(t);if(r!=null&&r.validity.startsWith("VALID")){if(r.trend==MarketStructureEngine.Trend.BULLISH)b++;if(r.trend==MarketStructureEngine.Trend.BEARISH)s++;}}
+  MarketStructureEngine.Result r=x.structures.get(t);if(r!=null&&validSource(r.validity)){if(r.trend==MarketStructureEngine.Trend.BULLISH)b++;if(r.trend==MarketStructureEngine.Trend.BEARISH)s++;}}
   if(b>s)return "BULLISH";if(s>b)return "BEARISH";return "MIXED / UNKNOWN";}
 
  private static Level nextOpposingZone(Input x,String dir){
   if(x.zones==null)return null;Level best=null;
-  for(SupplyDemandEngine.Result r:x.zones.values())if(r!=null&&r.validity.startsWith("VALID"))
+  for(SupplyDemandEngine.Result r:x.zones.values())if(r!=null&&validSource(r.validity))
    for(SupplyDemandEngine.Zone z:r.activeZones()){
     boolean valid=dir.equals("BULLISH")?z.type==SupplyDemandEngine.ZoneType.SUPPLY&&z.lower>x.price:
       dir.equals("BEARISH")&&z.type==SupplyDemandEngine.ZoneType.DEMAND&&z.upper<x.price;
-    if(!valid)continue;Level n=new Level(z.label,z.timeframe,z.type.name(),z.lower,z.upper,x.price);
+    if(!valid||!validZone(z))continue;Level n=new Level(z.label,z.timeframe,z.type.name(),z.lower,z.upper,x.price);
     if(best==null||n.distance<best.distance)best=n;
    }
   return best;
  }
- private static Level zone(Input x,SupplyDemandEngine.ZoneType type){Level best=null;if(x.zones!=null)for(SupplyDemandEngine.Result r:x.zones.values())if(r!=null&&r.validity.startsWith("VALID"))
-  for(SupplyDemandEngine.Zone z:r.activeZones())if(z.type==type){Level n=new Level(z.label,z.timeframe,type.name(),z.lower,z.upper,x.price);if(best==null||n.distance<best.distance)best=n;}return best;}
+ private static Level zone(Input x,SupplyDemandEngine.ZoneType type){Level best=null;if(x.zones!=null)for(SupplyDemandEngine.Result r:x.zones.values())if(r!=null&&validSource(r.validity))
+  for(SupplyDemandEngine.Zone z:r.activeZones())if(z.type==type&&validZone(z)){Level n=new Level(z.label,z.timeframe,type.name(),z.lower,z.upper,x.price);if(best==null||n.distance<best.distance)best=n;}return best;}
  private static Level swing(Input x,boolean high){Level best=null;if(x.structures!=null)for(Map.Entry<CandleTimeframe,MarketStructureEngine.Result> it:x.structures.entrySet()){
-  MarketStructureEngine.Result r=it.getValue();if(r==null||!r.validity.startsWith("VALID"))continue;MarketStructureEngine.Swing s=high?r.lastSwingHigh:r.lastSwingLow;
-  if(s==null||high&&s.price<=x.price||!high&&s.price>=x.price)continue;Level n=new Level((high?"Swing High ":"Swing Low ")+s.label,it.getKey().name(),high?"RESISTANCE":"SUPPORT",s.price,s.price,x.price);if(best==null||n.distance<best.distance)best=n;}return best;}
+  MarketStructureEngine.Result r=it.getValue();if(r==null||!validSource(r.validity))continue;MarketStructureEngine.Swing s=high?r.lastSwingHigh:r.lastSwingLow;
+  if(s==null||!pos(s.price)||high&&s.price<=x.price||!high&&s.price>=x.price)continue;Level n=new Level((high?"Swing High ":"Swing Low ")+s.label,it.getKey().name(),high?"RESISTANCE":"SUPPORT",s.price,s.price,x.price);if(best==null||n.distance<best.distance)best=n;}return best;}
  private static Candle last(Input x,CandleTimeframe tf){CandleEngine.Snapshot s=x.candles==null?null:x.candles.get(tf);return s==null||s.sourceStatus!=CandleEngine.SourceStatus.LIVE||s.closed.isEmpty()?null:s.closed.get(s.closed.size()-1);}
  private static double atr(Input x){IndicatorEngine.Result r=x.indicators==null?null:x.indicators.get(CandleTimeframe.M5);return r==null||r.validity!=IndicatorEngine.Validity.LIVE||r.atr14==null?Double.NaN:r.atr14;}
  private static String describe(Level l){return l==null?"Belum tersedia":l.label+" "+l.timeframe+" ["+f(l.lower)+"–"+f(l.upper)+"]";}
  private static String f(double d){return Double.isFinite(d)?String.format(Locale.US,"%.2f",d):"N/A";}
+ private static boolean validSource(String v){return v!=null&&v.startsWith("VALID");}
+ private static boolean validZone(SupplyDemandEngine.Zone z){return pos(z.lower)&&pos(z.upper)&&z.upper>=z.lower;}
  private static boolean pos(double d){return Double.isFinite(d)&&d>0;}
 }

@@ -560,3 +560,8 @@ Run 47017269070 completed successfully, history 2108/3600; individual Gate 6 XML
 ## Gate 7 — structural fallback and integrated TP1–TP3 (2026-12-03)
 - UI 47068569829 job 144121830693 SUCCESS at 3e8cac39; raw log confirms 18 screenshots, stages 0–4 and 6–7, voice repeat 2/2 delay 3002 ms; history 2107/3600 deficit1493 CAPACITY_NOT_MET. Artifact 15702161763 metadata only; XML individual not inspected.
 - Add independent calculate integration for both directions: no pattern location metadata, stale entry zone cannot authorize entry or widen SL, invalid swing cannot widen SL, valid zone restores entry, three distinct actual module-output targets ordered with RR >=1.5. Test-only fixtures; no production changes. CI pending. Market Journey scenario coverage remains open.
+
+
+## Gate 7 — Market Journey directional scenarios and input integrity (2026-12-03)
+- UI 47075159068 job 144144355746 SUCCESS at 60a8a856; log confirms 18 screenshots, stages 0–4 and 6–7, repeat 2/2 delay 3002 ms, history 2105/3600 deficit1495 CAPACITY_NOT_MET. Artifact 15705811237 metadata only; XML individual not inspected.
+- Source audit found inconsistent/nonfinite spread accepted and null source validity could crash journey; invalid zone bounds and nonfinite swing prices could enter level selection. Add guards and isolated integration covering directional destinations, both conditional scenarios, invalidation, caution and malformed spread/null source. No live feed changes. CI pending; event chronology/CHOCH and additional safety coverage remain open.
