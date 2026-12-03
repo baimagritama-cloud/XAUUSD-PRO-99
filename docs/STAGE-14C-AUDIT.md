@@ -555,3 +555,8 @@ Run 47017269070 completed successfully, history 2108/3600; individual Gate 6 XML
 ## Gate 7 — publication-to-risk integration (2026-12-03)
 - UI 47064741597 job 144108743678 SUCCESS at 984d0e7; raw log confirms 18 screenshots, stages 0–4 and 6–7, repeat 2/2 delay 3001 ms. Actual history 2107/3600 deficit1493 CAPACITY_NOT_MET. Artifact 15701230185 metadata only; individual XML not inspected.
 - Add independent publication-to-calculate test using existing isolated module-output fixtures, directional close position only for new case. Assert executable BUY/SELL entry, buffer, SL, technical TP1, RR, exact setup identity rejection and 15000/15001 ms quote boundary. No production changes; direct invalid zone entry/SL and three distinct integrated targets remain open. CI pending.
+
+
+## Gate 7 — structural fallback and integrated TP1–TP3 (2026-12-03)
+- UI 47068569829 job 144121830693 SUCCESS at 3e8cac39; raw log confirms 18 screenshots, stages 0–4 and 6–7, voice repeat 2/2 delay 3002 ms; history 2107/3600 deficit1493 CAPACITY_NOT_MET. Artifact 15702161763 metadata only; XML individual not inspected.
+- Add independent calculate integration for both directions: no pattern location metadata, stale entry zone cannot authorize entry or widen SL, invalid swing cannot widen SL, valid zone restores entry, three distinct actual module-output targets ordered with RR >=1.5. Test-only fixtures; no production changes. CI pending. Market Journey scenario coverage remains open.

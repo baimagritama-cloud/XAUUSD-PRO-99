@@ -117,4 +117,46 @@ public class SignalPublicationIntegrationTest {
    assertTrue(stale.rejected.stream().anyMatch(x->x.startsWith("Quote tidak LIVE")));
   }
  }
+
+ @Test public void riskPlanIgnoresInvalidZoneAndSwingAndUsesThreeDistinctTargets() throws Exception {
+  for(boolean buy:new boolean[]{true,false}){
+   SignalScoringEngine.Direction dir=buy?BUY:SELL;
+   SignalScoringEngine.Input in=input(buy,"entryRisk",NOW-120000);
+   SignalScoringEngine.Result score=new SignalScoringEngine().evaluateDirection(in,dir);
+   assertEquals(buy?SignalScoringEngine.Status.BUY:SignalScoringEngine.Status.SELL,score.status);
+   // Replace pattern metadata only to exercise the structural-location fallback.
+   Object metrics=make(Class.forName(CandlePatternEngine.class.getName()+"$Metrics"),1d,.5d,.5d,2d,.5d,1d,2d,buy?.8d:.2d);
+   in.patterns.put(CandleTimeframe.M1,Collections.singletonList(make(CandlePatternEngine.Pattern.class,"fixture",buy?CandlePatternEngine.Direction.BULLISH:CandlePatternEngine.Direction.BEARISH,"M1",2000d,NOW-120000,"NO STRUCTURAL LOCATION",100,CandlePatternEngine.Status.ENTRY_CONFIRMED,"fixture",2001d,1999d,metrics)));
+   SupplyDemandEngine.ZoneType loc=buy?SupplyDemandEngine.ZoneType.DEMAND:SupplyDemandEngine.ZoneType.SUPPLY;
+   SupplyDemandEngine.ZoneType opp=buy?SupplyDemandEngine.ZoneType.SUPPLY:SupplyDemandEngine.ZoneType.DEMAND;
+   in.zones.clear();
+   List<SupplyDemandEngine.Zone> valid=new ArrayList<>();
+   for(double distance:new double[]{10,15,20}){
+    double price=2000+(buy?distance:-distance);
+    valid.add(make(SupplyDemandEngine.Zone.class,"tp"+distance,"M5",opp,buy?price+1:price,buy?price:price-1,NOW,0,SupplyDemandEngine.ZoneStatus.FRESH,distance,NOW,"fixture"));
+   }
+   in.zones.put(CandleTimeframe.M5,make(SupplyDemandEngine.Result.class,"M5",valid,Collections.emptyList(),NOW,"VALID fixture"));
+   SupplyDemandEngine.Zone wide=make(SupplyDemandEngine.Zone.class,"wide","M1",loc,buy?2001d:2004d,buy?1996d:1999d,NOW,0,SupplyDemandEngine.ZoneStatus.FRESH,0d,NOW,"fixture");
+   in.zones.put(CandleTimeframe.M1,make(SupplyDemandEngine.Result.class,"M1",Collections.singletonList(wide),Collections.emptyList(),NOW,"STALE HISTORICAL CHART ONLY"));
+   MarketStructureEngine.Swing swing=make(MarketStructureEngine.Swing.class,buy?MarketStructureEngine.SwingType.SWING_LOW:MarketStructureEngine.SwingType.SWING_HIGH,buy?MarketStructureEngine.Label.HL:MarketStructureEngine.Label.LH,buy?1998.8d:2001.4d,NOW-600000,NOW-300000,1,3);
+   in.structures.put(CandleTimeframe.M1,make(MarketStructureEngine.Result.class,"M1",Collections.singletonList(swing),Collections.emptyList(),buy?MarketStructureEngine.Trend.BULLISH:MarketStructureEngine.Trend.BEARISH,buy?null:swing,buy?swing:null,220,NOW,"DATA NOT LIVE"));
+   EntryRiskEngine.Result blocked=plan(score,in,NOW);
+   assertFalse(blocked.valid);
+   assertTrue(blocked.rejected.stream().anyMatch(x->x.startsWith("Lokasi entry tidak valid")));
+   assertEquals(buy?1998.7:2001.3,blocked.sl,1e-8);
+   SupplyDemandEngine.Zone narrow=make(SupplyDemandEngine.Zone.class,"loc","H4",loc,2001d,1999d,NOW,0,SupplyDemandEngine.ZoneStatus.FRESH,0d,NOW,"fixture");
+   in.zones.put(CandleTimeframe.H4,make(SupplyDemandEngine.Result.class,"H4",Collections.singletonList(narrow),Collections.emptyList(),NOW,"VALID fixture"));
+   EntryRiskEngine.Result accepted=plan(score,in,NOW);
+   assertTrue(accepted.rejected.toString(),accepted.valid);
+   assertEquals(buy?1998.7:2001.3,accepted.sl,1e-8);
+   assertEquals(3,accepted.targets.size());
+   for(int i=0;i<3;i++){
+    EntryRiskEngine.Target tp=accepted.targets.get(i);
+    assertEquals("TP"+(i+1),tp.label);
+    assertEquals(2000+(buy?1:-1)*(10+5*i),tp.price,1e-8);
+    assertEquals(Math.abs(tp.price-accepted.entry)/accepted.risk,tp.rr,1e-8);
+    assertTrue(tp.rr>=1.5);
+   }
+  }
+ }
 }
