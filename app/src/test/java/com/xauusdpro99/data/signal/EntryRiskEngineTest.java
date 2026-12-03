@@ -56,4 +56,12 @@ public class EntryRiskEngineTest {
    assertTrue(EntryRiskEngine.selectTargets(levels,d,2000,Double.NaN,.2).isEmpty());
   }
  }
+ @Test public void spreadMustMatchExecutableQuote(){
+  assertTrue(EntryRiskEngine.spreadMatches(2000,2000.2,.2));
+  assertTrue(EntryRiskEngine.spreadMatches(2000,2000,0));
+  assertFalse(EntryRiskEngine.spreadMatches(2000,2000.2,.01));
+  assertFalse(EntryRiskEngine.spreadMatches(2000,1999.9,.1));
+  assertFalse(EntryRiskEngine.spreadMatches(2000,2000.2,Double.NaN));
+  assertFalse(EntryRiskEngine.spreadMatches(2000,2010,10));
+ }
 }
