@@ -520,3 +520,7 @@ No trading engine or feature removal. Do not mark Stage 14C complete until evide
 ## Gate 5 — mixed-direction ADX reference (2026-12-03 WIB)
 - At f9b8d62e, Build 46974488540 job 143798022636 and UI 46974488580 job 143798022287 raw logs confirm testDebugUnitTest and BUILD SUCCESSFUL. Per-method XML not inspected. UI logs confirm 6 landscape + 6 portrait + 6 compact screenshots, voice repeat 2/2 delay 3004 ms, history 2106/3600 deficit 1494 CAPACITY_NOT_MET. Artifact 15659275934 metadata SHA256 d0d58f8d148f23555dc55e4cb40dbbd24a1f3fa03f2171eda2d3686a2cef70d8; ZIP not inspected.
 - Source review: alternating-price reference lacked ADX assertion; existing ADX tests cover only directional extremes. Add analytical DX weighted-sum ADX and WEAK strength assertions to existing isolated test. No production change; CI pending. Actual market acceptance remains open.
+
+## Gate 6 — exact component weights and quote boundaries (2026-12-03 WIB)
+- Build 46992366995 job 143862512081 raw log confirms testDebugUnitTest executed and BUILD SUCCESSFUL; UI 46992366938 SUCCESS metadata at 809968a0. Individual XML not inspected.
+- Existing scoring tests cover all quality scores and missing data, but do not isolate quote rejection reasons or assert each weight. Add exact weight and component sum checks, quote age -1/0/14999/15000/15001 ms and spread below/at/above limit, crossed and NaN quotes for both directions. Isolated unit inputs only; no production change. Positive BUY/SELL and duplicate emission remain open. CI pending.

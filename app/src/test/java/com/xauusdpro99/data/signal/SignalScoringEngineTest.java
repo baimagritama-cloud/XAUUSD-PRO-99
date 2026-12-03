@@ -23,4 +23,30 @@ public class SignalScoringEngineTest {
    }
   }
  }
+
+ @Test public void exactComponentWeightsAndQuoteGateBoundaries(){
+  assertEquals(20,SignalScoringEngine.WEIGHT_PATTERN);
+  assertEquals(25,SignalScoringEngine.WEIGHT_LOCATION);
+  assertEquals(20,SignalScoringEngine.WEIGHT_INDICATORS);
+  assertEquals(15,SignalScoringEngine.WEIGHT_STRUCTURE);
+  assertEquals(15,SignalScoringEngine.WEIGHT_ALIGNMENT);
+  assertEquals(5,SignalScoringEngine.WEIGHT_ENTRY);
+  assertEquals(57,SignalScoringEngine.MIN_CANDIDATE_SCORE);
+  long now=1800000000000L;
+  for(long age:new long[]{-1,0,14999,15000,15001}){
+   for(double ask:new double[]{2000.0,2000.5,2001.0,1999.0,Double.NaN}){
+    SignalScoringEngine.Input in=new SignalScoringEngine.Input(Collections.emptyMap(),Collections.emptyMap(),Collections.emptyMap(),Collections.emptyMap(),Collections.emptyMap(),true,true,now-age,now,2000,ask,ask-2000,.5);
+    boolean quoteOk=age>=0&&age<=15000&&Double.isFinite(ask)&&ask>=2000;
+    boolean spreadOk=quoteOk&&ask<=2000.5;
+    for(SignalScoringEngine.Result result:new SignalScoringEngine().evaluate(in)){
+     assertEquals(!quoteOk,result.rejectedReasons.stream().anyMatch(x->x.startsWith("Tick/koneksi")));
+     assertEquals(!spreadOk,result.rejectedReasons.stream().anyMatch(x->x.startsWith("Spread tidak layak")));
+     assertEquals(SignalScoringEngine.Status.NO_TRADE,result.status);
+     assertEquals(6,result.components.size());
+     assertArrayEquals(new int[]{20,25,20,15,15,5},result.components.stream().mapToInt(x->x.weight).toArray());
+     assertEquals(result.totalScore,result.components.stream().mapToInt(x->x.points).sum());
+    }
+   }
+  }
+ }
 }
