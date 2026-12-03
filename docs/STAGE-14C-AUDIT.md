@@ -612,3 +612,6 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 
 
 2026-12-03 22:29:18 WIB: M15 overlap run 47139075324 failed: first two windows empty, latest 192 closed; artifact 15744380358. New bounded Dukascopy bridge research Nov 23–Dec 3 reuses daily M1 decoder and complete buckets; stops on HTTP 429, reports BID versus midpoint differences only. No raw export or production approval; rights and calendar remain open.
+
+
+2026-12-03 22:39:40 WIB: bridge run 47140340713 obtained 288 M15 from Nov 23/27/30, zero overlap, eight network failures, artifact 15745491401. Focused Dec 1–3 BID/ASK probe with bounded retry and stop on 403/429. Calendar and production approval remain false; no raw export.

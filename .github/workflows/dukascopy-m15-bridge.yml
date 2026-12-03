@@ -16,35 +16,53 @@ jobs:
         run: |
           mkdir -p evidence
           python3 - <<'PY'
-          import sys, datetime as dt, json, statistics, urllib.error, time
+          import sys, datetime as dt, json, statistics, urllib.error, time, lzma, struct, math
           sys.path.insert(0,'scripts')
-          from audit_dukascopy_history import daily, aggregate, baseline, UTC
-          report=dict(days={},production_approved=False,price_side='BID versus BiQuote midpoint')
-          rows={}
-          for offset in range(11):
-              day=dt.date(2026,11,23)+dt.timedelta(days=offset)
-              try:
-                  data=daily(day)
-                  rows.update(data)
-                  report['days'][str(day)]=dict(m1=len(data),m15=len(aggregate(data,900)))
-              except Exception as e:
-                  report['days'][str(day)]=dict(error=str(e))
-                  if isinstance(e,urllib.error.HTTPError) and e.code==429: break
-              time.sleep(1)
-          candidate=aggregate(rows,900)
-          report['m15_count']=len(candidate)
-          try:
-              ref=baseline('15m',900)
+          from audit_dukascopy_history import get, aggregate, baseline, UTC, now
+          report=dict(days={},production_approved=False,calendar_verified=False)
+          ref=baseline('15m',900)
+          sides={'BID':{},'ASK':{}}
+          halted=False
+          for day in [dt.date(2026,12,d) for d in (1,2,3)]:
+              for side in sides:
+                  if halted: break
+                  key=str(day)+' '+side
+                  url=f'https://datafeed.dukascopy.com/datafeed/XAUUSD/{day.year}/{day.month-1:02d}/{day.day:02d}/{side}_candles_min_1.bi5'
+                  for attempt in range(2):
+                      try:
+                          raw=get(url)
+                          data=lzma.decompress(raw)
+                          if len(data)%24: raise ValueError('invalid record length')
+                          origin=int(dt.datetime.combine(day,dt.time(),UTC).timestamp())
+                          rows={}
+                          for offset,o,c,lo,hi,vol in struct.iter_unpack('>5If',data):
+                              t=origin+offset
+                              if offset>=86400 or offset%60 or t in rows or not 0<lo<=min(o,c)<=max(o,c)<=hi or not math.isfinite(vol) or vol<0: raise ValueError('invalid record')
+                              if t+60<=now.timestamp(): rows[t]=tuple(x/1000 for x in (o,hi,lo,c))
+                          sides[side].update(rows)
+                          report['days'][key]=dict(m1=len(rows),m15=len(aggregate(rows,900)),attempt=attempt+1)
+                          break
+                      except Exception as e:
+                          report['days'][key]=dict(error=str(e),attempt=attempt+1)
+                          if isinstance(e,urllib.error.HTTPError) and e.code in (403,429):
+                              halted=True
+                              break
+                          if attempt==0 and isinstance(e,(OSError,urllib.error.URLError)): time.sleep(5)
+                          else: break
+                  time.sleep(2)
+          report['comparison']={}
+          for side,rows in sides.items():
+              candidate=aggregate(rows,900)
               common=sorted(candidate.keys() & ref.keys())
-              report['reference_count']=len(ref)
-              report['overlap']=len(common)
-              report['median_abs_ohlc']=[statistics.median(abs(candidate[t][i]-ref[t][i]) for t in common) if common else None for i in range(4)]
-              report['max_abs_ohlc']=[max(abs(candidate[t][i]-ref[t][i]) for t in common) if common else None for i in range(4)]
-          except Exception as e:
-              report['reference_error']=str(e)
+              report['comparison'][side]=dict(count=len(candidate),overlap=len(common),median_abs_ohlc=[statistics.median(abs(candidate[t][i]-ref[t][i]) for t in common) if common else None for i in range(4)],max_abs_ohlc=[max(abs(candidate[t][i]-ref[t][i]) for t in common) if common else None for i in range(4)])
+          bid,ask=sides['BID'],sides['ASK']
+          paired=bid.keys() & ask.keys()
+          report['paired_m1']=len(paired)
+          report['crossed_fields']=sum(ask[t][i]<bid[t][i] for t in paired for i in range(4))
+          report['reference_count']=len(ref)
           print(json.dumps(report,indent=2))
           with open('evidence/bridge.json','w') as f: json.dump(report,f,indent=2)
-          if not report.get('overlap') or any('error' in d for d in report['days'].values()): raise SystemExit('Bridge research incomplete')
+          if halted or any('error' in d for d in report['days'].values()) or not all(v['overlap'] for v in report['comparison'].values()) or report['crossed_fields']: raise SystemExit('Bridge research incomplete')
           PY
       - uses: actions/upload-artifact@v4
         if: always()
