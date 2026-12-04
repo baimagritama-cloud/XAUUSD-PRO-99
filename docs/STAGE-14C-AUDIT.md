@@ -659,3 +659,7 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 
 ## Gate 4 — Stage12 regression protocol diagnosis
 2026-12-04 11:53:09 WIB: UI 47266963739 job 144819866478 failed Stage8 Actual live baseline unavailable; Build 47266963692 SUCCESS. Artifact 15810672646 logcat-all inspected: WebSocket connected 11:51:36.663, hub started 11:51:36.778, missing ReceiveSubscriptionState handler 11:51:37.253 and one-argument binding failure 11:51:37.255. Add JsonElement handler (does not mark LIVE), explicit lease/subscription diagnostics and suppress queued tick after close. Missing handler is confirmed defect, causal sufficiency for absent tick not established. Keep existing lease and LIVE assertions. CI pending; dedicated handoff remains open.
+
+
+## Gate 4 — source freshness guard (2026-12-04 WIB)
+- Build 47270484747 SUCCESS; UI 47270484708 job 144831622430 failed Actual live baseline unavailable at 12:25:34 WIB; history 2108/3600. Source audit confirms 300-second provider age threshold and unused source timestamp in LIVE decision. Enforce 15 seconds, reject negative age and missing/future/expired source timestamps for LIVE. This is an independent safety correction, not a proven fix for missing ticks or lease contention. CI and targeted regression pending; no fake data or monitoring removal.

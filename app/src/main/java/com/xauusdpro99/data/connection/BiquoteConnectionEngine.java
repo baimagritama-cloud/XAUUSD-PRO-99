@@ -177,7 +177,8 @@ public final class BiquoteConnectionEngine {
         Long sourceTime = parseTimestamp(tick.timestamp != null ? tick.timestamp : tick.time);
         if (Boolean.TRUE.equals(tick.stale)
                 || "closed".equalsIgnoreCase(tick.marketState)
-                || (tick.quoteAgeSeconds != null && tick.quoteAgeSeconds > 300)) {
+                || (tick.quoteAgeSeconds != null && (tick.quoteAgeSeconds < 0 || tick.quoteAgeSeconds > 15))
+                || sourceTime == null || sourceTime > received || received - sourceTime > STALE_AFTER_MS) {
             lastReceiveAtMs = received;
             setStatus(Status.STALE, "BiQuote menyatakan quote stale/market closed.");
         } else {
