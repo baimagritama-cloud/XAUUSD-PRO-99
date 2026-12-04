@@ -655,3 +655,7 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 
 ## Gate 4 — cross-owner SignalR handoff
 2026-12-04 10:58:02 WIB: UI 47259824920 job 144796221229 SUCCESS; Stage11 marker at 10:57:41 WIB; Build 47259824928 SUCCESS; capacity 2105/3600. MainActivity already switches ownership according to background preference; asynchronous disconnect/start permits overlap during handoff. Add process-wide exclusive lease acquired before hub start, retained through reconnect and released only after queued hub stop completes. Stop failure retains lease (fail closed; recovery may require process restart). No change to preference, chart, monitoring or trading engines. Dedicated cross-owner handoff test and CI pending. Not a cross-process/server acknowledgement guarantee.
+
+
+## Gate 4 — Stage12 regression protocol diagnosis
+2026-12-04 11:53:09 WIB: UI 47266963739 job 144819866478 failed Stage8 Actual live baseline unavailable; Build 47266963692 SUCCESS. Artifact 15810672646 logcat-all inspected: WebSocket connected 11:51:36.663, hub started 11:51:36.778, missing ReceiveSubscriptionState handler 11:51:37.253 and one-argument binding failure 11:51:37.255. Add JsonElement handler (does not mark LIVE), explicit lease/subscription diagnostics and suppress queued tick after close. Missing handler is confirmed defect, causal sufficiency for absent tick not established. Keep existing lease and LIVE assertions. CI pending; dedicated handoff remains open.

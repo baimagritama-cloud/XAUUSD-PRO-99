@@ -71,12 +71,20 @@ public final class BiquoteConnectionEngine {
             try {
                 if (closed.get()) { connecting.set(false); return; }
                 if (OWNER.get() != this && !OWNER.compareAndSet(null, this)) {
+                    android.util.Log.w("BiquoteProtocol", "Lease occupied; owner="+System.identityHashCode(OWNER.get()));
                     connecting.set(false);
                     scheduleReconnect("Menunggu pemilik SignalR sebelumnya berhenti.");
                     return;
                 }
                 if (closed.get()) { connecting.set(false); return; }
                 HubConnection connection = HubConnectionBuilder.create(HUB_URL).build();
+                // Subscription state is a separate server message, not a market tick.
+                connection.on("ReceiveSubscriptionState", (com.google.gson.JsonElement state) -> {
+                    if (!closed.get() && hub == connection) {
+                        android.util.Log.i("BiquoteProtocol", "Subscription state received");
+                        log("BiQuote subscription state received; awaiting valid tick.");
+                    }
+                }, com.google.gson.JsonElement.class);
                 connection.on("ReceiveTick", (BiquoteTick tick) -> {
                     if (!closed.get() && hub == connection) acceptTick(tick);
                 }, BiquoteTick.class);
@@ -93,6 +101,7 @@ public final class BiquoteConnectionEngine {
                 connection.start().blockingAwait();
                 connection.send("Subscribe", (Object) new String[]{SYMBOL});
                 subscriptionCount.incrementAndGet();
+                android.util.Log.i("BiquoteProtocol", "Subscribe sent; owner="+System.identityHashCode(this));
                 started.set(true);
                 connecting.set(false);
                 nextBackoffMs = INITIAL_BACKOFF_MS;
@@ -175,7 +184,7 @@ public final class BiquoteConnectionEngine {
             lastReceiveAtMs = received;
             setStatus(Status.LIVE, "Tick diterima dari " + safe(tick.source));
         }
-        main.post(() -> listener.onTick(tick, received, sourceTime));
+        main.post(() -> { if (!closed.get()) listener.onTick(tick, received, sourceTime); });
     }
 
     private Long parseTimestamp(String value) {
@@ -249,7 +258,7 @@ public final class BiquoteConnectionEngine {
                 log("SignalR stop gagal; lease ditahan demi mencegah koneksi ganda: " + messageOf(error));
                 return;
             }
-            OWNER.compareAndSet(this, null);
+            if (OWNER.compareAndSet(this, null)) android.util.Log.i("BiquoteProtocol", "Lease released");
         });
         scheduler.shutdownNow();
         io.shutdown();
