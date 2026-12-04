@@ -48,6 +48,10 @@ public final class SignalFrequencyController {
                 continue;
             }
             long patternTime = patternTimestamp(r.setupKey);
+            if (patternTime <= 0 || patternTime > nowMs) {
+                out.add(new Decision(r, false, "Timestamp pola tidak valid"));
+                continue;
+            }
             prune(nowMs);
             boolean duplicate = isDuplicate(r.direction, fingerprint, patternTime);
             if (duplicate) {
@@ -70,7 +74,9 @@ public final class SignalFrequencyController {
                 reason = "Pola terinvalidasi";
             } else {
                 Long last = lastPublished.get(r.direction);
-                if (last != null && nowMs >= last && nowMs - last < COOLDOWN_MS) {
+                if (last != null && nowMs < last) {
+                    reason = "Cooldown: waktu perangkat bergerak mundur";
+                } else if (last != null && nowMs - last < COOLDOWN_MS) {
                     reason = "Cooldown " + (COOLDOWN_MS - (nowMs-last))/60000L + " menit untuk " + r.direction;
                 } else {
                     publish = true;

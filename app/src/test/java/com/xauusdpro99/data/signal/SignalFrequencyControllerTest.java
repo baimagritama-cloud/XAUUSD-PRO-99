@@ -88,4 +88,28 @@ public class SignalFrequencyControllerTest {
         assertEquals(SignalFrequencyController.MAX_AUDIT_RECORDS,((Set<?>)field.get(c)).size());
         assertTrue(c.report(t).contains("Kandidat ditolak: "+SignalFrequencyController.MAX_AUDIT_RECORDS));
     }
+    @Test public void cooldownExactBoundaryAndClockRollback() {
+        for(SignalScoringEngine.Direction dir:SignalScoringEngine.Direction.values()){
+            SignalFrequencyController c=new SignalFrequencyController();
+            long t=1800000000000L;
+            SignalScoringEngine.Status status=dir==SignalScoringEngine.Direction.BUY
+                    ?SignalScoringEngine.Status.BUY:SignalScoringEngine.Status.SELL;
+            assertTrue(c.process(Collections.singletonList(result(dir,80,status,dir+"|M5|Hammer|"+t,t)),t).get(0).published);
+            for(long now:new long[]{t-1,t+SignalFrequencyController.COOLDOWN_MS-1,t+SignalFrequencyController.COOLDOWN_MS}){
+                SignalFrequencyController.Decision decision=c.process(Collections.singletonList(result(dir,80,status,dir+"|M5|Other|"+now,now)),now).get(0);
+                assertEquals(now==t+SignalFrequencyController.COOLDOWN_MS,decision.published);
+            }
+        }
+    }
+
+    @Test public void invalidPatternTimestampCannotPublishOrConsumeCooldown() {
+        long t=1800000000000L;
+        SignalFrequencyController c=new SignalFrequencyController();
+        for(String stamp:new String[]{"bad","0","-1",Long.toString(t+1)}){
+            SignalFrequencyController.Decision decision=c.process(Collections.singletonList(result(SignalScoringEngine.Direction.BUY,80,SignalScoringEngine.Status.BUY,"BUY|M5|Hammer|"+stamp,t)),t).get(0);
+            assertFalse(decision.published);
+            assertTrue(decision.reason.contains("Timestamp"));
+        }
+        assertTrue(c.process(Collections.singletonList(result(SignalScoringEngine.Direction.BUY,80,SignalScoringEngine.Status.BUY,"BUY|M5|Hammer|"+t,t)),t).get(0).published);
+    }
 }
