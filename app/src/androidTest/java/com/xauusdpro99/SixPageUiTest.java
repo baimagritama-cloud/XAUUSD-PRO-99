@@ -322,6 +322,8 @@ public final class SixPageUiTest {
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         android.content.SharedPreferences runtime=context.getSharedPreferences("monitoring_runtime",Context.MODE_PRIVATE);
         android.net.ConnectivityManager cm=(android.net.ConnectivityManager)context.getSystemService(Context.CONNECTIVITY_SERVICE);
+        // Start through the production ownership preference before Activity creation.
+        assertTrue("Cannot persist monitoring ownership", context.getSharedPreferences("monitoring_settings",Context.MODE_PRIVATE).edit().putBoolean("background_monitor_enabled",true).commit());
         launchApp(device,false);
         MarketMonitoringService.start(context);
         long deadline=android.os.SystemClock.elapsedRealtime()+90000;

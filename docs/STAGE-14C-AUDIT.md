@@ -663,3 +663,8 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 
 ## Gate 4 — source freshness guard (2026-12-04 WIB)
 - Build 47270484747 SUCCESS; UI 47270484708 job 144831622430 failed Actual live baseline unavailable at 12:25:34 WIB; history 2108/3600. Source audit confirms 300-second provider age threshold and unused source timestamp in LIVE decision. Enforce 15 seconds, reject negative age and missing/future/expired source timestamps for LIVE. This is an independent safety correction, not a proven fix for missing ticks or lease contention. CI and targeted regression pending; no fake data or monitoring removal.
+
+
+## Gate 4 — Stage 8 ownership setup (2026-12-04 13:20 WIB)
+- UI 47276670771 job 144851982332 failed Actual live baseline unavailable at 13:17:09 WIB; stages 0–4, 6–7 passed, 18 screenshots reported; artifact 15815053670 downloaded but contents not independently inspected in this cycle.
+- Source confirms Stage8 launches Activity before directly starting service, without enabling monitoring preference. MainActivity creates its own engine when preference false, so test can request two owners and block service under exclusive lease. Persist production monitoring preference before launch; retain service start and all actual network/live assertions. Test setup correction only, not proof of provider tick availability. CI pending.
