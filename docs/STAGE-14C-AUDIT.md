@@ -643,3 +643,7 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 
 ## Gate 4 — offline publication targeted test
 2026-12-04 08:31:34 WIB: UI 47239524045 SUCCESS, all instrumentation stages passed at 08:31:19 WIB; capacity 2121/3600. Stage10 invokes production delivery method on isolated service object with BUY/SELL candidate fixtures and actual emulator network absent, both captured freshness true and false, checks SQLite for unique candidate token. No synthetic market feed or production code change. This tests offline rejection at delivery, not live scoring, positive publication, running service race or atomicity. CI pending.
+
+
+## Gate 4 — publication epoch and serialized state
+2026-12-04 09:02:32 WIB: Stage10 UI 47244749939 job 144745017994 verified BUY/SELL offline rejection; Build 47244749904 SUCCESS; capacity 2108/3600. Serialize service market state transitions and market alert delivery on service monitor; capture epoch before analysis, invalidate on loss/non-LIVE/expiry/stop, reject old analysis after recovery. Preserve Stage10 reflection signature. CI pending. This orders observed callbacks, not physical outage before callback; dedicated concurrent and recovery epoch tests still required. No scoring changes.

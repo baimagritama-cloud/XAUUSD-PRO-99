@@ -66,6 +66,8 @@ public final class MarketMonitoringService extends Service
     private volatile boolean networkAvailable=true;
     private volatile Map<CandleTimeframe,CandleEngine.Snapshot> snapshots=Collections.emptyMap();
     private volatile boolean stopping;
+    private long marketEpoch;
+    private synchronized long currentMarketEpoch(){return marketEpoch;}
     private volatile long lastCalendarPoll;
     private final SharedPreferences.OnSharedPreferenceChangeListener voiceSelectionListener=(prefs,key)->{
         if("selected_voice_name".equals(key)||"selected_voice_locale".equals(key)){
@@ -133,7 +135,7 @@ public final class MarketMonitoringService extends Service
         super.onTaskRemoved(rootIntent);
     }
     @Override public void onDestroy(){
-        stopping=true;
+        synchronized(this){stopping=true;marketEpoch++;}
         scheduler.shutdownNow();calendarExecutor.shutdownNow();
         unregisterNetworkCallback();
         if(quoteEngine!=null)quoteEngine.disconnect();
@@ -184,19 +186,24 @@ public final class MarketMonitoringService extends Service
             if(connectivity==null)return;
             networkCallback=new ConnectivityManager.NetworkCallback(){
                 @Override public void onAvailable(Network n){
-                    boolean wasUnavailable=!networkAvailable;
-                    networkAvailable=true;log("NETWORK AVAILABLE — koneksi internet terdeteksi");
+                    boolean wasUnavailable;
+                    synchronized(MarketMonitoringService.this){wasUnavailable=!networkAvailable;networkAvailable=true;}log("NETWORK AVAILABLE — koneksi internet terdeteksi");
                     if(wasUnavailable&&quoteEngine!=null)quoteEngine.reconnectNow("network restored");
                 }
                 @Override public void onLost(Network n){
+                    synchronized(MarketMonitoringService.this){
                     networkAvailable=false;connection=BiquoteConnectionEngine.Status.STALE;
-                    latestTick=null;latestTickAt=0;marketObservation=null;
+                    latestTick=null;latestTickAt=0;marketObservation=null;marketEpoch++;
+                    }
                     write("connection_status","STALE");
                     log("NETWORK LOST — menunggu jaringan; quote tidak dianggap LIVE");
                     updateNotification("JARINGAN TERPUTUS — menunggu koneksi kembali");
                 }
                 @Override public void onCapabilitiesChanged(Network n,NetworkCapabilities c){
+                    synchronized(MarketMonitoringService.this){
                     networkAvailable=c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+                    if(!networkAvailable){marketEpoch++;connection=BiquoteConnectionEngine.Status.STALE;latestTick=null;latestTickAt=0;marketObservation=null;}
+                    }
                 }
             };
             Network active=connectivity.getActiveNetwork();
@@ -207,19 +214,20 @@ public final class MarketMonitoringService extends Service
     private void unregisterNetworkCallback(){
         try{if(connectivity!=null&&networkCallback!=null)connectivity.unregisterNetworkCallback(networkCallback);}catch(Exception ignored){}
     }
-    private void refreshFreshness(){
+    private synchronized void refreshFreshness(){
         if(latestTickAt>0&&System.currentTimeMillis()-latestTickAt>15000L&&connection==BiquoteConnectionEngine.Status.LIVE){
-            connection=BiquoteConnectionEngine.Status.STALE;
+            connection=BiquoteConnectionEngine.Status.STALE;marketEpoch++;
+            write("connection_status","STALE");
             updateNotification("QUOTE STALE — tidak ada tick >15 detik; menunggu reconnect");
         }
     }
-    @Override public void onStatus(BiquoteConnectionEngine.Status s,String detail){
+    @Override public synchronized void onStatus(BiquoteConnectionEngine.Status s,String detail){
         if(!networkAvailable && s==BiquoteConnectionEngine.Status.LIVE) s=BiquoteConnectionEngine.Status.STALE;
-        if(s==BiquoteConnectionEngine.Status.RECONNECTING){latestTick=null;latestTickAt=0;marketObservation=null;}
+        if(s!=BiquoteConnectionEngine.Status.LIVE){marketEpoch++;latestTick=null;latestTickAt=0;marketObservation=null;}
         connection=s;write("connection_status",s.name());log("CONNECTION "+s+": "+detail);
         updateNotification("Service RUNNING | BiQuote "+s+" | "+(networkAvailable?"Network tersedia":"Network terputus"));
     }
-    @Override public void onTick(BiquoteTick tick,long received,Long sourceTime){
+    @Override public synchronized void onTick(BiquoteTick tick,long received,Long sourceTime){
         if(!networkAvailable)return;
         latestTick=tick;latestTickAt=received;
         marketObservation=tick!=null&&tick.isValidFor("XAUUSD")?new MarketObservation(tick,received):null;
@@ -234,6 +242,7 @@ public final class MarketMonitoringService extends Service
     @Override public void onUpdated(Map<CandleTimeframe,CandleEngine.Snapshot> data){
         snapshots=data;
         try{
+            long epoch=currentMarketEpoch();
             long now=System.currentTimeMillis();
             Map<CandleTimeframe,IndicatorEngine.Result> inds=new EnumMap<>(CandleTimeframe.class);
             Map<CandleTimeframe,MarketStructureEngine.Result> structs=new EnumMap<>(CandleTimeframe.class);
@@ -269,7 +278,7 @@ public final class MarketMonitoringService extends Service
             List<MarketAlertEngine.Alert> events=alertEngine.evaluate(new MarketAlertEngine.Input(data,inds,structs,zones,patterns,signals,now));
             boolean fresh=quoteValid&&connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable
                 &&latestTickAt>0&&now>=latestTickAt&&now-latestTickAt<=15000L;
-            deliverMarketEvents(events,fresh);
+            deliverMarketEvents(events,fresh,epoch);
             deliverInstitutionalActivity(data.get(CandleTimeframe.M5),fresh,now);
             write("monitoring_status","CANDLES_UPDATED "+data.size()+" TF | alerts="+events.size());
         }catch(Throwable ex){log("MONITOR PIPELINE ERROR: "+ex.getClass().getSimpleName()+" "+ex.getMessage());}
@@ -297,8 +306,10 @@ public final class MarketMonitoringService extends Service
         if(visual)notifications.show(this,id,title,message);
         if(audio)voice.speakAlert("INSTITUTIONAL_ACTIVITY","M5",bar.close,message,"INFO",fresh,this::voiceMarketFresh);
     }
-    private boolean voiceMarketFresh(){BiquoteTick t=latestTick;long at=latestTickAt,now=System.currentTimeMillis();return connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable&&!stopping&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&(t.quoteAgeSeconds==null||t.quoteAgeSeconds<=300)&&at>0&&now>=at&&now-at<=15000L;}
-    private void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh){
+    private synchronized boolean voiceMarketFresh(){BiquoteTick t=latestTick;long at=latestTickAt,now=System.currentTimeMillis();return connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable&&!stopping&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&(t.quoteAgeSeconds==null||t.quoteAgeSeconds<=300)&&at>0&&now>=at&&now-at<=15000L;}
+    private void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh){deliverMarketEvents(events,fresh,currentMarketEpoch());}
+    private synchronized void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh,long epoch){
+        if(epoch!=marketEpoch)return;
         SharedPreferences p=getSharedPreferences("notification_settings",MODE_PRIVATE);
         boolean enabled=p.getBoolean("notifications_enabled",true),voiceOn=p.getBoolean("voice_enabled",true);
         int cooldown=Math.max(0,Math.min(1440,p.getInt("cooldown_minutes",5)));
