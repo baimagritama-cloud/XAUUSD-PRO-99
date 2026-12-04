@@ -190,6 +190,7 @@ public final class MarketMonitoringService extends Service
                 }
                 @Override public void onLost(Network n){
                     networkAvailable=false;connection=BiquoteConnectionEngine.Status.STALE;
+                    latestTick=null;latestTickAt=0;marketObservation=null;
                     write("connection_status","STALE");
                     log("NETWORK LOST — menunggu jaringan; quote tidak dianggap LIVE");
                     updateNotification("JARINGAN TERPUTUS — menunggu koneksi kembali");
@@ -214,6 +215,7 @@ public final class MarketMonitoringService extends Service
     }
     @Override public void onStatus(BiquoteConnectionEngine.Status s,String detail){
         if(!networkAvailable && s==BiquoteConnectionEngine.Status.LIVE) s=BiquoteConnectionEngine.Status.STALE;
+        if(s==BiquoteConnectionEngine.Status.RECONNECTING){latestTick=null;latestTickAt=0;marketObservation=null;}
         connection=s;write("connection_status",s.name());log("CONNECTION "+s+": "+detail);
         updateNotification("Service RUNNING | BiQuote "+s+" | "+(networkAvailable?"Network tersedia":"Network terputus"));
     }
@@ -305,10 +307,12 @@ public final class MarketMonitoringService extends Service
             NotificationPolicy.currentMinuteOfDay(),p.getInt("quiet_start",1320),p.getInt("quiet_end",420));
         for(MarketAlertEngine.Alert a:events){
             boolean typeOn=types==null||types.contains(a.type.name());
+            if(!fresh||!voiceMarketFresh())continue;
             if(!policy.accept(a.type.name(),a.timeframe,System.currentTimeMillis(),fresh,typeOn,cooldown))continue;
             String title="XAUUSD — "+a.type.name()+" ("+a.timeframe+")";
             String msg="Harga "+String.format(Locale.US,"%.2f",a.price)+". "+a.reason;
             long now=System.currentTimeMillis();
+            if(!voiceMarketFresh())continue;
             long id=notifications.recordAlert(title,msg,a.timestampMs,now,cooldown*60000L);
             if(id<=0)continue;
             if(enabled)notifications.show(this,id,title,msg);

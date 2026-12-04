@@ -635,3 +635,7 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 
 ## Gate 4 repeated connect evidence
 2026-12-04 06:40:29 WIB: UI 47225590387 job 144678911217 SUCCESS; actual loss/recovery markers at 06:40:08 and 06:40:10 WIB; capacity 2107/3600. Add per-engine subscription counter and isolated actual SignalR test with 32 concurrent connect calls after LIVE baseline. Test owns its own engine and disconnects in finally; does not prove cross-owner uniqueness or server acknowledgement. Existing service not modified. Offline scoring actual evidence remains open. CI pending.
+
+
+## Gate 4 — publication freshness recheck
+2026-12-04 07:37:15 WIB: UI 47234297166 job 144709181337 verified repeated connect single subscription; Build 47234296996 SUCCESS. Capacity 2107/3600. Code audit found market event delivery used freshness captured before scoring/delivery; add current freshness checks before policy and persistence, clear cached observation on network loss/reconnecting. No scoring weights changed. CI regression pending; dedicated actual offline publication assertion and atomic race protection remain open.
