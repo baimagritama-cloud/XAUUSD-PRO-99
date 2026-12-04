@@ -54,7 +54,9 @@ public class ActualHistoryAuditTest {
                     if(s.lastResponseAtMs==0 || tf==CandleTimeframe.W1)
                         assertNotEquals(CandleEngine.SourceStatus.LIVE,s.sourceStatus);
                     total+=count;
-                    out.println(tf+"\t"+count+"\t"+(300-count)+"\t"+s.sourceStatus+"\t"+s.kind+"\t"+first+"\t"+last+"\t"+s.gapCount+"\t"+s.source.replaceAll("[\\r\\n\\t]"," "));
+                    int numeric=0;
+                for(Double v:new Double[]{r.momentum14,r.ema10,r.ema20,r.ema50,r.ema100,r.ema200,r.tenkan9,r.kijun26,r.senkouA,r.senkouB52,r.pivot,r.r1,r.r2,r.r3,r.s1,r.s2,r.s3,r.rsi14,r.atr14,r.adx14,r.plusDi14,r.minusDi14,r.atrPercent,r.atrVsAverage})if(v!=null)numeric++;
+                out.println(tf+"\t"+count+"\t"+(300-count)+"\t"+s.sourceStatus+"\t"+s.kind+"\t"+first+"\t"+last+"\t"+s.gapCount+"\t"+s.source.replaceAll("[\\r\\n\\t]"," "));
                 }
                 out.println("TOTAL\t"+total+"\t"+(3600-total)+"\t"+(total==3600?"CAPACITY_MET":"CAPACITY_NOT_MET"));
                 assertFalse(out.checkError());
@@ -65,7 +67,7 @@ public class ActualHistoryAuditTest {
     private static void auditIndicators(Context context, Map<CandleTimeframe,CandleEngine.Snapshot> snapshots,long now) throws Exception {
         IndicatorEngine engine=new IndicatorEngine();
         try(PrintWriter out=new PrintWriter(new File(context.getCacheDir(),"actual-indicator-audit.tsv"),"UTF-8")){
-            out.println("TF\tSTATUS\tBARS\tMOMENTUM\tEMA10\tEMA20\tEMA50\tEMA100\tEMA200\tTENKAN\tKIJUN\tSPAN_A\tSPAN_B\tPIVOT\tRSI\tATR\tADX\tPLUS_DI\tMINUS_DI\tCHECKED");
+            out.println("TF\tSTATUS\tBARS\tMOMENTUM\tEMA10\tEMA20\tEMA50\tEMA100\tEMA200\tTENKAN\tKIJUN\tSPAN_A\tSPAN_B\tPIVOT\tRSI\tATR\tADX\tPLUS_DI\tMINUS_DI\tATR_PERCENT\tATR_RELATIVE\tVOLATILITY\tSUPPORTS\tRESISTANCES\tNUMERIC_VALUES\tCHECKED");
             for(CandleTimeframe tf:CandleTimeframe.values()){
                 CandleEngine.Snapshot s=snapshots.get(tf);
                 IndicatorEngine.Result r=engine.calculate(s,snapshots.get(CandleTimeframe.D1),now);
@@ -117,13 +119,42 @@ public class ActualHistoryAuditTest {
                         adx=wilder(dx,14,n-1);
                     }
                     check(rsi,r.rsi14);check(atr,r.atr14);check(adx,r.adx14);check(pdi,r.plusDi14);check(mdi,r.minusDi14);checked+=5;
+                    Double percent=atr==null?null:100*atr/b.get(n-1).close;
+                    Double relative=null;
+                    if(atr!=null){
+                        int start=Math.max(14,n-50);
+                        double sum=0;
+                        for(int i=start;i<n;i++)sum+=wilder(tr,1,i);
+                        if(sum>0)relative=atr*(n-start)/sum;
+                    }
+                    check(percent,r.atrPercent);check(relative,r.atrVsAverage);
+                    assertEquals(relative==null?IndicatorEngine.Volatility.NOT_ENOUGH_DATA:
+                        relative<0.8?IndicatorEngine.Volatility.LOW:relative>1.2?IndicatorEngine.Volatility.HIGH:IndicatorEngine.Volatility.NORMAL,r.volatility);
+                    assertEquals(referenceSwings(b,false),r.swingSupports);
+                    assertEquals(referenceSwings(b,true),r.swingResistances);
+                    checked+=5;
                 }else{
-                    for(Double v:new Double[]{r.rsi14,r.momentum14,r.adx14,r.plusDi14,r.minusDi14,r.ema10,r.ema20,r.ema50,r.ema100,r.ema200,r.tenkan9,r.kijun26,r.senkouA,r.senkouB52,r.atr14,r.pivot})assertNull(v);
+                    for(Double v:new Double[]{r.rsi14,r.momentum14,r.adx14,r.plusDi14,r.minusDi14,r.ema10,r.ema20,r.ema50,r.ema100,r.ema200,r.tenkan9,r.kijun26,r.senkouA,r.senkouB52,r.atr14,r.pivot,r.r1,r.r2,r.r3,r.s1,r.s2,r.s3,r.atrPercent,r.atrVsAverage})assertNull(v);
+                    assertTrue(r.swingSupports.isEmpty());assertTrue(r.swingResistances.isEmpty());
+                    assertEquals(IndicatorEngine.Volatility.NOT_ENOUGH_DATA,r.volatility);
                 }
-                out.println(tf+"\t"+r.validity+"\t"+n+"\t"+r.momentum14+"\t"+r.ema10+"\t"+r.ema20+"\t"+r.ema50+"\t"+r.ema100+"\t"+r.ema200+"\t"+r.tenkan9+"\t"+r.kijun26+"\t"+r.senkouA+"\t"+r.senkouB52+"\t"+r.pivot+"\t"+r.rsi14+"\t"+r.atr14+"\t"+r.adx14+"\t"+r.plusDi14+"\t"+r.minusDi14+"\t"+checked);
+                out.println(tf+"\t"+r.validity+"\t"+n+"\t"+r.momentum14+"\t"+r.ema10+"\t"+r.ema20+"\t"+r.ema50+"\t"+r.ema100+"\t"+r.ema200+"\t"+r.tenkan9+"\t"+r.kijun26+"\t"+r.senkouA+"\t"+r.senkouB52+"\t"+r.pivot+"\t"+r.rsi14+"\t"+r.atr14+"\t"+r.adx14+"\t"+r.plusDi14+"\t"+r.minusDi14+"\t"+r.atrPercent+"\t"+r.atrVsAverage+"\t"+r.volatility+"\t"+r.swingSupports+"\t"+r.swingResistances+"\t"+numeric+"\t"+checked);
             }
             assertFalse(out.checkError());
         }
+    }
+    private static java.util.List<Double> referenceSwings(java.util.List<Candle> b,boolean high){
+        java.util.List<Double> result=new java.util.ArrayList<>();
+        for(int i=b.size()-3;i>=2 && result.size()<5;i--){
+            double v=high?b.get(i).high:b.get(i).low;
+            boolean strict=true;
+            for(int offset:new int[]{-2,-1,1,2}){
+                double other=high?b.get(i+offset).high:b.get(i+offset).low;
+                if(high?other>=v:other<=v){strict=false;break;}
+            }
+            if(strict)result.add(v);
+        }
+        return result;
     }
     // Explicit weighted sum, independent of the production recursive smoother.
     private static double wilder(double[] x,int start,int end){
