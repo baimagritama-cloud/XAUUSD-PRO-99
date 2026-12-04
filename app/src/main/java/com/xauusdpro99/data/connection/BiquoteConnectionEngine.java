@@ -253,15 +253,16 @@ public final class BiquoteConnectionEngine {
 
     // Keep the lease until stop actually completes; retry without opening another hub.
     private void stopClosedHub(HubConnection current, long delay) {
-        try {
-            if (current != null) current.stop().timeout(15, TimeUnit.SECONDS).blockingAwait();
-            hub = null;
-            if (OWNER.compareAndSet(this, null)) android.util.Log.i("BiquoteProtocol", "Lease released");
-            scheduler.shutdownNow();
-        } catch (Throwable error) {
-            android.util.Log.w("BiquoteProtocol", "Stop failed; retaining lease and retrying", error);
-            scheduler.schedule(() -> stopClosedHub(current, Math.min(MAX_BACKOFF_MS, delay * 2)), delay, TimeUnit.MILLISECONDS);
-        }
+        HubStopRetry.attempt(
+            () -> { if (current != null) current.stop().timeout(15, TimeUnit.SECONDS).blockingAwait(); },
+            () -> {
+                hub = null;
+                if (OWNER.compareAndSet(this, null)) android.util.Log.i("BiquoteProtocol", "Lease released");
+                scheduler.shutdownNow();
+            },
+            (task, wait) -> scheduler.schedule(task, wait, TimeUnit.MILLISECONDS),
+            error -> android.util.Log.w("BiquoteProtocol", "Stop failed; retaining lease and retrying", error),
+            delay);
     }
 
     public void disconnect() {
