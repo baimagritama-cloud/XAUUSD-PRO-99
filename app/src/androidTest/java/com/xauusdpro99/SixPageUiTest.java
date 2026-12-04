@@ -326,7 +326,9 @@ public final class SixPageUiTest {
             while(android.os.SystemClock.elapsedRealtime()<deadline&&!activityLiveAfter(after))Thread.sleep(250);
             assertTrue("Activity fresh live owner missing",activityLiveAfter(after));
             after=System.currentTimeMillis();
-            findSettingsControl(device,By.pkg(PACKAGE).textStartsWith("BACKGROUND MONITORING: "),"BACKGROUND MONITORING").click();
+            UiObject2 monitoringControl=findSettingsControl(device,By.pkg(PACKAGE).clazz("android.widget.Button").clickable(true).textStartsWith("BACKGROUND MONITORING: "),"BACKGROUND MONITORING");
+            assertTrue("Monitoring control must be clickable",monitoringControl.isClickable());
+            monitoringControl.click();
             deadline=android.os.SystemClock.elapsedRealtime()+90000;
             boolean ready=false;
             while(android.os.SystemClock.elapsedRealtime()<deadline){
@@ -338,7 +340,9 @@ public final class SixPageUiTest {
             assertTrue("Service fresh live owner missing",ready);
             assertTrue("Activity still owns live engine",!activityLiveAfter(after));
             after=System.currentTimeMillis();
-            findSettingsControl(device,By.pkg(PACKAGE).textStartsWith("BACKGROUND MONITORING: "),"BACKGROUND MONITORING").click();
+            UiObject2 stopMonitoringControl=findSettingsControl(device,By.pkg(PACKAGE).clazz("android.widget.Button").clickable(true).textStartsWith("BACKGROUND MONITORING: "),"BACKGROUND MONITORING");
+            assertTrue("Monitoring control must be clickable",stopMonitoringControl.isClickable());
+            stopMonitoringControl.click();
             deadline=android.os.SystemClock.elapsedRealtime()+90000;
             while(android.os.SystemClock.elapsedRealtime()<deadline&&(settings.getBoolean("background_monitor_enabled",true)||runtime.getBoolean("service_running",true)||!activityLiveAfter(after)))Thread.sleep(250);
             assertTrue("Activity ownership not restored",!settings.getBoolean("background_monitor_enabled",true)&&!runtime.getBoolean("service_running",true)&&activityLiveAfter(after));

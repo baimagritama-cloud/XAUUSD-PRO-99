@@ -676,3 +676,7 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 
 ## Gate 4 — production UI handoff (2026-12-04 WIB)
 - Stage12 UI 47284672173 job 144878360351 SUCCESS, marker 14:17:53 WIB; Build 47284672175 SUCCESS. Artifact 15818540888 metadata only; capacity 2109/3600 deficit1491. Add two actual UI toggle cycles requiring fresh Activity and service ticks after each transition, persisted ownership and service stopped on return. Read-only reflection for Activity engine evidence. No production changes. CI pending; server-side acknowledgement not asserted.
+
+
+## Gate 4 — Stage13 selector root cause (2026-12-04 15:14 WIB)
+- UI 47288789569 FAILURE at 14:52:14 WIB; artifact 15820367990 downloaded and stage13 live log inspected. First service subscription 14:50:38.626, return Activity subscription 14:50:41.770; second enable tap 14:50:42.466 explicitly targets non-clickable android.widget.TextView with BACKGROUND MONITORING: NONAKTIF status. Selector matched status instead of Button. Restrict both taps to clickable android.widget.Button and assert clickability. Keep two cycles, real freshness, service state and subscription assertions unchanged. No production changes. CI pending.
