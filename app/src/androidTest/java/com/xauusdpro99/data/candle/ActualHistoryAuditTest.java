@@ -65,7 +65,7 @@ public class ActualHistoryAuditTest {
     private static void auditIndicators(Context context, Map<CandleTimeframe,CandleEngine.Snapshot> snapshots,long now) throws Exception {
         IndicatorEngine engine=new IndicatorEngine();
         try(PrintWriter out=new PrintWriter(new File(context.getCacheDir(),"actual-indicator-audit.tsv"),"UTF-8")){
-            out.println("TF\tSTATUS\tBARS\tMOMENTUM\tEMA10\tEMA20\tEMA50\tEMA100\tEMA200\tTENKAN\tKIJUN\tSPAN_A\tSPAN_B\tPIVOT\tCHECKED");
+            out.println("TF\tSTATUS\tBARS\tMOMENTUM\tEMA10\tEMA20\tEMA50\tEMA100\tEMA200\tTENKAN\tKIJUN\tSPAN_A\tSPAN_B\tPIVOT\tRSI\tATR\tADX\tPLUS_DI\tMINUS_DI\tCHECKED");
             for(CandleTimeframe tf:CandleTimeframe.values()){
                 CandleEngine.Snapshot s=snapshots.get(tf);
                 IndicatorEngine.Result r=engine.calculate(s,snapshots.get(CandleTimeframe.D1),now);
@@ -86,13 +86,51 @@ public class ActualHistoryAuditTest {
                         p=(c.high+c.low+c.close)/3d;
                     }
                     check(p,r.pivot);checked++;
+                    if(p!=null){
+                        Candle c=d.closed.get(d.closed.size()-1);
+                        double range=c.high-c.low;
+                        check(2*p-c.low,r.r1);check(p+range,r.r2);check(c.high+2*(p-c.low),r.r3);
+                        check(2*p-c.high,r.s1);check(p-range,r.s2);check(c.low-2*(c.high-p),r.s3);
+                    }else for(Double v:new Double[]{r.r1,r.r2,r.r3,r.s1,r.s2,r.s3})assertNull(v);
+                    checked+=6;
+                    double[] gains=new double[n],losses=new double[n],tr=new double[n],plus=new double[n],minus=new double[n],dx=new double[n];
+                    for(int i=1;i<n;i++){
+                        Candle c=b.get(i),prev=b.get(i-1);
+                        double change=c.close-prev.close,up=c.high-prev.high,down=prev.low-c.low;
+                        gains[i]=Math.max(0,change);losses[i]=Math.max(0,-change);
+                        tr[i]=Math.max(c.high,prev.close)-Math.min(c.low,prev.close);
+                        plus[i]=up>down?Math.max(0,up):0;
+                        minus[i]=down>up?Math.max(0,down):0;
+                    }
+                    Double rsi=null,atr=null,adx=null,pdi=null,mdi=null;
+                    if(n>=15){
+                        double g=wilder(gains,1,n-1),l=wilder(losses,1,n-1);
+                        rsi=g+l==0?50:100*g/(g+l);
+                        atr=wilder(tr,1,n-1);
+                    }
+                    if(n>=28){
+                        for(int i=14;i<n;i++){
+                            double t=wilder(tr,1,i),u=wilder(plus,1,i),v=wilder(minus,1,i);
+                            pdi=t==0?0:100*u/t;mdi=t==0?0:100*v/t;
+                            dx[i]=u+v==0?0:100*Math.abs(u-v)/(u+v);
+                        }
+                        adx=wilder(dx,14,n-1);
+                    }
+                    check(rsi,r.rsi14);check(atr,r.atr14);check(adx,r.adx14);check(pdi,r.plusDi14);check(mdi,r.minusDi14);checked+=5;
                 }else{
                     for(Double v:new Double[]{r.rsi14,r.momentum14,r.adx14,r.plusDi14,r.minusDi14,r.ema10,r.ema20,r.ema50,r.ema100,r.ema200,r.tenkan9,r.kijun26,r.senkouA,r.senkouB52,r.atr14,r.pivot})assertNull(v);
                 }
-                out.println(tf+"\t"+r.validity+"\t"+n+"\t"+r.momentum14+"\t"+r.ema10+"\t"+r.ema20+"\t"+r.ema50+"\t"+r.ema100+"\t"+r.ema200+"\t"+r.tenkan9+"\t"+r.kijun26+"\t"+r.senkouA+"\t"+r.senkouB52+"\t"+r.pivot+"\t"+checked);
+                out.println(tf+"\t"+r.validity+"\t"+n+"\t"+r.momentum14+"\t"+r.ema10+"\t"+r.ema20+"\t"+r.ema50+"\t"+r.ema100+"\t"+r.ema200+"\t"+r.tenkan9+"\t"+r.kijun26+"\t"+r.senkouA+"\t"+r.senkouB52+"\t"+r.pivot+"\t"+r.rsi14+"\t"+r.atr14+"\t"+r.adx14+"\t"+r.plusDi14+"\t"+r.minusDi14+"\t"+checked);
             }
             assertFalse(out.checkError());
         }
+    }
+    // Explicit weighted sum, independent of the production recursive smoother.
+    private static double wilder(double[] x,int start,int end){
+        double q=13d/14d,sum=0;
+        for(int i=start;i<start+14;i++)sum+=x[i]/14d*Math.pow(q,end-start-13);
+        for(int i=start+14;i<=end;i++)sum+=x[i]/14d*Math.pow(q,end-i);
+        return sum;
     }
     private static void check(Double expected,Double actual){
         if(expected==null){assertNull(actual);return;}

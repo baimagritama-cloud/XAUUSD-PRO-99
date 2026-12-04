@@ -698,3 +698,7 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 
 ## Gate 5 — actual OHLC numerical comparison, part 1 (2026-12-04 20:43 WIB)
 - HEAD dadf0394 Build 47342794454 SUCCESS, job 145074688915, unit XML artifact 15845897296 metadata only; UI 47342794444 in progress. Existing actual history audit checked candle validity but no indicator arithmetic. Extend existing Stage5 refresh (no additional provider request) with independent weighted-sum EMA, momentum, Ichimoku and pivot comparison on actual LIVE snapshots; assert blocked numeric output for non-LIVE snapshots; export 12-TF TSV with checked counts, zero means no numerical acceptance. RSI/ADX/ATR/SR and full pivot levels remain open. No production changes. CI pending.
+
+
+## Gate 5 — actual OHLC numerical comparison, part 2 (2026-12-04 WIB)
+- HEAD a55636d1 Build 47346693229 SUCCESS, unit XML artifact 15846599588 metadata only; UI 47346693262 in progress. Extend existing actual OHLC audit with independent explicit weighted-sum Wilder RSI, ATR, ADX and DI, plus six additional D1 pivot levels. Same snapshots, no new provider requests or production changes. CI pending; volatility, swing S/R and full actual coverage remain open.
