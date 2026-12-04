@@ -418,4 +418,9 @@ run_orchestrated stage10-offline-publication offlinePublicationRejectsBothDirect
 adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage10-offline-publication-logcat.txt
 grep -F 'OFFLINE_PUBLICATION_BLOCKED_BUY_CONFIRMED' artifacts/diagnostics/stage10-offline-publication-logcat.txt
 grep -F 'OFFLINE_PUBLICATION_BLOCKED_SELL_CONFIRMED' artifacts/diagnostics/stage10-offline-publication-logcat.txt
+wait_for_stable_framework stage11-epoch
+adb logcat -c
+run_orchestrated stage11-epoch recoveredConnectionRejectsOldPublicationEpoch
+adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage11-epoch-logcat.txt
+grep -F 'RECOVERED_OLD_EPOCH_BUY_SELL_BLOCKED_32_CALLS' artifacts/diagnostics/stage11-epoch-logcat.txt
 echo "ALL INSTRUMENTATION STAGES PASSED; history capacity acceptance is reported separately."

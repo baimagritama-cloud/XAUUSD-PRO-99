@@ -647,3 +647,7 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 
 ## Gate 4 — publication epoch and serialized state
 2026-12-04 09:02:32 WIB: Stage10 UI 47244749939 job 144745017994 verified BUY/SELL offline rejection; Build 47244749904 SUCCESS; capacity 2108/3600. Serialize service market state transitions and market alert delivery on service monitor; capture epoch before analysis, invalidate on loss/non-LIVE/expiry/stop, reject old analysis after recovery. Preserve Stage10 reflection signature. CI pending. This orders observed callbacks, not physical outage before callback; dedicated concurrent and recovery epoch tests still required. No scoring changes.
+
+
+## Gate 4 — recovered epoch targeted regression
+2026-12-04 09:48:04 WIB: UI 47250667828 job 144765265846 SUCCESS; Build 47250667570 SUCCESS; capacity 2111/3600. Stage11 isolated callback-state fixture asserts reconnect increments epoch, recovered quote passes current freshness, 32 old-epoch BUY/SELL delivery calls on four threads persist no candidate token. No production feed injection or scoring change. This is concurrent delivery after recovery, not simultaneous real network callbacks or positive publication control. CI pending.

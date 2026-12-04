@@ -203,6 +203,52 @@ public final class SixPageUiTest {
     }
 
     @Test
+    public void recoveredConnectionRejectsOldPublicationEpoch() throws Exception {
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        MarketMonitoringService service=new MarketMonitoringService();
+        java.lang.reflect.Method attach=android.content.ContextWrapper.class.getDeclaredMethod("attachBaseContext",Context.class);
+        attach.setAccessible(true);attach.invoke(service,context);
+        java.lang.reflect.Method epoch=MarketMonitoringService.class.getDeclaredMethod("currentMarketEpoch");
+        epoch.setAccessible(true);
+        java.lang.reflect.Method fresh=MarketMonitoringService.class.getDeclaredMethod("voiceMarketFresh");
+        fresh.setAccessible(true);
+        java.lang.reflect.Method deliver=MarketMonitoringService.class.getDeclaredMethod("deliverMarketEvents",java.util.List.class,boolean.class,long.class);
+        deliver.setAccessible(true);
+        java.lang.reflect.Field tickField=MarketMonitoringService.class.getDeclaredField("latestTick");
+        java.lang.reflect.Field atField=MarketMonitoringService.class.getDeclaredField("latestTickAt");
+        java.lang.reflect.Field connection=MarketMonitoringService.class.getDeclaredField("connection");
+        tickField.setAccessible(true);atField.setAccessible(true);connection.setAccessible(true);
+        com.xauusdpro99.notification.NotificationCenter history=new com.xauusdpro99.notification.NotificationCenter(context);
+        java.lang.reflect.Field nf=MarketMonitoringService.class.getDeclaredField("notifications");
+        nf.setAccessible(true);nf.set(service,history);
+        java.lang.reflect.Constructor<com.xauusdpro99.data.alert.MarketAlertEngine.Alert> ctor=com.xauusdpro99.data.alert.MarketAlertEngine.Alert.class.getDeclaredConstructor(com.xauusdpro99.data.alert.MarketAlertEngine.Type.class,String.class,double.class,long.class,String.class,String.class,String.class);
+        ctor.setAccessible(true);
+        // Isolated callback-state fixture, not a live feed or a running service.
+        long old=(Long)epoch.invoke(service);
+        service.onStatus(com.xauusdpro99.data.connection.BiquoteConnectionEngine.Status.RECONNECTING,"isolated epoch test");
+        long current=(Long)epoch.invoke(service);
+        assertTrue("Reconnect must invalidate epoch",current>old);
+        com.xauusdpro99.data.connection.BiquoteTick tick=new com.xauusdpro99.data.connection.BiquoteTick();
+        tick.symbol="XAUUSD";tick.mid=2000.0;tick.bid=1999.9;tick.ask=2000.1;tick.stale=false;tick.marketState="open";tick.quoteAgeSeconds=0.0;
+        synchronized(service){tickField.set(service,tick);atField.setLong(service,System.currentTimeMillis());connection.set(service,com.xauusdpro99.data.connection.BiquoteConnectionEngine.Status.LIVE);}
+        assertTrue("Recovered fixture must pass current freshness",(Boolean)fresh.invoke(service));
+        String token="EPOCH_AUDIT_"+java.util.UUID.randomUUID();
+        java.util.concurrent.ExecutorService pool=java.util.concurrent.Executors.newFixedThreadPool(4);
+        try {
+            java.util.List<java.util.concurrent.Future<?>> tasks=new java.util.ArrayList<>();
+            for(com.xauusdpro99.data.alert.MarketAlertEngine.Type type:new com.xauusdpro99.data.alert.MarketAlertEngine.Type[]{com.xauusdpro99.data.alert.MarketAlertEngine.Type.BUY_CONFIRMED,com.xauusdpro99.data.alert.MarketAlertEngine.Type.SELL_CONFIRMED}){
+                com.xauusdpro99.data.alert.MarketAlertEngine.Alert candidate=ctor.newInstance(type,"M5",2000.0,System.currentTimeMillis(),"CONFIRMED",token,"fixture");
+                for(int i=0;i<16;i++)tasks.add(pool.submit(()->{deliver.invoke(service,java.util.Collections.singletonList(candidate),true,old);return null;}));
+            }
+            for(java.util.concurrent.Future<?> task:tasks)task.get(5,java.util.concurrent.TimeUnit.SECONDS);
+            assertTrue("Freshness must remain valid after rejected calls",(Boolean)fresh.invoke(service));
+            android.database.Cursor cursor=history.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM notifications WHERE message LIKE ?",new String[]{"%"+token+"%"});
+            try{assertTrue("Old epoch candidate persisted",cursor.moveToFirst()&&cursor.getInt(0)==0);}finally{cursor.close();}
+            android.util.Log.i("NetworkRecoveryAudit","RECOVERED_OLD_EPOCH_BUY_SELL_BLOCKED_32_CALLS");
+        }finally{pool.shutdownNow();history.close();}
+    }
+
+    @Test
     public void offlinePublicationRejectsBothDirections() throws Exception {
         UiDevice device=device();
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
