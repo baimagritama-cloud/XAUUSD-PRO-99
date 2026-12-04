@@ -94,8 +94,8 @@ public final class BiquoteConnectionEngine {
                     if (!closed.get()) scheduleReconnect("Hub ditutup: " + messageOf(error));
                 });
                 HubConnection previous = hub;
+                if (previous != null) previous.stop().blockingAwait();
                 hub = null;
-                if (previous != null) try { previous.stop().blockingAwait(); } catch (Throwable ignored) { }
                 lastReceiveAtMs = 0;
                 hub = connection;
                 connection.start().blockingAwait();
@@ -235,10 +235,13 @@ public final class BiquoteConnectionEngine {
         io.execute(()->{
             HubConnection current=hub;
             started.set(false);
-            hub=null;
             lastReceiveAtMs=0;
             setStatus(Status.RECONNECTING, "Memulihkan koneksi BiQuote.");
-            if(current!=null)try{current.stop().blockingAwait();}catch(Throwable ignored){}
+            try { if(current!=null)current.stop().blockingAwait(); } catch(Throwable error) {
+                connecting.set(false);
+                scheduleReconnect("Stop sebelum reconnect gagal: "+messageOf(error));
+                return;
+            }
             hub=null;
             connecting.set(false);
             log("Reconnect paksa: "+reason);
@@ -248,20 +251,25 @@ public final class BiquoteConnectionEngine {
 
     public Status getStatus() { return status; }
 
+    // Keep the lease until stop actually completes; retry without opening another hub.
+    private void stopClosedHub(HubConnection current, long delay) {
+        try {
+            if (current != null) current.stop().timeout(15, TimeUnit.SECONDS).blockingAwait();
+            hub = null;
+            if (OWNER.compareAndSet(this, null)) android.util.Log.i("BiquoteProtocol", "Lease released");
+            scheduler.shutdownNow();
+        } catch (Throwable error) {
+            android.util.Log.w("BiquoteProtocol", "Stop failed; retaining lease and retrying", error);
+            scheduler.schedule(() -> stopClosedHub(current, Math.min(MAX_BACKOFF_MS, delay * 2)), delay, TimeUnit.MILLISECONDS);
+        }
+    }
+
     public void disconnect() {
         if (!closed.compareAndSet(false, true)) return;
         io.execute(() -> {
             HubConnection current = hub;
-            hub = null;
-            try {
-                if (current != null) current.stop().blockingAwait();
-            } catch (Throwable error) {
-                log("SignalR stop gagal; lease ditahan demi mencegah koneksi ganda: " + messageOf(error));
-                return;
-            }
-            if (OWNER.compareAndSet(this, null)) android.util.Log.i("BiquoteProtocol", "Lease released");
+            stopClosedHub(current, 1000L);
         });
-        scheduler.shutdownNow();
         io.shutdown();
         setStatus(Status.DISCONNECTED, "Koneksi dihentikan.");
     }

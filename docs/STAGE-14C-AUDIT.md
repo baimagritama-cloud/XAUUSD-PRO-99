@@ -680,3 +680,8 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 
 ## Gate 4 — Stage13 selector root cause (2026-12-04 15:14 WIB)
 - UI 47288789569 FAILURE at 14:52:14 WIB; artifact 15820367990 downloaded and stage13 live log inspected. First service subscription 14:50:38.626, return Activity subscription 14:50:41.770; second enable tap 14:50:42.466 explicitly targets non-clickable android.widget.TextView with BACKGROUND MONITORING: NONAKTIF status. Selector matched status instead of Button. Restrict both taps to clickable android.widget.Button and assert clickability. Keep two cycles, real freshness, service state and subscription assertions unchanged. No production changes. CI pending.
+
+
+## Gate 4 — stop failure safety (2026-12-04 WIB)
+- HEAD 5dcb3a18 Build 47295886709 SUCCESS; UI 47295886616 job 144915237692 SUCCESS, two-cycle marker 15:41:47 WIB, artifact 15822564580 metadata only; capacity 2107/3600. Stage13 selector resolved.
+- Source audit: reconnect discarded old hub even if stop threw; disconnect permanently retained lease after first stop failure. Preserve old hub until successful stop; retry closed-owner stop with bounded per-attempt timeout and capped backoff, release only after success. No forced lease release or feature removal. CI pending; injected stop-failure regression still required, server acknowledgement not asserted.
