@@ -232,10 +232,10 @@ public final class IndicatorEngine {
         PivotValues(Double p,Double r1,Double r2,Double r3,Double s1,Double s2,Double s3){this.p=p;this.r1=r1;this.r2=r2;this.r3=r3;this.s1=s1;this.s2=s2;this.s3=s3;}
     }
     private static PivotValues pivots(CandleEngine.Snapshot daily,long now) {
-        if(daily==null || daily.sourceStatus != CandleEngine.SourceStatus.LIVE || daily.closed.isEmpty())
+        if(daily==null || daily.timeframe != com.xauusdpro99.data.candle.CandleTimeframe.D1 || daily.sourceStatus != CandleEngine.SourceStatus.LIVE || daily.closed.isEmpty())
             return new PivotValues(null,null,null,null,null,null,null);
         Candle prev=daily.closed.get(daily.closed.size()-1);
-        if(prev==null || prev.isOpen || !prev.isClosedAt(now) || !CandleEngine.isValid(prev,now))return new PivotValues(null,null,null,null,null,null,null);
+        if(prev==null || prev.timeframe != com.xauusdpro99.data.candle.CandleTimeframe.D1 || prev.isOpen || !prev.isClosedAt(now) || !CandleEngine.isValid(prev,now))return new PivotValues(null,null,null,null,null,null,null);
         double p=(prev.high+prev.low+prev.close)/3d, range=prev.high-prev.low;
         return new PivotValues(p,2*p-prev.low,p+range,p*2+(prev.high-2*prev.low),
                 2*p-prev.high,p-range,p*2-(2*prev.high-prev.low));

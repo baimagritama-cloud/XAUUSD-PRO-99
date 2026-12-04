@@ -97,6 +97,16 @@ public class IndicatorEngineTest {
         assertEquals(220d/3,r.s3,1e-8);
     }
 
+    @Test public void nonDailySnapshotCannotAuthorizeDailyPivots() {
+        CandleEngine.Snapshot minute=snapshot(rising(220),CandleTimeframe.M1);
+        IndicatorEngine engine=new IndicatorEngine();
+        IndicatorEngine.Result invalid=engine.calculate(minute,minute,NOW);
+        assertEquals(IndicatorEngine.Validity.NOT_ENOUGH_DATA,invalid.validity);
+        for(Double value:new Double[]{invalid.pivot,invalid.r1,invalid.r2,invalid.r3,invalid.s1,invalid.s2,invalid.s3}) assertNull(value);
+        assertNotNull(invalid.ema200);
+        assertEquals(IndicatorEngine.Validity.LIVE,engine.calculate(minute,daily(),NOW).validity);
+    }
+
     @Test public void fallingTrendHasBearishMomentumAndDirectionalMovement() {
         List<Candle> bars=new ArrayList<>();
         for(Candle b:rising(220)){

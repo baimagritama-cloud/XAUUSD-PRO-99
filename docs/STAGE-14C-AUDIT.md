@@ -689,3 +689,8 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 
 ## Gate 4 — deterministic stop retry regression (2026-12-04 19:03 WIB)
 - HEAD 5306ccb6 Build 47310223978 and UI 47310223950 SUCCESS; job 144963380824 marker 17:17:07 WIB, artifact 15831045282 metadata only, history 2110/3600. Extract existing stop retry control flow into package-private helper used by production; test eight consecutive stop exceptions, no release before success, capped backoff, one release, no retry after success and immediate success. No synthetic quotes, no actual transport failure claim. CI pending; actual transport timeout and server acknowledgement remain unverified.
+
+
+## Gate 4 acceptance evidence and Gate 5 pivot source (2026-12-04 WIB)
+- HEAD 3cdecb27 Build 47330876939 job 145033880018 SUCCESS; downloaded and parsed unit XML artifact 15839228194: HubStopRetryTest 2/2, IndicatorEngineTest 11/11, no failures/errors; LiveCalendarVerificationTest skipped. UI 47330876975 job 145033880196 SUCCESS, 18 screenshots reported, actual network loss/recovery 19:27:20/22 WIB, two-cycle handoff 19:30:30 WIB, artifact 15840882339 metadata only; history 2106/3600. Gate 4 tested client-side scope accepted; actual stop transport failure and server acknowledgement remain limitations, not asserted.
+- Gate 5 source audit: pivots accepted any LIVE timeframe passed as daily snapshot. Require D1 snapshot and D1 candle, preserve all formulas; independent wrong-timeframe regression checks seven null pivot levels and valid D1 recovery. No live feed changes or scoring changes. CI pending; actual closed market OHLC numerical comparison remains open.
