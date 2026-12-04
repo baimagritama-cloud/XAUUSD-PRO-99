@@ -430,4 +430,11 @@ run_orchestrated stage12-handoff exclusiveSignalROwnerHandoff
 stop_live_evidence_capture
 adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage12-handoff-logcat.txt
 grep -F 'EXCLUSIVE_SIGNALR_OWNER_HANDOFF_VERIFIED' artifacts/diagnostics/stage12-handoff-logcat.txt
+wait_for_stable_framework stage13-ui-handoff
+adb logcat -c
+start_live_evidence_capture stage13-ui-handoff
+run_orchestrated stage13-ui-handoff monitoringButtonTransfersLiveOwnership
+stop_live_evidence_capture
+adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage13-ui-handoff-logcat.txt
+grep -F 'MONITORING_BUTTON_LIVE_HANDOFF_VERIFIED_TWO_CYCLES' artifacts/diagnostics/stage13-ui-handoff-logcat.txt
 echo "ALL INSTRUMENTATION STAGES PASSED; history capacity acceptance is reported separately."

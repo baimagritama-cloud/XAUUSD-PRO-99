@@ -292,6 +292,60 @@ public final class SixPageUiTest {
     }
 
 
+
+    private static boolean activityLiveAfter(long after) throws Exception {
+        java.util.concurrent.atomic.AtomicBoolean ok=new java.util.concurrent.atomic.AtomicBoolean();
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(android.app.Activity candidate:androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)){
+                if(!(candidate instanceof MainActivity))continue;
+                try {
+                    java.lang.reflect.Field e=MainActivity.class.getDeclaredField("engine");
+                    java.lang.reflect.Field t=MainActivity.class.getDeclaredField("latestQuoteReceivedAtMs");
+                    e.setAccessible(true);t.setAccessible(true);
+                    com.xauusdpro99.data.connection.BiquoteConnectionEngine engine=(com.xauusdpro99.data.connection.BiquoteConnectionEngine)e.get(candidate);
+                    long at=t.getLong(candidate);
+                    ok.set(engine!=null&&engine.getSubscriptionCount()==1&&engine.getStatus()==com.xauusdpro99.data.connection.BiquoteConnectionEngine.Status.LIVE&&at>=after&&System.currentTimeMillis()-at<=15000);
+                } catch(ReflectiveOperationException ex){throw new AssertionError(ex);}
+            }
+        });
+        return ok.get();
+    }
+
+    @Test
+    public void monitoringButtonTransfersLiveOwnership() throws Exception {
+        UiDevice device=device();
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences settings=context.getSharedPreferences("monitoring_settings",Context.MODE_PRIVATE);
+        android.content.SharedPreferences runtime=context.getSharedPreferences("monitoring_runtime",Context.MODE_PRIVATE);
+        assertTrue(settings.edit().putBoolean("background_monitor_enabled",false).commit());
+        long after=System.currentTimeMillis();
+        launchApp(device,false);
+        openNotificationPage(device);
+        for(int cycle=0;cycle<2;cycle++){
+            long deadline=android.os.SystemClock.elapsedRealtime()+90000;
+            while(android.os.SystemClock.elapsedRealtime()<deadline&&!activityLiveAfter(after))Thread.sleep(250);
+            assertTrue("Activity fresh live owner missing",activityLiveAfter(after));
+            after=System.currentTimeMillis();
+            findSettingsControl(device,By.pkg(PACKAGE).textStartsWith("BACKGROUND MONITORING: "),"BACKGROUND MONITORING").click();
+            deadline=android.os.SystemClock.elapsedRealtime()+90000;
+            boolean ready=false;
+            while(android.os.SystemClock.elapsedRealtime()<deadline){
+                long at=Long.parseLong(runtime.getString("last_tick_at","0"));
+                ready=settings.getBoolean("background_monitor_enabled",false)&&runtime.getBoolean("service_running",false)&&"LIVE".equals(runtime.getString("connection_status",""))&&at>=after&&System.currentTimeMillis()-at<=15000;
+                if(ready)break;
+                Thread.sleep(250);
+            }
+            assertTrue("Service fresh live owner missing",ready);
+            assertTrue("Activity still owns live engine",!activityLiveAfter(after));
+            after=System.currentTimeMillis();
+            findSettingsControl(device,By.pkg(PACKAGE).textStartsWith("BACKGROUND MONITORING: "),"BACKGROUND MONITORING").click();
+            deadline=android.os.SystemClock.elapsedRealtime()+90000;
+            while(android.os.SystemClock.elapsedRealtime()<deadline&&(settings.getBoolean("background_monitor_enabled",true)||runtime.getBoolean("service_running",true)||!activityLiveAfter(after)))Thread.sleep(250);
+            assertTrue("Activity ownership not restored",!settings.getBoolean("background_monitor_enabled",true)&&!runtime.getBoolean("service_running",true)&&activityLiveAfter(after));
+        }
+        android.util.Log.i("NetworkRecoveryAudit","MONITORING_BUTTON_LIVE_HANDOFF_VERIFIED_TWO_CYCLES");
+    }
+
     @Test
     public void exclusiveSignalROwnerHandoff() throws Exception {
         java.util.concurrent.atomic.AtomicLong[] fresh={new java.util.concurrent.atomic.AtomicLong(),new java.util.concurrent.atomic.AtomicLong(),new java.util.concurrent.atomic.AtomicLong()};
