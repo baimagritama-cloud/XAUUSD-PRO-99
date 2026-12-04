@@ -128,4 +128,22 @@ public class SignalFrequencyControllerTest {
             }
         }
     }
+    @Test public void invalidatedCandidateNeverPublishesOrConsumesCooldown() {
+        long t=1800000000000L;
+        for(SignalScoringEngine.Direction dir:SignalScoringEngine.Direction.values()){
+            SignalFrequencyController c=new SignalFrequencyController();
+            SignalScoringEngine.Status status=dir==SignalScoringEngine.Direction.BUY
+                    ?SignalScoringEngine.Status.BUY:SignalScoringEngine.Status.SELL;
+            String key=dir+"|M5|Hammer|"+t;
+            for(String reason:new String[]{"INVALIDATED","Pola kosong atau INVALIDATED","invalidated"}){
+                SignalScoringEngine.Result invalid=new SignalScoringEngine.Result(dir,90,
+                    SignalScoringEngine.Quality.HIGH_QUALITY,status,new ArrayList<>(),new ArrayList<>(),
+                    new ArrayList<>(),Collections.singletonList(reason),"Hammer",key,2000,1998,2005,2.5,.2,t);
+                SignalFrequencyController.Decision decision=c.process(Collections.singletonList(invalid),t).get(0);
+                assertFalse(decision.published);
+                assertTrue(decision.reason.contains("terinvalidasi"));
+            }
+            assertTrue(c.process(Collections.singletonList(result(dir,90,status,key,t)),t).get(0).published);
+        }
+    }
 }
