@@ -81,13 +81,20 @@ public final class SignalFrequencyController {
             }
             Decision decision = new Decision(r, publish, reason);
             out.add(decision);
-            String auditKey = fingerprint + "|" + r.status + "|" + (publish ? "PUBLISHED" : "REJECTED");
+            String auditKey = auditKey(decision);
             if (auditedCandidateStates.add(auditKey)) {
                 audit.add(decision);
-                while (audit.size() > MAX_AUDIT_RECORDS) audit.remove(0);
+                while (audit.size() > MAX_AUDIT_RECORDS) {
+                    auditedCandidateStates.remove(auditKey(audit.remove(0)));
+                }
             }
         }
         return Collections.unmodifiableList(out);
+    }
+
+    private static String auditKey(Decision decision) {
+        return decision.result.setupKey + "|" + decision.result.status + "|"
+                + (decision.published ? "PUBLISHED" : "REJECTED");
     }
 
     private boolean isDuplicate(SignalScoringEngine.Direction d, String pattern, long timestamp) {

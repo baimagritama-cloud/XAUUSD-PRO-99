@@ -59,4 +59,33 @@ public class SignalFrequencyControllerTest {
                         "SELL|M1|Bearish Engulfing|"+t,t)),t).get(0);
         assertFalse(d.published);
     }
+    @Test public void distinctPublishedSetupsOfSamePatternAreCounted() {
+        for(SignalScoringEngine.Direction dir:SignalScoringEngine.Direction.values()){
+            SignalFrequencyController c=new SignalFrequencyController();
+            long t=1800000000000L;
+            SignalScoringEngine.Status status=dir==SignalScoringEngine.Direction.BUY
+                    ?SignalScoringEngine.Status.BUY:SignalScoringEngine.Status.SELL;
+            for(int i=0;i<3;i++){
+                long now=t+i*SignalFrequencyController.COOLDOWN_MS;
+                SignalScoringEngine.Result r=result(dir,80,status,dir+"|M5|Hammer|"+now,now);
+                assertTrue(c.process(Collections.singletonList(r),now).get(0).published);
+                assertFalse(c.process(Collections.singletonList(r),now).get(0).published);
+            }
+            assertTrue(c.report(t+2*SignalFrequencyController.COOLDOWN_MS).contains("Sinyal diterbitkan: 3 |"));
+        }
+    }
+
+    @Test public void auditEvictionAlsoReleasesCandidateIdentity() throws Exception {
+        SignalFrequencyController c=new SignalFrequencyController();
+        long t=1800000000000L;
+        for(int i=0;i<SignalFrequencyController.MAX_AUDIT_RECORDS+1;i++){
+            long now=t+i*60000L;
+            c.process(Collections.singletonList(result(SignalScoringEngine.Direction.BUY,56,
+                SignalScoringEngine.Status.NO_TRADE,"BUY|M5|Hammer|"+now,now)),now);
+        }
+        java.lang.reflect.Field field=SignalFrequencyController.class.getDeclaredField("auditedCandidateStates");
+        field.setAccessible(true);
+        assertEquals(SignalFrequencyController.MAX_AUDIT_RECORDS,((Set<?>)field.get(c)).size());
+        assertTrue(c.report(t).contains("Kandidat ditolak: "+SignalFrequencyController.MAX_AUDIT_RECORDS));
+    }
 }

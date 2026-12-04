@@ -711,3 +711,8 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 
 ## Gate 5 — instrumentation compile correction (2026-12-04 WIB)
 - HEAD 0b5e2215 Build 47359365446 SUCCESS; UI 47359365306 failed at compileDebugAndroidTestJavaWithJavac, job 145132408552, 21:57:58 WIB. Log identifies undefined r at line 58 and numeric at line 141. Root cause: report counter inserted into history loop instead of indicator loop. Move both counter statements immediately before indicator TSV row, after assertions, retaining all checks and production code. CI pending.
+
+
+## Gate 5 verified / Gate 6 frequency accounting (2026-12-04 WIB)
+- HEAD b6c60141 UI 47359839530 SUCCESS job 145134118188; actual indicator TSV at 22:26:18 WIB: 11 source-LIVE TFs each 27 assertions, 297 total including null checks; M1/M5/D1 24 numeric values, six TFs 23, H8/H12 22; W1 STALE blocked. History 2115/3600 deficit1485. All instrumentation passed 22:35:49 WIB; artifact 15856557506 uploaded 26023600 bytes. Full history and external parity remain open.
+- Gate 6 source audit: frequency audit key collapsed distinct published setups sharing direction/pattern/status; eviction left identity set unbounded. Use full setup key including TF/time and remove corresponding identity on eviction. Add both-direction repeated-pattern publication accounting and bounded audit regression. Preserve score thresholds, weights, cooldown, dedup and production feeds. CI pending. Session-only report is not historical backtest or evidence of 12/day.
