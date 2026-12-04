@@ -50,6 +50,8 @@ public final class BiquoteConnectionEngine {
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private final Gson gson = new Gson();
 
+    private final java.util.concurrent.atomic.AtomicInteger subscriptionCount = new java.util.concurrent.atomic.AtomicInteger();
+    public int getSubscriptionCount() { return subscriptionCount.get(); }
     private volatile HubConnection hub;
     private volatile Status status = Status.DISCONNECTED;
     private volatile long lastReceiveAtMs;
@@ -81,6 +83,7 @@ public final class BiquoteConnectionEngine {
                 hub = connection;
                 connection.start().blockingAwait();
                 connection.send("Subscribe", (Object) new String[]{SYMBOL});
+                subscriptionCount.incrementAndGet();
                 started.set(true);
                 connecting.set(false);
                 nextBackoffMs = INITIAL_BACKOFF_MS;

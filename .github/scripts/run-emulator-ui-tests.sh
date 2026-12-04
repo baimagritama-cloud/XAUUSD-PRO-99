@@ -406,4 +406,10 @@ stop_live_evidence_capture
 adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage8-network-logcat.txt
 grep -F 'ACTUAL_NETWORK_LOST_VERIFIED' artifacts/diagnostics/stage8-network-logcat.txt
 grep -F 'ACTUAL_NETWORK_RECOVERY_VERIFIED' artifacts/diagnostics/stage8-network-logcat.txt
+wait_for_stable_framework stage9-subscription
+start_live_evidence_capture stage9-subscription
+run_orchestrated stage9-subscription repeatedConnectDoesNotResubscribe
+stop_live_evidence_capture
+adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage9-subscription-logcat.txt
+grep -F 'REPEATED_CONNECT_SINGLE_SUBSCRIPTION_VERIFIED' artifacts/diagnostics/stage9-subscription-logcat.txt
 echo "ALL INSTRUMENTATION STAGES PASSED; history capacity acceptance is reported separately."

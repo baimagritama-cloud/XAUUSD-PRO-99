@@ -203,6 +203,31 @@ public final class SixPageUiTest {
     }
 
     @Test
+    public void repeatedConnectDoesNotResubscribe() throws Exception {
+        java.util.concurrent.atomic.AtomicBoolean live=new java.util.concurrent.atomic.AtomicBoolean();
+        com.xauusdpro99.data.connection.BiquoteConnectionEngine engine=new com.xauusdpro99.data.connection.BiquoteConnectionEngine(new com.xauusdpro99.data.connection.BiquoteConnectionEngine.Listener(){
+            public void onStatus(com.xauusdpro99.data.connection.BiquoteConnectionEngine.Status s,String detail){live.set(s==com.xauusdpro99.data.connection.BiquoteConnectionEngine.Status.LIVE);}
+            public void onTick(com.xauusdpro99.data.connection.BiquoteTick tick,long received,Long source){}
+            public void onLog(String message){}
+        });
+        try {
+            engine.connect();
+            long deadline=android.os.SystemClock.elapsedRealtime()+90000;
+            while(android.os.SystemClock.elapsedRealtime()<deadline && (!live.get()||engine.getSubscriptionCount()==0)) Thread.sleep(250);
+            assertTrue("Real subscription baseline unavailable",live.get()&&engine.getSubscriptionCount()==1);
+            java.util.concurrent.ExecutorService pool=java.util.concurrent.Executors.newFixedThreadPool(4);
+            try {
+                java.util.List<java.util.concurrent.Future<?>> calls=new java.util.ArrayList<>();
+                for(int i=0;i<32;i++)calls.add(pool.submit(engine::connect));
+                for(java.util.concurrent.Future<?> call:calls)call.get(5,java.util.concurrent.TimeUnit.SECONDS);
+            } finally {pool.shutdownNow();}
+            Thread.sleep(3000);
+            assertTrue("Repeated connect created extra subscription",engine.getSubscriptionCount()==1&&live.get());
+            android.util.Log.i("NetworkRecoveryAudit","REPEATED_CONNECT_SINGLE_SUBSCRIPTION_VERIFIED");
+        } finally {engine.disconnect();}
+    }
+
+    @Test
     public void actualNetworkLossAndRecovery() throws Exception {
         UiDevice device=device();
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();

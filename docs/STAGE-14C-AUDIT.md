@@ -631,3 +631,7 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 
 ## Gate 4 actual network interruption
 2026-12-04 WIB. Prior build 47154719192 and UI 47154719174 SUCCESS; last stage 00:11:48 WIB, capacity 2111/3600. Service onLost did not persist STALE; guard offline LIVE and tick callback, persist STALE. Add stage8 actual emulator wifi/data interruption, require real live baseline, no default network, offline non-LIVE, same service start, restored network and new tick. Restore radios in finally. No fake data or service stop. CI pending; duplicate connection count and signal gate not independently asserted. Market availability may block baseline.
+
+
+## Gate 4 repeated connect evidence
+2026-12-04 06:40:29 WIB: UI 47225590387 job 144678911217 SUCCESS; actual loss/recovery markers at 06:40:08 and 06:40:10 WIB; capacity 2107/3600. Add per-engine subscription counter and isolated actual SignalR test with 32 concurrent connect calls after LIVE baseline. Test owns its own engine and disconnects in finally; does not prove cross-owner uniqueness or server acknowledgement. Existing service not modified. Offline scoring actual evidence remains open. CI pending.
