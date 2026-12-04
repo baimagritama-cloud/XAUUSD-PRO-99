@@ -291,6 +291,41 @@ public final class SixPageUiTest {
         }
     }
 
+
+    @Test
+    public void exclusiveSignalROwnerHandoff() throws Exception {
+        java.util.concurrent.atomic.AtomicLong[] fresh={new java.util.concurrent.atomic.AtomicLong(),new java.util.concurrent.atomic.AtomicLong(),new java.util.concurrent.atomic.AtomicLong()};
+        com.xauusdpro99.data.connection.BiquoteConnectionEngine[] engines=new com.xauusdpro99.data.connection.BiquoteConnectionEngine[3];
+        for(int i=0;i<3;i++){
+            final java.util.concurrent.atomic.AtomicLong tickAt=fresh[i];
+            engines[i]=new com.xauusdpro99.data.connection.BiquoteConnectionEngine(new com.xauusdpro99.data.connection.BiquoteConnectionEngine.Listener(){
+                public void onStatus(com.xauusdpro99.data.connection.BiquoteConnectionEngine.Status s,String detail){}
+                public void onTick(com.xauusdpro99.data.connection.BiquoteTick tick,long received,Long source){
+                    if(source!=null && source<=received && received-source<=15000)tickAt.set(source);
+                }
+                public void onLog(String message){}
+            });
+        }
+        try {
+            engines[0].connect();
+            for(int i=0;i<3;i++){
+                long deadline=android.os.SystemClock.elapsedRealtime()+90000;
+                while(android.os.SystemClock.elapsedRealtime()<deadline &&
+                    (engines[i].getStatus()!=com.xauusdpro99.data.connection.BiquoteConnectionEngine.Status.LIVE ||
+                    fresh[i].get()==0 || System.currentTimeMillis()-fresh[i].get()>15000))Thread.sleep(250);
+                assertTrue("Owner "+i+" did not receive fresh live tick",engines[i].getStatus()==com.xauusdpro99.data.connection.BiquoteConnectionEngine.Status.LIVE && fresh[i].get()>0 && System.currentTimeMillis()-fresh[i].get()<=15000);
+                assertTrue("Owner subscription count",engines[i].getSubscriptionCount()==1);
+                if(i<2){
+                    engines[i+1].connect();
+                    Thread.sleep(3500);
+                    assertTrue("Successor subscribed before predecessor released lease",engines[i+1].getSubscriptionCount()==0);
+                    engines[i].disconnect();
+                }
+            }
+            android.util.Log.i("NetworkRecoveryAudit","EXCLUSIVE_SIGNALR_OWNER_HANDOFF_VERIFIED");
+        } finally {for(com.xauusdpro99.data.connection.BiquoteConnectionEngine engine:engines)engine.disconnect();}
+    }
+
     @Test
     public void repeatedConnectDoesNotResubscribe() throws Exception {
         java.util.concurrent.atomic.AtomicBoolean live=new java.util.concurrent.atomic.AtomicBoolean();

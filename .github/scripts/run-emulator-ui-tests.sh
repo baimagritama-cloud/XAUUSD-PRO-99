@@ -423,4 +423,11 @@ adb logcat -c
 run_orchestrated stage11-epoch recoveredConnectionRejectsOldPublicationEpoch
 adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage11-epoch-logcat.txt
 grep -F 'RECOVERED_OLD_EPOCH_BUY_SELL_BLOCKED_32_CALLS' artifacts/diagnostics/stage11-epoch-logcat.txt
+wait_for_stable_framework stage12-handoff
+adb logcat -c
+start_live_evidence_capture stage12-handoff
+run_orchestrated stage12-handoff exclusiveSignalROwnerHandoff
+stop_live_evidence_capture
+adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage12-handoff-logcat.txt
+grep -F 'EXCLUSIVE_SIGNALR_OWNER_HANDOFF_VERIFIED' artifacts/diagnostics/stage12-handoff-logcat.txt
 echo "ALL INSTRUMENTATION STAGES PASSED; history capacity acceptance is reported separately."

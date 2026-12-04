@@ -668,3 +668,7 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 ## Gate 4 — Stage 8 ownership setup (2026-12-04 13:20 WIB)
 - UI 47276670771 job 144851982332 failed Actual live baseline unavailable at 13:17:09 WIB; stages 0–4, 6–7 passed, 18 screenshots reported; artifact 15815053670 downloaded but contents not independently inspected in this cycle.
 - Source confirms Stage8 launches Activity before directly starting service, without enabling monitoring preference. MainActivity creates its own engine when preference false, so test can request two owners and block service under exclusive lease. Persist production monitoring preference before launch; retain service start and all actual network/live assertions. Test setup correction only, not proof of provider tick availability. CI pending.
+
+
+## Gate 4 — isolated Stage12 lease handoff (2026-12-04 WIB)
+- Build 47280579083 and UI 47280579152 SUCCESS; job 144864906274 actual network loss/recovery at 13:45:22/25 WIB; artifact 15817026931 metadata only. Add isolated three-engine real BiQuote handoff, two successors must remain unsubscribed while predecessor owns lease, then receive fresh source tick and LIVE with one subscription each. Script requires explicit marker and retains logcat. This is engine-level handoff, not actual Activity/service UI toggle or server acknowledgement. CI pending. No production changes.
