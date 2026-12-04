@@ -721,3 +721,8 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 ## Gate 6 frequency boundary hardening (2026-12-04 WIB)
 - Commit 0337d7a7 Build 47370491526 SUCCESS 22:58 WIB; downloaded artifact 15859323329 ZIP CRC clean, SignalFrequencyControllerTest XML 6 tests, zero failures/errors/skips. UI 47370491385 SUCCESS, all instrumentation passed 23:32:13 WIB, capacity 2114/3600 deficit1486, artifact 15862183800 uploaded. UI ZIP not inspected here.
 - Source audit found clock rollback bypassed cooldown and malformed/nonpositive/future pattern timestamps could reach publication. Reject invalid timestamps before state mutation and fail closed on backward clock relative to last publication. Add exact cooldown boundary and rollback tests both directions, invalid timestamp rejection and recovery. No threshold or feed change. CI pending.
+
+
+## Gate 6 exact dedup boundary (2026-12-05 WIB)
+- HEAD e9761fe7 Build 47377923225 SUCCESS, unit XML artifact 15863790185 metadata only; UI 47377923205 job 145197860070 SUCCESS, all instrumentation passed 00:06:24 WIB; history 2109/3600 deficit1491. UI artifact 15865352208 metadata only.
+- Existing cross-TF test covered only +60 seconds, not inclusive five-minute boundary independently of cooldown. Add both directions, signed pattern timestamp differences of 299999/300000/300001 ms, evaluated at elapsed cooldown boundary with fresh controller per case. Test-only fixtures; no production changes. CI pending. Invalidation and actual frequency remain open.

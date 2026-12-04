@@ -112,4 +112,20 @@ public class SignalFrequencyControllerTest {
         }
         assertTrue(c.process(Collections.singletonList(result(SignalScoringEngine.Direction.BUY,80,SignalScoringEngine.Status.BUY,"BUY|M5|Hammer|"+t,t)),t).get(0).published);
     }
+    @Test public void dedupExactBoundaryIndependentOfCooldown() {
+        long t=1800000000000L;
+        for(SignalScoringEngine.Direction dir:SignalScoringEngine.Direction.values()){
+            SignalScoringEngine.Status status=dir==SignalScoringEngine.Direction.BUY
+                    ?SignalScoringEngine.Status.BUY:SignalScoringEngine.Status.SELL;
+            for(long delta:new long[]{-300001,-300000,-299999,299999,300000,300001}){
+                SignalFrequencyController c=new SignalFrequencyController();
+                assertTrue(c.process(Collections.singletonList(result(dir,80,status,dir+"|M1|Hammer|"+t,t)),t).get(0).published);
+                long now=t+SignalFrequencyController.COOLDOWN_MS;
+                SignalFrequencyController.Decision next=c.process(Collections.singletonList(
+                    result(dir,80,status,dir+"|M5|Hammer|"+(t+delta),now)),now).get(0);
+                assertEquals("delta="+delta,Math.abs(delta)>SignalFrequencyController.DEDUP_WINDOW_MS,next.published);
+                if(!next.published) assertTrue(next.reason.contains("Deduplikasi"));
+            }
+        }
+    }
 }
