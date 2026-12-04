@@ -203,6 +203,49 @@ public final class SixPageUiTest {
     }
 
     @Test
+    public void offlinePublicationRejectsBothDirections() throws Exception {
+        UiDevice device=device();
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.net.ConnectivityManager cm=(android.net.ConnectivityManager)context.getSystemService(Context.CONNECTIVITY_SERVICE);
+        assertTrue("Network baseline unavailable",cm.getActiveNetwork()!=null);
+        // Isolated service object: exercise the actual delivery method, not a running
+        // service's feed. Candidate alerts are test fixtures, never market data.
+        MarketMonitoringService service=new MarketMonitoringService();
+        java.lang.reflect.Method attach=android.content.ContextWrapper.class.getDeclaredMethod("attachBaseContext",Context.class);
+        attach.setAccessible(true);attach.invoke(service,context);
+        com.xauusdpro99.notification.NotificationCenter history=new com.xauusdpro99.notification.NotificationCenter(context);
+        java.lang.reflect.Field nf=MarketMonitoringService.class.getDeclaredField("notifications");
+        nf.setAccessible(true);nf.set(service,history);
+        java.lang.reflect.Field network=MarketMonitoringService.class.getDeclaredField("networkAvailable");
+        network.setAccessible(true);
+        java.lang.reflect.Method deliver=MarketMonitoringService.class.getDeclaredMethod("deliverMarketEvents",java.util.List.class,boolean.class);
+        deliver.setAccessible(true);
+        java.lang.reflect.Constructor<com.xauusdpro99.data.alert.MarketAlertEngine.Alert> ctor=com.xauusdpro99.data.alert.MarketAlertEngine.Alert.class.getDeclaredConstructor(com.xauusdpro99.data.alert.MarketAlertEngine.Type.class,String.class,double.class,long.class,String.class,String.class,String.class);
+        ctor.setAccessible(true);
+        String token="OFFLINE_AUDIT_"+java.util.UUID.randomUUID();
+        try {
+            device.executeShellCommand("svc wifi disable");
+            device.executeShellCommand("svc data disable");
+            long deadline=android.os.SystemClock.elapsedRealtime()+45000;
+            while(cm.getActiveNetwork()!=null&&android.os.SystemClock.elapsedRealtime()<deadline)Thread.sleep(250);
+            assertTrue("Actual default network not disconnected",cm.getActiveNetwork()==null);
+            network.setBoolean(service,false);
+            for(com.xauusdpro99.data.alert.MarketAlertEngine.Type type:new com.xauusdpro99.data.alert.MarketAlertEngine.Type[]{com.xauusdpro99.data.alert.MarketAlertEngine.Type.BUY_CONFIRMED,com.xauusdpro99.data.alert.MarketAlertEngine.Type.SELL_CONFIRMED}){
+                com.xauusdpro99.data.alert.MarketAlertEngine.Alert candidate=ctor.newInstance(type,"M5",2000.0,System.currentTimeMillis(),"CONFIRMED",token,"fixture");
+                // true represents freshness captured before the outage.
+                deliver.invoke(service,java.util.Collections.singletonList(candidate),true);
+                deliver.invoke(service,java.util.Collections.singletonList(candidate),false);
+                android.database.Cursor cursor=history.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM notifications WHERE message LIKE ?",new String[]{"%"+token+"%"});
+                try{assertTrue("Offline candidate persisted: "+type,cursor.moveToFirst()&&cursor.getInt(0)==0);}finally{cursor.close();}
+                android.util.Log.i("NetworkRecoveryAudit","OFFLINE_PUBLICATION_BLOCKED_"+type.name());
+            }
+        } finally {
+            try {device.executeShellCommand("svc wifi enable");device.executeShellCommand("svc data enable");}
+            finally {history.close();}
+        }
+    }
+
+    @Test
     public void repeatedConnectDoesNotResubscribe() throws Exception {
         java.util.concurrent.atomic.AtomicBoolean live=new java.util.concurrent.atomic.AtomicBoolean();
         com.xauusdpro99.data.connection.BiquoteConnectionEngine engine=new com.xauusdpro99.data.connection.BiquoteConnectionEngine(new com.xauusdpro99.data.connection.BiquoteConnectionEngine.Listener(){

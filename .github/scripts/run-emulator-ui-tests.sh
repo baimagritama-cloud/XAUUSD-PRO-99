@@ -412,4 +412,10 @@ run_orchestrated stage9-subscription repeatedConnectDoesNotResubscribe
 stop_live_evidence_capture
 adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage9-subscription-logcat.txt
 grep -F 'REPEATED_CONNECT_SINGLE_SUBSCRIPTION_VERIFIED' artifacts/diagnostics/stage9-subscription-logcat.txt
+wait_for_stable_framework stage10-offline-publication
+adb logcat -c
+run_orchestrated stage10-offline-publication offlinePublicationRejectsBothDirections
+adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage10-offline-publication-logcat.txt
+grep -F 'OFFLINE_PUBLICATION_BLOCKED_BUY_CONFIRMED' artifacts/diagnostics/stage10-offline-publication-logcat.txt
+grep -F 'OFFLINE_PUBLICATION_BLOCKED_SELL_CONFIRMED' artifacts/diagnostics/stage10-offline-publication-logcat.txt
 echo "ALL INSTRUMENTATION STAGES PASSED; history capacity acceptance is reported separately."

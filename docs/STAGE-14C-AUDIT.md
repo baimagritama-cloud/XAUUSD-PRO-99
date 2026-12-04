@@ -639,3 +639,7 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 
 ## Gate 4 — publication freshness recheck
 2026-12-04 07:37:15 WIB: UI 47234297166 job 144709181337 verified repeated connect single subscription; Build 47234296996 SUCCESS. Capacity 2107/3600. Code audit found market event delivery used freshness captured before scoring/delivery; add current freshness checks before policy and persistence, clear cached observation on network loss/reconnecting. No scoring weights changed. CI regression pending; dedicated actual offline publication assertion and atomic race protection remain open.
+
+
+## Gate 4 — offline publication targeted test
+2026-12-04 08:31:34 WIB: UI 47239524045 SUCCESS, all instrumentation stages passed at 08:31:19 WIB; capacity 2121/3600. Stage10 invokes production delivery method on isolated service object with BUY/SELL candidate fixtures and actual emulator network absent, both captured freshness true and false, checks SQLite for unique candidate token. No synthetic market feed or production code change. This tests offline rejection at delivery, not live scoring, positive publication, running service race or atomicity. CI pending.
