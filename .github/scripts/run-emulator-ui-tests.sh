@@ -280,6 +280,9 @@ adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage5-logcat.txt
 adb exec-out run-as com.xauusdpro99 cat cache/actual-history-audit.tsv > artifacts/diagnostics/actual-history-audit.tsv
 test "$(wc -l < artifacts/diagnostics/actual-history-audit.tsv)" -eq 14
 cat artifacts/diagnostics/actual-history-audit.tsv
+adb exec-out run-as com.xauusdpro99 cat cache/actual-indicator-audit.tsv > artifacts/diagnostics/actual-indicator-audit.tsv
+test "$(wc -l < artifacts/diagnostics/actual-indicator-audit.tsv)" -eq 13
+cat artifacts/diagnostics/actual-indicator-audit.tsv
 # Separate instrumentation invocations and explicit process termination on disposable CI emulator only.
 wait_for_stable_framework stage6
 start_live_evidence_capture stage6
