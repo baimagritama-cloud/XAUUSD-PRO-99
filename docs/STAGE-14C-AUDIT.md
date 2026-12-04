@@ -651,3 +651,7 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 
 ## Gate 4 — recovered epoch targeted regression
 2026-12-04 09:48:04 WIB: UI 47250667828 job 144765265846 SUCCESS; Build 47250667570 SUCCESS; capacity 2111/3600. Stage11 isolated callback-state fixture asserts reconnect increments epoch, recovered quote passes current freshness, 32 old-epoch BUY/SELL delivery calls on four threads persist no candidate token. No production feed injection or scoring change. This is concurrent delivery after recovery, not simultaneous real network callbacks or positive publication control. CI pending.
+
+
+## Gate 4 — cross-owner SignalR handoff
+2026-12-04 10:58:02 WIB: UI 47259824920 job 144796221229 SUCCESS; Stage11 marker at 10:57:41 WIB; Build 47259824928 SUCCESS; capacity 2105/3600. MainActivity already switches ownership according to background preference; asynchronous disconnect/start permits overlap during handoff. Add process-wide exclusive lease acquired before hub start, retained through reconnect and released only after queued hub stop completes. Stop failure retains lease (fail closed; recovery may require process restart). No change to preference, chart, monitoring or trading engines. Dedicated cross-owner handoff test and CI pending. Not a cross-process/server acknowledgement guarantee.

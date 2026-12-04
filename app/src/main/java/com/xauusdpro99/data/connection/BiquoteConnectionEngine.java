@@ -41,6 +41,8 @@ public final class BiquoteConnectionEngine {
     private static final long INITIAL_BACKOFF_MS = 1_000L;
     private static final long MAX_BACKOFF_MS = 60_000L;
 
+    // Process-wide lease: a successor cannot start until the previous owner stops its hub.
+    private static final java.util.concurrent.atomic.AtomicReference<BiquoteConnectionEngine> OWNER = new java.util.concurrent.atomic.AtomicReference<>();
     private final Listener listener;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -67,6 +69,13 @@ public final class BiquoteConnectionEngine {
         setStatus(Status.RECONNECTING, "Menghubungkan ke BiQuote SignalR…");
         io.execute(() -> {
             try {
+                if (closed.get()) { connecting.set(false); return; }
+                if (OWNER.get() != this && !OWNER.compareAndSet(null, this)) {
+                    connecting.set(false);
+                    scheduleReconnect("Menunggu pemilik SignalR sebelumnya berhenti.");
+                    return;
+                }
+                if (closed.get()) { connecting.set(false); return; }
                 HubConnection connection = HubConnectionBuilder.create(HUB_URL).build();
                 connection.on("ReceiveTick", (BiquoteTick tick) -> {
                     if (!closed.get() && hub == connection) acceptTick(tick);
@@ -190,9 +199,9 @@ public final class BiquoteConnectionEngine {
         nextBackoffMs = Math.min(MAX_BACKOFF_MS, nextBackoffMs * 2);
         log(reason + " Reconnect dalam " + delay + " ms.");
         setStatus(Status.RECONNECTING, "Mencoba kembali dalam " + delay + " ms.");
-        scheduler.schedule(() -> {
+        try { scheduler.schedule(() -> {
             if (!closed.get() && !started.get()) connect();
-        }, delay, TimeUnit.MILLISECONDS);
+        }, delay, TimeUnit.MILLISECONDS); } catch (java.util.concurrent.RejectedExecutionException e) { if (!closed.get()) throw e; }
     }
 
     private void setStatus(Status next, String detail) {
@@ -231,9 +240,16 @@ public final class BiquoteConnectionEngine {
 
     public void disconnect() {
         if (!closed.compareAndSet(false, true)) return;
-        HubConnection current = hub;
-        if (current != null) io.execute(() -> {
-            try { current.stop().blockingAwait(); } catch (Throwable ignored) { }
+        io.execute(() -> {
+            HubConnection current = hub;
+            hub = null;
+            try {
+                if (current != null) current.stop().blockingAwait();
+            } catch (Throwable error) {
+                log("SignalR stop gagal; lease ditahan demi mencegah koneksi ganda: " + messageOf(error));
+                return;
+            }
+            OWNER.compareAndSet(this, null);
         });
         scheduler.shutdownNow();
         io.shutdown();
