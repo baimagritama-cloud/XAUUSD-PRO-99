@@ -54,8 +54,6 @@ public class ActualHistoryAuditTest {
                     if(s.lastResponseAtMs==0 || tf==CandleTimeframe.W1)
                         assertNotEquals(CandleEngine.SourceStatus.LIVE,s.sourceStatus);
                     total+=count;
-                    int numeric=0;
-                for(Double v:new Double[]{r.momentum14,r.ema10,r.ema20,r.ema50,r.ema100,r.ema200,r.tenkan9,r.kijun26,r.senkouA,r.senkouB52,r.pivot,r.r1,r.r2,r.r3,r.s1,r.s2,r.s3,r.rsi14,r.atr14,r.adx14,r.plusDi14,r.minusDi14,r.atrPercent,r.atrVsAverage})if(v!=null)numeric++;
                 out.println(tf+"\t"+count+"\t"+(300-count)+"\t"+s.sourceStatus+"\t"+s.kind+"\t"+first+"\t"+last+"\t"+s.gapCount+"\t"+s.source.replaceAll("[\\r\\n\\t]"," "));
                 }
                 out.println("TOTAL\t"+total+"\t"+(3600-total)+"\t"+(total==3600?"CAPACITY_MET":"CAPACITY_NOT_MET"));
@@ -138,6 +136,8 @@ public class ActualHistoryAuditTest {
                     assertTrue(r.swingSupports.isEmpty());assertTrue(r.swingResistances.isEmpty());
                     assertEquals(IndicatorEngine.Volatility.NOT_ENOUGH_DATA,r.volatility);
                 }
+                int numeric=0;
+                for(Double v:new Double[]{r.momentum14,r.ema10,r.ema20,r.ema50,r.ema100,r.ema200,r.tenkan9,r.kijun26,r.senkouA,r.senkouB52,r.pivot,r.r1,r.r2,r.r3,r.s1,r.s2,r.s3,r.rsi14,r.atr14,r.adx14,r.plusDi14,r.minusDi14,r.atrPercent,r.atrVsAverage})if(v!=null)numeric++;
                 out.println(tf+"\t"+r.validity+"\t"+n+"\t"+r.momentum14+"\t"+r.ema10+"\t"+r.ema20+"\t"+r.ema50+"\t"+r.ema100+"\t"+r.ema200+"\t"+r.tenkan9+"\t"+r.kijun26+"\t"+r.senkouA+"\t"+r.senkouB52+"\t"+r.pivot+"\t"+r.rsi14+"\t"+r.atr14+"\t"+r.adx14+"\t"+r.plusDi14+"\t"+r.minusDi14+"\t"+r.atrPercent+"\t"+r.atrVsAverage+"\t"+r.volatility+"\t"+r.swingSupports+"\t"+r.swingResistances+"\t"+numeric+"\t"+checked);
             }
             assertFalse(out.checkError());
