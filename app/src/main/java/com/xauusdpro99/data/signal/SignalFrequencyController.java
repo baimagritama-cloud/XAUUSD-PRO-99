@@ -43,7 +43,8 @@ public final class SignalFrequencyController {
         for (SignalScoringEngine.Result r : results) {
             if (r == null) continue;
             String fingerprint = patternFingerprint(r.setupKey);
-            if (fingerprint.isEmpty()) {
+            if (fingerprint.isEmpty() || r.direction == null
+                    || !fingerprint.startsWith(r.direction.name() + "|")) {
                 out.add(new Decision(r, false, "Tidak ada identitas pola untuk audit/deduplikasi"));
                 continue;
             }
@@ -59,8 +60,10 @@ public final class SignalFrequencyController {
                 continue;
             }
             boolean scoreOk = r.totalScore >= SignalScoringEngine.MIN_CANDIDATE_SCORE;
-            boolean engineEntry = r.status == SignalScoringEngine.Status.BUY
-                    || r.status == SignalScoringEngine.Status.SELL;
+            boolean engineEntry = (r.direction == SignalScoringEngine.Direction.BUY
+                    && r.status == SignalScoringEngine.Status.BUY)
+                    || (r.direction == SignalScoringEngine.Direction.SELL
+                    && r.status == SignalScoringEngine.Status.SELL);
             String reason = "";
             boolean publish = false;
             if (!scoreOk) {

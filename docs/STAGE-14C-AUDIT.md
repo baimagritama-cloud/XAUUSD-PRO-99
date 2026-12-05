@@ -731,3 +731,8 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 ## Gate 6 — invalidation publication regression (2026-12-05 WIB)
 - HEAD 0ae86880 Build 47410280950 job 145311638442 SUCCESS; unit XML artifact 15880912721 uploaded, contents not inspected. UI 47410280977 job 145311639143 SUCCESS; all instrumentation passed 03:04:42 WIB; history 2107/3600 deficit1493; artifact 15883875887 uploaded, contents not inspected.
 - Source audit: scoring excludes INVALIDATED patterns and controller independently rejects INVALIDATED reason even with entry status. Existing controller tests lack explicit contradictory high-score entry regression. Add both directions and three reason variants, assert rejection and valid same-key recovery without cooldown consumption. Test-only fixtures, no production feed or scoring change. CI pending; actual frequency remains open.
+
+
+## Gate 6 direction integrity and WIB frequency (2026-12-05 07:31 WIB)
+- HEAD 5d43aebb Build 47421987139 and UI 47421987148 completed SUCCESS (workflow metadata; individual XML not inspected).
+- Controller source accepted contradictory BUY/SELL status versus direction and setup-key direction. Require matching status and key direction, test both directions and recovery without consuming cooldown. Add independent WIB midnight report test for BUY/SELL counts, active-day average/median and explicit missing zero-signal days. Test fixtures only. No change to scoring thresholds or feed. CI pending; historical frequency and outcome metrics remain open.
