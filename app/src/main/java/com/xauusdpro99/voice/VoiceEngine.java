@@ -75,7 +75,12 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
    if(!allowed(activeRequest)){finishSession();return;}
    android.util.Log.i("VoiceEngine","TTS requested after bell delay; session pass="+pass+"/2");
    if(tts.speak(activeRequest.message,TextToSpeech.QUEUE_FLUSH,null,id)==TextToSpeech.ERROR){update("TTS menolak pesan; periksa mesin dan data suara.");finishSession();}
-   else {acceptedPassCount++;if(pass==1)recordHistory(activeRequest.message);}
+   else {
+     // Publish the volatile acceptance count only after first-pass history is visible.
+     // SharedPreferences.apply updates the in-process map synchronously.
+     if(pass==1)recordHistory(activeRequest.message);
+     acceptedPassCount++;
+    }
   },480L);
  }
  private void recordHistory(String message){
