@@ -736,3 +736,8 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 ## Gate 6 direction integrity and WIB frequency (2026-12-05 07:31 WIB)
 - HEAD 5d43aebb Build 47421987139 and UI 47421987148 completed SUCCESS (workflow metadata; individual XML not inspected).
 - Controller source accepted contradictory BUY/SELL status versus direction and setup-key direction. Require matching status and key direction, test both directions and recovery without consuming cooldown. Add independent WIB midnight report test for BUY/SELL counts, active-day average/median and explicit missing zero-signal days. Test fixtures only. No change to scoring thresholds or feed. CI pending; historical frequency and outcome metrics remain open.
+
+
+## Gate 6 retained frequency scope (2026-12-05 07:50 WIB)
+- HEAD 71a9a231 Build 47455004160 job 145466103605 SUCCESS; log confirms testDebugUnitTest and BUILD SUCCESSFUL at 07:32:27 WIB; XML artifact 15903737947 metadata only. UI 47455004179 in progress.
+- Report source omitted timeframe totals despite retaining setup keys, and did not disclose eviction count. Add retained-publication timeframe totals and explicit eviction count, extend existing report/eviction assertions. No changes to trading decisions, thresholds, feeds or cooldown. Counts remain session-only and not historical performance. CI pending.

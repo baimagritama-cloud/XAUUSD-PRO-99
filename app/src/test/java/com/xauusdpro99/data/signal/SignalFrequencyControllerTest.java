@@ -87,6 +87,7 @@ public class SignalFrequencyControllerTest {
         field.setAccessible(true);
         assertEquals(SignalFrequencyController.MAX_AUDIT_RECORDS,((Set<?>)field.get(c)).size());
         assertTrue(c.report(t).contains("Kandidat ditolak: "+SignalFrequencyController.MAX_AUDIT_RECORDS));
+        assertTrue(c.report(t).contains("terbuang: 1;"));
     }
     @Test public void cooldownExactBoundaryAndClockRollback() {
         for(SignalScoringEngine.Direction dir:SignalScoringEngine.Direction.values()){
@@ -172,5 +173,7 @@ public class SignalFrequencyControllerTest {
         assertTrue(report.contains("Sinyal diterbitkan: 2 | BUY: 1 | SELL: 1"));
         assertTrue(report.contains("Rata-rata/hari aktif: 1.00 | Median/hari aktif: 1.00"));
         assertTrue(report.contains("Hari tanpa sinyal: belum dapat dihitung"));
+        assertTrue(report.contains("Sinyal per timeframe (catatan tersimpan): {M5=2}"));
+        assertTrue(report.contains("terbuang: 0;"));
     }
 }

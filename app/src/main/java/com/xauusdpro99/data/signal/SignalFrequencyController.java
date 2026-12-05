@@ -33,6 +33,7 @@ public final class SignalFrequencyController {
 
     private final List<Seen> seen = new ArrayList<>();
     private final List<Decision> audit = new ArrayList<>();
+    private long evictedAuditRecords;
     private final Set<String> auditedCandidateStates = new HashSet<>();
     private final EnumMap<SignalScoringEngine.Direction, Long> lastPublished =
             new EnumMap<>(SignalScoringEngine.Direction.class);
@@ -95,6 +96,7 @@ public final class SignalFrequencyController {
                 audit.add(decision);
                 while (audit.size() > MAX_AUDIT_RECORDS) {
                     auditedCandidateStates.remove(auditKey(audit.remove(0)));
+                    evictedAuditRecords++;
                 }
             }
         }
@@ -147,10 +149,14 @@ public final class SignalFrequencyController {
         day.setTimeZone(tz);
         TreeMap<String,Integer> perDay = new TreeMap<>();
         int buy=0, sell=0, rejected=0;
+        TreeMap<String,Integer> perTimeframe = new TreeMap<>();
         EnumMap<SignalScoringEngine.Quality,Integer> quality = new EnumMap<>(SignalScoringEngine.Quality.class);
         EnumMap<Session,Integer> sessions = new EnumMap<>(Session.class);
         for (Decision d : audit) {
             if (d.published) {
+                String[] setup = d.result.setupKey.split("\\|", 4);
+                String tf = setup.length == 4 && !setup[1].isEmpty() ? setup[1] : "UNKNOWN";
+                perTimeframe.put(tf, perTimeframe.getOrDefault(tf,0)+1);
                 String date=day.format(new Date(d.result.evaluatedAtMs));
                 perDay.put(date, perDay.getOrDefault(date,0)+1);
                 if (d.result.direction == SignalScoringEngine.Direction.BUY) buy++; else sell++;
@@ -169,7 +175,8 @@ public final class SignalFrequencyController {
                 +"Sinyal diterbitkan: "+total+" | BUY: "+buy+" | SELL: "+sell+" | Kandidat ditolak: "+rejected+"\n"
                 +"Rata-rata/hari aktif: "+fmt(average)+" | Median/hari aktif: "+fmt(median)
                 +" | Hari tanpa sinyal: belum dapat dihitung sebelum rentang kalender penuh tersedia\n"
-                +"Sinyal per timeframe: mengikuti timeframe pola pada detail kandidat; rekap agregat menunggu penyimpanan histori lintas sesi\n"
+                +"Sinyal per timeframe (catatan tersimpan): "+perTimeframe+"\n"
+                +"Cakupan audit: "+audit.size()+" / "+MAX_AUDIT_RECORDS+" catatan; terbuang: "+evictedAuditRecords+"; bukan histori lintas sesi\n"
                 +"Sinyal per sesi WIB: Asia 07-14="+sessions.getOrDefault(Session.ASIA,0)
                 +", Eropa 14-19="+sessions.getOrDefault(Session.EUROPE,0)
                 +", AS/overlap 19-03="+sessions.getOrDefault(Session.US,0)
