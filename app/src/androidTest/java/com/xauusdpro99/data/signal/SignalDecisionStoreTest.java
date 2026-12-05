@@ -130,6 +130,16 @@ public class SignalDecisionStoreTest {
                 assertTrue(report.contains("Rata-rata 1.50 | Median 1.50"));
                 assertTrue(report.contains("Hari lengkap terverifikasi: 0"));
                 assertEquals(report,store.dailyStatistics(after,3));
+                // A recorded blocked-only day is zero eligible, not missing coverage.
+                long next=after+86400000L;
+                store.save(new SignalFrequencyController().process(Collections.singletonList(
+                    result(SignalScoringEngine.Direction.BUY,SignalScoringEngine.Status.WAIT,next)),next));
+                String withZero=store.dailyStatistics(next,4);
+                assertTrue(withZero.contains("2026-11-30 | NO RECORDS — COVERAGE UNKNOWN"));
+                assertTrue(withZero.contains("2026-12-03 | BUY 0 SELL 0 ELIGIBLE 0 BLOCKED 1 ROWS 1"));
+                assertTrue(withZero.contains("Hari tercatat: 3/4 | Rata-rata 1.00 | Median 1.00"));
+                assertTrue(withZero.contains("Hari lengkap terverifikasi: 0"));
+                assertEquals(report,store.dailyStatistics(after,3));
             }
         } finally { context.deleteDatabase(name); }
     }

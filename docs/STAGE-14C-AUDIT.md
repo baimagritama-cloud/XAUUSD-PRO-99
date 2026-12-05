@@ -788,3 +788,7 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 
 ### 2026-12-05 — Stage 14C 6.5 DST fixture correction
 Run 47512556618 failed at SignalDecisionStoreTest:143 (expected London, actual London+New York). TradingSessionEngine defines New York opening at 08:00 local, i.e. 13:00 UTC in December and 12:00 UTC in July. The original 13:30 UTC fixture overlaps in both seasons. Correct both comparison timestamps to 12:30 UTC and add exact opening/closing boundary assertions. Production engine unchanged. CI acceptance pending; no live gate claimed.
+
+
+### 2026-12-05 — 6.5 verified; 6.6 independent zero-day regression
+Commit 104d44396f7d2a2c003dbd7a27e47cb7fae5915d: Build 47520714951 SUCCESS; UI 47520714873 SUCCESS, job 145676234566, aggregatesDistributionsAndDstSessions OK (1 test) at 12:54:18 UTC. 18 screenshots captured (6 each landscape/portrait/compact), artifact 15932794644 metadata verified, pixels not inspected. Live stages 8,9,11,12,13 deferred weekend; capacity 2091/3600, missing 1509. Add blocked-only observed day versus missing day assertions to existing WIB statistics test, including mean/median and exclusion of future rows. Test fixtures only, production logic unchanged; 6.6 CI pending, full coverage not claimed.
