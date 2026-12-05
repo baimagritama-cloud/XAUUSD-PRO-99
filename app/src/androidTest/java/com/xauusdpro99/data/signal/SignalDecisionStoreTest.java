@@ -178,6 +178,30 @@ public class SignalDecisionStoreTest {
             }
         }finally{context.deleteDatabase(name);}
     }
+    @Test public void aggregatesTwelveEligibleDecisionsWithoutClaimingCoverage() {
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String name="signal_frequency_fixture_test.db";
+        context.deleteDatabase(name);
+        long start=java.time.Instant.parse("2026-12-01T01:00:00Z").toEpochMilli();
+        try {
+            try(SignalDecisionStore store=new SignalDecisionStore(context,name)){
+                SignalFrequencyController controller=new SignalFrequencyController();
+                for(int i=0;i<12;i++){
+                    long now=start+i*3600000L;
+                    SignalScoringEngine.Direction direction=i%2==0?SignalScoringEngine.Direction.BUY:SignalScoringEngine.Direction.SELL;
+                    SignalScoringEngine.Status status=i%2==0?SignalScoringEngine.Status.BUY:SignalScoringEngine.Status.SELL;
+                    store.save(controller.process(Collections.singletonList(result(direction,status,now)),now));
+                }
+            }
+            try(SignalDecisionStore store=new SignalDecisionStore(context,name)){
+                String report=store.dailyStatistics(start+12*3600000L,2);
+                assertTrue(report.contains("2026-11-30 | NO RECORDS"));
+                assertTrue(report.contains("2026-12-01 | BUY 6 SELL 6 ELIGIBLE 12 BLOCKED 0 ROWS 12"));
+                assertTrue(report.contains("Rata-rata 12.00 | Median 12.00"));
+                assertTrue(report.contains("Hari lengkap terverifikasi: 0"));
+            }
+        }finally{context.deleteDatabase(name);}
+    }
     private SignalScoringEngine.Result result(SignalScoringEngine.Direction d, SignalScoringEngine.Status st, long now) {
         return new SignalScoringEngine.Result(d,85,SignalScoringEngine.Quality.HIGH_QUALITY,st,
             Collections.emptyList(),Collections.emptyList(),Collections.emptyList(),Collections.emptyList(),

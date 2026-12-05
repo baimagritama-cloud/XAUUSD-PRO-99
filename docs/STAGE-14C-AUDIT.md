@@ -796,3 +796,7 @@ Commit 104d44396f7d2a2c003dbd7a27e47cb7fae5915d: Build 47520714951 SUCCESS; UI 4
 
 ### 2026-12-05 — 6.6 explicit instrumentation registration
 Commit 95f27c4b8572133ac4f986d18a32295bbf4d769e: Build 47523854765 SUCCESS, UI 47523854763 SUCCESS (job 145685855310), artifact 15935187667; 18 screenshots captured, visual inspection pending. Log shows stage6-5 but not daily statistics method; script inspection confirms missing invocation. Register independent stage6-6 with framework stability check and existing orchestrated runner. No production change. CI pending; 6.6 not accepted until individual log passes. Capacity 2091/3600; live gates deferred weekend.
+
+
+### 2026-12-05 — 6.6 verified; 6.7 counting fixture
+85dcc1d: Build 47527178611 SUCCESS; UI 47527178647 SUCCESS, job 145696211664, stage6-6 aggregatesObservedDaysAcrossWibMidnight OK (1 test). Artifact 15936099185 metadata verified; live gates deferred, capacity 2091/3600. Add isolated SQLite fixture of twelve eligible decisions (six each direction), missing prior day, mean/median 12 and zero verified complete days. This verifies counting only, not actual market frequency or delivery. No production changes. CI pending.
