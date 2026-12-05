@@ -67,6 +67,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private volatile BiquoteTick latestTick;
     private volatile long latestQuoteReceivedAtMs;
     private final SignalScoringEngine signalEngine = new SignalScoringEngine();
+    private com.xauusdpro99.data.signal.SignalDecisionStore signalDecisionStore;
     private final SignalFrequencyController frequencyController = new SignalFrequencyController();
     private final EntryRiskEngine entryRiskEngine = new EntryRiskEngine();
     private final MarketJourneyEngine marketJourneyEngine = new MarketJourneyEngine();
@@ -120,6 +121,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        signalDecisionStore = new com.xauusdpro99.data.signal.SignalDecisionStore(this);
         monitoringPrefs=getSharedPreferences("monitoring_settings",MODE_PRIVATE);
         backgroundMonitoring=monitoringPrefs.getBoolean("background_monitor_enabled",false);
         if(!backgroundMonitoring){
@@ -520,6 +522,12 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             java.util.List<SignalScoringEngine.Result> scoredResults = signalEngine.evaluate(scoringInput);
             java.util.List<SignalFrequencyController.Decision> frequencyDecisions =
                     frequencyController.process(scoredResults, System.currentTimeMillis());
+            try {
+                signalDecisionStore.save(frequencyDecisions);
+            } catch (android.database.sqlite.SQLiteException failure) {
+                android.util.Log.e("SignalDecisionStore", "Decision persistence failed", failure);
+                signals.append("\nSQLITE DECISION HISTORY: WRITE FAILED\n");
+            }
             for (SignalFrequencyController.Decision decision : frequencyDecisions) {
                 SignalScoringEngine.Result result = decision.result;
                 signals.append("\n").append(result.direction).append(" | SCORE ")
@@ -921,6 +929,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         newsHandler.removeCallbacks(newsTicker);
         newsExecutor.shutdownNow();
         if (notificationCenter != null) notificationCenter.close();
+        if (signalDecisionStore != null) signalDecisionStore.close();
         super.onDestroy();
     }
 }

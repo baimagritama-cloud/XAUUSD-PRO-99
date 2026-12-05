@@ -758,3 +758,6 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 ## Gate 6 — frequency scope integrity (2026-12-05 12:12 WIB)
 - HEAD e53e59ff Build 47476794516 SUCCESS 11:06 WIB; UI 47476794510 SUCCESS 11:28 WIB; offline BUY/SELL rejection verified, five live stages deferred, history 2091/3600. UI artifact 15914871999 uploaded. Individual XML not inspected in this cycle.
 - MainActivity owns an in-memory frequency controller; NotificationCenter independently stores notification history. Controller publication is not delivery or trade execution. Correct UI/report wording and explicitly disclose instance reset; regression verifies scope and new-instance zero count. No trading decisions changed. Persistent cross-session signal statistics remain open; no claim that notification history equals signals. CI pending.
+
+## 2026-12-05 WIB — 6.1 decision ledger implementation
+- Add separate SQLite decision ledger, atomic batch inserts for MainActivity controller decisions including rejected/duplicate results, explicit write failure UI/log, and offline instrumentation verifying eligible/rejected fields after database reopen. CI pending. No scoring or alert policy changes. Ledger is append-only; growth policy, service-side scope, controller state recovery and cross-restart dedup remain open. Not notification delivery or trade execution evidence.
