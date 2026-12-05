@@ -133,6 +133,35 @@ public class SignalDecisionStoreTest {
             }
         } finally { context.deleteDatabase(name); }
     }
+    @Test public void aggregatesDistributionsAndDstSessions() {
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String name="signal_distribution_test.db";
+        context.deleteDatabase(name);
+        long winter=java.time.Instant.parse("2026-12-01T13:30:00Z").toEpochMilli();
+        long summer=java.time.Instant.parse("2026-07-01T13:30:00Z").toEpochMilli();
+        com.xauusdpro99.session.TradingSessionEngine engine=new com.xauusdpro99.session.TradingSessionEngine();
+        assertEquals("London",SignalDecisionStore.sessionBucket(winter,engine));
+        assertEquals("London+New York",SignalDecisionStore.sessionBucket(summer,engine));
+        assertEquals("OUTSIDE INDICATIVE SESSIONS",SignalDecisionStore.sessionBucket(
+            java.time.Instant.parse("2026-12-05T13:30:00Z").toEpochMilli(),engine));
+        try {
+            try(SignalDecisionStore store=new SignalDecisionStore(context,name)){
+                store.save(new SignalFrequencyController().process(Arrays.asList(
+                    result(SignalScoringEngine.Direction.BUY,SignalScoringEngine.Status.BUY,winter),
+                    result(SignalScoringEngine.Direction.SELL,SignalScoringEngine.Status.WAIT,winter)),winter));
+            }
+            try(SignalDecisionStore store=new SignalDecisionStore(context,name)){
+                String report=store.distributionStatistics(winter,7);
+                assertTrue(report.contains("Baris tercatat: 2"));
+                assertTrue(report.contains("M5 | BUY 1 SELL 0 BLOCKED 1"));
+                assertTrue(report.contains("W1 | BUY 0 SELL 0 BLOCKED 0"));
+                assertTrue(report.contains("HIGH_QUALITY | BUY 1 SELL 0 BLOCKED 1"));
+                assertTrue(report.contains("London | BUY 1 SELL 0 BLOCKED 1"));
+                assertTrue(report.contains("COVERAGE UNVERIFIED"));
+                assertEquals(report,store.distributionStatistics(winter,7));
+            }
+        }finally{context.deleteDatabase(name);}
+    }
     private SignalScoringEngine.Result result(SignalScoringEngine.Direction d, SignalScoringEngine.Status st, long now) {
         return new SignalScoringEngine.Result(d,85,SignalScoringEngine.Quality.HIGH_QUALITY,st,
             Collections.emptyList(),Collections.emptyList(),Collections.emptyList(),Collections.emptyList(),

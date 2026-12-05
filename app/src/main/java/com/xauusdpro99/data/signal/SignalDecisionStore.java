@@ -84,6 +84,62 @@ public final class SignalDecisionStore extends SQLiteOpenHelper {
         return out.toString();
     }
 
+    /** Mutually exclusive indicative session combinations; not verified exchange hours. */
+    static String sessionBucket(long ms, com.xauusdpro99.session.TradingSessionEngine engine) {
+        java.time.Instant instant=java.time.Instant.ofEpochMilli(ms);
+        java.util.List<String> active=new java.util.ArrayList<>();
+        for (com.xauusdpro99.session.TradingSessionEngine.Window w:engine.windows(instant))
+            if (!w.name.contains("–") && !instant.isBefore(w.open) && instant.isBefore(w.close)
+                    && !active.contains(w.name)) active.add(w.name);
+        return active.isEmpty()?"OUTSIDE INDICATIVE SESSIONS":String.join("+",active);
+    }
+    private static void countBucket(java.util.Map<String,long[]> map,String key,String direction,boolean eligible,long count) {
+        long[] v=map.computeIfAbsent(key,k->new long[4]);
+        if (!eligible) v[2]+=count;
+        else if ("BUY".equals(direction)) v[0]+=count;
+        else if ("SELL".equals(direction)) v[1]+=count;
+        else v[3]+=count;
+    }
+    private static void appendBuckets(StringBuilder out,String title,java.util.Map<String,long[]> map) {
+        out.append(title).append("\n");
+        for (java.util.Map.Entry<String,long[]> e:map.entrySet()) {
+            long[] v=e.getValue();
+            out.append(e.getKey()).append(" | BUY ").append(v[0]).append(" SELL ").append(v[1])
+               .append(" BLOCKED ").append(v[2]).append(" OTHER ELIGIBLE ").append(v[3]).append("\n");
+        }
+    }
+    public synchronized String distributionStatistics(long nowMs,int days) {
+        if(days<1||days>31)throw new IllegalArgumentException("days");
+        java.time.ZoneId zone=java.time.ZoneId.of("Asia/Jakarta");
+        long start=java.time.Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+            .minusDays(days-1).atStartOfDay(zone).toInstant().toEpochMilli();
+        java.util.Map<String,long[]> tf=new java.util.LinkedHashMap<>(),quality=new java.util.LinkedHashMap<>(),session=new java.util.TreeMap<>();
+        for(com.xauusdpro99.data.candle.CandleTimeframe t:com.xauusdpro99.data.candle.CandleTimeframe.values())tf.put(t.name(),new long[4]);
+        for(SignalScoringEngine.Quality q:SignalScoringEngine.Quality.values())quality.put(q.name(),new long[4]);
+        com.xauusdpro99.session.TradingSessionEngine engine=new com.xauusdpro99.session.TradingSessionEngine();
+        java.util.Map<Long,String> cache=new java.util.HashMap<>();
+        long rows=0;
+        try(android.database.Cursor c=getReadableDatabase().rawQuery(
+            "SELECT timeframe,quality,direction,eligible,decided_at/60000,COUNT(*) FROM decisions WHERE decided_at>=? AND decided_at<=? GROUP BY 1,2,3,4,5",
+            new String[]{Long.toString(start),Long.toString(nowMs)})){
+            while(c.moveToNext()){
+                String t=c.getString(0),q=c.getString(1),d=c.getString(2);
+                boolean eligible=c.getInt(3)==1;
+                long minute=c.getLong(4),n=c.getLong(5);
+                countBucket(tf,tf.containsKey(t)?t:"UNKNOWN",d,eligible,n);
+                countBucket(quality,quality.containsKey(q)?q:"UNKNOWN",d,eligible,n);
+                String bucket=cache.computeIfAbsent(minute,m->sessionBucket(m*60000L,engine));
+                countBucket(session,bucket,d,eligible,n);rows+=n;
+            }
+        }
+        StringBuilder out=new StringBuilder("\nDISTRIBUSI KEPUTUSAN — WIB\n");
+        out.append("Baris tercatat: ").append(rows).append(" | COVERAGE UNVERIFIED\n");
+        appendBuckets(out,"TIMEFRAME",tf);appendBuckets(out,"KATEGORI SKOR",quality);
+        appendBuckets(out,"SESI INDIKATIF (overlap dihitung sekali)",session);
+        out.append("Sydney/Tokyo/London/New York mengikuti zona lokal dan DST; hari libur bursa belum diverifikasi. Nol baris bukan bukti nol sinyal.\n");
+        return out.toString();
+    }
+
     /** Read-only display; never restores publication eligibility or sends alerts. */
     public synchronized String recentHistory(int limit) {
         if (limit < 1 || limit > 100) throw new IllegalArgumentException("history limit");
