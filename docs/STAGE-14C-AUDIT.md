@@ -804,3 +804,7 @@ Commit 95f27c4b8572133ac4f986d18a32295bbf4d769e: Build 47523854765 SUCCESS, UI 4
 
 ### 2026-12-05 — 6.7 fixture verified / 6.4 growth benchmark
 HEAD ec376055: Build 47531232155 SUCCESS; UI 47531232138 SUCCESS job 145708660484; stage6-7 OK (1 test) 14:51:44 UTC. 18 screenshots captured, pixels not inspected; capacity 2091/3600, live gates deferred. Add isolated 100000 blocked-decision row benchmark with batched writes, reopen, exact count, bounded history, daily and distribution query timing and database bytes. Capture metrics in CI artifact; no arbitrary latency acceptance threshold or retention deletion. Synthetic test only. Production unchanged; CI pending, actual device performance and long-term retention open.
+
+
+### 2026-12-05 — 6.4 growth evidence and asynchronous dialog
+HEAD f16d274a: UI 47533931330 SUCCESS job 145717041017, auditsDecisionLedgerGrowthAndQueryCost OK (1 test), 100000 rows, 12816384 bytes, write 6374 ms, daily 43 ms, distribution 1655 ms, history 1 ms. Artifact 15938739581 metadata verified, 18 screenshots captured, pixels not inspected. Capacity 2091/3600; live stages deferred. MainActivity click listener previously ran all three queries synchronously before dialog show. Move reads to dedicated executor with independent SQLite helper, loading text, cancellation on dismiss, identity/lifecycle guard and shutdown on destroy. No retention or trading policy changes. CI pending; dedicated dialog interaction and physical-device responsiveness still open.

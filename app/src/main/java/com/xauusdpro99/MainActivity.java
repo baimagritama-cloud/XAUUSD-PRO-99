@@ -240,12 +240,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         Button decisionHistory=new Button(this);
         decisionHistory.setText("RIWAYAT & STATISTIK SINYAL");
         decisionHistory.setContentDescription("SIGNAL_DECISION_HISTORY");
-        decisionHistory.setOnClickListener(v->{
-            ScrollView details=new ScrollView(this);
-            details.addView(text(readSignalHistory(),12,0xFFEAF2FF));
-            new AlertDialog.Builder(this).setTitle("Riwayat & statistik keputusan")
-                .setView(details).setPositiveButton("TUTUP",null).show();
-        });
+        decisionHistory.setOnClickListener(v->showSignalHistory());
         signalPage.addView(decisionHistory,matchWrap());
         addScrollPage(signalPage);
         LinearLayout newsPage=scrollPage();newsPage.addView(text("ECONOMIC CALENDAR",15,0xFFFFFFFF),matchWrap());
@@ -951,15 +946,50 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         }
     }
 
-    private String readSignalHistory() {
-        try { return signalDecisionStore.dailyStatistics(System.currentTimeMillis(),7)+signalDecisionStore.distributionStatistics(System.currentTimeMillis(),7)+signalDecisionStore.recentHistory(20); }
-        catch (android.database.sqlite.SQLiteException failure) {
-            android.util.Log.e("SignalDecisionStore", "History read failed", failure);
-            return "\nRIWAYAT SQLITE: READ FAILED";
-        }
+    private final java.util.concurrent.ExecutorService signalHistoryExecutor =
+        java.util.concurrent.Executors.newSingleThreadExecutor();
+    private AlertDialog signalHistoryDialog;
+    private java.util.concurrent.Future<?> signalHistoryTask;
+
+    private void showSignalHistory() {
+        if(signalHistoryDialog!=null && signalHistoryDialog.isShowing()) return;
+        ScrollView details=new ScrollView(this);
+        TextView content=text("Memuat riwayat & statistik...",12,0xFFEAF2FF);
+        details.addView(content);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Riwayat & statistik keputusan")
+            .setView(details).setPositiveButton("TUTUP",null).create();
+        signalHistoryDialog=dialog;
+        dialog.setOnDismissListener(ignored->{
+            if(signalHistoryDialog==dialog){
+                signalHistoryDialog=null;
+                if(signalHistoryTask!=null) signalHistoryTask.cancel(true);
+                signalHistoryTask=null;
+            }
+        });
+        dialog.show();
+        final android.content.Context context=getApplicationContext();
+        final long now=System.currentTimeMillis();
+        signalHistoryTask=signalHistoryExecutor.submit(()->{
+            String report;
+            // Independent helper: activity teardown cannot close this reader mid-query.
+            try(com.xauusdpro99.data.signal.SignalDecisionStore reader=
+                    new com.xauusdpro99.data.signal.SignalDecisionStore(context)){
+                report=reader.dailyStatistics(now,7)+reader.distributionStatistics(now,7)+reader.recentHistory(20);
+            }catch(android.database.sqlite.SQLiteException failure){
+                android.util.Log.e("SignalDecisionStore","History read failed",failure);
+                report="\nRIWAYAT SQLITE: READ FAILED";
+            }
+            final String result=report;
+            if(!Thread.currentThread().isInterrupted()) runOnUiThread(()->{
+                if(!isFinishing() && !isDestroyed() && signalHistoryDialog==dialog && dialog.isShowing())
+                    content.setText(result);
+            });
+        });
     }
 
     @Override protected void onDestroy() {
+        if(signalHistoryDialog!=null) signalHistoryDialog.dismiss();
+        signalHistoryExecutor.shutdownNow();
         if(voiceChoicesDialog!=null){voiceChoicesDialog.dismiss();voiceChoicesDialog=null;}
         if (engine != null) engine.disconnect();
         if (candleEngine != null) candleEngine.close();
