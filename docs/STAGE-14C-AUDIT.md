@@ -751,3 +751,8 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 ## Gate 6 — decision-time frequency accounting (2026-12-05 11:05 WIB)
 - HEAD 0518d0a0 Build 47461167810 SUCCESS 08:25 WIB; UI 47461167913 SUCCESS 08:47 WIB, independent offline BUY/SELL rejection verified, stages 8/9/11/12/13 explicitly deferred, capacity 2091/3600 deficit1509. Artifact 15907793269 uploaded; contents not inspected.
 - Frequency report grouped published decisions by analysis evaluation time rather than controller decision time, misclassifying delayed decisions across WIB midnight. Record decision timestamp and use it for daily/session counts. Add regression with both directions evaluated before midnight and decided on separate days. Controller decision is not proof of notification delivery or execution. No scoring, cooldown or feed changes. CI pending.
+
+
+## Gate 6 — frequency scope integrity (2026-12-05 12:12 WIB)
+- HEAD e53e59ff Build 47476794516 SUCCESS 11:06 WIB; UI 47476794510 SUCCESS 11:28 WIB; offline BUY/SELL rejection verified, five live stages deferred, history 2091/3600. UI artifact 15914871999 uploaded. Individual XML not inspected in this cycle.
+- MainActivity owns an in-memory frequency controller; NotificationCenter independently stores notification history. Controller publication is not delivery or trade execution. Correct UI/report wording and explicitly disclose instance reset; regression verifies scope and new-instance zero count. No trading decisions changed. Persistent cross-session signal statistics remain open; no claim that notification history equals signals. CI pending.

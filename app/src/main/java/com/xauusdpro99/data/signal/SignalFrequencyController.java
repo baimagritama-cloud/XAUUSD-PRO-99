@@ -173,7 +173,8 @@ public final class SignalFrequencyController {
         double median=counts.isEmpty()?0d:(counts.size()%2==1?counts.get(counts.size()/2):
                 (counts.get(counts.size()/2-1)+counts.get(counts.size()/2))/2d);
         return "FREQUENCY AUDIT (catatan sesi aplikasi; WIB)\n"
-                +"Sinyal diterbitkan: "+total+" | BUY: "+buy+" | SELL: "+sell+" | Kandidat ditolak: "+rejected+"\n"
+                +"Cakupan: keputusan controller Signal Center dalam memori; bukan bukti notifikasi terkirim atau transaksi. Reset saat instance dibuat ulang.\n"
+                +"Keputusan publikasi: "+total+" | BUY: "+buy+" | SELL: "+sell+" | Kandidat ditolak: "+rejected+"\n"
                 +"Rata-rata/hari aktif: "+fmt(average)+" | Median/hari aktif: "+fmt(median)
                 +" | Hari tanpa sinyal: belum dapat dihitung sebelum rentang kalender penuh tersedia\n"
                 +"Sinyal per timeframe (catatan tersimpan): "+perTimeframe+"\n"

@@ -525,7 +525,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 signals.append("\n").append(result.direction).append(" | SCORE ")
                         .append(result.totalScore).append("/100 | ").append(result.quality)
                         .append(" | ENGINE ").append(result.status)
-                        .append(" | FREQUENCY ").append(decision.published ? "PUBLISHED" : "BLOCKED")
+                        .append(" | FREQUENCY ").append(decision.published ? "ELIGIBLE (CONTROLLER)" : "BLOCKED")
                         .append(" — ").append(decision.reason).append("\n");
                 signals.append("Pattern: ").append(result.patternName)
                         .append(" | Entry=").append(fmt(result.entry))

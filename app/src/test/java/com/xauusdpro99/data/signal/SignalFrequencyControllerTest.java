@@ -71,7 +71,7 @@ public class SignalFrequencyControllerTest {
                 assertTrue(c.process(Collections.singletonList(r),now).get(0).published);
                 assertFalse(c.process(Collections.singletonList(r),now).get(0).published);
             }
-            assertTrue(c.report(t+2*SignalFrequencyController.COOLDOWN_MS).contains("Sinyal diterbitkan: 3 |"));
+            assertTrue(c.report(t+2*SignalFrequencyController.COOLDOWN_MS).contains("Keputusan publikasi: 3 |"));
         }
     }
 
@@ -170,7 +170,7 @@ public class SignalFrequencyControllerTest {
         long next=t+60000;
         assertTrue(c.process(Collections.singletonList(result(SignalScoringEngine.Direction.SELL,80,SignalScoringEngine.Status.SELL,"SELL|M5|Hammer|"+next,next)),next).get(0).published);
         String report=c.report(next);
-        assertTrue(report.contains("Sinyal diterbitkan: 2 | BUY: 1 | SELL: 1"));
+        assertTrue(report.contains("Keputusan publikasi: 2 | BUY: 1 | SELL: 1"));
         assertTrue(report.contains("Rata-rata/hari aktif: 1.00 | Median/hari aktif: 1.00"));
         assertTrue(report.contains("Hari tanpa sinyal: belum dapat dihitung"));
         assertTrue(report.contains("Sinyal per timeframe (catatan tersimpan): {M5=2}"));
@@ -184,5 +184,13 @@ public class SignalFrequencyControllerTest {
         assertTrue(c.process(Collections.singletonList(result(SignalScoringEngine.Direction.BUY,80,SignalScoringEngine.Status.BUY,"BUY|M5|Hammer|"+t,t)),t).get(0).published);
         assertTrue(c.process(Collections.singletonList(result(SignalScoringEngine.Direction.SELL,80,SignalScoringEngine.Status.SELL,"SELL|M5|Hammer|"+t,t)),next).get(0).published);
         assertTrue(c.report(next).contains("Rata-rata/hari aktif: 1.00 | Median/hari aktif: 1.00"));
+    }
+    @Test public void reportDisclosesInstanceScopeAndDoesNotClaimDelivery() {
+        long t=1800000000000L;
+        SignalFrequencyController c=new SignalFrequencyController();
+        assertTrue(c.process(Collections.singletonList(result(SignalScoringEngine.Direction.BUY,80,SignalScoringEngine.Status.BUY,"BUY|M5|Hammer|"+t,t)),t).get(0).published);
+        assertTrue(c.report(t).contains("Keputusan publikasi: 1"));
+        assertTrue(c.report(t).contains("bukan bukti notifikasi terkirim atau transaksi"));
+        assertTrue(new SignalFrequencyController().report(t).contains("Keputusan publikasi: 0"));
     }
 }
