@@ -39,6 +39,20 @@ public final class SignalFrequencyController {
     private final EnumMap<SignalScoringEngine.Direction, Long> lastPublished =
             new EnumMap<>(SignalScoringEngine.Direction.class);
 
+    /** Restore only previously eligible decisions, never publish or append audit entries. */
+    public synchronized void restorePublished(String setupKey, SignalScoringEngine.Direction direction,
+                                              long decidedAtMs, long nowMs) {
+        String fingerprint = patternFingerprint(setupKey);
+        long patternTime = patternTimestamp(setupKey);
+        if (direction == null || !fingerprint.startsWith(direction.name()+"|")
+                || patternTime <= 0 || decidedAtMs < patternTime) return;
+        Long last = lastPublished.get(direction);
+        if (last == null || decidedAtMs > last) lastPublished.put(direction, decidedAtMs);
+        if (patternTime >= nowMs - 24L*60L*60L*1000L
+                && !isDuplicate(direction,fingerprint,patternTime))
+            seen.add(new Seen(direction,fingerprint,patternTime));
+    }
+
     public synchronized List<Decision> process(List<SignalScoringEngine.Result> results, long nowMs) {
         List<Decision> out = new ArrayList<>();
         if (results == null) return Collections.unmodifiableList(out);

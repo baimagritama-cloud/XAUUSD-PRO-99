@@ -765,3 +765,7 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 ## 2026-12-05 WIB — 6.1 evidence / 6.2 read-only history
 - UI 47487897900 job 145573702759 SUCCESS on a4e2cfa0; dedicated ledger test OK (1 test) at 13:33 WIB; 2091/3600 candles, five live stages deferred. Artifact 15919124343 metadata only. 6.1 PASS scoped to store persistence, not service coverage.
 - 6.2 adds bounded read-only latest 20 decision history to initial, stale and refreshed Signal Center, explicitly historical; no controller state replay or notification dispatch. Dedicated reopen/read-only/ordering/limit instrumentation replaces prior scoped ledger invocation. CI pending; actual process death and UI integration evidence remain open. No scoring changes.
+
+## 2026-12-05 WIB — 6.2 evidence / 6.3 restart dedup
+- UI 47493256886 job 145590543742 SUCCESS on 085a7c50; restoresReadOnlyHistoryAfterRecreation OK (1 test) 14:34 WIB. Artifact 15922775211 metadata only; 2091/3600 candles; five live stages deferred. 6.2 PASS database reopen scope; actual process death remains open.
+- 6.3 restores eligible controller decisions from SQLite for existing 24h dedup horizon, preserves directional cooldown and blocks controller output on SQLite restore/write failure. Dedicated reopen test covers duplicate, cooldown, opposite direction and expiry. CI pending. Scope MainActivity controller; actual process death, concurrent writers, service coverage and durable failure recovery remain open. No notification replay or scoring changes.

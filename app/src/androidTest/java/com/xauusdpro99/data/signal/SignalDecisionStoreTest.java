@@ -75,6 +75,36 @@ public class SignalDecisionStoreTest {
             }
         } finally { context.deleteDatabase(name); }
     }
+    @Test public void restoresDedupAndDirectionalCooldown() {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String name = "signal_dedup_restore_test.db";
+        context.deleteDatabase(name);
+        long now = 1800000000000L;
+        try {
+            SignalScoringEngine.Result buy = result(SignalScoringEngine.Direction.BUY,SignalScoringEngine.Status.BUY,now);
+            SignalScoringEngine.Result rejected = result(SignalScoringEngine.Direction.SELL,SignalScoringEngine.Status.WAIT,now);
+            try (SignalDecisionStore store = new SignalDecisionStore(context,name)) {
+                store.save(new SignalFrequencyController().process(Arrays.asList(buy,rejected),now));
+            }
+            try (SignalDecisionStore store = new SignalDecisionStore(context,name)) {
+                SignalFrequencyController restored = new SignalFrequencyController();
+                store.restoreController(restored,now+60000);
+                SignalFrequencyController.Decision duplicate = restored.process(Collections.singletonList(buy),now+60000).get(0);
+                assertFalse(duplicate.published);
+                assertTrue(duplicate.reason.contains("Deduplikasi"));
+                long later = now+600000;
+                SignalFrequencyController.Decision cooldown = restored.process(Collections.singletonList(
+                    result(SignalScoringEngine.Direction.BUY,SignalScoringEngine.Status.BUY,later)),later).get(0);
+                assertFalse(cooldown.published);
+                assertTrue(cooldown.reason.contains("Cooldown"));
+                assertTrue(restored.process(Collections.singletonList(
+                    result(SignalScoringEngine.Direction.SELL,SignalScoringEngine.Status.SELL,later)),later).get(0).published);
+                long expired = now+SignalFrequencyController.COOLDOWN_MS;
+                assertTrue(restored.process(Collections.singletonList(
+                    result(SignalScoringEngine.Direction.BUY,SignalScoringEngine.Status.BUY,expired)),expired).get(0).published);
+            }
+        } finally { context.deleteDatabase(name); }
+    }
     private SignalScoringEngine.Result result(SignalScoringEngine.Direction d, SignalScoringEngine.Status st, long now) {
         return new SignalScoringEngine.Result(d,85,SignalScoringEngine.Quality.HIGH_QUALITY,st,
             Collections.emptyList(),Collections.emptyList(),Collections.emptyList(),Collections.emptyList(),

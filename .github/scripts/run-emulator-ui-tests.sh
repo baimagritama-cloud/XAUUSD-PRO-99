@@ -271,7 +271,7 @@ wait_for_stable_framework stage4
 start_live_evidence_capture stage4
 run_orchestrated stage4 restoresClosedHistoryWithoutLiveFeed com.xauusdpro99.data.candle.CandleStoreRecoveryTest
 wait_for_stable_framework stage6-1-signal-ledger
-run_orchestrated stage6-2-signal-history restoresReadOnlyHistoryAfterRecreation com.xauusdpro99.data.signal.SignalDecisionStoreTest
+run_orchestrated stage6-3-signal-dedup restoresDedupAndDirectionalCooldown com.xauusdpro99.data.signal.SignalDecisionStoreTest
 stop_live_evidence_capture
 echo "STAGE 4 PASSED: SQLite reopen and offline freshness assertions."
 wait_for_stable_framework stage5

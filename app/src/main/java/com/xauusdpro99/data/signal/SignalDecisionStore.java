@@ -19,6 +19,20 @@ public final class SignalDecisionStore extends SQLiteOpenHelper {
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         throw new IllegalStateException("Unsupported signal decision migration");
     }
+    /** Restore cooldown and dedup state without replaying decisions. */
+    public synchronized void restoreController(SignalFrequencyController controller, long nowMs) {
+        try (android.database.Cursor c = getReadableDatabase().query("decisions",
+                new String[]{"setup_key","direction","decided_at"},
+                "eligible=1 AND decided_at>=?",new String[]{Long.toString(nowMs-24L*60L*60L*1000L)},
+                null,null,"decided_at ASC,id ASC")) {
+            while (c.moveToNext()) {
+                String direction = c.getString(1);
+                if (!"BUY".equals(direction) && !"SELL".equals(direction)) continue;
+                controller.restorePublished(c.getString(0),SignalScoringEngine.Direction.valueOf(direction),c.getLong(2),nowMs);
+            }
+        }
+    }
+
     /** Read-only display; never restores publication eligibility or sends alerts. */
     public synchronized String recentHistory(int limit) {
         if (limit < 1 || limit > 100) throw new IllegalArgumentException("history limit");
