@@ -741,3 +741,8 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 ## Gate 6 retained frequency scope (2026-12-05 07:50 WIB)
 - HEAD 71a9a231 Build 47455004160 job 145466103605 SUCCESS; log confirms testDebugUnitTest and BUILD SUCCESSFUL at 07:32:27 WIB; XML artifact 15903737947 metadata only. UI 47455004179 in progress.
 - Report source omitted timeframe totals despite retaining setup keys, and did not disclose eviction count. Add retained-publication timeframe totals and explicit eviction count, extend existing report/eviction assertions. No changes to trading decisions, thresholds, feeds or cooldown. Counts remain session-only and not historical performance. CI pending.
+
+
+## Weekend live gate diagnosis (2026-12-05 WIB)
+- HEAD 99a1ca04 Build 47457315720 SUCCESS; UI 47457315729 failed Stage8 line424 at 08:15:40 WIB. Artifact 15905603528 ZIP inspected, CRC clean. Stage8 live log shows foreground service started 08:14:06, WebSocket connected 08:14:08.272, hub started .494, Subscribe sent .507, subscription state received .726; no fresh tick baseline within 90s. M5 last candle 2026-12-04 21:50 UTC; multiple TF STALE. Saturday closed-market conditions consistent with evidence; exact provider session not independently confirmed.
+- CI orchestration incorrectly requires fresh ticks on Saturday UTC and aborts before independent offline publication test. Move Stage10 ahead of live-only gates; on Saturday UTC explicitly defer stages8/9/11/12/13 with artifact status and no all-stages-passed marker. Other days retain strict live assertions. No production changes, no fabricated ticks, no live acceptance on deferred runs. CI pending; Sunday/holiday/provider-specific closure handling remains open.

@@ -402,6 +402,18 @@ fi
 adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage7-repeat-logcat.txt
 grep -F 'VOICE_REPEAT_SESSION_VERIFIED:' artifacts/diagnostics/stage7-repeat-logcat.txt
 echo "STAGE 7 REPEAT SESSION PASSED"
+wait_for_stable_framework stage10-offline-publication
+adb logcat -c
+run_orchestrated stage10-offline-publication offlinePublicationRejectsBothDirections
+adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage10-offline-publication-logcat.txt
+grep -F 'OFFLINE_PUBLICATION_BLOCKED_BUY_CONFIRMED' artifacts/diagnostics/stage10-offline-publication-logcat.txt
+grep -F 'OFFLINE_PUBLICATION_BLOCKED_SELL_CONFIRMED' artifacts/diagnostics/stage10-offline-publication-logcat.txt
+# Conservative weekend window, independent of broker-specific opening hours.
+# Saturday UTC is wholly outside normal XAUUSD trading. Do not claim live acceptance.
+if [[ "$(date -u +%u)" == "6" ]]; then
+  printf '%s\n' 'LIVE_GATES_DEFERRED_WEEKEND: stages 8,9,11,12,13 not executed; live acceptance remains open' | tee artifacts/diagnostics/live-gates-status.txt
+  echo "INDEPENDENT INSTRUMENTATION PASSED; LIVE GATES DEFERRED, NOT VERIFIED."
+else
 wait_for_stable_framework stage8-network
 start_live_evidence_capture stage8-network
 run_orchestrated stage8-network actualNetworkLossAndRecovery
@@ -415,12 +427,6 @@ run_orchestrated stage9-subscription repeatedConnectDoesNotResubscribe
 stop_live_evidence_capture
 adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage9-subscription-logcat.txt
 grep -F 'REPEATED_CONNECT_SINGLE_SUBSCRIPTION_VERIFIED' artifacts/diagnostics/stage9-subscription-logcat.txt
-wait_for_stable_framework stage10-offline-publication
-adb logcat -c
-run_orchestrated stage10-offline-publication offlinePublicationRejectsBothDirections
-adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage10-offline-publication-logcat.txt
-grep -F 'OFFLINE_PUBLICATION_BLOCKED_BUY_CONFIRMED' artifacts/diagnostics/stage10-offline-publication-logcat.txt
-grep -F 'OFFLINE_PUBLICATION_BLOCKED_SELL_CONFIRMED' artifacts/diagnostics/stage10-offline-publication-logcat.txt
 wait_for_stable_framework stage11-epoch
 adb logcat -c
 run_orchestrated stage11-epoch recoveredConnectionRejectsOldPublicationEpoch
@@ -440,4 +446,6 @@ run_orchestrated stage13-ui-handoff monitoringButtonTransfersLiveOwnership
 stop_live_evidence_capture
 adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage13-ui-handoff-logcat.txt
 grep -F 'MONITORING_BUTTON_LIVE_HANDOFF_VERIFIED_TWO_CYCLES' artifacts/diagnostics/stage13-ui-handoff-logcat.txt
-echo "ALL INSTRUMENTATION STAGES PASSED; history capacity acceptance is reported separately."
+  echo "LIVE_GATES_VERIFIED" | tee artifacts/diagnostics/live-gates-status.txt
+  echo "ALL INSTRUMENTATION STAGES PASSED; history capacity acceptance is reported separately."
+fi
