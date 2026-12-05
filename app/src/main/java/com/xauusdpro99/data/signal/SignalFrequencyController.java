@@ -17,8 +17,9 @@ public final class SignalFrequencyController {
         public final SignalScoringEngine.Result result;
         public final boolean published;
         public final String reason;
-        Decision(SignalScoringEngine.Result result, boolean published, String reason) {
-            this.result = result; this.published = published; this.reason = reason;
+        public final long decidedAtMs;
+        Decision(SignalScoringEngine.Result result, boolean published, String reason, long decidedAtMs) {
+            this.result = result; this.published = published; this.reason = reason; this.decidedAtMs = decidedAtMs;
         }
     }
 
@@ -46,18 +47,18 @@ public final class SignalFrequencyController {
             String fingerprint = patternFingerprint(r.setupKey);
             if (fingerprint.isEmpty() || r.direction == null
                     || !fingerprint.startsWith(r.direction.name() + "|")) {
-                out.add(new Decision(r, false, "Tidak ada identitas pola untuk audit/deduplikasi"));
+                out.add(new Decision(r, false, "Tidak ada identitas pola untuk audit/deduplikasi", nowMs));
                 continue;
             }
             long patternTime = patternTimestamp(r.setupKey);
             if (patternTime <= 0 || patternTime > nowMs) {
-                out.add(new Decision(r, false, "Timestamp pola tidak valid"));
+                out.add(new Decision(r, false, "Timestamp pola tidak valid", nowMs));
                 continue;
             }
             prune(nowMs);
             boolean duplicate = isDuplicate(r.direction, fingerprint, patternTime);
             if (duplicate) {
-                out.add(new Decision(r, false, "Deduplikasi lintas timeframe: pola yang sama sudah tercatat"));
+                out.add(new Decision(r, false, "Deduplikasi lintas timeframe: pola yang sama sudah tercatat", nowMs));
                 continue;
             }
             boolean scoreOk = r.totalScore >= SignalScoringEngine.MIN_CANDIDATE_SCORE;
@@ -89,7 +90,7 @@ public final class SignalFrequencyController {
                     seen.add(new Seen(r.direction, fingerprint, patternTime));
                 }
             }
-            Decision decision = new Decision(r, publish, reason);
+            Decision decision = new Decision(r, publish, reason, nowMs);
             out.add(decision);
             String auditKey = auditKey(decision);
             if (auditedCandidateStates.add(auditKey)) {
@@ -157,11 +158,11 @@ public final class SignalFrequencyController {
                 String[] setup = d.result.setupKey.split("\\|", 4);
                 String tf = setup.length == 4 && !setup[1].isEmpty() ? setup[1] : "UNKNOWN";
                 perTimeframe.put(tf, perTimeframe.getOrDefault(tf,0)+1);
-                String date=day.format(new Date(d.result.evaluatedAtMs));
+                String date=day.format(new Date(d.decidedAtMs));
                 perDay.put(date, perDay.getOrDefault(date,0)+1);
                 if (d.result.direction == SignalScoringEngine.Direction.BUY) buy++; else sell++;
                 quality.put(d.result.quality, quality.getOrDefault(d.result.quality,0)+1);
-                Session session=session(d.result.evaluatedAtMs,tz);
+                Session session=session(d.decidedAtMs,tz);
                 sessions.put(session,sessions.getOrDefault(session,0)+1);
             } else rejected++;
         }

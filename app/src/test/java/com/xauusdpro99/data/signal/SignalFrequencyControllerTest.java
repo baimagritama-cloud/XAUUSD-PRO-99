@@ -176,4 +176,13 @@ public class SignalFrequencyControllerTest {
         assertTrue(report.contains("Sinyal per timeframe (catatan tersimpan): {M5=2}"));
         assertTrue(report.contains("terbuang: 0;"));
     }
+    @Test public void reportUsesPublicationDecisionTimeAcrossWibMidnight() {
+        Calendar cal=Calendar.getInstance(TimeZone.getTimeZone("Asia/Jakarta"));
+        cal.clear(); cal.set(2026,Calendar.DECEMBER,4,23,59,0);
+        long t=cal.getTimeInMillis(), next=t+60000;
+        SignalFrequencyController c=new SignalFrequencyController();
+        assertTrue(c.process(Collections.singletonList(result(SignalScoringEngine.Direction.BUY,80,SignalScoringEngine.Status.BUY,"BUY|M5|Hammer|"+t,t)),t).get(0).published);
+        assertTrue(c.process(Collections.singletonList(result(SignalScoringEngine.Direction.SELL,80,SignalScoringEngine.Status.SELL,"SELL|M5|Hammer|"+t,t)),next).get(0).published);
+        assertTrue(c.report(next).contains("Rata-rata/hari aktif: 1.00 | Median/hari aktif: 1.00"));
+    }
 }
