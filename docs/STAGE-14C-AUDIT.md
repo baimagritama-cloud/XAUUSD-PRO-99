@@ -816,3 +816,7 @@ HEAD bd226fc: Build 47537242663 SUCCESS; UI 47537242650 SUCCESS job 145727296758
 
 ### 2026-12-06 — 6.4 dialog verified / 6.8 scope audit
 HEAD 5ebc88c8: Build 47540665409 SUCCESS; UI 47540665533 SUCCESS job 145737978162; signalHistoryDialogLifecycle OK (1 test) 33.582s; artifact 15942168651 metadata verified, pixels not inspected. Growth 100000 rows, 12816384 bytes, write 12281 ms, daily 71 ms, distribution 3040 ms, history 3 ms. Capacity 2091/3600; live stages deferred. Code audit: MainActivity owns frequency controller and SQLite ledger; MarketMonitoringService independently evaluates scoring and MarketAlertEngine but does not use that ledger/controller. Explicit foreground-only scope in daily report and dedicated isolated regression; no misleading full coverage. Shared decision ownership and atomic dedup across simultaneous pipelines must be designed before merging; no changes to service alert delivery or scoring. CI pending; background integration remains open.
+
+
+### 2026-12-06 — 6.8 foreground scope verification
+HEAD 17aefe963: Build 47548066924 SUCCESS; UI 47548066948 SUCCESS; reportsForegroundOnlyCoverageExplicitly OK (1 test), 0.521 s. Artifact 15945148271 metadata verified (22122241 bytes); 18 standard screenshots captured, visual inspection pending. Capacity 2091/3600; live stages deferred weekend. Shared controller and background ledger integration remain open; no production logic changed in this evidence-only update.
