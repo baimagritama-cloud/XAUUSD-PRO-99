@@ -820,3 +820,7 @@ HEAD 5ebc88c8: Build 47540665409 SUCCESS; UI 47540665533 SUCCESS job 14573797816
 
 ### 2026-12-06 — 6.8 foreground scope verification
 HEAD 17aefe963: Build 47548066924 SUCCESS; UI 47548066948 SUCCESS; reportsForegroundOnlyCoverageExplicitly OK (1 test), 0.521 s. Artifact 15945148271 metadata verified (22122241 bytes); 18 standard screenshots captured, visual inspection pending. Capacity 2091/3600; live stages deferred weekend. Shared controller and background ledger integration remain open; no production logic changed in this evidence-only update.
+
+
+### 2026-12-06 — 6.8 atomic ledger foundation
+HEAD a739dad2: Build 47552221318 SUCCESS; UI 47552221365 SUCCESS job 145774271662; log confirms 2091/3600 CAPACITY_NOT_MET; artifact 15947337171 metadata verified, pixels not inspected. MainActivity currently restores, evaluates and saves separately; service independently evaluates signals. Separate helper locks cannot serialize eligibility across callers. Add SQLite transaction enclosing restore/evaluate/save with fresh controller and concurrent two-helper instrumentation test. No caller migration yet; no change to scoring or alert delivery. Test uses isolated fixture database only. CI pending; verify test execution, then migrate callers with notification ownership and coverage semantics preserved.

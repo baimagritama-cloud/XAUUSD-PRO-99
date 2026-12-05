@@ -162,6 +162,24 @@ public final class SignalDecisionStore extends SQLiteOpenHelper {
         }
         return out.toString();
     }
+    /** Serialize restore, eligibility evaluation and persistence across helpers.
+     * A fresh controller prevents failed writes from leaving phantom cooldown state.
+     * Returns decisions only after the database transaction commits.
+     */
+    public synchronized List<SignalFrequencyController.Decision> processAtomically(
+            List<SignalScoringEngine.Result> results, long nowMs) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            SignalFrequencyController controller = new SignalFrequencyController();
+            restoreController(controller, nowMs);
+            List<SignalFrequencyController.Decision> decisions = controller.process(results, nowMs);
+            save(decisions);
+            db.setTransactionSuccessful();
+            return decisions;
+        } finally { db.endTransaction(); }
+    }
+
     public synchronized void save(List<SignalFrequencyController.Decision> decisions) {
         if (decisions.isEmpty()) return;
         SQLiteDatabase db = getWritableDatabase();

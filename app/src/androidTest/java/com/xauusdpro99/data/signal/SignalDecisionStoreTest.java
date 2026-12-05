@@ -12,6 +12,37 @@ import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
 public class SignalDecisionStoreTest {
+    @Test public void atomicDecisionAcrossIndependentHelpers() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String name = "signal_atomic_helpers_test.db";
+        context.deleteDatabase(name);
+        long now = 1800000000000L;
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try (SignalDecisionStore first = new SignalDecisionStore(context,name);
+             SignalDecisionStore second = new SignalDecisionStore(context,name)) {
+            first.getWritableDatabase();
+            second.getWritableDatabase();
+            SignalScoringEngine.Result buy = result(SignalScoringEngine.Direction.BUY,SignalScoringEngine.Status.BUY,now);
+            java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.Future<Boolean> a = pool.submit(() -> {
+                start.await();
+                return first.processAtomically(Collections.singletonList(buy),now).get(0).published;
+            });
+            java.util.concurrent.Future<Boolean> b = pool.submit(() -> {
+                start.await();
+                return second.processAtomically(Collections.singletonList(buy),now).get(0).published;
+            });
+            start.countDown();
+            assertNotEquals(a.get(30,java.util.concurrent.TimeUnit.SECONDS),
+                            b.get(30,java.util.concurrent.TimeUnit.SECONDS));
+            try (Cursor c = first.getReadableDatabase().rawQuery("SELECT COUNT(*),SUM(eligible) FROM decisions",null)) {
+                assertTrue(c.moveToFirst());
+                assertEquals(2,c.getInt(0));
+                assertEquals(1,c.getInt(1));
+            }
+        } finally { pool.shutdownNow(); context.deleteDatabase(name); }
+    }
+
     @Test public void persistsEligibleAndRejectedDecisions() {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         String name = "signal_decision_test.db";
