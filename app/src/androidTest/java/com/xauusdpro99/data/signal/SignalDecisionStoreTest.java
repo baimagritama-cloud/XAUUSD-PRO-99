@@ -46,6 +46,35 @@ public class SignalDecisionStoreTest {
             }
         } finally { context.deleteDatabase(name); }
     }
+    @Test public void restoresReadOnlyHistoryAfterRecreation() {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String name = "signal_history_restore_test.db";
+        context.deleteDatabase(name);
+        long now = 1800000000000L;
+        try {
+            try (SignalDecisionStore store = new SignalDecisionStore(context,name)) {
+                assertTrue(store.recentHistory(20).contains("Belum ada riwayat"));
+                store.save(new SignalFrequencyController().process(Arrays.asList(
+                    result(SignalScoringEngine.Direction.BUY,SignalScoringEngine.Status.BUY,now),
+                    result(SignalScoringEngine.Direction.SELL,SignalScoringEngine.Status.WAIT,now)),now));
+            }
+            try (SignalDecisionStore reopened = new SignalDecisionStore(context,name)) {
+                String history = reopened.recentHistory(20);
+                assertTrue(history.contains("HISTORIS, BUKAN SINYAL BARU"));
+                assertTrue(history.contains("BUY | M5 | SCORE 85"));
+                assertTrue(history.contains("SELL | M5 | SCORE 85"));
+                assertTrue(history.contains("ELIGIBLE (HISTORIS)"));
+                assertTrue(history.contains("BLOCKED"));
+                assertTrue(history.indexOf("SELL |") < history.indexOf("BUY |"));
+                assertFalse(reopened.recentHistory(1).contains("BUY |"));
+                assertEquals(history,reopened.recentHistory(20));
+                try (Cursor c = reopened.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM decisions",null)) {
+                    assertTrue(c.moveToFirst());
+                    assertEquals(2,c.getInt(0));
+                }
+            }
+        } finally { context.deleteDatabase(name); }
+    }
     private SignalScoringEngine.Result result(SignalScoringEngine.Direction d, SignalScoringEngine.Status st, long now) {
         return new SignalScoringEngine.Result(d,85,SignalScoringEngine.Quality.HIGH_QUALITY,st,
             Collections.emptyList(),Collections.emptyList(),Collections.emptyList(),Collections.emptyList(),

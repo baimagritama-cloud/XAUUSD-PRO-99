@@ -19,6 +19,27 @@ public final class SignalDecisionStore extends SQLiteOpenHelper {
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         throw new IllegalStateException("Unsupported signal decision migration");
     }
+    /** Read-only display; never restores publication eligibility or sends alerts. */
+    public synchronized String recentHistory(int limit) {
+        if (limit < 1 || limit > 100) throw new IllegalArgumentException("history limit");
+        StringBuilder out = new StringBuilder("\nRIWAYAT KEPUTUSAN SQLITE — HISTORIS, BUKAN SINYAL BARU\n");
+        java.text.SimpleDateFormat date = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US);
+        date.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Jakarta"));
+        try (android.database.Cursor c = getReadableDatabase().query("decisions",
+                new String[]{"direction","timeframe","score","quality","engine_status","eligible","reason","decided_at"},
+                null,null,null,null,"id DESC",Integer.toString(limit))) {
+            if (c.getCount() == 0) out.append("Belum ada riwayat.\n");
+            while (c.moveToNext()) {
+                out.append(date.format(new java.util.Date(c.getLong(7)))).append(" WIB | ")
+                    .append(c.getString(0)).append(" | ").append(c.isNull(1) ? "--" : c.getString(1))
+                    .append(" | SCORE ").append(c.getInt(2)).append(" | ").append(c.getString(3))
+                    .append(" | ").append(c.getString(4)).append(" | ")
+                    .append(c.getInt(5)==1 ? "ELIGIBLE (HISTORIS)" : "BLOCKED")
+                    .append(" — ").append(c.getString(6)).append("\n");
+            }
+        }
+        return out.toString();
+    }
     public synchronized void save(List<SignalFrequencyController.Decision> decisions) {
         if (decisions.isEmpty()) return;
         SQLiteDatabase db = getWritableDatabase();

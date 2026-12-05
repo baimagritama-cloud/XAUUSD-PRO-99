@@ -163,7 +163,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         patternSummary=text("CANDLE PATTERN ENGINE: menunggu data.",11,0xFFB8C7D9);
         structureSummary=text("MARKET STRUCTURE: menunggu data.",11,0xFFB8C7D9);
         supplySummary=text("SUPPLY / DEMAND: menunggu data.",11,0xFFB8C7D9);
-        signalSummary=text("SIGNAL CENTER: menunggu data tervalidasi.",12,0xFFEAF2FF);
+        signalSummary=text("SIGNAL CENTER: menunggu data tervalidasi."+readSignalHistory(),12,0xFFEAF2FF);
         entryRiskSummary=text("ENTRY / RISK PLAN: menunggu data tervalidasi.",12,0xFFEAF2FF);
         marketJourneySummary=text("MARKET JOURNEY: menunggu quote dan level aktual.",12,0xFFEAF2FF);
         alertSummary=text("ALERT HISTORY: belum ada peristiwa.",11,0xFFB8C7D9);
@@ -295,7 +295,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                             + "\nCandle tertutup M1: " + historicalM1.closed.size()
                             + "\nWaktu candle: " + DateFormat.getDateTimeInstance().format(new Date(last.closeTimeMs()))
                             + "\nNO TRADE — skor belum dievaluasi; data LIVE belum tervalidasi."
-                            + "\nBatas kandidat: 57; seluruh hard gate tetap wajib.");
+                            + "\nBatas kandidat: 57; seluruh hard gate tetap wajib."+readSignalHistory());
                     entryRiskSummary.setText("ENTRY / RISK PLAN — DITAHAN"
                             + "\nBUY/SELL, Entry, SL dan TP1–TP3 belum tersedia tanpa sinyal valid.");
                     marketJourneySummary.setText("MARKET JOURNEY — STALE HISTORIS"
@@ -554,7 +554,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }
             signals.append("\n").append(frequencyController.report(System.currentTimeMillis()));
             signals.append("\nCatatan: 12 kandidat/hari adalah target evaluasi, bukan kuota. Batas skor 57 dan seluruh hard gate tetap wajib. Statistik performa belum tersedia tanpa hasil historis/outcome tervalidasi.");
-            signalSummary.setText(signals.toString());
+            signalSummary.setText(signals.toString()+readSignalHistory());
             java.util.List<MarketAlertEngine.Alert> alerts = marketAlertEngine.evaluate(new MarketAlertEngine.Input(
                     snapshots, indicatorResults, structureResults, supplyResults, patternResults, scoredResults, System.currentTimeMillis()));
             StringBuilder alertText = new StringBuilder("EMA20/EMA50 + MARKET ALERT — CLOSED CANDLES ONLY\n");
@@ -919,6 +919,14 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         boolean quiet=quietEnabled&&NotificationPolicy.isQuietHours(NotificationPolicy.currentMinuteOfDay(),quietStartMinute,quietEndMinute);
         if(notificationsEnabled)notificationCenter.show(this,id,title,message);
         if(voiceEnabled&&!quiet&&voiceEngine!=null)voiceEngine.speakAlert("NEWS_ALERT","NEWS",Double.NaN,message,"INFO",fresh,this::voiceMarketFresh);
+    }
+
+    private String readSignalHistory() {
+        try { return signalDecisionStore.recentHistory(20); }
+        catch (android.database.sqlite.SQLiteException failure) {
+            android.util.Log.e("SignalDecisionStore", "History read failed", failure);
+            return "\nRIWAYAT SQLITE: READ FAILED";
+        }
     }
 
     @Override protected void onDestroy() {

@@ -761,3 +761,7 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 
 ## 2026-12-05 WIB — 6.1 decision ledger implementation
 - Add separate SQLite decision ledger, atomic batch inserts for MainActivity controller decisions including rejected/duplicate results, explicit write failure UI/log, and offline instrumentation verifying eligible/rejected fields after database reopen. CI pending. No scoring or alert policy changes. Ledger is append-only; growth policy, service-side scope, controller state recovery and cross-restart dedup remain open. Not notification delivery or trade execution evidence.
+
+## 2026-12-05 WIB — 6.1 evidence / 6.2 read-only history
+- UI 47487897900 job 145573702759 SUCCESS on a4e2cfa0; dedicated ledger test OK (1 test) at 13:33 WIB; 2091/3600 candles, five live stages deferred. Artifact 15919124343 metadata only. 6.1 PASS scoped to store persistence, not service coverage.
+- 6.2 adds bounded read-only latest 20 decision history to initial, stale and refreshed Signal Center, explicitly historical; no controller state replay or notification dispatch. Dedicated reopen/read-only/ordering/limit instrumentation replaces prior scoped ledger invocation. CI pending; actual process death and UI integration evidence remain open. No scoring changes.
