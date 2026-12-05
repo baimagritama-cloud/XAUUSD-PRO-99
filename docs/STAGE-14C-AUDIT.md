@@ -1,5 +1,7 @@
 # Stage 14C acceptance audit
 
+**Current canonical status and resume point:** [STAGE-14C-MASTER-STATUS.md](STAGE-14C-MASTER-STATUS.md). Historical gate numbering below is retained for evidence, not current priority numbering.
+
 Baseline: 124fb9ffe205fdc60622e7759d6e5978f1b598d5; UI #43 and Build #112 passed. Artifact 15125248316 verified SHA-256 ade068ba4c93ef8629e6f12674f427a24fae6a8f1246ccb550914019cbd403dc. Six 1920x1080 and six 1080x1920 screenshots inspected. Landscape chart was squeezed by OHLC summary; news endpoint unconfigured. Live quote and candle data visible in screenshots, not proof of sustained feed.
 
 ## Acceptance gates (not yet complete)
