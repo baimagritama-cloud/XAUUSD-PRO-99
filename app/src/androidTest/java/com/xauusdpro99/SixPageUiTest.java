@@ -28,6 +28,45 @@ public final class SixPageUiTest {
     };
 
     @Test
+    public void signalHistoryDialogLifecycle() throws Exception {
+        UiDevice device=device();
+        BySelector title=By.text("Riwayat & statistik keputusan");
+        BySelector report=By.textContains("STATISTIK KEPUTUSAN SQLITE");
+        try {
+            for(boolean portrait:new boolean[]{false,true}){
+                launchApp(device,portrait);
+                click(device,"SIGNAL CENTER");
+                findSettingsControl(device,By.desc("SIGNAL_DECISION_HISTORY"),"SIGNAL_DECISION_HISTORY").click();
+                assertTrue("History dialog missing",device.wait(Until.hasObject(title),10000L));
+                click(device,"TUTUP");
+                assertTrue("History dialog did not dismiss",device.wait(Until.gone(title),10000L));
+                findSettingsControl(device,By.desc("SIGNAL_DECISION_HISTORY"),"SIGNAL_DECISION_HISTORY").click();
+                assertTrue("History report missing",device.wait(Until.hasObject(report),30000L));
+                assertTrue("History read failed",!device.hasObject(By.textContains("RIWAYAT SQLITE: READ FAILED")));
+                File debug=new File(outputDirectory(),"debug");
+                assertTrue(debug.isDirectory()||debug.mkdirs());
+                assertTrue(device.takeScreenshot(new File(debug,"signal-history-"+portrait+".png")));
+                click(device,"TUTUP");
+                assertTrue(device.wait(Until.gone(title),10000L));
+            }
+            findSettingsControl(device,By.desc("SIGNAL_DECISION_HISTORY"),"SIGNAL_DECISION_HISTORY").click();
+            assertTrue(device.wait(Until.hasObject(title),10000L));
+            device.setOrientationLandscape();
+            awaitOrientation(device,false);
+            if(device.hasObject(title)) click(device,"TUTUP");
+            assertTrue(device.wait(Until.gone(title),10000L));
+            click(device,"SIGNAL CENTER");
+            findSettingsControl(device,By.desc("SIGNAL_DECISION_HISTORY"),"SIGNAL_DECISION_HISTORY").click();
+            assertTrue("Report missing after rotation",device.wait(Until.hasObject(report),30000L));
+            click(device,"TUTUP");
+            assertTrue(device.wait(Until.gone(title),10000L));
+        }finally{
+            if(device.hasObject(title))device.pressBack();
+            device.setOrientationLandscape();
+        }
+    }
+
+    @Test
     public void emptyNotificationHistoryOnFreshInstall() throws Exception {
         UiDevice device = device();
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
