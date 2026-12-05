@@ -246,6 +246,16 @@ public class SignalDecisionStoreTest {
             }
         } finally {context.deleteDatabase(name);}
     }
+    @Test public void reportsForegroundOnlyCoverageExplicitly() {
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String name="signal_scope_audit_test.db";
+        context.deleteDatabase(name);
+        try(SignalDecisionStore store=new SignalDecisionStore(context,name)){
+            String report=store.dailyStatistics(System.currentTimeMillis(),7);
+            assertTrue(report.contains("CAKUPAN: keputusan MainActivity saja; Background Monitoring belum tercatat."));
+            assertTrue(report.contains("Hari lengkap terverifikasi: 0"));
+        }finally{context.deleteDatabase(name);}
+    }
     private SignalScoringEngine.Result result(SignalScoringEngine.Direction d, SignalScoringEngine.Status st, long now) {
         return new SignalScoringEngine.Result(d,85,SignalScoringEngine.Quality.HIGH_QUALITY,st,
             Collections.emptyList(),Collections.emptyList(),Collections.emptyList(),Collections.emptyList(),
