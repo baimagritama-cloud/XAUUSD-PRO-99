@@ -784,3 +784,7 @@ User confirms EVTradeLabs XAUUSD M15 2026 download. Dedicated BiQuote coverage p
 
 ## 2026-12-05 WIB — 6.5 blocked by voice regression
 - Run 47510629063 job 145644828565 failed stage3 Manual test did not bypass quiet hours, after accepted count assertion passed. Stage6.5 not reached. VoiceEngine previously incremented volatile acceptedPassCount before first-pass SharedPreferences history update, permitting observer to read stale history. Repair orders history update before volatile count publication. This is a concrete race and likely failure cause; rerun needed to confirm. Quiet policy, manual bypass, repeat timing and all assertions unchanged. Artifact 15928954344 metadata only. CI pending; no claim of speaker output or disk durability.
+
+
+### 2026-12-05 — Stage 14C 6.5 DST fixture correction
+Run 47512556618 failed at SignalDecisionStoreTest:143 (expected London, actual London+New York). TradingSessionEngine defines New York opening at 08:00 local, i.e. 13:00 UTC in December and 12:00 UTC in July. The original 13:30 UTC fixture overlaps in both seasons. Correct both comparison timestamps to 12:30 UTC and add exact opening/closing boundary assertions. Production engine unchanged. CI acceptance pending; no live gate claimed.

@@ -137,11 +137,17 @@ public class SignalDecisionStoreTest {
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         String name="signal_distribution_test.db";
         context.deleteDatabase(name);
-        long winter=java.time.Instant.parse("2026-12-01T13:30:00Z").toEpochMilli();
-        long summer=java.time.Instant.parse("2026-07-01T13:30:00Z").toEpochMilli();
+        long winter=java.time.Instant.parse("2026-12-01T12:30:00Z").toEpochMilli();
+        long summer=java.time.Instant.parse("2026-07-01T12:30:00Z").toEpochMilli();
         com.xauusdpro99.session.TradingSessionEngine engine=new com.xauusdpro99.session.TradingSessionEngine();
         assertEquals("London",SignalDecisionStore.sessionBucket(winter,engine));
         assertEquals("London+New York",SignalDecisionStore.sessionBucket(summer,engine));
+        assertEquals("London",SignalDecisionStore.sessionBucket(java.time.Instant.parse("2026-12-01T12:59:59Z").toEpochMilli(),engine));
+        assertEquals("London+New York",SignalDecisionStore.sessionBucket(java.time.Instant.parse("2026-12-01T13:00:00Z").toEpochMilli(),engine));
+        assertEquals("New York",SignalDecisionStore.sessionBucket(java.time.Instant.parse("2026-12-01T17:00:00Z").toEpochMilli(),engine));
+        assertEquals("London",SignalDecisionStore.sessionBucket(java.time.Instant.parse("2026-07-01T11:59:59Z").toEpochMilli(),engine));
+        assertEquals("London+New York",SignalDecisionStore.sessionBucket(java.time.Instant.parse("2026-07-01T12:00:00Z").toEpochMilli(),engine));
+        assertEquals("New York",SignalDecisionStore.sessionBucket(java.time.Instant.parse("2026-07-01T16:00:00Z").toEpochMilli(),engine));
         assertEquals("OUTSIDE INDICATIVE SESSIONS",SignalDecisionStore.sessionBucket(
             java.time.Instant.parse("2026-12-05T13:30:00Z").toEpochMilli(),engine));
         try {
