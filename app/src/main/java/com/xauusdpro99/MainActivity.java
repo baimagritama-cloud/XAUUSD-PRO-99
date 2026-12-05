@@ -165,7 +165,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         patternSummary=text("CANDLE PATTERN ENGINE: menunggu data.",11,0xFFB8C7D9);
         structureSummary=text("MARKET STRUCTURE: menunggu data.",11,0xFFB8C7D9);
         supplySummary=text("SUPPLY / DEMAND: menunggu data.",11,0xFFB8C7D9);
-        signalSummary=text("SIGNAL CENTER: menunggu data tervalidasi."+readSignalHistory(),12,0xFFEAF2FF);
+        signalSummary=text("SIGNAL CENTER: menunggu data tervalidasi.",12,0xFFEAF2FF);
         entryRiskSummary=text("ENTRY / RISK PLAN: menunggu data tervalidasi.",12,0xFFEAF2FF);
         marketJourneySummary=text("MARKET JOURNEY: menunggu quote dan level aktual.",12,0xFFEAF2FF);
         alertSummary=text("ALERT HISTORY: belum ada peristiwa.",11,0xFFB8C7D9);
@@ -234,7 +234,20 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
 
         LinearLayout journeyPage=scrollPage();journeyPage.addView(marketJourneySummary,matchWrap());journeyPage.addView(supplySummary,matchWrap());journeyPage.addView(structureSummary,matchWrap());addScrollPage(journeyPage);
         LinearLayout indicatorPage=scrollPage();indicatorPage.addView(indicatorSummary,matchWrap());addScrollPage(indicatorPage);
-        LinearLayout signalPage=scrollPage();signalPage.addView(signalSummary,matchWrap());signalPage.addView(entryRiskSummary,matchWrap());addScrollPage(signalPage);
+        LinearLayout signalPage=scrollPage();
+        signalPage.addView(signalSummary,matchWrap());
+        signalPage.addView(entryRiskSummary,matchWrap());
+        Button decisionHistory=new Button(this);
+        decisionHistory.setText("RIWAYAT & STATISTIK SINYAL");
+        decisionHistory.setContentDescription("SIGNAL_DECISION_HISTORY");
+        decisionHistory.setOnClickListener(v->{
+            ScrollView details=new ScrollView(this);
+            details.addView(text(readSignalHistory(),12,0xFFEAF2FF));
+            new AlertDialog.Builder(this).setTitle("Riwayat & statistik keputusan")
+                .setView(details).setPositiveButton("TUTUP",null).show();
+        });
+        signalPage.addView(decisionHistory,matchWrap());
+        addScrollPage(signalPage);
         LinearLayout newsPage=scrollPage();newsPage.addView(text("ECONOMIC CALENDAR",15,0xFFFFFFFF),matchWrap());
         Button configureCalendar=new Button(this);configureCalendar.setText("ATUR SUMBER KALENDER EKONOMI");configureCalendar.setOnClickListener(v->configureCalendarEndpoint());newsPage.addView(configureCalendar,matchWrap());
         Button refreshCalendar=new Button(this);refreshCalendar.setText("REFRESH ECONOMIC CALENDAR");refreshCalendar.setOnClickListener(v->fetchEconomicCalendar());newsPage.addView(refreshCalendar,matchWrap());
@@ -297,7 +310,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                             + "\nCandle tertutup M1: " + historicalM1.closed.size()
                             + "\nWaktu candle: " + DateFormat.getDateTimeInstance().format(new Date(last.closeTimeMs()))
                             + "\nNO TRADE — skor belum dievaluasi; data LIVE belum tervalidasi."
-                            + "\nBatas kandidat: 57; seluruh hard gate tetap wajib."+readSignalHistory());
+                            + "\nBatas kandidat: 57; seluruh hard gate tetap wajib.");
                     entryRiskSummary.setText("ENTRY / RISK PLAN — DITAHAN"
                             + "\nBUY/SELL, Entry, SL dan TP1–TP3 belum tersedia tanpa sinyal valid.");
                     marketJourneySummary.setText("MARKET JOURNEY — STALE HISTORIS"
@@ -561,7 +574,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }
             signals.append("\n").append(frequencyController.report(System.currentTimeMillis()));
             signals.append("\nCatatan: 12 kandidat/hari adalah target evaluasi, bukan kuota. Batas skor 57 dan seluruh hard gate tetap wajib. Statistik performa belum tersedia tanpa hasil historis/outcome tervalidasi.");
-            signalSummary.setText(signals.toString()+readSignalHistory());
+            signalSummary.setText(signals.toString());
             java.util.List<MarketAlertEngine.Alert> alerts = marketAlertEngine.evaluate(new MarketAlertEngine.Input(
                     snapshots, indicatorResults, structureResults, supplyResults, patternResults, scoredResults, System.currentTimeMillis()));
             StringBuilder alertText = new StringBuilder("EMA20/EMA50 + MARKET ALERT — CLOSED CANDLES ONLY\n");
