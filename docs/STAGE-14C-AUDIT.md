@@ -792,3 +792,7 @@ Run 47512556618 failed at SignalDecisionStoreTest:143 (expected London, actual L
 
 ### 2026-12-05 — 6.5 verified; 6.6 independent zero-day regression
 Commit 104d44396f7d2a2c003dbd7a27e47cb7fae5915d: Build 47520714951 SUCCESS; UI 47520714873 SUCCESS, job 145676234566, aggregatesDistributionsAndDstSessions OK (1 test) at 12:54:18 UTC. 18 screenshots captured (6 each landscape/portrait/compact), artifact 15932794644 metadata verified, pixels not inspected. Live stages 8,9,11,12,13 deferred weekend; capacity 2091/3600, missing 1509. Add blocked-only observed day versus missing day assertions to existing WIB statistics test, including mean/median and exclusion of future rows. Test fixtures only, production logic unchanged; 6.6 CI pending, full coverage not claimed.
+
+
+### 2026-12-05 — 6.6 explicit instrumentation registration
+Commit 95f27c4b8572133ac4f986d18a32295bbf4d769e: Build 47523854765 SUCCESS, UI 47523854763 SUCCESS (job 145685855310), artifact 15935187667; 18 screenshots captured, visual inspection pending. Log shows stage6-5 but not daily statistics method; script inspection confirms missing invocation. Register independent stage6-6 with framework stability check and existing orchestrated runner. No production change. CI pending; 6.6 not accepted until individual log passes. Capacity 2091/3600; live gates deferred weekend.
