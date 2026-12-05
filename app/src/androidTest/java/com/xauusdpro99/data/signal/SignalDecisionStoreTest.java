@@ -105,6 +105,34 @@ public class SignalDecisionStoreTest {
             }
         } finally { context.deleteDatabase(name); }
     }
+    @Test public void aggregatesObservedDaysAcrossWibMidnight() {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String name = "signal_daily_stats_test.db";
+        context.deleteDatabase(name);
+        java.util.Calendar day=java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Jakarta"));
+        day.clear(); day.set(2026,11,1,23,59,0);
+        long before=day.getTimeInMillis(), after=before+120000L;
+        try {
+            try (SignalDecisionStore store=new SignalDecisionStore(context,name)) {
+                assertTrue(store.dailyStatistics(after,3).contains("NOT ENOUGH DATA"));
+                store.save(new SignalFrequencyController().process(Arrays.asList(
+                    result(SignalScoringEngine.Direction.BUY,SignalScoringEngine.Status.BUY,before),
+                    result(SignalScoringEngine.Direction.SELL,SignalScoringEngine.Status.WAIT,before)),before));
+                store.save(new SignalFrequencyController().process(Arrays.asList(
+                    result(SignalScoringEngine.Direction.BUY,SignalScoringEngine.Status.BUY,after),
+                    result(SignalScoringEngine.Direction.SELL,SignalScoringEngine.Status.SELL,after)),after));
+            }
+            try (SignalDecisionStore store=new SignalDecisionStore(context,name)) {
+                String report=store.dailyStatistics(after,3);
+                assertTrue(report.contains("2026-11-30 | NO RECORDS"));
+                assertTrue(report.contains("2026-12-01 | BUY 1 SELL 0 ELIGIBLE 1 BLOCKED 1 ROWS 2"));
+                assertTrue(report.contains("2026-12-02 | BUY 1 SELL 1 ELIGIBLE 2 BLOCKED 0 ROWS 2"));
+                assertTrue(report.contains("Rata-rata 1.50 | Median 1.50"));
+                assertTrue(report.contains("Hari lengkap terverifikasi: 0"));
+                assertEquals(report,store.dailyStatistics(after,3));
+            }
+        } finally { context.deleteDatabase(name); }
+    }
     private SignalScoringEngine.Result result(SignalScoringEngine.Direction d, SignalScoringEngine.Status st, long now) {
         return new SignalScoringEngine.Result(d,85,SignalScoringEngine.Quality.HIGH_QUALITY,st,
             Collections.emptyList(),Collections.emptyList(),Collections.emptyList(),Collections.emptyList(),

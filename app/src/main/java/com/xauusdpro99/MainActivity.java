@@ -939,7 +939,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     }
 
     private String readSignalHistory() {
-        try { return signalDecisionStore.recentHistory(20); }
+        try { return signalDecisionStore.dailyStatistics(System.currentTimeMillis(),7)+signalDecisionStore.recentHistory(20); }
         catch (android.database.sqlite.SQLiteException failure) {
             android.util.Log.e("SignalDecisionStore", "History read failed", failure);
             return "\nRIWAYAT SQLITE: READ FAILED";

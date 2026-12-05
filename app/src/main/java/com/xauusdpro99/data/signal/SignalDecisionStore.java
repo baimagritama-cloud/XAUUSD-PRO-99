@@ -33,6 +33,57 @@ public final class SignalDecisionStore extends SQLiteOpenHelper {
         }
     }
 
+    /** Observed decision rows only; absence of rows does not prove market coverage. */
+    public synchronized String dailyStatistics(long nowMs, int days) {
+        if (days < 1 || days > 31) throw new IllegalArgumentException("days");
+        java.util.TimeZone zone = java.util.TimeZone.getTimeZone("Asia/Jakarta");
+        java.util.Calendar day = java.util.Calendar.getInstance(zone);
+        day.setTimeInMillis(nowMs);
+        day.set(java.util.Calendar.HOUR_OF_DAY,0);
+        day.set(java.util.Calendar.MINUTE,0);
+        day.set(java.util.Calendar.SECOND,0);
+        day.set(java.util.Calendar.MILLISECOND,0);
+        day.add(java.util.Calendar.DATE,1-days);
+        java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US);
+        fmt.setTimeZone(zone);
+        StringBuilder out = new StringBuilder("\nSTATISTIK KEPUTUSAN SQLITE — WIB\n");
+        out.append("BUY/SELL eligible, bukan transaksi atau notifikasi terkirim.\n");
+        java.util.List<Long> observed = new java.util.ArrayList<>();
+        long total = 0;
+        try (android.database.Cursor c = getReadableDatabase().rawQuery(
+                "SELECT date(decided_at/1000,'unixepoch','+7 hours'),"
+                +"SUM(CASE WHEN eligible=1 AND direction='BUY' THEN 1 ELSE 0 END),"
+                +"SUM(CASE WHEN eligible=1 AND direction='SELL' THEN 1 ELSE 0 END),"
+                +"SUM(CASE WHEN eligible=1 THEN 1 ELSE 0 END),"
+                +"SUM(CASE WHEN eligible=0 THEN 1 ELSE 0 END),COUNT(*) "
+                +"FROM decisions WHERE decided_at>=? AND decided_at<=? GROUP BY 1 ORDER BY 1",
+                new String[]{Long.toString(day.getTimeInMillis()),Long.toString(nowMs)})) {
+            boolean has = c.moveToFirst();
+            for (int i=0;i<days;i++,day.add(java.util.Calendar.DATE,1)) {
+                String key=fmt.format(day.getTime());
+                out.append(key).append(" | ");
+                if (has && key.equals(c.getString(0))) {
+                    long eligible=c.getLong(3);
+                    out.append("BUY ").append(c.getLong(1)).append(" SELL ").append(c.getLong(2))
+                       .append(" ELIGIBLE ").append(eligible).append(" BLOCKED ").append(c.getLong(4))
+                       .append(" ROWS ").append(c.getLong(5)).append(" | COVERAGE UNVERIFIED\n");
+                    observed.add(eligible); total+=eligible;
+                    has=c.moveToNext();
+                } else out.append("NO RECORDS — COVERAGE UNKNOWN\n");
+            }
+        }
+        if (observed.isEmpty()) out.append("Rata-rata/median: NOT ENOUGH DATA\n");
+        else {
+            java.util.Collections.sort(observed);
+            int n=observed.size();
+            double median=n%2==1?observed.get(n/2):observed.get(n/2-1)/2.0+observed.get(n/2)/2.0;
+            out.append(String.format(java.util.Locale.US,
+                "Hari tercatat: %d/%d | Rata-rata %.2f | Median %.2f (eligible/hari tercatat)\n",n,days,total/(double)n,median));
+        }
+        out.append("Hari lengkap terverifikasi: 0 (cakupan belum diukur). BLOCKED adalah baris keputusan, bukan setup unik.\n");
+        return out.toString();
+    }
+
     /** Read-only display; never restores publication eligibility or sends alerts. */
     public synchronized String recentHistory(int limit) {
         if (limit < 1 || limit > 100) throw new IllegalArgumentException("history limit");
