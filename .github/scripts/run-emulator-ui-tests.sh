@@ -276,6 +276,10 @@ wait_for_stable_framework stage6-6-signal-daily-statistics
 run_orchestrated stage6-6-signal-daily-statistics aggregatesObservedDaysAcrossWibMidnight com.xauusdpro99.data.signal.SignalDecisionStoreTest
 wait_for_stable_framework stage6-7-signal-frequency-fixture
 run_orchestrated stage6-7-signal-frequency-fixture aggregatesTwelveEligibleDecisionsWithoutClaimingCoverage com.xauusdpro99.data.signal.SignalDecisionStoreTest
+wait_for_stable_framework stage6-4-signal-growth
+run_orchestrated stage6-4-signal-growth auditsDecisionLedgerGrowthAndQueryCost com.xauusdpro99.data.signal.SignalDecisionStoreTest
+adb logcat -d -s SignalGrowthAudit:I '*:S' | tee artifacts/diagnostics/signal-growth-audit.txt
+grep -F 'rows=100000' artifacts/diagnostics/signal-growth-audit.txt
 stop_live_evidence_capture
 echo "STAGE 4 PASSED: SQLite reopen and offline freshness assertions."
 wait_for_stable_framework stage5

@@ -202,6 +202,50 @@ public class SignalDecisionStoreTest {
             }
         }finally{context.deleteDatabase(name);}
     }
+    @Test public void auditsDecisionLedgerGrowthAndQueryCost() {
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String name="signal_growth_audit_test.db";
+        context.deleteDatabase(name);
+        long start=java.time.Instant.parse("2026-12-01T00:00:00Z").toEpochMilli();
+        final int rows=100000;
+        long begin=android.os.SystemClock.elapsedRealtime();
+        try {
+            try(SignalDecisionStore store=new SignalDecisionStore(context,name)){
+                for(int offset=0;offset<rows;offset+=1000){
+                    java.util.List<SignalFrequencyController.Decision> batch=new java.util.ArrayList<>();
+                    SignalFrequencyController controller=new SignalFrequencyController();
+                    for(int i=offset;i<offset+1000;i++){
+                        long now=start+i*1000L;
+                        batch.addAll(controller.process(Collections.singletonList(
+                            result(SignalScoringEngine.Direction.BUY,SignalScoringEngine.Status.WAIT,now)),now));
+                    }
+                    store.save(batch);
+                }
+            }
+            long writeMs=android.os.SystemClock.elapsedRealtime()-begin;
+            long size=context.getDatabasePath(name).length();
+            try(SignalDecisionStore store=new SignalDecisionStore(context,name)){
+                long now=start+rows*1000L;
+                try(Cursor c=store.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM decisions",null)){
+                    assertTrue(c.moveToFirst());assertEquals(rows,c.getInt(0));
+                }
+                long t=android.os.SystemClock.elapsedRealtime();
+                String daily=store.dailyStatistics(now,7);
+                long dailyMs=android.os.SystemClock.elapsedRealtime()-t;
+                t=android.os.SystemClock.elapsedRealtime();
+                String distribution=store.distributionStatistics(now,7);
+                long distributionMs=android.os.SystemClock.elapsedRealtime()-t;
+                t=android.os.SystemClock.elapsedRealtime();
+                String history=store.recentHistory(20);
+                long historyMs=android.os.SystemClock.elapsedRealtime()-t;
+                assertTrue(distribution.contains("Baris tercatat: 100000"));
+                assertTrue(daily.contains("Hari lengkap terverifikasi: 0"));
+                assertEquals(20,history.split("SCORE 85",-1).length-1);
+                android.util.Log.i("SignalGrowthAudit","rows="+rows+" bytes="+size+" writeMs="+writeMs+
+                    " dailyMs="+dailyMs+" distributionMs="+distributionMs+" historyMs="+historyMs);
+            }
+        } finally {context.deleteDatabase(name);}
+    }
     private SignalScoringEngine.Result result(SignalScoringEngine.Direction d, SignalScoringEngine.Status st, long now) {
         return new SignalScoringEngine.Result(d,85,SignalScoringEngine.Quality.HIGH_QUALITY,st,
             Collections.emptyList(),Collections.emptyList(),Collections.emptyList(),Collections.emptyList(),

@@ -800,3 +800,7 @@ Commit 95f27c4b8572133ac4f986d18a32295bbf4d769e: Build 47523854765 SUCCESS, UI 4
 
 ### 2026-12-05 — 6.6 verified; 6.7 counting fixture
 85dcc1d: Build 47527178611 SUCCESS; UI 47527178647 SUCCESS, job 145696211664, stage6-6 aggregatesObservedDaysAcrossWibMidnight OK (1 test). Artifact 15936099185 metadata verified; live gates deferred, capacity 2091/3600. Add isolated SQLite fixture of twelve eligible decisions (six each direction), missing prior day, mean/median 12 and zero verified complete days. This verifies counting only, not actual market frequency or delivery. No production changes. CI pending.
+
+
+### 2026-12-05 — 6.7 fixture verified / 6.4 growth benchmark
+HEAD ec376055: Build 47531232155 SUCCESS; UI 47531232138 SUCCESS job 145708660484; stage6-7 OK (1 test) 14:51:44 UTC. 18 screenshots captured, pixels not inspected; capacity 2091/3600, live gates deferred. Add isolated 100000 blocked-decision row benchmark with batched writes, reopen, exact count, bounded history, daily and distribution query timing and database bytes. Capture metrics in CI artifact; no arbitrary latency acceptance threshold or retention deletion. Synthetic test only. Production unchanged; CI pending, actual device performance and long-term retention open.
