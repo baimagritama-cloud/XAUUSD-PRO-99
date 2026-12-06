@@ -118,6 +118,22 @@ public final class SignalFrequencyController {
         return Collections.unmodifiableList(out);
     }
 
+    /** Session report only: record decisions already committed by the shared ledger.
+     * Never evaluate eligibility or modify cooldown state here.
+     */
+    public synchronized void recordCommittedDecisions(List<Decision> decisions) {
+        for (Decision decision : decisions) {
+            String key = auditKey(decision);
+            if (auditedCandidateStates.add(key)) {
+                audit.add(decision);
+                while (audit.size() > MAX_AUDIT_RECORDS) {
+                    auditedCandidateStates.remove(auditKey(audit.remove(0)));
+                    evictedAuditRecords++;
+                }
+            }
+        }
+    }
+
     private static String auditKey(Decision decision) {
         return decision.result.setupKey + "|" + decision.result.status + "|"
                 + (decision.published ? "PUBLISHED" : "REJECTED");

@@ -68,7 +68,6 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private volatile long latestQuoteReceivedAtMs;
     private final SignalScoringEngine signalEngine = new SignalScoringEngine();
     private com.xauusdpro99.data.signal.SignalDecisionStore signalDecisionStore;
-    private boolean signalControllerRestored;
     private final SignalFrequencyController frequencyController = new SignalFrequencyController();
     private final EntryRiskEngine entryRiskEngine = new EntryRiskEngine();
     private final MarketJourneyEngine marketJourneyEngine = new MarketJourneyEngine();
@@ -123,7 +122,6 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         signalDecisionStore = new com.xauusdpro99.data.signal.SignalDecisionStore(this);
-        restoreSignalController();
         monitoringPrefs=getSharedPreferences("monitoring_settings",MODE_PRIVATE);
         backgroundMonitoring=monitoringPrefs.getBoolean("background_monitor_enabled",false);
         if(!backgroundMonitoring){
@@ -530,16 +528,12 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                     spreadValue, SignalScoringEngine.DEFAULT_MAX_SPREAD);
             StringBuilder signals = new StringBuilder("SIGNAL QUALITY — SKOR BUKAN PROBABILITAS WINRATE\n");
             java.util.List<SignalScoringEngine.Result> scoredResults = signalEngine.evaluate(scoringInput);
-            if (!signalControllerRestored) restoreSignalController();
-            java.util.List<SignalFrequencyController.Decision> frequencyDecisions =
-                    signalControllerRestored ? frequencyController.process(scoredResults, System.currentTimeMillis())
-                    : java.util.Collections.emptyList();
-            if (!signalControllerRestored) signals.append("\nCONTROLLER BLOCKED — SQLITE RESTORE FAILED\n");
+            java.util.List<SignalFrequencyController.Decision> frequencyDecisions;
             try {
-                signalDecisionStore.save(frequencyDecisions);
+                frequencyDecisions = signalDecisionStore.processAtomically(scoredResults, System.currentTimeMillis());
+                frequencyController.recordCommittedDecisions(frequencyDecisions);
             } catch (android.database.sqlite.SQLiteException failure) {
-                android.util.Log.e("SignalDecisionStore", "Decision persistence failed", failure);
-                signalControllerRestored = false;
+                android.util.Log.e("SignalDecisionStore", "Atomic decision transaction failed", failure);
                 frequencyDecisions = java.util.Collections.emptyList();
                 signals.append("\nSQLITE DECISION HISTORY: WRITE FAILED — CONTROLLER BLOCKED\n");
             }
@@ -934,16 +928,6 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         boolean quiet=quietEnabled&&NotificationPolicy.isQuietHours(NotificationPolicy.currentMinuteOfDay(),quietStartMinute,quietEndMinute);
         if(notificationsEnabled)notificationCenter.show(this,id,title,message);
         if(voiceEnabled&&!quiet&&voiceEngine!=null)voiceEngine.speakAlert("NEWS_ALERT","NEWS",Double.NaN,message,"INFO",fresh,this::voiceMarketFresh);
-    }
-
-    private void restoreSignalController() {
-        try {
-            signalDecisionStore.restoreController(frequencyController,System.currentTimeMillis());
-            signalControllerRestored = true;
-        } catch (android.database.sqlite.SQLiteException failure) {
-            signalControllerRestored = false;
-            android.util.Log.e("SignalDecisionStore","Controller restore failed",failure);
-        }
     }
 
     private final java.util.concurrent.ExecutorService signalHistoryExecutor =

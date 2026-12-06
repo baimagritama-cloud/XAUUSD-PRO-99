@@ -830,3 +830,6 @@ HEAD cbceeefc: Build 47577686058 SUCCESS; UI 47577686043 SUCCESS; log confirms 1
 
 ### 2026-12-06 — Sunday live gate scheduling correction
 Runs 47590963149 and 47591667961 failed at stage8 actualNetworkLossAndRecovery, SixPageUiTest.java:463, Actual live baseline unavailable, Sunday 01:30/01:37 UTC. Atomic concurrency test passed in run 47591667961 (OK 1 test, 0.539 s). Root cause of inappropriate live test scheduling: weekend guard covered Saturday only. Extend guard to Sunday before 22 UTC; after cutoff require actual live assertions unchanged. This is a conservative scheduling rule, not proof of broker availability. Live acceptance remains open; no production changes or fabricated data. Capacity 2091/3600.
+
+### 2026-12-06 — 6.8 foreground atomic migration
+HEAD c19eadb0: Build 47595255804 SUCCESS; UI 47595255828 SUCCESS job 145910617495; atomicDecisionAcrossIndependentHelpers OK (1 test), 0.536 s; artifact 15965630640 metadata 22479977 bytes, 18 screenshots captured, pixels not inspected. Sunday live gates deferred; capacity 2091/3600. MainActivity now uses processAtomically instead of separate restore/process/save; session report records committed decisions only, SQLite failure blocks controller decisions. Alert engine and service unchanged. CI pending; background integration remains open.
