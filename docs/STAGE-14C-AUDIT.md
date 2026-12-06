@@ -836,3 +836,6 @@ HEAD c19eadb0: Build 47595255804 SUCCESS; UI 47595255828 SUCCESS job 14591061749
 
 ### 2026-12-06 — 6.8 background atomic migration
 Foreground commit 5b4b34d0 Build 47599433885 and UI 47599433792 SUCCESS; job 145923985040, 18 screenshots captured, 2091/3600, Sunday live gates deferred. Service now records scoring decisions through shared atomic ledger with lifecycle and epoch guard; SQLite failure reported without changing existing notification delivery. Coverage wording distinguishes legacy foreground history and unmeasured per-path coverage. CI pending. Actual foreground/background integration, freshness race, delivery ownership and restart verification remain open; eligibility is not notification delivery.
+
+### 2026-12-06 — 6.8 rollback and reopen regression
+HEAD 1097362c: Build 47603752714 SUCCESS; UI 47603752683 SUCCESS job 145937599290; shared coverage test executed; artifact 15969386619 metadata 24089366 bytes; 18 screenshots captured, pixels not inspected. Capacity 2091/3600; Sunday live gates deferred. Add isolated SQLite trigger failure on second insert to verify full atomic rollback, no phantom eligibility consumption, reopen dedup and directional cooldown boundary. Test fixtures only, no production change. CI pending; actual service/activity ownership and notification delivery still open.

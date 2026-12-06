@@ -43,6 +43,38 @@ public class SignalDecisionStoreTest {
         } finally { pool.shutdownNow(); context.deleteDatabase(name); }
     }
 
+    @Test public void atomicRollbackDoesNotConsumeEligibility() {
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String name="signal_atomic_rollback_test.db";
+        context.deleteDatabase(name);
+        long now=1800000000000L;
+        SignalScoringEngine.Result buy=result(SignalScoringEngine.Direction.BUY,SignalScoringEngine.Status.BUY,now);
+        SignalScoringEngine.Result sell=result(SignalScoringEngine.Direction.SELL,SignalScoringEngine.Status.SELL,now);
+        try {
+            try(SignalDecisionStore store=new SignalDecisionStore(context,name)){
+                store.getWritableDatabase().execSQL("CREATE TRIGGER reject_sell BEFORE INSERT ON decisions WHEN NEW.direction='SELL' BEGIN SELECT RAISE(ABORT,'test rollback'); END");
+                try {
+                    store.processAtomically(Arrays.asList(buy,sell),now);
+                    fail("Expected SQLite transaction failure");
+                } catch(android.database.sqlite.SQLiteException expected) {}
+                try(Cursor c=store.getReadableDatabase().rawQuery("SELECT COUNT(*) FROM decisions",null)){
+                    assertTrue(c.moveToFirst());assertEquals(0,c.getInt(0));
+                }
+                store.getWritableDatabase().execSQL("DROP TRIGGER reject_sell");
+            }
+            try(SignalDecisionStore reopened=new SignalDecisionStore(context,name)){
+                assertTrue(reopened.processAtomically(Collections.singletonList(buy),now).get(0).published);
+            }
+            try(SignalDecisionStore reopened=new SignalDecisionStore(context,name)){
+                assertFalse(reopened.processAtomically(Collections.singletonList(buy),now+1000).get(0).published);
+                assertFalse(reopened.processAtomically(Collections.singletonList(
+                    result(SignalScoringEngine.Direction.BUY,SignalScoringEngine.Status.BUY,now+600000)),now+600000).get(0).published);
+                assertTrue(reopened.processAtomically(Collections.singletonList(
+                    result(SignalScoringEngine.Direction.BUY,SignalScoringEngine.Status.BUY,now+1800000)),now+1800000).get(0).published);
+            }
+        } finally {context.deleteDatabase(name);}
+    }
+
     @Test public void persistsEligibleAndRejectedDecisions() {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         String name = "signal_decision_test.db";
