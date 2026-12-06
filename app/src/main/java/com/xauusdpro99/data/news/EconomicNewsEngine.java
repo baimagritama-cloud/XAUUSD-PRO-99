@@ -106,8 +106,8 @@ public final class EconomicNewsEngine {
                 String importance=str(o,"Importance","importance","Impact","impact");
                 Impact impact=parseImpact(importance);
                 String rawStatus=str(o,"Status","status");
-                EventStatus status=actual!=null&&!actual.trim().isEmpty()?EventStatus.RELEASED:
-                        (rawStatus!=null&&rawStatus.toLowerCase(Locale.US).contains("cancel")?EventStatus.CANCELLED:
+                EventStatus status=rawStatus!=null&&rawStatus.toLowerCase(Locale.US).contains("cancel")?EventStatus.CANCELLED:
+                        (actual!=null&&!actual.trim().isEmpty()?EventStatus.RELEASED:
                         (time>=nowMs?EventStatus.SCHEDULED:EventStatus.UNKNOWN));
                 Long update=parseTime(str(o,"LastUpdate","lastUpdate","Updated","updated"));
                 parsed.add(new Event(id,name,country,releaseSource,time,update==null?nowMs:update,impact,

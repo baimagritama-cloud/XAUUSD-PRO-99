@@ -121,4 +121,14 @@ public class EconomicNewsEngineTest {
         assertEquals(1,alerts.size());assertEquals(EconomicNewsEngine.AlertKind.ACTUAL_AVAILABLE,alerts.get(0).kind);
         assertTrue(e.evaluateAlerts(release+10000L).isEmpty());
     }
+    @Test public void cancelledEventWithActualNeverEmitsAnyPhase(){
+        long release=NOW+7200000L;
+        String payload="[{\"currency\":\"USD\",\"title\":\"CPI\",\"ts\":"+release+",\"status\":\"Cancelled\",\"actual\":\"2.6\"}]";
+        for(long at:new long[]{NOW,release-45*60000L,release-30*60000L,release,release+60000L}){
+            EconomicNewsEngine e=new EconomicNewsEngine();
+            assertTrue(e.updateJson(payload,EconomicCalendarClient.PRIMARY,at));
+            assertEquals(EconomicNewsEngine.EventStatus.CANCELLED,e.getEvents().get(0).status);
+            assertTrue(e.evaluateAlerts(at).isEmpty());
+        }
+    }
 }

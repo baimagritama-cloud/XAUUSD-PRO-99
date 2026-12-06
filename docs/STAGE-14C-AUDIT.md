@@ -882,3 +882,6 @@ Status: PLANNED / NOT IMPLEMENTED / NOT TESTED.
 
 ### Calendar phase handoff regression — pending CI
 Builds 535–537 and Emulator UI 466–468 succeeded. Existing calendar test already covers independent owner replay at 120 minutes; extend it with refreshed independent engine/helper owners at 45, 30, release and actual phases, asserting exactly one additional history row per phase and no duplicate from replacement owner. Test-only calendar fixtures; no production changes or live acceptance claim. Historical capacity remains 2091/3600.
+
+### Calendar cancellation precedence — pending CI
+HEAD 329a4379 Build 47657814212 SUCCESS, UI 47657814213 SUCCESS job 146108197138; calendarNotificationDeliveryAndVoiceSafety OK (1 test), 103.102s. Five phase owner replay regression passed. Source audit found nonempty Actual overrode explicit cancelled status, allowing cancelled releases to emit alerts. Prioritize explicit cancellation and add five-phase unit regression with contradictory Actual fixture. No market engine changes. Capacity 2091/3600; live gates deferred weekend; female voice not identified in log. CI pending.
