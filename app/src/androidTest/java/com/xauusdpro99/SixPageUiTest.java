@@ -2254,6 +2254,26 @@ public final class SixPageUiTest {
                         if(item.title.contains(unique)||item.title.contains(alternateName))normalizedCount++;
                     }
                     org.junit.Assert.assertEquals("Provider formatting must not replay milestone",1,normalizedCount);
+                    // Distinct releases sharing a timestamp must not collide with CPI.
+                    String otherName=unique.replace("CPI","PPI");
+                    org.junit.Assert.assertNotEquals(unique,otherName);
+                    try{
+                        for(int owner=0;owner<2;owner++){
+                            com.xauusdpro99.data.news.EconomicNewsEngine other=new com.xauusdpro99.data.news.EconomicNewsEngine();
+                            assertTrue(other.updateJson(payload.replace("CPI instrumentation fixture",otherName),com.xauusdpro99.data.news.EconomicCalendarClient.PRIMARY,now));
+                            MarketMonitoringService.deliverCalendarAlerts(c,other,owner==0?center:reopened,null,now);
+                            int cpiCount=0,ppiCount=0;
+                            for(com.xauusdpro99.notification.NotificationCenter.Item item:reopened.recent(200)){
+                                if(item.title.contains(unique))cpiCount++;
+                                if(item.title.contains(otherName)){ppiCount++;nm.cancel((int)(item.id&0x7fffffff));}
+                            }
+                            org.junit.Assert.assertEquals("Original CPI retained",1,cpiCount);
+                            org.junit.Assert.assertEquals("Distinct PPI delivered once",1,ppiCount);
+                        }
+                    }finally{
+                        reopened.getWritableDatabase().delete("notifications","title LIKE ?",new String[]{"%"+otherName+"%"});
+                    }
+
 
                     // Each phase uses a new owner and refreshed calendar snapshot.
                     long[] phases={release-45*60000L,release-30*60000L,release,release+60000L};

@@ -888,3 +888,6 @@ HEAD 329a4379 Build 47657814212 SUCCESS, UI 47657814213 SUCCESS job 146108197138
 
 ### Calendar provider formatting identity — pending CI
 HEAD 5565d704 Build 47661064785 SUCCESS, UI 47661064796 SUCCESS, Calendar Probe 47661064821 SUCCESS job 146118483250, both HTTP 200, production parser/fallback step success, artifact 15993505219. Audit found persisted calendar titles use raw provider formatting while engine identity normalizes names. Add calendar-only transactional normalized title comparison for same release timestamp, retaining original display title and existing history, plus independent fallback engine regression with case/spacing changes. Semantic aliases not inferred; distinct phase names remain distinct. No trading changes. CI pending.
+
+### Distinct simultaneous calendar releases — pending CI
+HEAD dfdc79f1 Build 47667184459 SUCCESS, UI 47667184440 SUCCESS job 146137767835; calendarNotificationDeliveryAndVoiceSafety OK (1 test), 101.343s. 18 screenshots captured (pixels not inspected); 2091/3600; live stages deferred weekend. Add positive control to shared dispatch regression: distinct CPI and PPI fixture names at identical release timestamp and phase, assert one row each even across independent owners, clean up fixture rows. No production change. CI pending.
