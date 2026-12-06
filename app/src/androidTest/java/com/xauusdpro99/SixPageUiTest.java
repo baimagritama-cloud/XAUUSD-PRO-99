@@ -2244,6 +2244,17 @@ public final class SixPageUiTest {
                     int afterHandoff=0;
                     for(com.xauusdpro99.notification.NotificationCenter.Item item:reopened.recent(200))if(item.title.contains(unique))afterHandoff++;
                     org.junit.Assert.assertEquals("Independent calendar owner must not replay milestone",1,afterHandoff);
+                    com.xauusdpro99.data.news.EconomicNewsEngine alternate=new com.xauusdpro99.data.news.EconomicNewsEngine();
+                    String alternateName=unique.toUpperCase(java.util.Locale.ROOT).replace(" ","  ");
+                    String alternatePayload=payload.replace("CPI instrumentation fixture",alternateName);
+                    assertTrue(alternate.updateJson(alternatePayload,com.xauusdpro99.data.news.EconomicCalendarClient.FALLBACK,now));
+                    MarketMonitoringService.deliverCalendarAlerts(c,alternate,reopened,null,now);
+                    int normalizedCount=0;
+                    for(com.xauusdpro99.notification.NotificationCenter.Item item:reopened.recent(200)){
+                        if(item.title.contains(unique)||item.title.contains(alternateName))normalizedCount++;
+                    }
+                    org.junit.Assert.assertEquals("Provider formatting must not replay milestone",1,normalizedCount);
+
                     // Each phase uses a new owner and refreshed calendar snapshot.
                     long[] phases={release-45*60000L,release-30*60000L,release,release+60000L};
                     for(int phase=0;phase<phases.length;phase++){

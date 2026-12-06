@@ -885,3 +885,6 @@ Builds 535–537 and Emulator UI 466–468 succeeded. Existing calendar test alr
 
 ### Calendar cancellation precedence — pending CI
 HEAD 329a4379 Build 47657814212 SUCCESS, UI 47657814213 SUCCESS job 146108197138; calendarNotificationDeliveryAndVoiceSafety OK (1 test), 103.102s. Five phase owner replay regression passed. Source audit found nonempty Actual overrode explicit cancelled status, allowing cancelled releases to emit alerts. Prioritize explicit cancellation and add five-phase unit regression with contradictory Actual fixture. No market engine changes. Capacity 2091/3600; live gates deferred weekend; female voice not identified in log. CI pending.
+
+### Calendar provider formatting identity — pending CI
+HEAD 5565d704 Build 47661064785 SUCCESS, UI 47661064796 SUCCESS, Calendar Probe 47661064821 SUCCESS job 146118483250, both HTTP 200, production parser/fallback step success, artifact 15993505219. Audit found persisted calendar titles use raw provider formatting while engine identity normalizes names. Add calendar-only transactional normalized title comparison for same release timestamp, retaining original display title and existing history, plus independent fallback engine regression with case/spacing changes. Semantic aliases not inferred; distinct phase names remain distinct. No trading changes. CI pending.

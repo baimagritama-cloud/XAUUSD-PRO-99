@@ -25,6 +25,23 @@ public final class NotificationCenter extends SQLiteOpenHelper{
    return id;
   }finally{db.endTransaction();}
  }
+ /** Calendar-only identity comparison, preserving the original display title and legacy history. */
+ public long recordCalendarAlert(String title,String message,long eventTs,long nowMs,long cooldownMs){
+  SQLiteDatabase db=getWritableDatabase();
+  db.beginTransaction();
+  try{
+   String identity=calendarIdentity(title);
+   try(Cursor c=db.query("notifications",new String[]{"title"},"event_time=? AND title LIKE ?",new String[]{Long.toString(eventTs),"XAUUSD — ECONOMIC NEWS — %"},null,null,null)){
+    while(c.moveToNext())if(identity.equals(calendarIdentity(c.getString(0))))return -1;
+   }
+   long id=recordAlert(title,message,eventTs,nowMs,cooldownMs);
+   if(id>0)db.setTransactionSuccessful();
+   return id;
+  }finally{db.endTransaction();}
+ }
+ private static String calendarIdentity(String title){
+  return title.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]","");
+ }
  private static final Object DELIVERY_LOCK=new Object();
  private static final int ACTIVE_ALERT_LIMIT=40;
  private static void reserveAlertSlot(NotificationManager m,int incomingId){

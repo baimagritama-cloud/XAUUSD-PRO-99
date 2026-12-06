@@ -387,7 +387,7 @@ public final class MarketMonitoringService extends Service
                 +" | Sumber rilis="+a.event.source+" | Kalender="+news.getSource();
             long now=System.currentTimeMillis();
             int cooldown=Math.max(0,Math.min(1440,np.getInt("cooldown_minutes",5)));
-            long id=notifications.recordAlert(title,msg,a.event.releaseAtMs,now,cooldown*60000L);
+            long id=notifications.recordCalendarAlert(title,msg,a.event.releaseAtMs,now,cooldown*60000L);
             if(id>0&&np.getBoolean("notifications_enabled",true))notifications.show(context,id,title,msg);
             boolean quiet=np.getBoolean("quiet_enabled",false)&&NotificationPolicy.isQuietHours(
                 NotificationPolicy.currentMinuteOfDay(),np.getInt("quiet_start",1320),np.getInt("quiet_end",420));
