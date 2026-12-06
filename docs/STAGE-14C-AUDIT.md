@@ -891,3 +891,6 @@ HEAD 5565d704 Build 47661064785 SUCCESS, UI 47661064796 SUCCESS, Calendar Probe 
 
 ### Distinct simultaneous calendar releases — pending CI
 HEAD dfdc79f1 Build 47667184459 SUCCESS, UI 47667184440 SUCCESS job 146137767835; calendarNotificationDeliveryAndVoiceSafety OK (1 test), 101.343s. 18 screenshots captured (pixels not inspected); 2091/3600; live stages deferred weekend. Add positive control to shared dispatch regression: distinct CPI and PPI fixture names at identical release timestamp and phase, assert one row each even across independent owners, clean up fixture rows. No production change. CI pending.
+
+### Live acceptance retry after weekend deferral
+HEAD ad41a6ea Build 47672076417 SUCCESS, UI 47672076456 SUCCESS job 146153284163; distinct simultaneous CPI/PPI regression OK (1 test), 101.462s. 18 screenshots captured, pixels not inspected. Historical capacity 2091/3600, short 1509. Live gates 8/9/11/12/13 were explicitly deferred on Sunday; workflow success does not certify them. Trigger next push CI for previously unexecuted live acceptance gates after normal weekend cutoff (Sunday 22 UTC / Monday 05 WIB). No production changes, no synthetic baseline, no relaxed assertions. Live result pending; if provider unavailable, diagnose actual logs.
