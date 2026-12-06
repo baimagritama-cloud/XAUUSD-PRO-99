@@ -445,7 +445,22 @@ grep -F 'OFFLINE_PUBLICATION_BLOCKED_SELL_CONFIRMED' artifacts/diagnostics/stage
 # Saturday and Sunday before 22:00 UTC are outside the normal trading window.
 # After the cutoff, actual live assertions remain mandatory; no synthetic baseline.
 read -r utc_day utc_hour <<< "$(date -u '+%u %H')"
-if [[ "$utc_day" == "6" ]] || [[ "$utc_day" == "7" && "$utc_hour" -lt 22 ]]; then
+# Explicit decimal conversion: Bash otherwise interprets 08 and 09 as invalid octal.
+[[ "$utc_day" =~ ^[1-7]$ && "$utc_hour" =~ ^([01][0-9]|2[0-3])$ ]] || { echo "Invalid UTC clock fields"; exit 1; }
+weekend_deferred() {
+  [[ "$1" == "6" ]] || [[ "$1" == "7" && $((10#$2)) -lt 22 ]]
+}
+# Independent boundary regression, including the actual failing hour.
+for hour in 00 07 08 09 21; do
+  weekend_deferred 7 "$hour" || { echo "Weekend regression: Sunday $hour"; exit 1; }
+done
+weekend_deferred 6 23 || exit 1
+if weekend_deferred 7 22 || weekend_deferred 7 23 || weekend_deferred 1 08 || weekend_deferred 5 09; then
+  echo "Weekend regression: live window incorrectly deferred"; exit 1
+fi
+echo "WEEKEND UTC DECIMAL REGRESSION PASSED"
+echo "LIVE_GATE_CLOCK UTC day=$utc_day hour=$utc_hour"
+if weekend_deferred "$utc_day" "$utc_hour"; then
   printf '%s\n' 'LIVE_GATES_DEFERRED_WEEKEND: stages 8,9,11,12,13 not executed; live acceptance remains open' | tee artifacts/diagnostics/live-gates-status.txt
   echo "INDEPENDENT INSTRUMENTATION PASSED; LIVE GATES DEFERRED, NOT VERIFIED."
 else
