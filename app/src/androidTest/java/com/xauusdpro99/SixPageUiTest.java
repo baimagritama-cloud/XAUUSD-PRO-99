@@ -401,6 +401,51 @@ public final class SixPageUiTest {
     }
 
     @Test
+    public void institutionalDispatchRejectsExpiredAndOldEpoch() throws Exception {
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        // Isolated service; no synthetic quotes are published to the market feed.
+        MarketMonitoringService service=new MarketMonitoringService();
+        java.lang.reflect.Method attach=android.content.ContextWrapper.class.getDeclaredMethod("attachBaseContext",Context.class);
+        attach.setAccessible(true);attach.invoke(service,context);
+        java.lang.reflect.Method epoch=MarketMonitoringService.class.getDeclaredMethod("currentMarketEpoch");
+        epoch.setAccessible(true);
+        java.lang.reflect.Method deliver=MarketMonitoringService.class.getDeclaredMethod("deliverInstitutionalActivity",com.xauusdpro99.data.candle.CandleEngine.Snapshot.class,boolean.class,long.class,long.class);
+        deliver.setAccessible(true);
+        java.lang.reflect.Field tick=MarketMonitoringService.class.getDeclaredField("latestTick");
+        java.lang.reflect.Field at=MarketMonitoringService.class.getDeclaredField("latestTickAt");
+        java.lang.reflect.Field connection=MarketMonitoringService.class.getDeclaredField("connection");
+        tick.setAccessible(true);at.setAccessible(true);connection.setAccessible(true);
+        android.content.SharedPreferences runtime=context.getSharedPreferences("monitoring_runtime",Context.MODE_PRIVATE);
+        String previous=runtime.getString("institutional_activity_status",null);
+        long old=(Long)epoch.invoke(service);
+        service.onStatus(com.xauusdpro99.data.connection.BiquoteConnectionEngine.Status.RECONNECTING,"isolated institutional epoch test");
+        long current=(Long)epoch.invoke(service);
+        assertTrue(current>old);
+        com.xauusdpro99.data.connection.BiquoteTick fixture=new com.xauusdpro99.data.connection.BiquoteTick();
+        fixture.symbol="XAUUSD";fixture.mid=2000.0;fixture.bid=1999.9;fixture.ask=2000.1;fixture.stale=false;fixture.marketState="open";fixture.quoteAgeSeconds=0.0;
+        tick.set(service,fixture);
+        connection.set(service,com.xauusdpro99.data.connection.BiquoteConnectionEngine.Status.LIVE);
+        try {
+            at.setLong(service,System.currentTimeMillis());
+            runtime.edit().putString("institutional_activity_status","TEST_PENDING").commit();
+            deliver.invoke(service,null,true,System.currentTimeMillis(),old);
+            org.junit.Assert.assertEquals("Old epoch must fail before analysis","STALE",runtime.getString("institutional_activity_status",""));
+            at.setLong(service,System.currentTimeMillis()-16000L);
+            runtime.edit().putString("institutional_activity_status","TEST_PENDING").commit();
+            deliver.invoke(service,null,true,System.currentTimeMillis(),current);
+            org.junit.Assert.assertEquals("Expired quote must fail before analysis","STALE",runtime.getString("institutional_activity_status",""));
+            at.setLong(service,System.currentTimeMillis());
+            runtime.edit().putString("institutional_activity_status","TEST_PENDING").commit();
+            deliver.invoke(service,null,false,System.currentTimeMillis(),current);
+            org.junit.Assert.assertEquals("Stale analysis must fail even with fresh quote","STALE",runtime.getString("institutional_activity_status",""));
+        } finally {
+            android.content.SharedPreferences.Editor editor=runtime.edit();
+            if(previous==null)editor.remove("institutional_activity_status");else editor.putString("institutional_activity_status",previous);
+            editor.commit();
+        }
+    }
+
+    @Test
     public void recoveredConnectionRejectsOldPublicationEpoch() throws Exception {
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         MarketMonitoringService service=new MarketMonitoringService();
