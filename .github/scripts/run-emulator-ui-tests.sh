@@ -327,6 +327,8 @@ test -z "$(adb shell pidof com.xauusdpro99 | tr -d '\r')"
 echo "NOTIFICATION CLAIM PROCESS STOP VERIFIED" | tee -a artifacts/diagnostics/notification-claim-restart.txt
 wait_for_stable_framework stage6-8-notification-process-recover
 run_orchestrated stage6-8-notification-process-recover recoverNotificationClaimsAfterProcessRestart
+wait_for_stable_framework stage6-8-notification-tray
+run_orchestrated stage6-8-notification-tray concurrentNotificationClaimPostsSingleTrayAlert
 echo "NOTIFICATION CLAIM PROCESS RECOVERY PASSED" | tee -a artifacts/diagnostics/notification-claim-restart.txt
 stop_live_evidence_capture
 echo "STAGE 6 PASSED: cold process restart notification settings."

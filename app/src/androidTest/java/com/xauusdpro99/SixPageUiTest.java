@@ -133,6 +133,60 @@ public final class SixPageUiTest {
     }
 
     @Test
+    public void concurrentNotificationClaimPostsSingleTrayAlert() throws Exception {
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        if(android.os.Build.VERSION.SDK_INT>=33)
+            InstrumentationRegistry.getInstrumentation().getUiAutomation().grantRuntimePermission(c.getPackageName(),android.Manifest.permission.POST_NOTIFICATIONS);
+        android.app.NotificationManager nm=c.getSystemService(android.app.NotificationManager.class);
+        assertTrue(nm.areNotificationsEnabled());
+        String key="TEST ONLY — tray claim "+java.util.UUID.randomUUID();
+        long now=System.currentTimeMillis();
+        java.util.concurrent.ExecutorService pool=java.util.concurrent.Executors.newFixedThreadPool(2);
+        java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(2),start=new java.util.concurrent.CountDownLatch(1);
+        try {
+            java.util.concurrent.Callable<Long> claim=()->{
+                try(com.xauusdpro99.notification.NotificationCenter center=new com.xauusdpro99.notification.NotificationCenter(c)){
+                    center.getWritableDatabase();
+                    ready.countDown();
+                    if(!start.await(15,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("Start timeout");
+                    long id=center.recordAlert(key,"TEST ONLY — not market data",now,now,0);
+                    if(id>0)center.show(c,id,key,"TEST ONLY — not market data");
+                    return id;
+                }
+            };
+            java.util.concurrent.Future<Long> a=pool.submit(claim),b=pool.submit(claim);
+            assertTrue(ready.await(15,java.util.concurrent.TimeUnit.SECONDS));
+            start.countDown();
+            long x=a.get(30,java.util.concurrent.TimeUnit.SECONDS),y=b.get(30,java.util.concurrent.TimeUnit.SECONDS);
+            assertTrue((x>0&&y<0)||(y>0&&x<0));
+            int expected=(int)(Math.max(x,y)&0x7fffffff);
+            long deadline=android.os.SystemClock.elapsedRealtime()+15000;
+            int count=0;
+            do {
+                count=0;
+                for(android.service.notification.StatusBarNotification n:nm.getActiveNotifications()){
+                    if(key.contentEquals(n.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TITLE,""))){
+                        count++;
+                        org.junit.Assert.assertEquals(expected,n.getId());
+                    }
+                }
+                if(count>0)break;
+                android.os.SystemClock.sleep(200);
+            }while(android.os.SystemClock.elapsedRealtime()<deadline);
+            org.junit.Assert.assertEquals("Exactly one Android tray alert",1,count);
+        } finally {
+            start.countDown();
+            pool.shutdownNow();
+            pool.awaitTermination(30,java.util.concurrent.TimeUnit.SECONDS);
+            for(android.service.notification.StatusBarNotification n:nm.getActiveNotifications())
+                if(key.contentEquals(n.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TITLE,"")))nm.cancel(n.getTag(),n.getId());
+            try(com.xauusdpro99.notification.NotificationCenter cleanup=new com.xauusdpro99.notification.NotificationCenter(c)){
+                cleanup.getWritableDatabase().delete("notifications","title=?",new String[]{key});
+            }
+        }
+    }
+
+    @Test
     public void signalHistoryDialogLifecycle() throws Exception {
         UiDevice device=device();
         BySelector title=By.text("Riwayat & statistik keputusan");
