@@ -90,6 +90,49 @@ public final class SixPageUiTest {
     }
 
     @Test
+    public void seedNotificationClaimsForProcessRestart() throws Exception {
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String key="TEST ONLY — cold restart "+java.util.UUID.randomUUID();
+        long now=System.currentTimeMillis();
+        try(com.xauusdpro99.notification.NotificationCenter center=new com.xauusdpro99.notification.NotificationCenter(c)){
+            assertTrue(center.recordAlert(key,"TEST ONLY",now-600000L,now-600000L,0)>0);
+            assertTrue(center.recordAlert(key,"TEST ONLY",now-300000L,now-300000L,0)>0);
+        }
+        try(java.io.FileOutputStream out=new java.io.FileOutputStream(new File(c.getFilesDir(),"notification-claim-restart.txt"))){
+            out.write((android.os.Process.myPid()+"\n"+now+"\n"+key+"\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            out.getFD().sync();
+        }
+    }
+
+    @Test
+    public void recoverNotificationClaimsAfterProcessRestart() throws Exception {
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        File marker=new File(c.getFilesDir(),"notification-claim-restart.txt");
+        String key;
+        long now;
+        try(java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.FileReader(marker))){
+            int oldPid=Integer.parseInt(reader.readLine());
+            assertTrue("Process was not replaced",oldPid!=android.os.Process.myPid());
+            now=Long.parseLong(reader.readLine());
+            key=reader.readLine();
+        }
+        assertTrue(key.startsWith("TEST ONLY — cold restart "));
+        try(com.xauusdpro99.notification.NotificationCenter center=new com.xauusdpro99.notification.NotificationCenter(c)){
+            try {
+                assertTrue("Old claim replay",center.recordAlert(key,"TEST ONLY",now-600000L,now,0)<0);
+                assertTrue("Latest claim replay",center.recordAlert(key,"TEST ONLY",now-300000L,now,0)<0);
+                assertTrue("New claim rejected",center.recordAlert(key,"TEST ONLY",now,now,0)>0);
+                try(android.database.Cursor rows=center.getReadableDatabase().query("notifications",new String[]{"_id"},"title=?",new String[]{key},null,null,null)){
+                    org.junit.Assert.assertEquals(3,rows.getCount());
+                }
+            } finally {
+                center.getWritableDatabase().delete("notifications","title=?",new String[]{key});
+                assertTrue(marker.delete());
+            }
+        }
+    }
+
+    @Test
     public void signalHistoryDialogLifecycle() throws Exception {
         UiDevice device=device();
         BySelector title=By.text("Riwayat & statistik keputusan");

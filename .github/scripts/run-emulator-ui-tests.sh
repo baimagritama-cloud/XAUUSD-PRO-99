@@ -319,6 +319,15 @@ adb exec-out run-as com.xauusdpro99 cat files/notification-restart-audit.txt > a
 timeout 30 adb shell am force-stop com.xauusdpro99
 test -z "$(adb shell pidof com.xauusdpro99 | tr -d '\r')"
 run_orchestrated stage6-reopen verifyNotificationSettingsAfterColdRestart
+wait_for_stable_framework stage6-8-notification-process-seed
+run_orchestrated stage6-8-notification-process-seed seedNotificationClaimsForProcessRestart
+adb exec-out run-as com.xauusdpro99 cat files/notification-claim-restart.txt > artifacts/diagnostics/notification-claim-restart.txt
+timeout 30 adb shell am force-stop com.xauusdpro99
+test -z "$(adb shell pidof com.xauusdpro99 | tr -d '\r')"
+echo "NOTIFICATION CLAIM PROCESS STOP VERIFIED" | tee -a artifacts/diagnostics/notification-claim-restart.txt
+wait_for_stable_framework stage6-8-notification-process-recover
+run_orchestrated stage6-8-notification-process-recover recoverNotificationClaimsAfterProcessRestart
+echo "NOTIFICATION CLAIM PROCESS RECOVERY PASSED" | tee -a artifacts/diagnostics/notification-claim-restart.txt
 stop_live_evidence_capture
 echo "STAGE 6 PASSED: cold process restart notification settings."
 # Install a real offline TTS engine only on the disposable CI emulator.
