@@ -425,8 +425,10 @@ adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage10-offline-publi
 grep -F 'OFFLINE_PUBLICATION_BLOCKED_BUY_CONFIRMED' artifacts/diagnostics/stage10-offline-publication-logcat.txt
 grep -F 'OFFLINE_PUBLICATION_BLOCKED_SELL_CONFIRMED' artifacts/diagnostics/stage10-offline-publication-logcat.txt
 # Conservative weekend window, independent of broker-specific opening hours.
-# Saturday UTC is wholly outside normal XAUUSD trading. Do not claim live acceptance.
-if [[ "$(date -u +%u)" == "6" ]]; then
+# Saturday and Sunday before 22:00 UTC are outside the normal trading window.
+# After the cutoff, actual live assertions remain mandatory; no synthetic baseline.
+read -r utc_day utc_hour <<< "$(date -u '+%u %H')"
+if [[ "$utc_day" == "6" ]] || [[ "$utc_day" == "7" && "$utc_hour" -lt 22 ]]; then
   printf '%s\n' 'LIVE_GATES_DEFERRED_WEEKEND: stages 8,9,11,12,13 not executed; live acceptance remains open' | tee artifacts/diagnostics/live-gates-status.txt
   echo "INDEPENDENT INSTRUMENTATION PASSED; LIVE GATES DEFERRED, NOT VERIFIED."
 else

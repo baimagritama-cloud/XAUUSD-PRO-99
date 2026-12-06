@@ -827,3 +827,6 @@ HEAD a739dad2: Build 47552221318 SUCCESS; UI 47552221365 SUCCESS job 14577427166
 
 ### 2026-12-06 — 6.8 explicit atomic test registration
 HEAD cbceeefc: Build 47577686058 SUCCESS; UI 47577686043 SUCCESS; log confirms 18 screenshots captured, 2091/3600 CAPACITY_NOT_MET and weekend live deferral. Script audit found atomicDecisionAcrossIndependentHelpers was not explicitly registered in the selective instrumentation workflow. Register it as stage6-8-signal-atomic before caller migration. Individual test result pending; no production change.
+
+### 2026-12-06 — Sunday live gate scheduling correction
+Runs 47590963149 and 47591667961 failed at stage8 actualNetworkLossAndRecovery, SixPageUiTest.java:463, Actual live baseline unavailable, Sunday 01:30/01:37 UTC. Atomic concurrency test passed in run 47591667961 (OK 1 test, 0.539 s). Root cause of inappropriate live test scheduling: weekend guard covered Saturday only. Extend guard to Sunday before 22 UTC; after cutoff require actual live assertions unchanged. This is a conservative scheduling rule, not proof of broker availability. Live acceptance remains open; no production changes or fabricated data. Capacity 2091/3600.
