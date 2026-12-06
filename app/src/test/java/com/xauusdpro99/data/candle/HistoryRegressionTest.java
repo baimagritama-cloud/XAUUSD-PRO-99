@@ -15,6 +15,18 @@ public class HistoryRegressionTest {
         for (int i=0; i<count; i++) bars.add(bar(tf, MONDAY+i*tf.durationMs, 2001, NOW, "BiQuote OHLC SQLite", 2));
         return bars;
     }
+    @Test public void nativeEnvelopeRejectsWrongOrMissingInterval() {
+        String valid = "{\"symbol\":\"XAUUSD\",\"interval\":\"1m\",\"bars\":[]}";
+        assertTrue(BiquoteOhlcClient.parseResponse(valid,CandleTimeframe.M1,NOW).isEmpty());
+        for(String invalid : new String[]{valid.replace("1m","4h"),valid.replace("\"interval\":\"1m\",","")}) {
+            try {
+                BiquoteOhlcClient.parseResponse(invalid,CandleTimeframe.M1,NOW);
+                fail("Mismatched or missing interval accepted");
+            } catch(IllegalStateException expected) {
+                assertTrue(expected.getMessage().contains("interval") || expected.getMessage().contains("Interval"));
+            }
+        }
+    }
     @Test public void derivedCapsAndOhlc() {
         for (CandleTimeframe tf : new CandleTimeframe[]{CandleTimeframe.M2,CandleTimeframe.M3,CandleTimeframe.H8,CandleTimeframe.H12}) {
             CandleTimeframe base = tf.isAggregatedFromM1()?CandleTimeframe.M1:CandleTimeframe.H4;

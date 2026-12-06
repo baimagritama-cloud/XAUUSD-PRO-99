@@ -38,13 +38,23 @@ public final class BiquoteOhlcClient {
                 while ((line = reader.readLine()) != null) body.append(line);
             }
             if (code < 200 || code >= 300) throw new IllegalStateException("BiQuote OHLC HTTP " + code + ": " + body);
-            JsonObject root = JsonParser.parseString(body.toString()).getAsJsonObject();
+            return parseResponse(body.toString(), timeframe, System.currentTimeMillis());
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    static List<Candle> parseResponse(String body, CandleTimeframe timeframe, long receivedAt) {
+            JsonObject root = JsonParser.parseString(body).getAsJsonObject();
             if (!"XAUUSD".equalsIgnoreCase(string(root, "symbol"))) {
                 throw new IllegalStateException("Simbol pada envelope bukan XAUUSD");
             }
+            if (!timeframe.biquoteInterval.equals(string(root, "interval"))) {
+                throw new IllegalStateException("Interval pada envelope tidak sesuai permintaan");
+            }
             JsonArray bars = root.getAsJsonArray("bars");
             if (bars == null) throw new IllegalStateException("Respons OHLC tidak memiliki array bars");
-            long receivedAt = System.currentTimeMillis();
+
             List<Candle> result = new ArrayList<>();
             for (JsonElement element : bars) {
                 if (!element.isJsonObject()) continue;
@@ -56,9 +66,6 @@ public final class BiquoteOhlcClient {
                         requiredBool(b, "isOpen"), "BiQuote OHLC REST", receivedAt));
             }
             return result;
-        } finally {
-            connection.disconnect();
-        }
     }
 
     private static String string(JsonObject o, String key) {
