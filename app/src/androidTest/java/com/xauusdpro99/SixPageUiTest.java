@@ -28,6 +28,43 @@ public final class SixPageUiTest {
     };
 
     @Test
+    public void atomicNotificationClaimAcrossHelpers() throws Exception {
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String key="TEST ONLY — atomic notification "+java.util.UUID.randomUUID();
+        long now=System.currentTimeMillis();
+        java.util.concurrent.ExecutorService pool=java.util.concurrent.Executors.newFixedThreadPool(2);
+        java.util.concurrent.CountDownLatch ready=new java.util.concurrent.CountDownLatch(2);
+        java.util.concurrent.CountDownLatch start=new java.util.concurrent.CountDownLatch(1);
+        try {
+            java.util.concurrent.Callable<Long> claim=()->{
+                try(com.xauusdpro99.notification.NotificationCenter center=new com.xauusdpro99.notification.NotificationCenter(c)){
+                    center.getWritableDatabase();
+                    ready.countDown();
+                    if(!start.await(15,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("Start timeout");
+                    return center.recordAlert(key,"TEST ONLY",now,now,0);
+                }
+            };
+            java.util.concurrent.Future<Long> a=pool.submit(claim), b=pool.submit(claim);
+            assertTrue(ready.await(15,java.util.concurrent.TimeUnit.SECONDS));
+            start.countDown();
+            long x=a.get(30,java.util.concurrent.TimeUnit.SECONDS), y=b.get(30,java.util.concurrent.TimeUnit.SECONDS);
+            assertTrue("Exactly one claim must win",(x>0&&y<0)||(y>0&&x<0));
+            try(com.xauusdpro99.notification.NotificationCenter reopened=new com.xauusdpro99.notification.NotificationCenter(c)){
+                assertTrue("Duplicate after reopen",reopened.recordAlert(key,"TEST ONLY",now,now,0)<0);
+                assertTrue("Cooldown bypass",reopened.recordAlert(key,"TEST ONLY",now+1,now+1,300000)<0);
+                assertTrue("Boundary blocked",reopened.recordAlert(key,"TEST ONLY",now+300000,now+300000,300000)>0);
+            }
+        } finally {
+            start.countDown();
+            pool.shutdownNow();
+            pool.awaitTermination(30,java.util.concurrent.TimeUnit.SECONDS);
+            try(com.xauusdpro99.notification.NotificationCenter cleanup=new com.xauusdpro99.notification.NotificationCenter(c)){
+                cleanup.getWritableDatabase().delete("notifications","title=?",new String[]{key});
+            }
+        }
+    }
+
+    @Test
     public void signalHistoryDialogLifecycle() throws Exception {
         UiDevice device=device();
         BySelector title=By.text("Riwayat & statistik keputusan");

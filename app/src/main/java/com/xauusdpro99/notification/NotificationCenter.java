@@ -10,9 +10,16 @@ public final class NotificationCenter extends SQLiteOpenHelper{
  private static void createChannel(Context c){if(Build.VERSION.SDK_INT>=26){NotificationManager m=c.getSystemService(NotificationManager.class);if(m!=null&&m.getNotificationChannel(CHANNEL_ID)==null){NotificationChannel ch=new NotificationChannel(CHANNEL_ID,"XAUUSD Market Alerts",NotificationManager.IMPORTANCE_HIGH);ch.setDescription("Pemberitahuan peristiwa pasar XAUUSD");ch.setSound(null,null);m.createNotificationChannel(ch);}}}
  public long record(String title,String message,long ts){ContentValues v=new ContentValues();v.put("title",title);v.put("message",message);v.put("event_time",ts);return getWritableDatabase().insert("notifications",null,v);}
  public long recordAlert(String key,String message,long eventTs,long nowMs,long cooldownMs){
-  SQLiteDatabase db=getWritableDatabase();Cursor c=db.query("notifications",new String[]{"event_time"},"title=?",new String[]{key},null,null,"event_time DESC","1");
-  try{if(c.moveToFirst()){long previous=c.getLong(0);if(previous==eventTs||nowMs<previous||(cooldownMs>0&&nowMs-previous<cooldownMs))return -1;}}finally{c.close();}
-  return record(key,message,eventTs);
+  SQLiteDatabase db=getWritableDatabase();
+  db.beginTransaction();
+  try{
+   try(Cursor c=db.query("notifications",new String[]{"event_time"},"title=?",new String[]{key},null,null,"event_time DESC","1")){
+    if(c.moveToFirst()){long previous=c.getLong(0);if(previous==eventTs||nowMs<previous||(cooldownMs>0&&nowMs-previous<cooldownMs))return -1;}
+   }
+   long id=record(key,message,eventTs);
+   if(id>0)db.setTransactionSuccessful();
+   return id;
+  }finally{db.endTransaction();}
  }
  private static final Object DELIVERY_LOCK=new Object();
  private static final int ACTIVE_ALERT_LIMIT=40;

@@ -288,6 +288,8 @@ wait_for_stable_framework stage6-8-signal-atomic
 run_orchestrated stage6-8-signal-atomic atomicDecisionAcrossIndependentHelpers com.xauusdpro99.data.signal.SignalDecisionStoreTest
 wait_for_stable_framework stage6-8-signal-rollback
 run_orchestrated stage6-8-signal-rollback atomicRollbackDoesNotConsumeEligibility com.xauusdpro99.data.signal.SignalDecisionStoreTest
+wait_for_stable_framework stage6-8-notification-atomic
+run_orchestrated stage6-8-notification-atomic atomicNotificationClaimAcrossHelpers com.xauusdpro99.SixPageUiTest
 stop_live_evidence_capture
 echo "STAGE 4 PASSED: SQLite reopen and offline freshness assertions."
 wait_for_stable_framework stage5
