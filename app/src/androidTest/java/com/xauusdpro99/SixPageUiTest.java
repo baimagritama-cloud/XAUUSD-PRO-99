@@ -2244,6 +2244,24 @@ public final class SixPageUiTest {
                     int afterHandoff=0;
                     for(com.xauusdpro99.notification.NotificationCenter.Item item:reopened.recent(200))if(item.title.contains(unique))afterHandoff++;
                     org.junit.Assert.assertEquals("Independent calendar owner must not replay milestone",1,afterHandoff);
+                    // Each phase uses a new owner and refreshed calendar snapshot.
+                    long[] phases={release-45*60000L,release-30*60000L,release,release+60000L};
+                    for(int phase=0;phase<phases.length;phase++){
+                        long phaseTime=phases[phase];
+                        String phasePayload=payload.replace("CPI instrumentation fixture",unique);
+                        if(phase==3)phasePayload=phasePayload.replace("\"impact\":\"high\"","\"impact\":\"high\",\"actual\":\"2.8%\"");
+                        for(int owner=0;owner<2;owner++){
+                            com.xauusdpro99.data.news.EconomicNewsEngine next=new com.xauusdpro99.data.news.EconomicNewsEngine();
+                            assertTrue("Phase snapshot rejected",next.updateJson(phasePayload,com.xauusdpro99.data.news.EconomicCalendarClient.PRIMARY,phaseTime));
+                            MarketMonitoringService.deliverCalendarAlerts(c,next,owner==0?center:reopened,null,phaseTime);
+                            int count=0;
+                            for(com.xauusdpro99.notification.NotificationCenter.Item item:reopened.recent(200)){
+                                if(item.title.contains(unique)){count++;nm.cancel((int)(item.id&0x7fffffff));}
+                            }
+                            org.junit.Assert.assertEquals("Phase "+phase+" owner "+owner,phase+2,count);
+                        }
+                    }
+                    reopened.getWritableDatabase().delete("notifications","title LIKE ?",new String[]{"%"+unique+"%"});
                 }
 
             }finally{

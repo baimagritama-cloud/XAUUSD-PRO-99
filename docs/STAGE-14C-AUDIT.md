@@ -879,3 +879,6 @@ User approved recording this future feature, not implementation now. Complete St
 - No confirmed BUY/SELL solely from news; retain freshness/spread hard gates, closed-candle confirmation and minimum entry RR 1:1.5. No fake market data, no VPS/subscription, no Twelve Data; retain SignalR and Background Monitoring.
 - Acceptance before final APK: historical event backtest without lookahead, directional accuracy and target-hit/invalidation metrics by horizon, conflict/reversal/false-breakout tests, live data validation, notification and audio tests, Android Build and Emulator UI. Free historical news availability remains a dependency; no accuracy guarantee.
 Status: PLANNED / NOT IMPLEMENTED / NOT TESTED.
+
+### Calendar phase handoff regression — pending CI
+Builds 535–537 and Emulator UI 466–468 succeeded. Existing calendar test already covers independent owner replay at 120 minutes; extend it with refreshed independent engine/helper owners at 45, 30, release and actual phases, asserting exactly one additional history row per phase and no duplicate from replacement owner. Test-only calendar fixtures; no production changes or live acceptance claim. Historical capacity remains 2091/3600.
