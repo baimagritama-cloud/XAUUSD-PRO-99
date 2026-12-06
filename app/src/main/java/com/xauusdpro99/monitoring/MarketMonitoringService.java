@@ -39,6 +39,7 @@ public final class MarketMonitoringService extends Service
     private final ExecutorService calendarExecutor=Executors.newSingleThreadExecutor();
     private final MarketAlertEngine alertEngine=new MarketAlertEngine();
     private final SignalScoringEngine signalEngine=new SignalScoringEngine();
+    private com.xauusdpro99.data.signal.SignalDecisionStore signalDecisionStore;
     private final NotificationPolicy policy=new NotificationPolicy();
     private BiquoteConnectionEngine quoteEngine;
     private MultiTimeframeEngine candleEngine;
@@ -92,6 +93,7 @@ public final class MarketMonitoringService extends Service
         super.onCreate();
         createChannel();
         notifications=new NotificationCenter(this);
+        signalDecisionStore=new com.xauusdpro99.data.signal.SignalDecisionStore(this);
         news=new EconomicNewsEngine();
         voice=new VoiceEngine(this,status->write("voice_status",status));
         voiceSettings=getSharedPreferences("notification_settings",MODE_PRIVATE);
@@ -135,7 +137,10 @@ public final class MarketMonitoringService extends Service
         super.onTaskRemoved(rootIntent);
     }
     @Override public void onDestroy(){
-        synchronized(this){stopping=true;marketEpoch++;}
+        synchronized(this){
+            stopping=true;marketEpoch++;
+            if(signalDecisionStore!=null){signalDecisionStore.close();signalDecisionStore=null;}
+        }
         scheduler.shutdownNow();calendarExecutor.shutdownNow();
         unregisterNetworkCallback();
         if(quoteEngine!=null)quoteEngine.disconnect();
@@ -275,6 +280,7 @@ public final class MarketMonitoringService extends Service
             List<SignalScoringEngine.Result> signals=signalEngine.evaluate(new SignalScoringEngine.Input(
                 data,inds,structs,zones,patterns,connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable,
                 quoteValid,latestTickAt,now,bid,ask,spread,SignalScoringEngine.DEFAULT_MAX_SPREAD));
+            recordSignalDecisions(signals,epoch);
             List<MarketAlertEngine.Alert> events=alertEngine.evaluate(new MarketAlertEngine.Input(data,inds,structs,zones,patterns,signals,now));
             boolean fresh=quoteValid&&connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable
                 &&latestTickAt>0&&now>=latestTickAt&&now-latestTickAt<=15000L;
@@ -282,6 +288,17 @@ public final class MarketMonitoringService extends Service
             deliverInstitutionalActivity(data.get(CandleTimeframe.M5),fresh,now);
             write("monitoring_status","CANDLES_UPDATED "+data.size()+" TF | alerts="+events.size());
         }catch(Throwable ex){log("MONITOR PIPELINE ERROR: "+ex.getClass().getSimpleName()+" "+ex.getMessage());}
+    }
+    // Shared eligibility ledger; notification delivery remains independently audited.
+    private synchronized void recordSignalDecisions(List<SignalScoringEngine.Result> signals,long epoch){
+        if(stopping||epoch!=marketEpoch||signalDecisionStore==null)return;
+        try{
+            signalDecisionStore.processAtomically(signals,System.currentTimeMillis());
+            write("signal_ledger_status","COMMITTED");
+        }catch(android.database.sqlite.SQLiteException failure){
+            log("SIGNAL LEDGER ERROR: "+failure.getMessage());
+            write("signal_ledger_status","WRITE FAILED — CONTROLLER BLOCKED");
+        }
     }
     private synchronized void deliverInstitutionalActivity(CandleEngine.Snapshot snapshot,boolean fresh,long now){
         InstitutionalActivityEngine.State state=new InstitutionalActivityEngine().evaluate(snapshot,fresh,now);

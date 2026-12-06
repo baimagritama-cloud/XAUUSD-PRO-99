@@ -833,3 +833,6 @@ Runs 47590963149 and 47591667961 failed at stage8 actualNetworkLossAndRecovery, 
 
 ### 2026-12-06 — 6.8 foreground atomic migration
 HEAD c19eadb0: Build 47595255804 SUCCESS; UI 47595255828 SUCCESS job 145910617495; atomicDecisionAcrossIndependentHelpers OK (1 test), 0.536 s; artifact 15965630640 metadata 22479977 bytes, 18 screenshots captured, pixels not inspected. Sunday live gates deferred; capacity 2091/3600. MainActivity now uses processAtomically instead of separate restore/process/save; session report records committed decisions only, SQLite failure blocks controller decisions. Alert engine and service unchanged. CI pending; background integration remains open.
+
+### 2026-12-06 — 6.8 background atomic migration
+Foreground commit 5b4b34d0 Build 47599433885 and UI 47599433792 SUCCESS; job 145923985040, 18 screenshots captured, 2091/3600, Sunday live gates deferred. Service now records scoring decisions through shared atomic ledger with lifecycle and epoch guard; SQLite failure reported without changing existing notification delivery. Coverage wording distinguishes legacy foreground history and unmeasured per-path coverage. CI pending. Actual foreground/background integration, freshness race, delivery ownership and restart verification remain open; eligibility is not notification delivery.

@@ -48,7 +48,7 @@ public final class SignalDecisionStore extends SQLiteOpenHelper {
         fmt.setTimeZone(zone);
         StringBuilder out = new StringBuilder("\nSTATISTIK KEPUTUSAN SQLITE — WIB\n");
         out.append("BUY/SELL eligible, bukan transaksi atau notifikasi terkirim.\n");
-        out.append("CAKUPAN: keputusan MainActivity saja; Background Monitoring belum tercatat.\n");
+        out.append("CAKUPAN: ledger bersama MainActivity dan Background Monitoring; histori lama foreground saja; cakupan per jalur belum diukur.\n");
         java.util.List<Long> observed = new java.util.ArrayList<>();
         long total = 0;
         try (android.database.Cursor c = getReadableDatabase().rawQuery(

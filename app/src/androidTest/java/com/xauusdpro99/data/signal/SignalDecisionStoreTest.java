@@ -277,13 +277,13 @@ public class SignalDecisionStoreTest {
             }
         } finally {context.deleteDatabase(name);}
     }
-    @Test public void reportsForegroundOnlyCoverageExplicitly() {
+    @Test public void reportsSharedLedgerCoverageExplicitly() {
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         String name="signal_scope_audit_test.db";
         context.deleteDatabase(name);
         try(SignalDecisionStore store=new SignalDecisionStore(context,name)){
             String report=store.dailyStatistics(System.currentTimeMillis(),7);
-            assertTrue(report.contains("CAKUPAN: keputusan MainActivity saja; Background Monitoring belum tercatat."));
+            assertTrue(report.contains("CAKUPAN: ledger bersama MainActivity dan Background Monitoring; histori lama foreground saja; cakupan per jalur belum diukur."));
             assertTrue(report.contains("Hari lengkap terverifikasi: 0"));
         }finally{context.deleteDatabase(name);}
     }
