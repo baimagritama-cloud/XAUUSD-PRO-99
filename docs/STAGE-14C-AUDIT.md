@@ -869,3 +869,13 @@ Foreground freshness regression verified: Build 47648278898 SUCCESS, UI 47648278
 
 ### Calendar owner replacement regression — pending CI
 HEAD e0e0a250 Build 47652575101 SUCCESS; UI 47652575053 in progress at 20:11 WIB. Existing calendar test repeats same engine only, so in-memory suppression can hide persistent identity errors. Extend existing test with independently initialized engine and reopened SQLite helper, same event and milestone, assert exactly one history row. Test fixture only, no live market data; this verifies shared dispatch replay, not actual Activity/service lifecycle handoff. No production changes. CI pending.
+
+## Planned pre-final APK enhancement — News Impact, Trend & Price Target Engine (2026-12-06)
+User approved recording this future feature, not implementation now. Complete Stage 14C first; do not start Stage 15/16 or build final APK without authorization.
+- Integrate EconomicNewsEngine, planned Trend Direction Engine, market structure, indicators, supply/demand, multi-timeframe and risk engines. Cover M1/M2/M3/M5/M15/M30/H1/H4/H8/H12/D1/W1.
+- Pre-release scenarios at 120/45/30 minutes; actual vs forecast/previous, revisions and conflicting releases; validate real price reaction and closed candles after release. Distinguish prediction, confirmed trend, continuation, weakening, reversal, sideways, conflicting news and insufficient data.
+- Produce directional price targets (up to three when supported), breakout/retest conditions and invalidation from real swing levels, S/R, supply/demand, ATR, momentum and validated extensions where available. No invented targets; separate market projection targets from entry TP1/2/3 and separate news score from entry score.
+- Indonesian visual/voice alerts: “XAUUSD diprediksi bullish/bearish dan berpotensi mencapai harga …”; notify target proximity/reached, continuation, target changes, sideways and invalidation on meaningful analysis events, not fixed time intervals. Preserve two bells, two voice repetitions, ~3-second gap, deduplication and cooldown.
+- No confirmed BUY/SELL solely from news; retain freshness/spread hard gates, closed-candle confirmation and minimum entry RR 1:1.5. No fake market data, no VPS/subscription, no Twelve Data; retain SignalR and Background Monitoring.
+- Acceptance before final APK: historical event backtest without lookahead, directional accuracy and target-hit/invalidation metrics by horizon, conflict/reversal/false-breakout tests, live data validation, notification and audio tests, Android Build and Emulator UI. Free historical news availability remains a dependency; no accuracy guarantee.
+Status: PLANNED / NOT IMPLEMENTED / NOT TESTED.
