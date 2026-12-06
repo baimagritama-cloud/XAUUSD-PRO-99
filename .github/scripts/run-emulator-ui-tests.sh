@@ -284,6 +284,8 @@ wait_for_stable_framework stage6-4-signal-history-dialog
 run_orchestrated stage6-4-signal-history-dialog signalHistoryDialogLifecycle
 wait_for_stable_framework stage6-8-signal-scope
 run_orchestrated stage6-8-signal-scope reportsForegroundOnlyCoverageExplicitly com.xauusdpro99.data.signal.SignalDecisionStoreTest
+wait_for_stable_framework stage6-8-signal-atomic
+run_orchestrated stage6-8-signal-atomic atomicDecisionAcrossIndependentHelpers com.xauusdpro99.data.signal.SignalDecisionStoreTest
 stop_live_evidence_capture
 echo "STAGE 4 PASSED: SQLite reopen and offline freshness assertions."
 wait_for_stable_framework stage5

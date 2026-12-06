@@ -824,3 +824,6 @@ HEAD 17aefe963: Build 47548066924 SUCCESS; UI 47548066948 SUCCESS; reportsForegr
 
 ### 2026-12-06 — 6.8 atomic ledger foundation
 HEAD a739dad2: Build 47552221318 SUCCESS; UI 47552221365 SUCCESS job 145774271662; log confirms 2091/3600 CAPACITY_NOT_MET; artifact 15947337171 metadata verified, pixels not inspected. MainActivity currently restores, evaluates and saves separately; service independently evaluates signals. Separate helper locks cannot serialize eligibility across callers. Add SQLite transaction enclosing restore/evaluate/save with fresh controller and concurrent two-helper instrumentation test. No caller migration yet; no change to scoring or alert delivery. Test uses isolated fixture database only. CI pending; verify test execution, then migrate callers with notification ownership and coverage semantics preserved.
+
+### 2026-12-06 — 6.8 explicit atomic test registration
+HEAD cbceeefc: Build 47577686058 SUCCESS; UI 47577686043 SUCCESS; log confirms 18 screenshots captured, 2091/3600 CAPACITY_NOT_MET and weekend live deferral. Script audit found atomicDecisionAcrossIndependentHelpers was not explicitly registered in the selective instrumentation workflow. Register it as stage6-8-signal-atomic before caller migration. Individual test result pending; no production change.
