@@ -2236,6 +2236,16 @@ public final class SixPageUiTest {
                 int repeated=0;
                 for(com.xauusdpro99.notification.NotificationCenter.Item item:center.recent(200))if(item.title.contains(unique))repeated++;
                 org.junit.Assert.assertEquals(1,repeated);
+                // Independent engine represents a new owner with an empty in-memory alert ledger.
+                com.xauusdpro99.data.news.EconomicNewsEngine replacement=new com.xauusdpro99.data.news.EconomicNewsEngine();
+                assertTrue(replacement.updateJson(payload.replace("CPI instrumentation fixture",unique),com.xauusdpro99.data.news.EconomicCalendarClient.PRIMARY,now));
+                try(com.xauusdpro99.notification.NotificationCenter reopened=new com.xauusdpro99.notification.NotificationCenter(c)){
+                    MarketMonitoringService.deliverCalendarAlerts(c,replacement,reopened,null,now);
+                    int afterHandoff=0;
+                    for(com.xauusdpro99.notification.NotificationCenter.Item item:reopened.recent(200))if(item.title.contains(unique))afterHandoff++;
+                    org.junit.Assert.assertEquals("Independent calendar owner must not replay milestone",1,afterHandoff);
+                }
+
             }finally{
                 android.content.SharedPreferences.Editor edit=prefs.edit().clear();
                 for(java.util.Map.Entry<String,?> entry:saved.entrySet()){
