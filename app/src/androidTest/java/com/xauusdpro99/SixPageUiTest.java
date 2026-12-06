@@ -401,6 +401,44 @@ public final class SixPageUiTest {
     }
 
     @Test
+    public void foregroundDispatchRejectsStaleAndExpiredQuotes() throws Exception {
+        // Detached activity, no lifecycle or feed; exercise actual early dispatch guard.
+        java.util.concurrent.atomic.AtomicReference<Throwable> failure=new java.util.concurrent.atomic.AtomicReference<>();
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            try {
+                MainActivity activity=new MainActivity();
+                java.lang.reflect.Field tick=MainActivity.class.getDeclaredField("latestTick");
+                java.lang.reflect.Field at=MainActivity.class.getDeclaredField("latestQuoteReceivedAtMs");
+                java.lang.reflect.Field status=MainActivity.class.getDeclaredField("connectionStatus");
+                tick.setAccessible(true);at.setAccessible(true);status.setAccessible(true);
+                java.lang.reflect.Method fresh=MainActivity.class.getDeclaredMethod("voiceMarketFresh");
+                fresh.setAccessible(true);
+                java.lang.reflect.Method deliver=MainActivity.class.getDeclaredMethod("deliverAlert",com.xauusdpro99.data.alert.MarketAlertEngine.Alert.class,boolean.class);
+                deliver.setAccessible(true);
+                com.xauusdpro99.data.connection.BiquoteTick fixture=new com.xauusdpro99.data.connection.BiquoteTick();
+                fixture.symbol="XAUUSD";fixture.mid=2000.0;fixture.bid=1999.9;fixture.ask=2000.1;fixture.stale=false;fixture.marketState="open";fixture.quoteAgeSeconds=0.0;
+                tick.set(activity,fixture);
+                at.setLong(activity,System.currentTimeMillis());
+                status.set(activity,com.xauusdpro99.data.connection.BiquoteConnectionEngine.Status.LIVE);
+                assertTrue("Fixture must pass freshness",(Boolean)fresh.invoke(activity));
+                // Null alert is deliberate: any fall-through past the guard fails immediately.
+                deliver.invoke(activity,null,false);
+                status.set(activity,com.xauusdpro99.data.connection.BiquoteConnectionEngine.Status.STALE);
+                assertTrue("STALE status must fail freshness",!(Boolean)fresh.invoke(activity));
+                deliver.invoke(activity,null,true);
+                status.set(activity,com.xauusdpro99.data.connection.BiquoteConnectionEngine.Status.LIVE);
+                at.setLong(activity,System.currentTimeMillis()-16000L);
+                assertTrue("Expired tick must fail freshness",!(Boolean)fresh.invoke(activity));
+                deliver.invoke(activity,null,true);
+                at.setLong(activity,System.currentTimeMillis()+60000L);
+                assertTrue("Future receipt must fail freshness",!(Boolean)fresh.invoke(activity));
+                deliver.invoke(activity,null,true);
+            } catch(Throwable t){failure.set(t);}
+        });
+        if(failure.get()!=null)throw new AssertionError("Foreground dispatch guard failed",failure.get());
+    }
+
+    @Test
     public void institutionalDispatchRejectsExpiredAndOldEpoch() throws Exception {
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         // Isolated service; no synthetic quotes are published to the market feed.

@@ -331,6 +331,8 @@ wait_for_stable_framework stage6-8-notification-tray
 run_orchestrated stage6-8-notification-tray concurrentNotificationClaimPostsSingleTrayAlert
 wait_for_stable_framework stage6-8-institutional-freshness
 run_orchestrated stage6-8-institutional-freshness institutionalDispatchRejectsExpiredAndOldEpoch
+wait_for_stable_framework stage6-8-foreground-freshness
+run_orchestrated stage6-8-foreground-freshness foregroundDispatchRejectsStaleAndExpiredQuotes
 echo "NOTIFICATION CLAIM PROCESS RECOVERY PASSED" | tee -a artifacts/diagnostics/notification-claim-restart.txt
 stop_live_evidence_capture
 echo "STAGE 6 PASSED: cold process restart notification settings."

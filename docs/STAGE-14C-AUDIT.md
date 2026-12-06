@@ -860,3 +860,6 @@ HEAD ed7c808e Build 47627027654 SUCCESS; UI 47627027660 SUCCESS job 146010709806
 
 ### Institutional dispatch guard regression — pending CI
 Add independent isolated instrumentation for old epoch after reconnect, expired tick and stale analysis despite fresh tick, through actual institutional dispatch method. Assert early STALE status; no live feed or actual institutional notification delivery asserted. Existing BUY/SELL epoch regression unchanged. Foreground dispatch dedicated regression remains open. Prior UI 47632236305 SUCCESS, artifact 15980763144; live gates deferred, 2091/3600.
+
+### Foreground dispatch guard regression — pending CI
+Institutional regression verified: Build 47643175361 SUCCESS, UI 47643175378 SUCCESS, job 146061989217, institutionalDispatchRejectsExpiredAndOldEpoch OK (1 test). Add detached MainActivity instrumentation on main thread with valid freshness positive control and early guard rejection for stale analysis, STALE connection, expired and future receipt timestamps. Null alert deliberately detects fall-through; no actual tray delivery or live feed asserted. No production change. Historical capacity 2091/3600 and live gates remain open.
