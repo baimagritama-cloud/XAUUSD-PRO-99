@@ -907,8 +907,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     }
 
     private boolean voiceMarketFresh(){BiquoteTick t=latestTick;long at=latestQuoteReceivedAtMs,now=System.currentTimeMillis();return connectionStatus==BiquoteConnectionEngine.Status.LIVE&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&(t.quoteAgeSeconds==null||t.quoteAgeSeconds<=300)&&at>0&&now>=at&&now-at<=15000L;}
-    private void deliverAlert(MarketAlertEngine.Alert a,boolean fresh){boolean typeOn=enabledAlertTypes.contains(a.type.name());if(!notificationPolicy.accept(a.type.name(),a.timeframe,System.currentTimeMillis(),fresh,typeOn,cooldownMinutes))return;
+    private void deliverAlert(MarketAlertEngine.Alert a,boolean fresh){if(!fresh||!voiceMarketFresh())return;boolean typeOn=enabledAlertTypes.contains(a.type.name());if(!notificationPolicy.accept(a.type.name(),a.timeframe,System.currentTimeMillis(),fresh,typeOn,cooldownMinutes))return;
         String title="XAUUSD — "+a.type.name()+" ("+a.timeframe+")",message="Harga "+fmt(a.price)+". "+a.reason;
+        if(!voiceMarketFresh())return;
         long id=notificationCenter.recordAlert(title,message,a.timestampMs,System.currentTimeMillis(),cooldownMinutes*60000L);
         if(id<=0)return;
         boolean quiet=quietEnabled&&NotificationPolicy.isQuietHours(NotificationPolicy.currentMinuteOfDay(),quietStartMinute,quietEndMinute);

@@ -285,7 +285,7 @@ public final class MarketMonitoringService extends Service
             boolean fresh=quoteValid&&connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable
                 &&latestTickAt>0&&now>=latestTickAt&&now-latestTickAt<=15000L;
             deliverMarketEvents(events,fresh,epoch);
-            deliverInstitutionalActivity(data.get(CandleTimeframe.M5),fresh,now);
+            deliverInstitutionalActivity(data.get(CandleTimeframe.M5),fresh,now,epoch);
             write("monitoring_status","CANDLES_UPDATED "+data.size()+" TF | alerts="+events.size());
         }catch(Throwable ex){log("MONITOR PIPELINE ERROR: "+ex.getClass().getSimpleName()+" "+ex.getMessage());}
     }
@@ -300,7 +300,11 @@ public final class MarketMonitoringService extends Service
             write("signal_ledger_status","WRITE FAILED — CONTROLLER BLOCKED");
         }
     }
-    private synchronized void deliverInstitutionalActivity(CandleEngine.Snapshot snapshot,boolean fresh,long now){
+    private synchronized void deliverInstitutionalActivity(CandleEngine.Snapshot snapshot,boolean fresh,long now,long epoch){
+        if(epoch!=marketEpoch||!fresh||!voiceMarketFresh()){
+            write("institutional_activity_status","STALE");
+            return;
+        }
         InstitutionalActivityEngine.State state=new InstitutionalActivityEngine().evaluate(snapshot,fresh,now);
         write("institutional_activity_status",state.name());
         if(state!=InstitutionalActivityEngine.State.BULLISH_DISPLACEMENT
@@ -318,7 +322,8 @@ public final class MarketMonitoringService extends Service
         String direction=state==InstitutionalActivityEngine.State.BULLISH_DISPLACEMENT?"bullish":"bearish";
         String title="XAUUSD — Indikasi aktivitas besar M5";
         String message="Displacement "+direction+" pada candle M5 tertutup. Indikasi pergerakan harga besar, bukan bukti transaksi institusi.";
-        long id=notifications.recordAlert(title,message,bar.closeTimeMs(),now,0);
+        if(!voiceMarketFresh())return;
+        long id=notifications.recordAlert(title,message,bar.closeTimeMs(),System.currentTimeMillis(),0);
         if(id<=0||!ledger.edit().putLong("last_candle",bar.openTimeMs).commit())return;
         if(visual)notifications.show(this,id,title,message);
         if(audio)voice.speakAlert("INSTITUTIONAL_ACTIVITY","M5",bar.close,message,"INFO",fresh,this::voiceMarketFresh);
