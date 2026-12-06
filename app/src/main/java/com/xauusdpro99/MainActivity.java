@@ -875,26 +875,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         SharedPreferences runtime=getSharedPreferences("monitoring_runtime",MODE_PRIVATE);
         long heartbeat=runtime.getLong("service_heartbeat_at",0L);
         if(runtime.getBoolean("service_running",false)&&heartbeat>0&&nowMs>=heartbeat&&nowMs-heartbeat<=60_000L)return;
-        for(EconomicNewsEngine.Alert a:economicNewsEngine.evaluateAlerts(nowMs)) {
-            EconomicNewsEngine.Event e=a.event;
-            String summary="Negara "+e.country+". Waktu "+DateFormat.getDateTimeInstance().format(new Date(e.releaseAtMs))
-                +". Impact "+e.impact+". Previous "+newsValue(e.previous)+". Forecast "+newsValue(e.forecast)
-                +". Actual "+newsValue(e.actual)+". Sumber rilis "+e.source+". Kalender "+safeCalendarSource(economicNewsEngine.getSource());
-            deliverEconomicAlert(a.title(),summary,e.releaseAtMs,a.key());
-        }
-    }
-
-    private void deliverEconomicAlert(String headline,String summary,long eventTime,String dedupeKey) {
-        boolean fresh=economicNewsEngine.getDataStatus()==EconomicNewsEngine.DataStatus.LIVE;
-        if(!notificationPolicy.accept("NEWS_ALERT","NEWS:"+dedupeKey,System.currentTimeMillis(),fresh,
-                enabledAlertTypes.contains("NEWS_ALERT"),cooldownMinutes))return;
-        String title="XAUUSD — ECONOMIC NEWS — "+headline;
-        long id=notificationCenter.recordAlert(title,summary,System.currentTimeMillis(),System.currentTimeMillis(),cooldownMinutes*60000L);
-        if(id<=0)return;
-        boolean quiet=quietEnabled&&NotificationPolicy.isQuietHours(NotificationPolicy.currentMinuteOfDay(),quietStartMinute,quietEndMinute);
-        if(notificationsEnabled)notificationCenter.show(this,id,title,summary);
-        if(voiceEnabled&&!quiet&&voiceEngine!=null)
-            voiceEngine.speakAlert("NEWS_ALERT","NEWS",Double.NaN,headline+". "+summary,"INFO",fresh,()->economicNewsEngine.getDataStatus()==EconomicNewsEngine.DataStatus.LIVE);
+        MarketMonitoringService.deliverCalendarAlerts(this,economicNewsEngine,notificationCenter,voiceEngine,nowMs);
     }
 
     private static String newsValue(String value){return value==null||value.trim().isEmpty()?"DATA UNAVAILABLE":value;}

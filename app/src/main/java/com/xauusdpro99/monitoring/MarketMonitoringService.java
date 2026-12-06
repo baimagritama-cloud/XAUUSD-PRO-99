@@ -383,7 +383,8 @@ public final class MarketMonitoringService extends Service
             String msg=a.event.name+" | "+a.event.country+" | "+a.event.impact+" | "+a.event.status
                 +" | Previous="+(a.event.previous==null?"DATA UNAVAILABLE":a.event.previous)
                 +" | Forecast="+(a.event.forecast==null?"DATA UNAVAILABLE":a.event.forecast)
-                +" | Actual="+(a.event.actual==null?"DATA UNAVAILABLE":a.event.actual);
+                +" | Actual="+(a.event.actual==null?"DATA UNAVAILABLE":a.event.actual)
+                +" | Sumber rilis="+a.event.source+" | Kalender="+news.getSource();
             long now=System.currentTimeMillis();
             int cooldown=Math.max(0,Math.min(1440,np.getInt("cooldown_minutes",5)));
             long id=notifications.recordAlert(title,msg,a.event.releaseAtMs,now,cooldown*60000L);
