@@ -65,6 +65,31 @@ public final class SixPageUiTest {
     }
 
     @Test
+    public void notificationReplayAfterNewerEventAndReopen() {
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String key="TEST ONLY — replay "+java.util.UUID.randomUUID();
+        long now=System.currentTimeMillis(), first=now-600000L, second=now-300000L;
+        try {
+            try(com.xauusdpro99.notification.NotificationCenter center=new com.xauusdpro99.notification.NotificationCenter(c)){
+                assertTrue(center.recordAlert(key,"TEST ONLY",first,first,0)>0);
+                assertTrue(center.recordAlert(key,"TEST ONLY",second,second,0)>0);
+            }
+            try(com.xauusdpro99.notification.NotificationCenter reopened=new com.xauusdpro99.notification.NotificationCenter(c)){
+                assertTrue("Older event replay accepted",reopened.recordAlert(key,"TEST ONLY",first,now,0)<0);
+                assertTrue("Latest event replay accepted",reopened.recordAlert(key,"TEST ONLY",second,now,0)<0);
+                assertTrue("New event suppressed",reopened.recordAlert(key,"TEST ONLY",now,now,0)>0);
+                try(android.database.Cursor rows=reopened.getReadableDatabase().query("notifications",new String[]{"_id"},"title=?",new String[]{key},null,null,null)){
+                    org.junit.Assert.assertEquals(3,rows.getCount());
+                }
+            }
+        } finally {
+            try(com.xauusdpro99.notification.NotificationCenter cleanup=new com.xauusdpro99.notification.NotificationCenter(c)){
+                cleanup.getWritableDatabase().delete("notifications","title=?",new String[]{key});
+            }
+        }
+    }
+
+    @Test
     public void signalHistoryDialogLifecycle() throws Exception {
         UiDevice device=device();
         BySelector title=By.text("Riwayat & statistik keputusan");

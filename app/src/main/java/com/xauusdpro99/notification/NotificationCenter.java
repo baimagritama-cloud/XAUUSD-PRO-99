@@ -13,6 +13,10 @@ public final class NotificationCenter extends SQLiteOpenHelper{
   SQLiteDatabase db=getWritableDatabase();
   db.beginTransaction();
   try{
+   // A replay of an older event must not become eligible after a newer event.
+   try(Cursor duplicate=db.query("notifications",new String[]{"_id"},"title=? AND event_time=?",new String[]{key,Long.toString(eventTs)},null,null,null,"1")){
+    if(duplicate.moveToFirst())return -1;
+   }
    try(Cursor c=db.query("notifications",new String[]{"event_time"},"title=?",new String[]{key},null,null,"event_time DESC","1")){
     if(c.moveToFirst()){long previous=c.getLong(0);if(previous==eventTs||nowMs<previous||(cooldownMs>0&&nowMs-previous<cooldownMs))return -1;}
    }
