@@ -954,3 +954,7 @@ HEAD 4bc2d0e1 Build 47853677341 and UI 47853677303 job 146748774447 SUCCESS. Act
 
 ## 2026-12-08 — Gate 11 disabled reboot setup failure
 UI 47871384571 job 146811486940 step 10 failed at disableMonitoringBeforeReboot: Service did not stop. Earlier same run POSTBOOT_AUTO_FRESH_LIVE_VERIFIED 1796664552163 1796664552671 1796664552723 1796664568635. Failure occurs before second reboot. Source shows setup uses persisted service_running only; Orchestrator process teardown may bypass onDestroy, leaving stale flag. Hypothesis not yet runtime-confirmed. Replace setup assertion with own-app ActivityManager running service check, log actual vs persisted state, assert disabled preference, independently require no Android ServiceRecord via host dumpsys before reboot. Preserve six postboot samples and all negative assertions; no timeout increase or production changes. Pending CI.
+
+
+## 2026-12-08 — Gate 11 instrumentation compile repair
+UI 47889925273 job 146877092342 step 6 failed compileDebugAndroidTestJavaWithJavac, SixPageUiTest.java:413 cannot find symbol assertNotNull(ActivityManager). Source confirms only assertTrue static import; add explicit assertNotNull import, inspect unqualified assertion calls. No runtime test reached, prior disabled-reboot hypothesis remains unconfirmed. Preserve all service and host assertions, no production changes. Pending CI.

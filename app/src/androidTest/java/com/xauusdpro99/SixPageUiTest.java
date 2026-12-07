@@ -1,6 +1,7 @@
 package com.xauusdpro99;
 
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNotNull;
 
 import android.content.Context;
 
