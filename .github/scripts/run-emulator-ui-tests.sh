@@ -545,7 +545,15 @@ grep -F 'DEVICE RESTARTED' artifacts/diagnostics/stage15-runtime-before-open.xml
 grep -F 'MonitoringBootReceiver' artifacts/diagnostics/stage15-broadcasts.txt
 adb shell dumpsys activity services com.xauusdpro99 > artifacts/diagnostics/stage15-services-before-open.txt
 echo "ACTUAL_REBOOT_RECEIVER_VERIFIED; automatic foreground service startup not asserted"
-if ! weekend_deferred "$utc_day" "$utc_hour"; then
-  run_orchestrated stage15-reopen liveMarketAndBackgroundMonitoringRemainActiveAfterLeavingApp
-  echo "REBOOT_MANUAL_REOPEN_SERVICE_VERIFIED; fresh live tick not asserted by this method"
+read -r postboot_day postboot_hour <<< "$(date -u '+%u %H')"
+if ! weekend_deferred "$postboot_day" "$postboot_hour"; then
+  if ! run_orchestrated stage15-reopen-live postRebootFreshLiveRecovery; then
+    adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage15-reopen-live-logcat.txt || true
+    grep -F 'RebootAudit' artifacts/diagnostics/stage15-reopen-live-logcat.txt || true
+    exit 1
+  fi
+  adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage15-reopen-live-logcat.txt
+  grep -F 'POSTBOOT_FRESH_LIVE_VERIFIED' artifacts/diagnostics/stage15-reopen-live-logcat.txt
+else
+  echo "POSTBOOT_LIVE_DEFERRED_WEEKEND" | tee artifacts/diagnostics/stage15-live-status.txt
 fi

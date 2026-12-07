@@ -401,6 +401,36 @@ public final class SixPageUiTest {
     }
 
     @Test
+    public void postRebootFreshLiveRecovery() throws Exception {
+        UiDevice device=device();
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences runtime=context.getSharedPreferences("monitoring_runtime",Context.MODE_PRIVATE);
+        android.content.SharedPreferences settings=context.getSharedPreferences("monitoring_settings",Context.MODE_PRIVATE);
+        assertTrue("Boot receiver evidence missing",runtime.getString("boot_status","").contains("DEVICE RESTARTED"));
+        assertTrue("Cannot establish monitoring ownership",settings.edit().putBoolean("background_monitor_enabled",true).commit());
+        long baseline=System.currentTimeMillis();
+        launchApp(device,false);
+        MarketMonitoringService.start(context);
+        device.pressHome();
+        long deadline=android.os.SystemClock.elapsedRealtime()+120000L;
+        boolean ready=false;
+        while(android.os.SystemClock.elapsedRealtime()<deadline){
+            long now=System.currentTimeMillis();
+            long tick=Long.parseLong(runtime.getString("last_tick_at","0"));
+            long heartbeat=runtime.getLong("service_heartbeat_at",0);
+            long started=runtime.getLong("service_started_at",0);
+            ready=settings.getBoolean("background_monitor_enabled",false)&&runtime.getBoolean("service_running",false)&&
+                started>=baseline&&started<=now&&heartbeat>=started&&heartbeat<=now&&
+                "LIVE".equals(runtime.getString("connection_status",""))&&tick>=started&&tick<=now&&now-tick<=15000L;
+            if(ready)break;
+            Thread.sleep(500);
+        }
+        android.util.Log.i("RebootAudit","POSTBOOT_BASELINE baseline="+baseline+" start="+runtime.getLong("service_started_at",0)+" heartbeat="+runtime.getLong("service_heartbeat_at",0)+" tick="+runtime.getString("last_tick_at","0")+" status="+runtime.getString("connection_status",""));
+        assertTrue("Fresh post-reboot service heartbeat and live tick unavailable",ready);
+        android.util.Log.i("RebootAudit","POSTBOOT_FRESH_LIVE_VERIFIED");
+    }
+
+    @Test
     public void forcedDozeMonitoringRecovery() throws Exception {
         UiDevice device=device();
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();

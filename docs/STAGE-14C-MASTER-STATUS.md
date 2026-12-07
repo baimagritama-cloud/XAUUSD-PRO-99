@@ -78,3 +78,7 @@ UI 47811223685 job 146601808244 step 10 failed at forcedDozeMonitoringRecovery l
 
 ## 2026-12-07 — Gate 11 Doze PASS and actual reboot audit
 UI 47822376111 job 146639900748 SUCCESS: DOZE_ENTERED exempt=false, DOZE_OBSERVED connection=LIVE after 30s, DOZE_RECOVERY_VERIFIED startBefore=startAfter=1796649418155 tick=1796649508141; LIVE_GATES_VERIFIED and 18 screenshots captured. Scoped Doze pass. Manifest has RECEIVE_BOOT_COMPLETED; MonitoringBootReceiver intentionally schedules health check and records manual reopen requirement, not automatic FGS startup. Add actual adb reboot outside instrumentation, changed kernel boot ID, framework stability, receiver broadcast history and persisted boot status before activity reopen; manual reopen service lifecycle gate in live window. No production change; automatic recovery, fresh postboot tick and physical reboot remain open. Pending CI.
+
+
+## 2026-12-07 — Gate 11 actual reboot scoped PASS; fresh postboot quote gate
+HEAD 866874e5 Build 47831445324 and UI 47831445319 job 146671090459 SUCCESS. Logs ACTUAL_REBOOT_RECEIVER_VERIFIED and REBOOT_MANUAL_REOPEN_SERVICE_VERIFIED; no automatic startup or fresh quote assertion in old method. Replace manual reopen test with stronger independent postboot live gate: boot status, persisted ownership, new service start, heartbeat and LIVE tick after start, nonfuture tick age <=15s; actual reboot prerequisite retained, weekend clock refreshed, failure log retained. No production change. Pending CI. Automatic startup, OS process death and long Doze remain open.
