@@ -407,9 +407,23 @@ public final class SixPageUiTest {
         android.content.SharedPreferences runtime=context.getSharedPreferences("monitoring_runtime",Context.MODE_PRIVATE);
         assertTrue(settings.edit().putBoolean("background_monitor_enabled",false).commit());
         MarketMonitoringService.stop(context);
+        // Orchestrator may kill the old process without onDestroy; the persisted
+        // runtime flag is not authoritative evidence of an Android service.
+        android.app.ActivityManager manager=(android.app.ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE);
+        assertNotNull(manager);
         long deadline=android.os.SystemClock.elapsedRealtime()+15000;
-        while(runtime.getBoolean("service_running",false)&&android.os.SystemClock.elapsedRealtime()<deadline)Thread.sleep(250);
-        assertTrue("Service did not stop",!runtime.getBoolean("service_running",false));
+        boolean active=true;
+        do {
+            active=false;
+            for(android.app.ActivityManager.RunningServiceInfo info:manager.getRunningServices(Integer.MAX_VALUE)){
+                if(MarketMonitoringService.class.getName().equals(info.service.getClassName())){active=true;break;}
+            }
+            if(!active)break;
+            Thread.sleep(250);
+        }while(android.os.SystemClock.elapsedRealtime()<deadline);
+        android.util.Log.i("RebootAudit","DISABLE_BEFORE_BOOT actualService="+active+" persistedRunning="+runtime.getBoolean("service_running",false));
+        assertTrue("Android service did not stop",!active);
+        assertTrue("Disabled preference not persisted",!settings.getBoolean("background_monitor_enabled",true));
         device().pressHome();
     }
 

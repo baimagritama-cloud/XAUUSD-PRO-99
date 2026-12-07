@@ -950,3 +950,7 @@ HEAD be47ef5d Build 47842817253 and UI 47842817191 SUCCESS; actual log POSTBOOT_
 
 ## 2026-12-07 — Gate 11 automatic reboot PASS; disabled preference negative gate
 HEAD 4bc2d0e1 Build 47853677341 and UI 47853677303 job 146748774447 SUCCESS. Actual log POSTBOOT_AUTO_FRESH_LIVE_VERIFIED 1796659314139 1796659314526 1796659314666 1796659322851 (boot/start/heartbeat/tick). New independent negative test disables monitoring and stops service, actual second reboot with changed kernel ID, six samples of persisted disabled preference, no new service start or service record before opening activity. Receiver explicitly clears stale service_running when disabled. Pending CI. No trading changes. Physical OEM restrictions, process death and long Doze remain open.
+
+
+## 2026-12-08 — Gate 11 disabled reboot setup failure
+UI 47871384571 job 146811486940 step 10 failed at disableMonitoringBeforeReboot: Service did not stop. Earlier same run POSTBOOT_AUTO_FRESH_LIVE_VERIFIED 1796664552163 1796664552671 1796664552723 1796664568635. Failure occurs before second reboot. Source shows setup uses persisted service_running only; Orchestrator process teardown may bypass onDestroy, leaving stale flag. Hypothesis not yet runtime-confirmed. Replace setup assertion with own-app ActivityManager running service check, log actual vs persisted state, assert disabled preference, independently require no Android ServiceRecord via host dumpsys before reboot. Preserve six postboot samples and all negative assertions; no timeout increase or production changes. Pending CI.

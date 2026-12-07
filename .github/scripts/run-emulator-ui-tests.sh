@@ -579,6 +579,10 @@ fi
 
 # Independent negative boot gate: user explicitly disabled monitoring.
 run_orchestrated stage16-disable-before-boot disableMonitoringBeforeReboot
+adb shell dumpsys activity services com.xauusdpro99 > artifacts/diagnostics/stage16-services-before.txt
+if grep -E "ServiceRecord.*MarketMonitoringService" artifacts/diagnostics/stage16-services-before.txt; then
+  echo "Android still has monitoring service before disabled reboot"; exit 1
+fi
 adb exec-out run-as com.xauusdpro99 cat shared_prefs/monitoring_settings.xml > artifacts/diagnostics/stage16-settings-before.xml
 adb exec-out run-as com.xauusdpro99 cat /proc/sys/kernel/random/boot_id > artifacts/diagnostics/stage16-boot-before.txt
 timeout 30 adb reboot
