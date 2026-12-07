@@ -243,7 +243,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         addScrollPage(signalPage);
         LinearLayout newsPage=scrollPage();newsPage.addView(text("ECONOMIC CALENDAR",15,0xFFFFFFFF),matchWrap());
         Button configureCalendar=new Button(this);configureCalendar.setText("ATUR SUMBER KALENDER EKONOMI");configureCalendar.setOnClickListener(v->configureCalendarEndpoint());newsPage.addView(configureCalendar,matchWrap());
-        Button refreshCalendar=new Button(this);refreshCalendar.setText("REFRESH ECONOMIC CALENDAR");refreshCalendar.setOnClickListener(v->fetchEconomicCalendar());newsPage.addView(refreshCalendar,matchWrap());
+        Button refreshCalendar=new Button(this);refreshCalendar.setText("REFRESH ECONOMIC CALENDAR");refreshCalendar.setOnClickListener(v->fetchEconomicCalendar(true));newsPage.addView(refreshCalendar,matchWrap());
         newsPage.addView(economicNewsSummary,matchWrap());addScrollPage(newsPage);
         LinearLayout notificationPage=scrollPage();addNotificationControls(notificationPage);addMonitoringControls(notificationPage);
         notificationPage.addView(text("RIWAYAT ALERT PASAR",15,0xFFFFFFFF),matchWrap());notificationPage.addView(alertSummary,matchWrap());
@@ -804,13 +804,15 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 newsPrefs.edit().putString("calendar_endpoint",calendarEndpoint).apply();
                 try {String key=apiKey.getText().toString().trim();if(!key.isEmpty())CalendarCredentialStore.save(this,key);
                     if(calendarEndpoint.isEmpty())economicNewsEngine.markUnavailable("endpoint belum dikonfigurasi",System.currentTimeMillis());
-                    else fetchEconomicCalendar();
+                    else fetchEconomicCalendar(true);
                 } catch(Exception ex){Toast.makeText(this,"Gagal menyimpan API key secara aman",Toast.LENGTH_LONG).show();}
                 renderEconomicNews(latestSnapshots);
             }).setNegativeButton("BATAL",null).show();
     }
 
-    private void fetchEconomicCalendar() {
+    private void fetchEconomicCalendar() { fetchEconomicCalendar(false); }
+
+    private void fetchEconomicCalendar(boolean userInitiated) {
         final String endpoint=calendarEndpoint;
         if(endpoint==null||endpoint.trim().isEmpty()) {
             economicNewsEngine.markUnavailable("endpoint belum dikonfigurasi",System.currentTimeMillis());
@@ -824,7 +826,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 lastCalendarFetchAtMs=System.currentTimeMillis();
                 runOnUiThread(()->{
                     renderEconomicNews(latestSnapshots);
-                    Toast.makeText(this,ok?"Kalender ekonomi diperbarui":"Kalender ditolak: "+economicNewsEngine.getDetail(),Toast.LENGTH_LONG).show();
+                    if(userInitiated) Toast.makeText(this,ok?"Kalender ekonomi diperbarui":"Kalender ditolak: "+economicNewsEngine.getDetail(),Toast.LENGTH_LONG).show();
                 });
             } catch(Exception ex) {
                 runOnUiThread(()->{
