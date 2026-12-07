@@ -653,7 +653,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         battery.setOnClickListener(v->openBatterySettings());root.addView(battery,matchWrap());
         Button logButton=new Button(this);logButton.setText("STATUS & LOG RECONNECT BACKGROUND");
         logButton.setOnClickListener(v->showMonitoringLog());root.addView(logButton,matchWrap());
-        root.addView(text("Catatan: Force Stop menghentikan service. Restart perangkat tidak otomatis menyalakan live service; buka aplikasi untuk memulai lagi.",11,0xFFFFCC80),matchWrap());
+        root.addView(text("Catatan: Force Stop menghentikan service. Setelah restart perangkat, monitoring yang aktif akan mencoba pulih otomatis sesuai kebijakan Android; jika gagal, buka aplikasi. Monitoring yang dinonaktifkan tetap nonaktif.",11,0xFFFFCC80),matchWrap());
     }
     private void toggleBackgroundMonitoring(){
         if(!backgroundMonitoring){

@@ -2115,7 +2115,18 @@ public final class SixPageUiTest {
                 android.os.SystemClock.sleep(200);
                 found=device.findObject(selector);
                 if(found!=null && !found.getVisibleBounds().isEmpty())return found;
-                if(!more)break;
+                // A false scroll result is not proof of reaching the boundary:
+                // accessibility events may be lost during dialog/window transitions.
+                // Complete the bounded sweep even after a false result, using a
+                // coordinate gesture inside the same viewport as a fallback.
+                if(!more){
+                    int x=bounds.centerX(), top=bounds.top+bounds.height()/5, bottom=bounds.bottom-bounds.height()/5;
+                    device.swipe(x,direction==0?bottom:top,x,direction==0?top:bottom,25);
+                    device.waitForIdle(1000L);
+                    android.os.SystemClock.sleep(200);
+                    found=device.findObject(selector);
+                    if(found!=null&&!found.getVisibleBounds().isEmpty())return found;
+                }
             }
         }
         File output=outputDirectory();
