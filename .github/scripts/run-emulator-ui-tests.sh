@@ -518,3 +518,34 @@ grep -F 'DOZE_RECOVERY_VERIFIED' artifacts/diagnostics/stage14-doze-logcat.txt
   echo "LIVE_GATES_VERIFIED" | tee artifacts/diagnostics/live-gates-status.txt
   echo "ALL INSTRUMENTATION STAGES PASSED; history capacity acceptance is reported separately."
 fi
+
+# Actual OS reboot, outside instrumentation so the runner cannot mask boot behavior.
+wait_for_stable_framework stage15-preboot
+adb exec-out run-as com.xauusdpro99 cat /proc/sys/kernel/random/boot_id > artifacts/diagnostics/stage15-boot-before.txt
+# Preserve application settings; corroborate persisted status with new boot broadcast history.
+adb shell am start -W -n com.xauusdpro99/.MainActivity
+adb shell input keyevent KEYCODE_HOME
+timeout 30 adb reboot
+timeout 180 adb wait-for-device
+wait_for_stable_framework stage15-postboot
+adb exec-out run-as com.xauusdpro99 cat /proc/sys/kernel/random/boot_id > artifacts/diagnostics/stage15-boot-after.txt
+test -s artifacts/diagnostics/stage15-boot-after.txt
+if cmp -s artifacts/diagnostics/stage15-boot-before.txt artifacts/diagnostics/stage15-boot-after.txt; then
+  echo "Kernel boot identity unchanged"; exit 1
+fi
+# Verify actual boot broadcast delivery in Android's retained broadcast history,
+# plus the receiver's documented persisted status before opening the activity.
+for attempt in $(seq 1 30); do
+  adb shell dumpsys activity broadcasts > artifacts/diagnostics/stage15-broadcasts.txt
+  adb exec-out run-as com.xauusdpro99 cat shared_prefs/monitoring_runtime.xml > artifacts/diagnostics/stage15-runtime-before-open.xml || true
+  if grep -F 'DEVICE RESTARTED' artifacts/diagnostics/stage15-runtime-before-open.xml && grep -F 'MonitoringBootReceiver' artifacts/diagnostics/stage15-broadcasts.txt; then break; fi
+  sleep 2
+done
+grep -F 'DEVICE RESTARTED' artifacts/diagnostics/stage15-runtime-before-open.xml
+grep -F 'MonitoringBootReceiver' artifacts/diagnostics/stage15-broadcasts.txt
+adb shell dumpsys activity services com.xauusdpro99 > artifacts/diagnostics/stage15-services-before-open.txt
+echo "ACTUAL_REBOOT_RECEIVER_VERIFIED; automatic foreground service startup not asserted"
+if ! weekend_deferred "$utc_day" "$utc_hour"; then
+  run_orchestrated stage15-reopen liveMarketAndBackgroundMonitoringRemainActiveAfterLeavingApp
+  echo "REBOOT_MANUAL_REOPEN_SERVICE_VERIFIED; fresh live tick not asserted by this method"
+fi
