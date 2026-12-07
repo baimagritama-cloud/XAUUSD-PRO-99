@@ -2,16 +2,27 @@ package com.xauusdpro99.monitoring;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-/** Schedules a best-effort health check after boot; does not illegally auto-start a market FGS. */
+import android.content.SharedPreferences;
+
+/** Restore explicitly enabled monitoring after boot, subject to Android FGS policy. */
 public final class MonitoringBootReceiver extends BroadcastReceiver {
  @Override public void onReceive(Context context,Intent intent){
   if(intent==null)return;
   String action=intent.getAction();
-  if(Intent.ACTION_BOOT_COMPLETED.equals(action)||Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)){
-   MonitoringWorkScheduler.schedule(context);
-   context.getSharedPreferences("monitoring_runtime",Context.MODE_PRIVATE).edit()
-    .putString("boot_status","DEVICE RESTARTED — background market service not auto-started; open app and start monitoring")
-    .putBoolean("service_running",false).apply();
+  if(!Intent.ACTION_BOOT_COMPLETED.equals(action)&&!Intent.ACTION_MY_PACKAGE_REPLACED.equals(action))return;
+  SharedPreferences runtime=context.getSharedPreferences("monitoring_runtime",Context.MODE_PRIVATE);
+  boolean enabled=context.getSharedPreferences("monitoring_settings",Context.MODE_PRIVATE)
+    .getBoolean("background_monitor_enabled",false);
+  runtime.edit().putString("boot_status","DEVICE RESTARTED — "+(enabled?"restore requested":"monitoring disabled"))
+    .putLong("boot_received_at",System.currentTimeMillis()).commit();
+  if(enabled){
+   try{
+    MarketMonitoringService.start(context);
+   }catch(RuntimeException e){
+    runtime.edit().putString("boot_status","DEVICE RESTARTED — restore rejected; open app to resume: "+e.getClass().getSimpleName()).apply();
+    android.util.Log.w("MonitoringBoot","Foreground restore rejected",e);
+   }
   }
+  MonitoringWorkScheduler.schedule(context);
  }
 }

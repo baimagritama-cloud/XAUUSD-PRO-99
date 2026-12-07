@@ -547,13 +547,32 @@ adb shell dumpsys activity services com.xauusdpro99 > artifacts/diagnostics/stag
 echo "ACTUAL_REBOOT_RECEIVER_VERIFIED; automatic foreground service startup not asserted"
 read -r postboot_day postboot_hour <<< "$(date -u '+%u %H')"
 if ! weekend_deferred "$postboot_day" "$postboot_hour"; then
-  if ! run_orchestrated stage15-reopen-live postRebootFreshLiveRecovery; then
-    adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage15-reopen-live-logcat.txt || true
-    grep -F 'RebootAudit' artifacts/diagnostics/stage15-reopen-live-logcat.txt || true
-    exit 1
-  fi
-  adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage15-reopen-live-logcat.txt
-  grep -F 'POSTBOOT_FRESH_LIVE_VERIFIED' artifacts/diagnostics/stage15-reopen-live-logcat.txt
+  # No activity or instrumentation may start between reboot and this assertion.
+  for attempt in $(seq 1 60); do
+    adb exec-out run-as com.xauusdpro99 cat shared_prefs/monitoring_runtime.xml > artifacts/diagnostics/stage15-auto-runtime.xml
+    adb shell dumpsys activity services com.xauusdpro99 > artifacts/diagnostics/stage15-auto-services.txt
+    now=$(adb shell date +%s | tr -d '\r')
+    if python3 - "$now" <<'PY'
+import sys, xml.etree.ElementTree as ET
+p={e.attrib["name"]: e.attrib.get("value",e.text) for e in ET.parse("artifacts/diagnostics/stage15-auto-runtime.xml").getroot()}
+now=int(sys.argv[1])*1000+999
+boot=int(p.get("boot_received_at",0))
+start=int(p.get("service_started_at",0))
+heartbeat=int(p.get("service_heartbeat_at",0))
+tick=int(p.get("last_tick_at",0))
+assert 0 < boot <= start <= heartbeat <= now
+assert start <= tick <= now and now-tick <= 15000
+assert p.get("service_running")=="true" and p.get("connection_status")=="LIVE"
+assert "MarketMonitoringService" in open("artifacts/diagnostics/stage15-auto-services.txt").read()
+print("POSTBOOT_AUTO_FRESH_LIVE_VERIFIED",boot,start,heartbeat,tick)
+PY
+    then
+      echo "POSTBOOT_AUTO_FRESH_LIVE_VERIFIED" | tee artifacts/diagnostics/stage15-live-status.txt
+      break
+    fi
+    sleep 2
+  done
+  grep -Fx 'POSTBOOT_AUTO_FRESH_LIVE_VERIFIED' artifacts/diagnostics/stage15-live-status.txt
 else
   echo "POSTBOOT_LIVE_DEFERRED_WEEKEND" | tee artifacts/diagnostics/stage15-live-status.txt
 fi

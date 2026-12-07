@@ -82,3 +82,7 @@ UI 47822376111 job 146639900748 SUCCESS: DOZE_ENTERED exempt=false, DOZE_OBSERVE
 
 ## 2026-12-07 — Gate 11 actual reboot scoped PASS; fresh postboot quote gate
 HEAD 866874e5 Build 47831445324 and UI 47831445319 job 146671090459 SUCCESS. Logs ACTUAL_REBOOT_RECEIVER_VERIFIED and REBOOT_MANUAL_REOPEN_SERVICE_VERIFIED; no automatic startup or fresh quote assertion in old method. Replace manual reopen test with stronger independent postboot live gate: boot status, persisted ownership, new service start, heartbeat and LIVE tick after start, nonfuture tick age <=15s; actual reboot prerequisite retained, weekend clock refreshed, failure log retained. No production change. Pending CI. Automatic startup, OS process death and long Doze remain open.
+
+
+## 2026-12-07 — Gate 11 postboot fresh LIVE PASS; automatic restoration
+HEAD be47ef5d Build 47842817253 and UI 47842817191 SUCCESS; actual log POSTBOOT_FRESH_LIVE_VERIFIED. Manual reopen recovery passed. Receiver previously intentionally never started FGS; manifest uses specialUse, target SDK 35. Implement preference-gated boot/package replacement restore with explicit rejection status and maintenance scheduling retained. Host gate before activity/instrumentation verifies actual boot receipt timestamp, new service start/heartbeat, LIVE tick <=15s and service record. Pending CI; disabled preference negative case and physical OEM restrictions remain open. No trading changes.
