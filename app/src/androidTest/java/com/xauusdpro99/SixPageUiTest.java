@@ -1193,11 +1193,7 @@ public final class SixPageUiTest {
                     + "; expected text contains=" + anchor);
             }
             if (page.equals("SIGNAL CENTER")) auditRenderedScores(device);
-            if (exerciseControls && page.equals("NEWS")) {
-                click(device, "REFRESH ECONOMIC CALENDAR");
-                if (orientation.equals("landscape")) auditDialog(device, "ATUR SUMBER KALENDER EKONOMI", "Sumber kalender ekonomi", "BATAL");
-            }
-            else if (exerciseControls && page.equals("NOTIFICATIONS")) {
+            if (exerciseControls && page.equals("NOTIFICATIONS")) {
                 // Exercise both states, then leave voice enabled for acceptance screenshots.
                 if (!device.hasObject(By.text("SUARA: AKTIF")))
                     click(device, "SUARA: NONAKTIF");
@@ -1214,6 +1210,12 @@ public final class SixPageUiTest {
                 device.takeScreenshot(screenshot));
             if (page.equals("SIGNAL CENTER")) {
                 auditRiskEvidence(device, debug, orientation);
+            }
+            // Capture the resting News page before deliberately triggering manual
+            // feedback. Keep the manual refresh and configuration dialog checks.
+            if (exerciseControls && page.equals("NEWS")) {
+                click(device, "REFRESH ECONOMIC CALENDAR");
+                if (orientation.equals("landscape")) auditDialog(device, "ATUR SUMBER KALENDER EKONOMI", "Sumber kalender ekonomi", "BATAL");
             }
 
         }
