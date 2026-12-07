@@ -48,6 +48,22 @@ for interval,(seconds,target) in intervals.items():
         oldest=min(latest)
         item["oldest"]=iso(oldest)
         item["newest"]=iso(max(latest))
+        # Positive control: a narrow known historical window distinguishes ignored
+        # range parameters from a genuine provider retention boundary.
+        ordered=sorted(latest)
+        if len(ordered)>=12:
+            lo,hi=ordered[1],ordered[10]
+            expected={t for t in latest if lo<=t<=hi}
+            try:
+                control=fetch(interval,seconds,**{"from":iso(lo),"to":iso(hi)})
+                inside={t for t in control if lo<=t<=hi}
+                item["range_control"]={"from":iso(lo),"to":iso(hi),"expected":len(expected),
+                    "returned":len(control),"in_range":len(inside),"outside":len(control)-len(inside),
+                    "missing_known":len(expected-inside),
+                    "changed_ohlc":sum(control[t]!=latest[t] for t in inside & expected),
+                    "range_honored":bool(control) and set(control)==expected}
+            except Exception as e:
+                item["range_control"]={"error":str(e),"range_honored":False}
         merged=dict(latest)
         end=oldest-dt.timedelta(seconds=1)
         for page in range(3):
@@ -61,6 +77,8 @@ for interval,(seconds,target) in intervals.items():
             end=min(accepted)-dt.timedelta(seconds=1)
         item["unique_closed"]=len(merged)
         item["depth_met"]=len(merged)>=target
+        item["older_unique"]=len(set(merged)-set(latest))
+        item["pagination_verified"]=bool(item.get("range_control",{}).get("range_honored")) and item["older_unique"]>0
         if interval=="1d":
             item["weekday_counts"]=dict(Counter(t.strftime("%A") for t in merged))
             weeks={}

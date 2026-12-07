@@ -900,3 +900,6 @@ HEAD 7950068b: Build 47711179999 SUCCESS; UI 47711179973 SUCCESS, job 1462769599
 
 ### Native OHLC envelope interval integrity — pending CI
 Audit found Python depth probe validates symbol and interval, while Android BiquoteOhlcClient validated symbol only and labeled all bars with requested timeframe. Extract response parser and require exact native interval before parsing any bars. Unit regression checks valid, wrong and missing interval envelopes (test-only empty bars). This protects historical capacity integrity; does not increase depth or authorize external data. CI pending.
+
+### BiQuote range positive control — pending CI
+HEAD b2334bd2 Build 47715647660 SUCCESS, UI 47715647549 SUCCESS job 146291147324, LIVE_GATES_VERIFIED; historical 2111/3600 deficit 1489. Prior older range probes returned zero, which alone cannot distinguish unsupported parameters from retention. Extend existing diagnostic script with known-window positive control using existing from/to parameters, exact returned timestamps, out-of-range and missing counts, OHLC revisions, and separate older-unique and pagination-verified fields. No production ingestion or new parameter assumptions. Dedicated depth workflow triggered by script change; standard CI may also run. Pending evidence.
