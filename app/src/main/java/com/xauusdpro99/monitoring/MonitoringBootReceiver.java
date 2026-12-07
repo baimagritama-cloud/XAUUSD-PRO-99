@@ -15,6 +15,9 @@ public final class MonitoringBootReceiver extends BroadcastReceiver {
     .getBoolean("background_monitor_enabled",false);
   runtime.edit().putString("boot_status","DEVICE RESTARTED — "+(enabled?"restore requested":"monitoring disabled"))
     .putLong("boot_received_at",System.currentTimeMillis()).commit();
+  if(!enabled){
+   runtime.edit().putBoolean("service_running",false).apply();
+  }
   if(enabled){
    try{
     MarketMonitoringService.start(context);

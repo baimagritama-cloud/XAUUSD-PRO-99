@@ -401,6 +401,19 @@ public final class SixPageUiTest {
     }
 
     @Test
+    public void disableMonitoringBeforeReboot() throws Exception {
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences settings=context.getSharedPreferences("monitoring_settings",Context.MODE_PRIVATE);
+        android.content.SharedPreferences runtime=context.getSharedPreferences("monitoring_runtime",Context.MODE_PRIVATE);
+        assertTrue(settings.edit().putBoolean("background_monitor_enabled",false).commit());
+        MarketMonitoringService.stop(context);
+        long deadline=android.os.SystemClock.elapsedRealtime()+15000;
+        while(runtime.getBoolean("service_running",false)&&android.os.SystemClock.elapsedRealtime()<deadline)Thread.sleep(250);
+        assertTrue("Service did not stop",!runtime.getBoolean("service_running",false));
+        device().pressHome();
+    }
+
+    @Test
     public void postRebootFreshLiveRecovery() throws Exception {
         UiDevice device=device();
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();

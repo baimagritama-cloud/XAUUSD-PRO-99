@@ -576,3 +576,39 @@ PY
 else
   echo "POSTBOOT_LIVE_DEFERRED_WEEKEND" | tee artifacts/diagnostics/stage15-live-status.txt
 fi
+
+# Independent negative boot gate: user explicitly disabled monitoring.
+run_orchestrated stage16-disable-before-boot disableMonitoringBeforeReboot
+adb exec-out run-as com.xauusdpro99 cat shared_prefs/monitoring_settings.xml > artifacts/diagnostics/stage16-settings-before.xml
+adb exec-out run-as com.xauusdpro99 cat /proc/sys/kernel/random/boot_id > artifacts/diagnostics/stage16-boot-before.txt
+timeout 30 adb reboot
+timeout 180 adb wait-for-device
+wait_for_stable_framework stage16-disabled-postboot
+adb exec-out run-as com.xauusdpro99 cat /proc/sys/kernel/random/boot_id > artifacts/diagnostics/stage16-boot-after.txt
+test -s artifacts/diagnostics/stage16-boot-after.txt
+! cmp -s artifacts/diagnostics/stage16-boot-before.txt artifacts/diagnostics/stage16-boot-after.txt || exit 1
+for attempt in $(seq 1 30); do
+  adb exec-out run-as com.xauusdpro99 cat shared_prefs/monitoring_runtime.xml > artifacts/diagnostics/stage16-runtime.xml || true
+  if grep -F 'DEVICE RESTARTED — monitoring disabled' artifacts/diagnostics/stage16-runtime.xml; then break; fi
+  sleep 2
+done
+grep -F 'DEVICE RESTARTED — monitoring disabled' artifacts/diagnostics/stage16-runtime.xml
+for sample in $(seq 1 6); do
+  adb exec-out run-as com.xauusdpro99 cat shared_prefs/monitoring_runtime.xml > "artifacts/diagnostics/stage16-runtime-$sample.xml"
+  adb exec-out run-as com.xauusdpro99 cat shared_prefs/monitoring_settings.xml > "artifacts/diagnostics/stage16-settings-$sample.xml"
+  adb shell dumpsys activity services com.xauusdpro99 > "artifacts/diagnostics/stage16-services-$sample.txt"
+  python3 - "$sample" <<'PY'
+import sys, xml.etree.ElementTree as ET
+n=sys.argv[1]
+def prefs(name):
+    return {e.attrib["name"]:e.attrib.get("value",e.text) for e in ET.parse(f"artifacts/diagnostics/stage16-{name}-{n}.xml").getroot()}
+p=prefs("runtime")
+assert prefs("settings").get("background_monitor_enabled")=="false"
+assert p.get("service_running")=="false"
+assert p.get("boot_status")=="DEVICE RESTARTED — monitoring disabled"
+assert int(p.get("service_started_at",0)) < int(p["boot_received_at"])
+assert "ServiceRecord" not in open(f"artifacts/diagnostics/stage16-services-{n}.txt").read() or "MarketMonitoringService" not in open(f"artifacts/diagnostics/stage16-services-{n}.txt").read()
+PY
+  sleep 5
+done
+echo "POSTBOOT_DISABLED_MONITORING_VERIFIED" | tee artifacts/diagnostics/stage16-disabled-status.txt

@@ -946,3 +946,7 @@ HEAD 866874e5 Build 47831445324 and UI 47831445319 job 146671090459 SUCCESS. Log
 
 ## 2026-12-07 — Gate 11 postboot fresh LIVE PASS; automatic restoration
 HEAD be47ef5d Build 47842817253 and UI 47842817191 SUCCESS; actual log POSTBOOT_FRESH_LIVE_VERIFIED. Manual reopen recovery passed. Receiver previously intentionally never started FGS; manifest uses specialUse, target SDK 35. Implement preference-gated boot/package replacement restore with explicit rejection status and maintenance scheduling retained. Host gate before activity/instrumentation verifies actual boot receipt timestamp, new service start/heartbeat, LIVE tick <=15s and service record. Pending CI; disabled preference negative case and physical OEM restrictions remain open. No trading changes.
+
+
+## 2026-12-07 — Gate 11 automatic reboot PASS; disabled preference negative gate
+HEAD 4bc2d0e1 Build 47853677341 and UI 47853677303 job 146748774447 SUCCESS. Actual log POSTBOOT_AUTO_FRESH_LIVE_VERIFIED 1796659314139 1796659314526 1796659314666 1796659322851 (boot/start/heartbeat/tick). New independent negative test disables monitoring and stops service, actual second reboot with changed kernel ID, six samples of persisted disabled preference, no new service start or service record before opening activity. Receiver explicitly clears stale service_running when disabled. Pending CI. No trading changes. Physical OEM restrictions, process death and long Doze remain open.
