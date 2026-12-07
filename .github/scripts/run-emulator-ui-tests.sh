@@ -577,6 +577,49 @@ else
   echo "POSTBOOT_LIVE_DEFERRED_WEEKEND" | tee artifacts/diagnostics/stage15-live-status.txt
 fi
 
+# Independent abrupt process-death gate, after automatic live recovery.
+# Do not force-stop: that is an explicit user stop and blocks sticky restart.
+read -r death_day death_hour <<< "$(date -u '+%u %H')"
+if ! weekend_deferred "$death_day" "$death_hour"; then
+  old_pid=$(adb shell pidof com.xauusdpro99 | tr -d '\r')
+  [[ "$old_pid" =~ ^[0-9]+$ ]]
+  adb exec-out run-as com.xauusdpro99 cat shared_prefs/monitoring_runtime.xml > artifacts/diagnostics/stage17-before.xml
+  adb shell dumpsys activity services com.xauusdpro99 > artifacts/diagnostics/stage17-before-services.txt
+  grep -E 'ServiceRecord.*MarketMonitoringService' artifacts/diagnostics/stage17-before-services.txt
+  kill_at=$(adb shell date +%s | tr -d '\r')
+  echo "$old_pid $kill_at" > artifacts/diagnostics/stage17-kill.txt
+  adb shell run-as com.xauusdpro99 kill -9 "$old_pid"
+  for attempt in $(seq 1 90); do
+    new_pid=$(adb shell pidof com.xauusdpro99 | tr -d '\r' || true)
+    if [[ "$new_pid" =~ ^[0-9]+$ ]] && [[ "$new_pid" != "$old_pid" ]]; then
+      adb exec-out run-as com.xauusdpro99 cat shared_prefs/monitoring_runtime.xml > artifacts/diagnostics/stage17-after.xml || true
+      adb shell dumpsys activity services com.xauusdpro99 > artifacts/diagnostics/stage17-after-services.txt
+      now=$(adb shell date +%s | tr -d '\r')
+      if python3 - "$kill_at" "$now" "$old_pid" "$new_pid" <<'PY'
+import sys, re, xml.etree.ElementTree as ET
+def prefs(name):
+    return {e.attrib["name"]:e.attrib.get("value",e.text) for e in ET.parse("artifacts/diagnostics/stage17-"+name+".xml").getroot()}
+before, after = prefs("before"), prefs("after")
+kill_at, now = int(sys.argv[1])*1000, int(sys.argv[2])*1000+999
+start, heartbeat, tick = (int(after.get(k,0)) for k in ("service_started_at","service_heartbeat_at","last_tick_at"))
+assert start > int(before["service_started_at"]) and kill_at <= start <= heartbeat <= now
+assert start <= tick <= now and now-tick <= 15000
+assert after.get("service_running")=="true" and after.get("connection_status")=="LIVE"
+assert re.search(r"ServiceRecord.*MarketMonitoringService",open("artifacts/diagnostics/stage17-after-services.txt").read())
+print("PROCESS_DEATH_FRESH_LIVE_VERIFIED",sys.argv[3],sys.argv[4],start,heartbeat,tick)
+PY
+      then
+        echo "PROCESS_DEATH_FRESH_LIVE_VERIFIED" | tee artifacts/diagnostics/stage17-status.txt
+        break
+      fi
+    fi
+    sleep 2
+  done
+  grep -Fx 'PROCESS_DEATH_FRESH_LIVE_VERIFIED' artifacts/diagnostics/stage17-status.txt
+else
+  echo "PROCESS_DEATH_DEFERRED_WEEKEND" | tee artifacts/diagnostics/stage17-status.txt
+fi
+
 # Independent negative boot gate: user explicitly disabled monitoring.
 run_orchestrated stage16-disable-before-boot disableMonitoringBeforeReboot
 adb shell dumpsys activity services com.xauusdpro99 > artifacts/diagnostics/stage16-services-before.txt

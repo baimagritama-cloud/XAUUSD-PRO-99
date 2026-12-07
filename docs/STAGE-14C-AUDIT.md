@@ -958,3 +958,7 @@ UI 47871384571 job 146811486940 step 10 failed at disableMonitoringBeforeReboot:
 
 ## 2026-12-08 — Gate 11 instrumentation compile repair
 UI 47889925273 job 146877092342 step 6 failed compileDebugAndroidTestJavaWithJavac, SixPageUiTest.java:413 cannot find symbol assertNotNull(ActivityManager). Source confirms only assertTrue static import; add explicit assertNotNull import, inspect unqualified assertion calls. No runtime test reached, prior disabled-reboot hypothesis remains unconfirmed. Preserve all service and host assertions, no production changes. Pending CI.
+
+
+## 2026-12-08 — Gate 11 disabled reboot PASS; abrupt process death gate
+HEAD c34e13f1 Build 47893569627 and UI 47893569628 job 146889987607 SUCCESS. Logs POSTBOOT_AUTO_FRESH_LIVE_VERIFIED 1796671008424 1796671008948 1796671009086 1796671026159 and POSTBOOT_DISABLED_MONITORING_VERIFIED. Prior stale flag hypothesis not directly confirmed by available log. Service source returns START_STICKY; add host-side SIGKILL of own debug app PID after automatic live recovery and before disabled reboot, no force-stop or activity/instrumentation launch, require changed PID, newer service start, heartbeat, fresh actual LIVE tick <=15s and Android service record. Simulated abrupt process death, not spontaneous LMK. Weekend deferral explicit. Pending CI; long Doze and physical device remain open. No production or trading changes.
