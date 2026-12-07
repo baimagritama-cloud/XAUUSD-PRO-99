@@ -70,3 +70,7 @@ Free only, no VPS/Twelve Data, no fabricated market data, preserve SignalR, Back
 
 ## 2026-12-07 — Gate 11 forced deep Doze recovery
 Baseline 5c4df792: Build 47803518670 and UI 47803518494 SUCCESS. Existing background test only presses Home; no actual idle transition. Add independent live-window instrumentation using Android deviceidle force-idle and PowerManager.isDeviceIdleMode, 30s observation, finally unforce/battery reset, fresh heartbeat and actual LIVE tick after exit. Record service identity before/after; restart is not forbidden by this recovery test. No production edits, no mock feed, no exemption change. Pending CI; long-duration physical Doze, reboot and spontaneous process death remain open. News visual gate evidence artifact 16053893567 previously reviewed for three News layouts; full control inventory remains open.
+
+
+## 2026-12-07 — Gate 11 Doze baseline failure repair
+UI 47811223685 job 146601808244 step 10 failed at forcedDozeMonitoringRecovery line 419: Fresh live baseline unavailable; no Doze transition reached. Source audit: prior monitoringButtonTransfersLiveOwnership ends with background_monitor_enabled=false; Doze test did not establish persisted ownership before launch, unlike passing actualNetworkLossAndRecovery. Explicitly commit true before launch, assert ownership at baseline, log initial ownership and all baseline fields, retain logcat on failure. This is a test setup defect supported by source; runtime causal confirmation pending CI. No timeout increase, no assertion removal, no production changes. Pending CI.

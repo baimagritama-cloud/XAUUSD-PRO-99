@@ -404,6 +404,9 @@ public final class SixPageUiTest {
     public void forcedDozeMonitoringRecovery() throws Exception {
         UiDevice device=device();
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences settings=context.getSharedPreferences("monitoring_settings",Context.MODE_PRIVATE);
+        android.util.Log.i("DozeAudit","DOZE_INITIAL_OWNERSHIP enabled="+settings.getBoolean("background_monitor_enabled",false));
+        assertTrue("Cannot persist monitoring ownership",settings.edit().putBoolean("background_monitor_enabled",true).commit());
         launchApp(device,false);
         MarketMonitoringService.start(context);
         android.content.SharedPreferences runtime=context.getSharedPreferences("monitoring_runtime",Context.MODE_PRIVATE);
@@ -416,7 +419,8 @@ public final class SixPageUiTest {
             (!runtime.getBoolean("service_running",false)||runtime.getLong("service_heartbeat_at",0)<baseline||
              !"LIVE".equals(runtime.getString("connection_status",""))||
              Long.parseLong(runtime.getString("last_tick_at","0"))<baseline)) Thread.sleep(500);
-        assertTrue("Fresh live baseline unavailable",runtime.getBoolean("service_running",false)&&
+        android.util.Log.i("DozeAudit","DOZE_BASELINE enabled="+settings.getBoolean("background_monitor_enabled",false)+" running="+runtime.getBoolean("service_running",false)+" heartbeat="+runtime.getLong("service_heartbeat_at",0)+" tick="+runtime.getString("last_tick_at","0")+" connection="+runtime.getString("connection_status","")+" baseline="+baseline);
+        assertTrue("Fresh live baseline unavailable",settings.getBoolean("background_monitor_enabled",false)&&runtime.getBoolean("service_running",false)&&
             runtime.getLong("service_heartbeat_at",0)>=baseline&&"LIVE".equals(runtime.getString("connection_status",""))&&
             Long.parseLong(runtime.getString("last_tick_at","0"))>=baseline&&
             System.currentTimeMillis()-Long.parseLong(runtime.getString("last_tick_at","0"))<=15000L);

@@ -505,7 +505,11 @@ grep -F 'MONITORING_BUTTON_LIVE_HANDOFF_VERIFIED_TWO_CYCLES' artifacts/diagnosti
 wait_for_stable_framework stage14-doze
 adb logcat -c
 start_live_evidence_capture stage14-doze
-run_orchestrated stage14-doze forcedDozeMonitoringRecovery
+if ! run_orchestrated stage14-doze forcedDozeMonitoringRecovery; then
+  adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage14-doze-logcat.txt || true
+  grep -F 'DozeAudit' artifacts/diagnostics/stage14-doze-logcat.txt || true
+  exit 1
+fi
 stop_live_evidence_capture
 adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage14-doze-logcat.txt
 grep -F 'DOZE_ENTERED' artifacts/diagnostics/stage14-doze-logcat.txt
