@@ -903,3 +903,6 @@ Audit found Python depth probe validates symbol and interval, while Android Biqu
 
 ### BiQuote range positive control — pending CI
 HEAD b2334bd2 Build 47715647660 SUCCESS, UI 47715647549 SUCCESS job 146291147324, LIVE_GATES_VERIFIED; historical 2111/3600 deficit 1489. Prior older range probes returned zero, which alone cannot distinguish unsupported parameters from retention. Extend existing diagnostic script with known-window positive control using existing from/to parameters, exact returned timestamps, out-of-range and missing counts, OHLC revisions, and separate older-unique and pagination-verified fields. No production ingestion or new parameter assumptions. Dedicated depth workflow triggered by script change; standard CI may also run. Pending evidence.
+
+### Rolling native window retention — pending CI
+Depth audit 47723455544 SUCCESS artifact 16018730778: all seven known-range controls 10/10 exact, no changed OHLC, zero older unique for every interval. Build 47723455566 SUCCESS; UI 47723455510 in progress at inspection. Add isolated SQLite regression with overlapping rolling fixture windows, reopen each time, assert exact unique timestamp coverage M1 900, H4 900, D1 1800 and 300 chart snapshot STALE. Fixture only, no production data or capacity claim. No production code change. CI pending.

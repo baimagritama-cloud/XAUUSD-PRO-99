@@ -270,6 +270,8 @@ grep -E "NewsVoiceTest|VoiceEngine.*(Bell requested|TTS requested)" artifacts/di
 wait_for_stable_framework stage4
 start_live_evidence_capture stage4
 run_orchestrated stage4 restoresClosedHistoryWithoutLiveFeed com.xauusdpro99.data.candle.CandleStoreRecoveryTest
+wait_for_stable_framework stage4-rolling
+run_orchestrated stage4-rolling rollingNativeWindowsAccumulateAcrossReopen com.xauusdpro99.data.candle.CandleStoreRecoveryTest
 wait_for_stable_framework stage6-5-signal-distribution
 run_orchestrated stage6-5-signal-distribution aggregatesDistributionsAndDstSessions com.xauusdpro99.data.signal.SignalDecisionStoreTest
 wait_for_stable_framework stage6-6-signal-daily-statistics

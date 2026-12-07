@@ -50,4 +50,35 @@ public class CandleStoreRecoveryTest {
             }
         } finally { context.deleteDatabase(name); }
     }
+    @Test public void rollingNativeWindowsAccumulateAcrossReopen() {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String name = "ohlc_rolling_windows_test.db";
+        context.deleteDatabase(name);
+        long now = 1800000000000L;
+        try {
+            for (CandleTimeframe tf : new CandleTimeframe[]{CandleTimeframe.M1,CandleTimeframe.H4,CandleTimeframe.D1}) {
+                int window = tf==CandleTimeframe.D1 ? 500 : 300;
+                int total = tf==CandleTimeframe.D1 ? 1800 : 900;
+                long step = tf.durationMs;
+                long start = now - now%step - (total+1L)*step;
+                for(int offset=0; offset<total; offset+=window/2) {
+                    List<Candle> page=new ArrayList<>();
+                    for(int i=offset;i<Math.min(total,offset+window);i++)
+                        page.add(new Candle("XAUUSD",tf,start+i*step,2000,2010,1990,2001,1,2,false,"BiQuote OHLC REST",now));
+                    try(CandleStore store=new CandleStore(context,name)) {
+                        store.saveNative(tf,page,now);
+                    }
+                }
+                try(CandleStore reopened=new CandleStore(context,name)) {
+                    List<Candle> history=reopened.loadNative(tf,10000,now);
+                    assertEquals(tf.name(),total,history.size());
+                    for(int i=0;i<total;i++)assertEquals(start+i*step,history.get(i).openTimeMs);
+                    CandleEngine engine=new CandleEngine(tf);
+                    engine.restoreNativeHistory(history,now);
+                    assertEquals(300,engine.snapshot(now).closed.size());
+                    assertEquals(CandleEngine.SourceStatus.STALE,engine.snapshot(now).sourceStatus);
+                }
+            }
+        } finally { context.deleteDatabase(name); }
+    }
 }
