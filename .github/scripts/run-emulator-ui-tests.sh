@@ -149,7 +149,7 @@ run_orchestrated() {
   local test_class="${3:-com.xauusdpro99.SixPageUiTest}"
   local output="artifacts/diagnostics/${stage}-instrumentation.txt"
   echo "BEGIN instrumentation $stage: $test_class#$method"
-  timeout 600 adb shell 'CLASSPATH=$(pm path androidx.test.services | cut -d: -f2) app_process / androidx.test.services.shellexecutor.ShellMain am instrument -w -r -e class '"$test_class#$method"' -e targetInstrumentation com.xauusdpro99.test/androidx.test.runner.AndroidJUnitRunner androidx.test.orchestrator/androidx.test.orchestrator.AndroidTestOrchestrator' > "$output" 2>&1 || result=$?
+  timeout "${instrumentation_timeout:-600}" adb shell 'CLASSPATH=$(pm path androidx.test.services | cut -d: -f2) app_process / androidx.test.services.shellexecutor.ShellMain am instrument -w -r -e class '"$test_class#$method"' -e targetInstrumentation com.xauusdpro99.test/androidx.test.runner.AndroidJUnitRunner androidx.test.orchestrator/androidx.test.orchestrator.AndroidTestOrchestrator' > "$output" 2>&1 || result=$?
   cat "$output"
   [[ "$result" -eq 0 ]] || return "$result"
   if grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|shortMsg=|INSTRUMENTATION_STATUS_CODE: -[12]' "$output"; then
@@ -505,7 +505,7 @@ grep -F 'MONITORING_BUTTON_LIVE_HANDOFF_VERIFIED_TWO_CYCLES' artifacts/diagnosti
 wait_for_stable_framework stage14-doze
 adb logcat -c
 start_live_evidence_capture stage14-doze
-if ! run_orchestrated stage14-doze forcedDozeMonitoringRecovery; then
+if ! instrumentation_timeout=900 run_orchestrated stage14-doze forcedDozeMonitoringRecovery; then
   adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage14-doze-logcat.txt || true
   grep -F 'DozeAudit' artifacts/diagnostics/stage14-doze-logcat.txt || true
   exit 1
@@ -513,6 +513,7 @@ fi
 stop_live_evidence_capture
 adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage14-doze-logcat.txt
 grep -F 'DOZE_ENTERED' artifacts/diagnostics/stage14-doze-logcat.txt
+grep -F 'DOZE_LONG_SAMPLE 10 ' artifacts/diagnostics/stage14-doze-logcat.txt
 grep -F 'DOZE_OBSERVED' artifacts/diagnostics/stage14-doze-logcat.txt
 grep -F 'DOZE_RECOVERY_VERIFIED' artifacts/diagnostics/stage14-doze-logcat.txt
   echo "LIVE_GATES_VERIFIED" | tee artifacts/diagnostics/live-gates-status.txt

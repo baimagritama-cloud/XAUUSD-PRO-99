@@ -493,8 +493,13 @@ public final class SixPageUiTest {
             while(!power.isDeviceIdleMode()&&android.os.SystemClock.elapsedRealtime()<deadline) Thread.sleep(250);
             assertTrue("Android did not enter deep Doze",power.isDeviceIdleMode());
             android.util.Log.i("DozeAudit","DOZE_ENTERED start="+started+" exempt="+power.isIgnoringBatteryOptimizations(context.getPackageName()));
-            Thread.sleep(30000L);
-            assertTrue("Deep Doze ended before observation",power.isDeviceIdleMode());
+            long idleStart=android.os.SystemClock.elapsedRealtime();
+            for(int sample=1;sample<=10;sample++){
+                Thread.sleep(30000L);
+                assertTrue("Deep Doze ended at sample "+sample,power.isDeviceIdleMode());
+                android.util.Log.i("DozeAudit","DOZE_LONG_SAMPLE "+sample+" elapsed="+(android.os.SystemClock.elapsedRealtime()-idleStart)+" heartbeat="+runtime.getLong("service_heartbeat_at",0)+" connection="+runtime.getString("connection_status",""));
+            }
+            assertTrue("Idle duration below five minutes",android.os.SystemClock.elapsedRealtime()-idleStart>=300000L);
             android.util.Log.i("DozeAudit","DOZE_OBSERVED heartbeat="+runtime.getLong("service_heartbeat_at",0)+" connection="+runtime.getString("connection_status",""));
         } finally {
             try {device.executeShellCommand("dumpsys deviceidle unforce");}
