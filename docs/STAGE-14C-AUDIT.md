@@ -906,3 +906,8 @@ HEAD b2334bd2 Build 47715647660 SUCCESS, UI 47715647549 SUCCESS job 146291147324
 
 ### Rolling native window retention — pending CI
 Depth audit 47723455544 SUCCESS artifact 16018730778: all seven known-range controls 10/10 exact, no changed OHLC, zero older unique for every interval. Build 47723455566 SUCCESS; UI 47723455510 in progress at inspection. Add isolated SQLite regression with overlapping rolling fixture windows, reopen each time, assert exact unique timestamp coverage M1 900, H4 900, D1 1800 and 300 chart snapshot STALE. Fixture only, no production data or capacity claim. No production code change. CI pending.
+
+
+## 2026-12-07 WIB — Notification settings scroll timeout repair
+- HEAD 7e7fe9c009beecde62a2b8575d2eb1cb1bb54331: Build 47725383631 job 146322358687 SUCCESS; UI 47725383614 job 146322358749 FAILURE at orchestrated tests, diagnostic artifact 16020322575. Prior log review located timeout in landscapeNotificationSettingsAudit; rolling SQLite test not reached.
+- Source confirms findSettingsControl searches up to 20 gestures per direction without checking scroll boundary. Replace raw swipe with UiObject2.scroll directional return value, check target after each gesture including final boundary, then reverse if necessary. Preserve attempt caps, container selection, failure diagnostics and all assertions. Test-only change; no production logic or timeout changes. CI pending; no gate closed.

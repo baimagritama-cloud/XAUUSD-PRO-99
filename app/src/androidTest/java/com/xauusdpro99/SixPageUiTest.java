@@ -1985,14 +1985,16 @@ public final class SixPageUiTest {
                     continue;
                 }
                 android.graphics.Rect bounds=scroll.getVisibleBounds();
-                int x=bounds.centerX(), top=bounds.top+bounds.height()/5, bottom=bounds.bottom-bounds.height()/5;
-                assertTrue("Settings viewport too small: "+bounds,bottom>top);
-                boolean sent=device.swipe(x,direction==0?bottom:top,x,direction==0?top:bottom,35);
-                android.util.Log.i("SettingsUiAudit","Search "+label+" direction="+direction+" attempt="+i+" bounds="+bounds+" gesture="+sent);
+                assertTrue("Settings viewport too small: "+bounds,bounds.height()>10);
+                // UiObject2.scroll reports whether further scrolling is possible,
+                // unlike UiDevice.swipe which only reports gesture injection.
+                boolean more=scroll.scroll(direction==0?androidx.test.uiautomator.Direction.DOWN:androidx.test.uiautomator.Direction.UP,0.65f);
+                android.util.Log.i("SettingsUiAudit","Search "+label+" direction="+direction+" attempt="+i+" bounds="+bounds+" canScrollFurther="+more);
                 device.waitForIdle(1000L);
                 android.os.SystemClock.sleep(200);
                 found=device.findObject(selector);
                 if(found!=null && !found.getVisibleBounds().isEmpty())return found;
+                if(!more)break;
             }
         }
         File output=outputDirectory();

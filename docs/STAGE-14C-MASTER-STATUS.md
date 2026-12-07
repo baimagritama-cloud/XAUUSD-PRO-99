@@ -46,3 +46,8 @@ Free only, no VPS/Twelve Data, no fabricated market data, preserve SignalR, Back
 
 ## 2026-12-05 WIB — 6.5 blocked by voice regression
 - Run 47510629063 job 145644828565 failed stage3 Manual test did not bypass quiet hours, after accepted count assertion passed. Stage6.5 not reached. VoiceEngine previously incremented volatile acceptedPassCount before first-pass SharedPreferences history update, permitting observer to read stale history. Repair orders history update before volatile count publication. This is a concrete race and likely failure cause; rerun needed to confirm. Quiet policy, manual bypass, repeat timing and all assertions unchanged. Artifact 15928954344 metadata only. CI pending; no claim of speaker output or disk durability.
+
+
+## 2026-12-07 WIB — Notification settings scroll timeout repair
+- HEAD 7e7fe9c009beecde62a2b8575d2eb1cb1bb54331: Build 47725383631 job 146322358687 SUCCESS; UI 47725383614 job 146322358749 FAILURE at orchestrated tests, diagnostic artifact 16020322575. Prior log review located timeout in landscapeNotificationSettingsAudit; rolling SQLite test not reached.
+- Source confirms findSettingsControl searches up to 20 gestures per direction without checking scroll boundary. Replace raw swipe with UiObject2.scroll directional return value, check target after each gesture including final boundary, then reverse if necessary. Preserve attempt caps, container selection, failure diagnostics and all assertions. Test-only change; no production logic or timeout changes. CI pending; no gate closed.
