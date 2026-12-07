@@ -467,7 +467,7 @@ fi
 echo "WEEKEND UTC DECIMAL REGRESSION PASSED"
 echo "LIVE_GATE_CLOCK UTC day=$utc_day hour=$utc_hour"
 if weekend_deferred "$utc_day" "$utc_hour"; then
-  printf '%s\n' 'LIVE_GATES_DEFERRED_WEEKEND: stages 8,9,11,12,13 not executed; live acceptance remains open' | tee artifacts/diagnostics/live-gates-status.txt
+  printf '%s\n' 'LIVE_GATES_DEFERRED_WEEKEND: stages 8,9,11,12,13,14 not executed; live acceptance remains open' | tee artifacts/diagnostics/live-gates-status.txt
   echo "INDEPENDENT INSTRUMENTATION PASSED; LIVE GATES DEFERRED, NOT VERIFIED."
 else
 wait_for_stable_framework stage8-network
@@ -502,6 +502,15 @@ run_orchestrated stage13-ui-handoff monitoringButtonTransfersLiveOwnership
 stop_live_evidence_capture
 adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage13-ui-handoff-logcat.txt
 grep -F 'MONITORING_BUTTON_LIVE_HANDOFF_VERIFIED_TWO_CYCLES' artifacts/diagnostics/stage13-ui-handoff-logcat.txt
+wait_for_stable_framework stage14-doze
+adb logcat -c
+start_live_evidence_capture stage14-doze
+run_orchestrated stage14-doze forcedDozeMonitoringRecovery
+stop_live_evidence_capture
+adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage14-doze-logcat.txt
+grep -F 'DOZE_ENTERED' artifacts/diagnostics/stage14-doze-logcat.txt
+grep -F 'DOZE_OBSERVED' artifacts/diagnostics/stage14-doze-logcat.txt
+grep -F 'DOZE_RECOVERY_VERIFIED' artifacts/diagnostics/stage14-doze-logcat.txt
   echo "LIVE_GATES_VERIFIED" | tee artifacts/diagnostics/live-gates-status.txt
   echo "ALL INSTRUMENTATION STAGES PASSED; history capacity acceptance is reported separately."
 fi

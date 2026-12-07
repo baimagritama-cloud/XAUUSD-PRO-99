@@ -401,6 +401,58 @@ public final class SixPageUiTest {
     }
 
     @Test
+    public void forcedDozeMonitoringRecovery() throws Exception {
+        UiDevice device=device();
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        launchApp(device,false);
+        MarketMonitoringService.start(context);
+        android.content.SharedPreferences runtime=context.getSharedPreferences("monitoring_runtime",Context.MODE_PRIVATE);
+        android.os.PowerManager power=(android.os.PowerManager)context.getSystemService(Context.POWER_SERVICE);
+        assertTrue("PowerManager unavailable",power!=null);
+        device.pressHome();
+        long baseline=System.currentTimeMillis();
+        long deadline=android.os.SystemClock.elapsedRealtime()+120000L;
+        while(android.os.SystemClock.elapsedRealtime()<deadline &&
+            (!runtime.getBoolean("service_running",false)||runtime.getLong("service_heartbeat_at",0)<baseline||
+             !"LIVE".equals(runtime.getString("connection_status",""))||
+             Long.parseLong(runtime.getString("last_tick_at","0"))<baseline)) Thread.sleep(500);
+        assertTrue("Fresh live baseline unavailable",runtime.getBoolean("service_running",false)&&
+            runtime.getLong("service_heartbeat_at",0)>=baseline&&"LIVE".equals(runtime.getString("connection_status",""))&&
+            Long.parseLong(runtime.getString("last_tick_at","0"))>=baseline&&
+            System.currentTimeMillis()-Long.parseLong(runtime.getString("last_tick_at","0"))<=15000L);
+        long started=runtime.getLong("service_started_at",0);
+        assertTrue("Service identity missing",started>0);
+        assertTrue("Unexpected initial idle state",!power.isDeviceIdleMode());
+        try {
+            device.executeShellCommand("dumpsys battery unplug");
+            String forced=device.executeShellCommand("dumpsys deviceidle force-idle");
+            android.util.Log.i("DozeAudit","Force result: "+forced);
+            deadline=android.os.SystemClock.elapsedRealtime()+15000L;
+            while(!power.isDeviceIdleMode()&&android.os.SystemClock.elapsedRealtime()<deadline) Thread.sleep(250);
+            assertTrue("Android did not enter deep Doze",power.isDeviceIdleMode());
+            android.util.Log.i("DozeAudit","DOZE_ENTERED start="+started+" exempt="+power.isIgnoringBatteryOptimizations(context.getPackageName()));
+            Thread.sleep(30000L);
+            assertTrue("Deep Doze ended before observation",power.isDeviceIdleMode());
+            android.util.Log.i("DozeAudit","DOZE_OBSERVED heartbeat="+runtime.getLong("service_heartbeat_at",0)+" connection="+runtime.getString("connection_status",""));
+        } finally {
+            try {device.executeShellCommand("dumpsys deviceidle unforce");}
+            finally {device.executeShellCommand("dumpsys battery reset");}
+        }
+        long resumed=System.currentTimeMillis();
+        deadline=android.os.SystemClock.elapsedRealtime()+120000L;
+        while(android.os.SystemClock.elapsedRealtime()<deadline &&
+            (power.isDeviceIdleMode()||!runtime.getBoolean("service_running",false)||
+             runtime.getLong("service_heartbeat_at",0)<resumed||
+             !"LIVE".equals(runtime.getString("connection_status",""))||
+             Long.parseLong(runtime.getString("last_tick_at","0"))<resumed)) Thread.sleep(500);
+        assertTrue("Doze exit not verified",!power.isDeviceIdleMode());
+        assertTrue("No fresh heartbeat after Doze",runtime.getBoolean("service_running",false)&&runtime.getLong("service_heartbeat_at",0)>=resumed);
+        long tick=Long.parseLong(runtime.getString("last_tick_at","0"));
+        assertTrue("No fresh live tick after Doze","LIVE".equals(runtime.getString("connection_status",""))&&tick>=resumed&&System.currentTimeMillis()-tick<=15000L);
+        android.util.Log.i("DozeAudit","DOZE_RECOVERY_VERIFIED startBefore="+started+" startAfter="+runtime.getLong("service_started_at",0)+" tick="+tick);
+    }
+
+    @Test
     public void foregroundDispatchRejectsStaleAndExpiredQuotes() throws Exception {
         // Detached activity, no lifecycle or feed; exercise actual early dispatch guard.
         java.util.concurrent.atomic.AtomicReference<Throwable> failure=new java.util.concurrent.atomic.AtomicReference<>();
