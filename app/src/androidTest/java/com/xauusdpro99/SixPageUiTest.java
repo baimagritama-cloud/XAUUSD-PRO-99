@@ -2163,7 +2163,7 @@ public final class SixPageUiTest {
                 assertTrue("Settings viewport too small: "+bounds,bounds.height()>10);
                 // UiObject2.scroll reports whether further scrolling is possible,
                 // unlike UiDevice.swipe which only reports gesture injection.
-                boolean more=scroll.scroll(direction==0?androidx.test.uiautomator.Direction.DOWN:androidx.test.uiautomator.Direction.UP,0.65f);
+                boolean more=scroll.scroll(direction==0?androidx.test.uiautomator.Direction.DOWN:androidx.test.uiautomator.Direction.UP,0.85f, 5000);
                 android.util.Log.i("SettingsUiAudit","Search "+label+" direction="+direction+" attempt="+i+" bounds="+bounds+" canScrollFurther="+more);
                 device.waitForIdle(1000L);
                 android.os.SystemClock.sleep(200);
