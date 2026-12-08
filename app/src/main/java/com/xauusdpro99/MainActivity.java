@@ -784,18 +784,17 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         List<String> x=voiceEngine==null?new ArrayList<>():voiceEngine.getVoiceNames();
         AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle("Pilih suara perangkat").setNegativeButton("TUTUP",null);
         if(x.isEmpty())builder.setMessage("Daftar suara TTS belum tersedia");
-        else builder.setItems(x.toArray(new String[0]),null);
-        AlertDialog dialog=builder.create();
-        voiceChoicesDialog=dialog;
-        dialog.setOnDismissListener(d->{if(voiceChoicesDialog==dialog)voiceChoicesDialog=null;});
-        dialog.show();
-        if(!x.isEmpty())dialog.getListView().setOnItemClickListener((parent,view,position,id)->{
+        else builder.setSingleChoiceItems(x.toArray(new String[0]),-1,(dialog,position)->{
             android.util.Log.i("VoiceSelectionUi","VOICE_ROW_CLICK position="+position+" label="+x.get(position));
             boolean saved=voiceEngine!=null&&voiceEngine.selectVoice(position);
             android.util.Log.i("VoiceSelectionUi","VOICE_ROW_RESULT saved="+saved);
             if(saved)dialog.dismiss();
             else Toast.makeText(this,"Suara belum berhasil diterapkan. Silakan pilih kembali.",Toast.LENGTH_LONG).show();
         });
+        AlertDialog dialog=builder.create();
+        voiceChoicesDialog=dialog;
+        dialog.setOnDismissListener(d->{if(voiceChoicesDialog==dialog)voiceChoicesDialog=null;});
+        dialog.show();
     }
     private void showAlertTypes(){MarketAlertEngine.Type[] a=MarketAlertEngine.Type.values();String[] names=new String[a.length];boolean[] checked=new boolean[a.length];for(int i=0;i<a.length;i++){names[i]=a[i].name();checked[i]=enabledAlertTypes.contains(names[i]);}
         new AlertDialog.Builder(this).setTitle("Jenis alert aktif").setMultiChoiceItems(names,checked,(d,w,on)->{checked[w]=on;}).setPositiveButton("SIMPAN",(d,w)->{enabledAlertTypes.clear();for(int i=0;i<names.length;i++)if(checked[i])enabledAlertTypes.add(names[i]);saveNotificationSettings();}).setNegativeButton("BATAL",null).show();}
