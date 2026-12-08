@@ -1000,6 +1000,22 @@ public final class SixPageUiTest {
         click(device, "INDICATOR: RSI14");
         assertTrue("Indicator selection did not change", device.wait(Until.hasObject(By.text("INDICATOR: MOM14")), 10000L));
         assertTrue("EMA selection did not change", device.wait(Until.hasObject(By.text("EMA: 10")), 10000L));
+        // Cover every previously untested option and wraparound, preserving
+        // the original final selection for subsequent chart assertions.
+        String[] emaOptions={"10","20","50","100","200","OFF","10"};
+        for(int i=0;i<emaOptions.length-1;i++){
+            click(device,"EMA: "+emaOptions[i]);
+            assertTrue("EMA cycle failed: "+emaOptions[i+1],
+                device.wait(Until.hasObject(By.text("EMA: "+emaOptions[i+1])),10000L));
+        }
+        String[] indicatorOptions={"MOM14","ADX14","ATR14","RSI14","MOM14"};
+        for(int i=0;i<indicatorOptions.length-1;i++){
+            click(device,"INDICATOR: "+indicatorOptions[i]);
+            assertTrue("Indicator cycle failed: "+indicatorOptions[i+1],
+                device.wait(Until.hasObject(By.text("INDICATOR: "+indicatorOptions[i+1])),10000L));
+        }
+        android.util.Log.i("ChartUiTest","CHART_SELECTOR_FULL_CYCLE_VERIFIED");
+
         UiObject2 chart=device.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),10000L);
         assertTrue("Chart missing or too short", chart!=null && chart.getVisibleBounds().height() >= device.getDisplayHeight()/6);
         org.junit.Assert.assertEquals("Default viewport must show up to 300 bars",300,chartState()[2]);
