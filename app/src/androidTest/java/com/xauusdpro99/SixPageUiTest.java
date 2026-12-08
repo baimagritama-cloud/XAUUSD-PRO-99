@@ -2422,14 +2422,18 @@ public final class SixPageUiTest {
                 try{
                     seedLegacyQuietHours(prefs);
                     voice.get().speakAlert("NEWS_ALERT","NEWS",Double.NaN,legacyMarker,"INFO",true);
-                    long legacyDeadline=android.os.SystemClock.elapsedRealtime()+60000L;
-                    while(voice.get().getAcceptedPassCount()<7&&android.os.SystemClock.elapsedRealtime()<legacyDeadline)Thread.sleep(200);
-                    org.junit.Assert.assertEquals("Both eligible alerts must complete two TTS requests",7,voice.get().getAcceptedPassCount());
-                    assertTrue("Legacy settings fixture disappeared before queue verification",prefs.getBoolean("quiet_enabled",false));
+                    // The preceding fresh alert still owns the queue for two full utterances.
+                    long firstDeadline=android.os.SystemClock.elapsedRealtime()+75000L;
+                    while(voice.get().getAcceptedPassCount()<6&&android.os.SystemClock.elapsedRealtime()<firstDeadline)Thread.sleep(200);
                     assertTrue("Legacy Quiet Hours suppressed a fresh queued alert",
                             c.getSharedPreferences("voice_history",Context.MODE_PRIVATE).getString("entries","").contains(legacyMarker));
+                    // The repeat starts only after the first utterance completes and the bell delay elapses.
+                    long legacyRepeatDeadline=android.os.SystemClock.elapsedRealtime()+45000L;
+                    while(voice.get().getAcceptedPassCount()<7&&android.os.SystemClock.elapsedRealtime()<legacyRepeatDeadline)Thread.sleep(200);
+                    org.junit.Assert.assertEquals("Legacy alert repeat did not reach TTS",7,voice.get().getAcceptedPassCount());
+                    assertTrue("Legacy settings fixture disappeared before queue verification",prefs.getBoolean("quiet_enabled",false));
                     voice.get().testVoice();
-                    long manualDeadline=android.os.SystemClock.elapsedRealtime()+30000L;
+                    long manualDeadline=android.os.SystemClock.elapsedRealtime()+45000L;
                     while(voice.get().getAcceptedPassCount()<8&&android.os.SystemClock.elapsedRealtime()<manualDeadline)Thread.sleep(200);
                     assertTrue("Manual test did not reach TTS",
                             voice.get().getAcceptedPassCount()>=8 && c.getSharedPreferences("voice_history",Context.MODE_PRIVATE)
