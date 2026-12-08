@@ -178,8 +178,17 @@ echo "STAGE 0 PASSED: empty notification history open/close/reopen."
 # Stage 1: independently test both orientations.
 echo "STAGE 1/2: six-page landscape UI test"
 start_live_evidence_capture stage1
+# Full HD landscape: Android wm size uses natural portrait orientation.
+original_size=$(adb shell wm size | tr -d '\r' | sed -n 's/^Override size: //p')
+original_density=$(adb shell wm density | tr -d '\r' | sed -n 's/^Override density: //p')
+adb shell wm size 1080x1920
+adb shell wm density 160
+wait_for_stable_framework stage1-full-hd
 run_orchestrated stage1 allSixPagesRenderInLandscape
 stop_live_evidence_capture
+adb shell wm size "${original_size:-reset}"
+adb shell wm density "${original_density:-reset}"
+wait_for_stable_framework stage1-display-restored
 
 # Export screenshots immediately, before another instrumentation invocation can
 # alter the runner package's private cache.
@@ -198,6 +207,17 @@ verify_page_evidence() {
   done
 }
 verify_page_evidence "$evidence_root" landscape
+python3 - "$evidence_root" <<'PY'
+import pathlib, struct, sys
+files = sorted(pathlib.Path(sys.argv[1]).glob("landscape_*.png"))
+assert len(files) == 6, files
+for file in files:
+    with file.open("rb") as stream:
+        header = stream.read(24)
+    assert header[:8] == b'\x89PNG\r\n\x1a\n', file
+    assert struct.unpack(">II", header[16:24]) == (1920, 1080), file
+    print("FULL_HD_VERIFIED", file)
+PY
 for audit_method in landscapeAlertSettingsAudit landscapeNotificationSettingsAudit; do
   wait_for_stable_framework "$audit_method"
   start_live_evidence_capture "$audit_method"
