@@ -919,6 +919,7 @@ public final class SixPageUiTest {
         java.util.regex.Matcher densityOverride=java.util.regex.Pattern.compile("Override density: (\\d+)").matcher(originalDensity);
         String restoreSize=sizeOverride.find()?sizeOverride.group(1):"reset";
         String restoreDensity=densityOverride.find()?densityOverride.group(1):"reset";
+        Throwable captureFailure=null;
         try{
             android.util.Log.i("ChartUiTest","COMPACT_DISPLAY_CHANGE_BEGIN");
             device.executeShellCommand("wm density 160");
@@ -942,11 +943,19 @@ public final class SixPageUiTest {
                 assertTrue("Compact screenshot dimensions incorrect for "+page,bounds.outWidth==640&&bounds.outHeight==480);
             }
             android.util.Log.i("ChartUiTest","All six pages verified at 640x480 px, 160 dpi");
+        }catch(Exception | AssertionError error){
+            captureFailure=error;
+            throw error;
         }finally{
             android.util.Log.i("ChartUiTest","COMPACT_DISPLAY_RESTORE_BEGIN");
-            device.executeShellCommand("wm size "+restoreSize);
-            device.executeShellCommand("wm density "+restoreDensity);
-            awaitOrientation(device,false);
+            try{
+                device.executeShellCommand("wm size "+restoreSize);
+                device.executeShellCommand("wm density "+restoreDensity);
+                awaitOrientation(device,false);
+            }catch(Exception | AssertionError cleanup){
+                if(captureFailure==null)throw cleanup;
+                captureFailure.addSuppressed(cleanup);
+            }
         }
     }
 
@@ -2052,8 +2061,12 @@ public final class SixPageUiTest {
                 android.util.Log.i("RiskUiAudit", "STALE_WITHHELD");
                 return;
             }
-            int w = device.getDisplayWidth(), h = device.getDisplayHeight();
-            device.swipe(w / 2, h * 85 / 100, w / 2, h * 35 / 100, 18);
+            UiObject2 scroll=device.findObject(By.pkg(PACKAGE).clazz("android.widget.ScrollView").scrollable(true));
+            if(scroll==null)break;
+            android.graphics.Rect bounds=scroll.getVisibleBounds();
+            int inset=bounds.height()/3;
+            if(inset==0)break;
+            device.swipe(bounds.centerX(),bounds.bottom-inset,bounds.centerX(),bounds.top+inset,18);
             device.waitForIdle(1000L);
         }
         if (risk == null) {
