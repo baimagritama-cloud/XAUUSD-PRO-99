@@ -1564,37 +1564,48 @@ public final class SixPageUiTest {
         for(String key:new String[]{"selected_voice_name","selected_voice_locale"}){
             if(prefs.contains(key))evidence.setProperty("old."+key,prefs.getString(key,""));
         }
-        launchApp(device,false);
-        openNotificationPage(device);
-        String label=null;
-        long deadline=android.os.SystemClock.elapsedRealtime()+30000L;
-        do {
-            findSettingsControl(device,By.pkg(PACKAGE).text("PILIH SUARA"),"PILIH SUARA").click();
-            assertTrue("Voice dialog missing",device.wait(Until.hasObject(By.text("Pilih suara perangkat")),10000L));
-            UiObject2 list=device.findObject(By.clazz("android.widget.ListView"));
-            if(list!=null){
-                for(int i=0;i<30;i++){
-                    UiObject2 candidate=device.findObject(By.text(java.util.regex.Pattern.compile(".*\\((?:id|in|ind)(?:-[^)]*)?\\)$")));
-                    if(candidate!=null){label=candidate.getText();android.util.Log.i("SettingsUiAudit","VOICE_COLD_ROW "+label+" bounds="+candidate.getVisibleBounds());candidate.click();break;}
-                    if(!list.scroll(androidx.test.uiautomator.Direction.DOWN,0.8f))break;
+        // System heads-up intercepted the actual voice row tap in run 48121099835.
+        String headsUp=device.executeShellCommand("settings get global heads_up_notifications_enabled").trim();
+        assertTrue("Unexpected heads-up setting: "+headsUp,headsUp.matches("null|[01]"));
+        try {
+            device.executeShellCommand("settings put global heads_up_notifications_enabled 0");
+            assertTrue("Could not isolate voice dialog taps","0".equals(device.executeShellCommand("settings get global heads_up_notifications_enabled").trim()));
+            device.executeShellCommand("cmd statusbar collapse");
+            launchApp(device,false);
+            openNotificationPage(device);
+            String label=null;
+            long deadline=android.os.SystemClock.elapsedRealtime()+30000L;
+            do {
+                findSettingsControl(device,By.pkg(PACKAGE).text("PILIH SUARA"),"PILIH SUARA").click();
+                assertTrue("Voice dialog missing",device.wait(Until.hasObject(By.text("Pilih suara perangkat")),10000L));
+                UiObject2 list=device.findObject(By.clazz("android.widget.ListView"));
+                if(list!=null){
+                    for(int i=0;i<30;i++){
+                        UiObject2 candidate=device.findObject(By.text(java.util.regex.Pattern.compile(".*\\((?:id|in|ind)(?:-[^)]*)?\\)$")));
+                        if(candidate!=null){label=candidate.getText();android.util.Log.i("SettingsUiAudit","VOICE_COLD_ROW "+label+" bounds="+candidate.getVisibleBounds());candidate.click();break;}
+                        if(!list.scroll(androidx.test.uiautomator.Direction.DOWN,0.8f))break;
+                    }
                 }
-            }
-            if(label!=null)break;
-            click(device,"TUTUP");
-            Thread.sleep(500);
-        }while(android.os.SystemClock.elapsedRealtime()<deadline);
-        if(label==null)android.util.Log.e("SettingsUiAudit","VOICE_COLD_SAVE_BLOCKED: no Indonesian row after dialog retries");
-        assertTrue("Indonesian voice missing after bounded dialog retry and list traversal",label!=null);
-        int split=label.lastIndexOf(" (");
-        String name=label.substring(0,split),locale=label.substring(split+2,label.length()-1);
-        long until=android.os.SystemClock.elapsedRealtime()+5000L;
-        while((!name.equals(prefs.getString("selected_voice_name",""))||!locale.equals(prefs.getString("selected_voice_locale","")))&&android.os.SystemClock.elapsedRealtime()<until)Thread.sleep(100);
-        org.junit.Assert.assertEquals(name,prefs.getString("selected_voice_name",""));
-        org.junit.Assert.assertEquals(locale,prefs.getString("selected_voice_locale",""));
-        assertTrue("Voice dialog still open after selection",device.wait(Until.gone(By.text("Pilih suara perangkat")),5000L));
-        evidence.setProperty("name",name);evidence.setProperty("locale",locale);
-        evidence.setProperty("pid",Integer.toString(android.os.Process.myPid()));
-        try(java.io.FileOutputStream out=new java.io.FileOutputStream(new File(context.getFilesDir(),"voice-restart-audit.properties"))){evidence.store(out,"CI voice restart evidence");out.getFD().sync();}
+                if(label!=null)break;
+                click(device,"TUTUP");
+                Thread.sleep(500);
+            }while(android.os.SystemClock.elapsedRealtime()<deadline);
+            if(label==null)android.util.Log.e("SettingsUiAudit","VOICE_COLD_SAVE_BLOCKED: no Indonesian row after dialog retries");
+            assertTrue("Indonesian voice missing after bounded dialog retry and list traversal",label!=null);
+            int split=label.lastIndexOf(" (");
+            String name=label.substring(0,split),locale=label.substring(split+2,label.length()-1);
+            long until=android.os.SystemClock.elapsedRealtime()+5000L;
+            while((!name.equals(prefs.getString("selected_voice_name",""))||!locale.equals(prefs.getString("selected_voice_locale","")))&&android.os.SystemClock.elapsedRealtime()<until)Thread.sleep(100);
+            org.junit.Assert.assertEquals(name,prefs.getString("selected_voice_name",""));
+            org.junit.Assert.assertEquals(locale,prefs.getString("selected_voice_locale",""));
+            assertTrue("Voice dialog still open after selection",device.wait(Until.gone(By.text("Pilih suara perangkat")),5000L));
+            evidence.setProperty("name",name);evidence.setProperty("locale",locale);
+            evidence.setProperty("pid",Integer.toString(android.os.Process.myPid()));
+            try(java.io.FileOutputStream out=new java.io.FileOutputStream(new File(context.getFilesDir(),"voice-restart-audit.properties"))){evidence.store(out,"CI voice restart evidence");out.getFD().sync();}
+        } finally {
+            device.executeShellCommand(headsUp.equals("null")?"settings delete global heads_up_notifications_enabled":"settings put global heads_up_notifications_enabled "+headsUp);
+            assertTrue("Heads-up setting was not restored",headsUp.equals(device.executeShellCommand("settings get global heads_up_notifications_enabled").trim()));
+        }
     }
 
     @Test
