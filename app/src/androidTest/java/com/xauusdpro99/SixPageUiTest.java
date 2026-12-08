@@ -3,10 +3,17 @@ package com.xauusdpro99;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertNotNull;
 
+import android.app.Activity;
 import android.content.Context;
+import android.os.SystemClock;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ScrollView;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry;
+import androidx.test.runner.lifecycle.Stage;
 import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.BySelector;
 import androidx.test.uiautomator.UiDevice;
@@ -1988,51 +1995,61 @@ public final class SixPageUiTest {
     }
 
     private static UiObject2 findSettingsControl(UiDevice device,BySelector selector,String label) {
-        for(int direction=0;direction<2;direction++){
-            for(int i=0;i<20;i++){
-                UiObject2 found=device.findObject(selector);
-                if(found!=null && !found.getVisibleBounds().isEmpty())return found;
-                UiObject2 scroll=device.findObject(By.pkg(PACKAGE).clazz("android.widget.ScrollView").scrollable(true));
-                // Choose the largest visible vertical scroll container; a nested
-                // history list or chart scroll surface must not intercept navigation.
-                for(UiObject2 candidate:device.findObjects(By.pkg(PACKAGE).clazz("android.widget.ScrollView").scrollable(true))){
-                    android.graphics.Rect cb=candidate.getVisibleBounds();
-                    if(scroll==null||cb.height()*cb.width()>scroll.getVisibleBounds().height()*scroll.getVisibleBounds().width())scroll=candidate;
+        UiObject2 found=device.findObject(selector);
+        if(found!=null&&!found.getVisibleBounds().isEmpty())return found;
+
+        // Scan overlapping viewports from top to bottom without gesture inertia.
+        // Still require the actual control to be visible and clicked through UiAutomator.
+        android.app.Instrumentation instrumentation=InstrumentationRegistry.getInstrumentation();
+        int[] offsets=new int[2];
+        boolean start=true;
+        long deadline=SystemClock.elapsedRealtime()+45000L;
+        while(SystemClock.elapsedRealtime()<deadline){
+            boolean resetToTop=start;
+            instrumentation.runOnMainSync(()->{
+                offsets[0]=-1;
+                for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                    if(!(activity instanceof MainActivity))continue;
+                    ScrollView scroll=findVisiblePageScroll(activity.getWindow().getDecorView());
+                    if(scroll==null)continue;
+                    offsets[0]=scroll.getScrollY();
+                    if(resetToTop)scroll.scrollTo(scroll.getScrollX(),0);
+                    else scroll.scrollBy(0,Math.max(1,scroll.getHeight()/2));
+                    offsets[1]=scroll.getScrollY();
+                    break;
                 }
-                if(scroll==null){
-                    android.util.Log.w("SettingsUiAudit","No scrollable container; attempt="+i+"; target="+label);
-                    android.os.SystemClock.sleep(250);
-                    continue;
-                }
-                android.graphics.Rect bounds=scroll.getVisibleBounds();
-                assertTrue("Settings viewport too small: "+bounds,bounds.height()>10);
-                // UiObject2.scroll reports whether further scrolling is possible,
-                // unlike UiDevice.swipe which only reports gesture injection.
-                boolean more=scroll.scroll(direction==0?androidx.test.uiautomator.Direction.DOWN:androidx.test.uiautomator.Direction.UP,0.85f, 5000);
-                android.util.Log.i("SettingsUiAudit","Search "+label+" direction="+direction+" attempt="+i+" bounds="+bounds+" canScrollFurther="+more);
-                device.waitForIdle(1000L);
-                android.os.SystemClock.sleep(200);
-                found=device.findObject(selector);
-                if(found!=null && !found.getVisibleBounds().isEmpty())return found;
-                // A false scroll result is not proof of reaching the boundary:
-                // accessibility events may be lost during dialog/window transitions.
-                // Complete the bounded sweep even after a false result, using a
-                // coordinate gesture inside the same viewport as a fallback.
-                if(!more){
-                    int x=bounds.centerX(), top=bounds.top+bounds.height()/5, bottom=bounds.bottom-bounds.height()/5;
-                    device.swipe(x,direction==0?bottom:top,x,direction==0?top:bottom,25);
-                    device.waitForIdle(1000L);
-                    android.os.SystemClock.sleep(200);
-                    found=device.findObject(selector);
-                    if(found!=null&&!found.getVisibleBounds().isEmpty())return found;
-                }
+            });
+            if(offsets[0]<0){
+                SystemClock.sleep(100);
+                continue;
             }
+            start=false;
+            instrumentation.waitForIdleSync();
+            found=device.findObject(selector);
+            if(found!=null&&!found.getVisibleBounds().isEmpty())return found;
+            android.util.Log.i("SettingsUiAudit","Search "+label+" scrollY="+offsets[0]+" -> "+offsets[1]);
+            if(!resetToTop&&offsets[0]==offsets[1])break;
         }
         File output=outputDirectory();
         String key=label.replaceAll("[^A-Za-z0-9]+","_");
         device.takeScreenshot(new File(output,"settings_missing_"+key+".png"));
         try{device.dumpWindowHierarchy(new File(output,"settings_missing_"+key+".xml"));}catch(Exception e){android.util.Log.w("SettingsUiAudit","Hierarchy capture failed",e);}
         throw new AssertionError("Settings control not reachable: "+label+"; foreground="+device.getCurrentPackageName());
+    }
+
+    private static ScrollView findVisiblePageScroll(View view) {
+        if(!view.isShown())return null;
+        if(view instanceof ScrollView && view.getHeight()>0 && view.getGlobalVisibleRect(new android.graphics.Rect())){
+            return (ScrollView)view;
+        }
+        if(view instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)view;
+            for(int i=0;i<group.getChildCount();i++){
+                ScrollView scroll=findVisiblePageScroll(group.getChildAt(i));
+                if(scroll!=null)return scroll;
+            }
+        }
+        return null;
     }
 
     private static void auditDialog(UiDevice device,String control,String heading,String close) {
