@@ -391,8 +391,15 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     boolean compactM1LiveEvidence(){
         CandleEngine.Snapshot snap=latestSnapshots.get(CandleTimeframe.M1);
         long age=System.currentTimeMillis()-latestQuoteReceivedAtMs;
-        return snap!=null && snap.sourceStatus==CandleEngine.SourceStatus.LIVE
+        boolean ready=snap!=null && snap.sourceStatus==CandleEngine.SourceStatus.LIVE
             && snap.closed.size()>=2 && latestQuoteReceivedAtMs>0 && age>=0 && age<=15000L;
+        android.util.Log.i("ChartUiTest", "COMPACT_M1_PROVENANCE monitoring="+backgroundMonitoring
+            +" localEngine="+(candleEngine!=null)+" connection="+connectionStatus
+            +" quoteAgeMs="+age+" snapshot="+(snap==null?"MISSING":snap.sourceStatus)
+            +" source="+(snap==null?"NONE":snap.source)+" closed="+(snap==null?0:snap.closed.size())
+            +" responseAt="+(snap==null?0:snap.lastResponseAtMs)
+            +" lastOpen="+(snap==null?0:snap.lastCandleOpenTimeMs)+" ready="+ready);
+        return ready;
     }
 
     @Override public void onTick(BiquoteTick tick, long receivedAt, Long sourceAt) {
