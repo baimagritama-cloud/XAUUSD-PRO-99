@@ -118,24 +118,26 @@ public final class BiquoteConnectionEngine {
     }
 
     /** REFRESH invokes the documented GetLatestTick hub method; REST is a fallback only. */
-    public void refresh() {
+    public void refresh() { refresh(null); }
+    public void refresh(java.util.function.Consumer<String> completion) {
         io.execute(() -> {
             HubConnection current = hub;
             if (current != null && started.get()) {
                 try {
                     BiquoteTick tick = current.invoke(BiquoteTick.class, "GetLatestTick", SYMBOL).blockingGet();
-                    acceptTick(tick);
-                    log("REFRESH berhasil melalui SignalR GetLatestTick.");
+                    String outcome=acceptTick(tick);
+                    log("REFRESH SignalR GetLatestTick: "+outcome);
+                    if(completion!=null)completion.accept("SIGNALR:"+outcome);
                     return;
                 } catch (Throwable error) {
                     log("GetLatestTick gagal: " + messageOf(error) + "; mencoba REST snapshot.");
                 }
             }
-            fetchRestSnapshot();
+            fetchRestSnapshot(completion);
         });
     }
 
-    private void fetchRestSnapshot() {
+    private void fetchRestSnapshot(java.util.function.Consumer<String> completion) {
         HttpURLConnection connection = null;
         try {
             connection = (HttpURLConnection) new URL(REST_URL).openConnection();
@@ -156,29 +158,32 @@ public final class BiquoteConnectionEngine {
                 throw new IllegalStateException("HTTP " + code + ": " + body);
             }
             BiquoteTick tick = gson.fromJson(body.toString(), BiquoteTick.class);
-            acceptTick(tick);
-            log("REFRESH berhasil melalui REST snapshot.");
+            String outcome=acceptTick(tick);
+            log("REFRESH REST snapshot: "+outcome);
+            if(completion!=null)completion.accept("REST:"+outcome);
         } catch (Throwable error) {
             setStatus(Status.ERROR, "Refresh gagal: " + messageOf(error));
             log("REST refresh error: " + messageOf(error));
+            if(completion!=null)completion.accept("REST:ERROR");
         } finally {
             if (connection != null) connection.disconnect();
         }
     }
 
-    private void acceptTick(BiquoteTick tick) {
-        if (closed.get()) return;
+    private String acceptTick(BiquoteTick tick) {
+        if (closed.get()) return "CLOSED";
         if (tick == null || !tick.isValidFor(SYMBOL)) {
             setStatus(Status.ERROR, "Payload tick tidak valid atau simbol bukan XAUUSD.");
             log("Payload ReceiveTick ditolak: null/field harga tidak valid/simbol salah.");
-            return;
+            return "INVALID";
         }
         long received = System.currentTimeMillis();
         Long sourceTime = parseTimestamp(tick.timestamp != null ? tick.timestamp : tick.time);
-        if (Boolean.TRUE.equals(tick.stale)
+        boolean stale = Boolean.TRUE.equals(tick.stale)
                 || "closed".equalsIgnoreCase(tick.marketState)
                 || (tick.quoteAgeSeconds != null && (tick.quoteAgeSeconds < 0 || tick.quoteAgeSeconds > 15))
-                || sourceTime == null || sourceTime > received || received - sourceTime > STALE_AFTER_MS) {
+                || sourceTime == null || sourceTime > received || received - sourceTime > STALE_AFTER_MS;
+        if (stale) {
             lastReceiveAtMs = received;
             setStatus(Status.STALE, "BiQuote menyatakan quote stale/market closed.");
         } else {
@@ -186,6 +191,7 @@ public final class BiquoteConnectionEngine {
             setStatus(Status.LIVE, "Tick diterima dari " + safe(tick.source));
         }
         main.post(() -> { if (!closed.get()) listener.onTick(tick, received, sourceTime); });
+        return stale?"STALE":"LIVE";
     }
 
     private Long parseTimestamp(String value) {

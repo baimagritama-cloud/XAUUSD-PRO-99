@@ -139,11 +139,17 @@ public final class MarketMonitoringService extends Service
         if(ACTION_REFRESH_QUOTE.equals(action)||ACTION_REFRESH_OHLC.equals(action)){
             if(!stopping && getSharedPreferences("monitoring_settings",MODE_PRIVATE).getBoolean("background_monitor_enabled",false)){
                 if(ACTION_REFRESH_QUOTE.equals(action)){
-                    quoteEngine.refresh();
-                    write("manual_quote_refresh_at",System.currentTimeMillis());
+                    long requested=System.currentTimeMillis();
+                    quoteEngine.refresh(outcome->{
+                        if(!stopping)write("manual_quote_refresh_result",requested+":"+outcome);
+                    });
+                    write("manual_quote_refresh_at",requested);
                 }else{
-                    candleEngine.refreshAll();
-                    write("manual_ohlc_refresh_at",System.currentTimeMillis());
+                    long requested=System.currentTimeMillis();
+                    candleEngine.refreshAll(outcome->{
+                        if(!stopping)write("manual_ohlc_refresh_result",requested+":"+outcome);
+                    });
+                    write("manual_ohlc_refresh_at",requested);
                 }
             }
             return START_STICKY;

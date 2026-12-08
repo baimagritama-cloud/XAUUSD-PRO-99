@@ -36,8 +36,10 @@ public final class MultiTimeframeEngine {
         }
     }
 
-    public void refreshAll() {
+    public void refreshAll() { refreshAll(null); }
+    public void refreshAll(java.util.function.Consumer<String> completion) {
         worker.execute(() -> {
+            int responses=0, nonempty=0, failures=0;
             List<Candle> m1 = null;
             List<Candle> h4 = null;
             List<Candle> d1 = null;
@@ -52,6 +54,8 @@ public final class MultiTimeframeEngine {
                 if (!tf.nativeSupported) continue;
                 try {
                     List<Candle> bars = client.fetch(tf);
+                    responses++;
+                    if(!bars.isEmpty())nonempty++;
                     long received = System.currentTimeMillis();
                     engines.get(tf).replaceFromServer(bars, received, "BiQuote OHLC REST (" + tf.biquoteInterval + ")");
                     if (store != null) {
@@ -64,6 +68,7 @@ public final class MultiTimeframeEngine {
                     listener.onLog(tf + ": requested=" + CandleEngine.REQUEST_LIMIT + "; respons " + bars.size() + " bar; disimpan "
                             + engines.get(tf).snapshot(received).closed.size() + " candle tertutup.");
                 } catch (Exception error) {
+                    failures++;
                     engines.get(tf).markUnavailable("ERROR OHLC: " + error.getMessage());
                     listener.onLog(tf + ": gagal mengambil OHLC — " + error.getMessage());
                 }
@@ -154,6 +159,7 @@ public final class MultiTimeframeEngine {
                         + "; status=" + state.sourceStatus + "; kind=" + state.kind);
             }
             listener.onUpdated(result);
+            if(completion!=null)completion.accept("responses="+responses+";nonempty="+nonempty+";failures="+failures);
         });
     }
 

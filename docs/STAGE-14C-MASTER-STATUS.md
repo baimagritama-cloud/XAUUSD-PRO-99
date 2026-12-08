@@ -147,3 +147,6 @@ Builds 47969568634 and 47973656801 SUCCESS; UI 47969568702 and 47973656762 SUCCE
 
 ## 2026-12-08 WIB — 10.4 manual refresh routing
 UI 47985072020 and Build 47985071962 SUCCESS; 18 screenshots and all instrumentation stages passed; 2112/3600 capacity not met. Source audit found REFRESH and REFRESH OHLC only displayed Toast when service owned engines. Route manual requests to existing service via explicit actions, guard persisted monitoring setting, dispatch existing engines and record dispatch timestamps; extend existing live handoff test to assert both timestamps and unchanged service start. No new engine, scoring or subscription. CI pending; dispatch is not provider response success, which remains open. No final 10.4 closure.
+
+## 2026-12-08 WIB — manual refresh response diagnostics
+Build 47991308359 and UI 47991308348 SUCCESS, stage13 UI handoff executed, 2116/3600 history capacity not met. Add request-correlated quote completion outcome (SIGNALR/REST and LIVE/STALE/INVALID/CLOSED/ERROR) and OHLC response/nonempty/failure counts from the specific queued refresh, not unrelated automatic ticks. Preserve existing no-argument APIs. OHLC nonempty does not prove valid closed candles or complete depth. CI and actual response verification pending.
