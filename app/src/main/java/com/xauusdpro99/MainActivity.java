@@ -275,6 +275,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             engine.connect();
             monitoringStatus.setText("BACKGROUND MONITORING: NONAKTIF — koneksi hanya selama layar aplikasi aktif");
         }
+        // Cache restore is display-only; request actual OHLC when this activity owns the engine.
+        if (!backgroundMonitoring && candleEngine != null) candleEngine.refreshAll();
         newsHandler.post(newsTicker);
         if(!calendarEndpoint.trim().isEmpty()) fetchEconomicCalendar();
     }
