@@ -196,7 +196,15 @@ public final class SixPageUiTest {
         UiDevice device=device();
         BySelector title=By.text("Riwayat & statistik keputusan");
         BySelector report=By.textContains("STATISTIK KEPUTUSAN SQLITE");
+        // Keep notification delivery active while isolating these coordinate taps
+        // from the emulator's heads-up overlay. Tray interaction has separate coverage.
+        String headsUp=device.executeShellCommand("settings get global heads_up_notifications_enabled").trim();
+        assertTrue("Unexpected heads-up setting: "+headsUp,headsUp.matches("null|[01]"));
         try {
+            device.executeShellCommand("settings put global heads_up_notifications_enabled 0");
+            assertTrue("Could not isolate history dialog taps",
+                    "0".equals(device.executeShellCommand("settings get global heads_up_notifications_enabled").trim()));
+            device.executeShellCommand("cmd statusbar collapse");
             for(boolean portrait:new boolean[]{false,true}){
                 launchApp(device,portrait);
                 click(device,"SIGNAL CENTER");
@@ -225,6 +233,11 @@ public final class SixPageUiTest {
             click(device,"TUTUP");
             assertTrue(device.wait(Until.gone(title),10000L));
         }finally{
+            String restore=headsUp.equals("null")?"settings delete global heads_up_notifications_enabled"
+                    :"settings put global heads_up_notifications_enabled "+headsUp;
+            device.executeShellCommand(restore);
+            assertTrue("Heads-up setting was not restored",headsUp.equals(
+                    device.executeShellCommand("settings get global heads_up_notifications_enabled").trim()));
             if(device.hasObject(title))device.pressBack();
             device.setOrientationLandscape();
         }
