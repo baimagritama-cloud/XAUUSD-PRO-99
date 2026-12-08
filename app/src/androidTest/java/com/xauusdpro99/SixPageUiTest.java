@@ -5,10 +5,7 @@ import static org.junit.Assert.assertNotNull;
 
 import android.app.Activity;
 import android.content.Context;
-import android.os.SystemClock;
 import android.view.View;
-import android.view.ViewGroup;
-import android.widget.ScrollView;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -1998,58 +1995,29 @@ public final class SixPageUiTest {
         UiObject2 found=device.findObject(selector);
         if(found!=null&&!found.getVisibleBounds().isEmpty())return found;
 
-        // Scan overlapping viewports from top to bottom without gesture inertia.
-        // Still require the actual control to be visible and clicked through UiAutomator.
-        android.app.Instrumentation instrumentation=InstrumentationRegistry.getInstrumentation();
-        int[] offsets=new int[2];
-        boolean start=true;
-        long deadline=SystemClock.elapsedRealtime()+45000L;
-        while(SystemClock.elapsedRealtime()<deadline){
-            boolean resetToTop=start;
-            instrumentation.runOnMainSync(()->{
-                offsets[0]=-1;
-                for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
-                    if(!(activity instanceof MainActivity))continue;
-                    ScrollView scroll=findVisiblePageScroll(activity.getWindow().getDecorView());
-                    if(scroll==null)continue;
-                    offsets[0]=scroll.getScrollY();
-                    if(resetToTop)scroll.scrollTo(scroll.getScrollX(),0);
-                    else scroll.scrollBy(0,Math.max(1,scroll.getHeight()/2));
-                    offsets[1]=scroll.getScrollY();
-                    break;
+        // Reveal the requested control and keep its viewport stationary while
+        // accessibility publishes the new bounds to UiAutomator.
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                if(!(activity instanceof MainActivity))continue;
+                java.util.ArrayList<View> matches=new java.util.ArrayList<>();
+                activity.getWindow().getDecorView().findViewsWithText(matches,label,
+                        View.FIND_VIEWS_WITH_TEXT | View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+                for(View target:matches){
+                    if(!target.isShown() || !target.isClickable())continue;
+                    android.graphics.Rect bounds=new android.graphics.Rect(0,0,target.getWidth(),target.getHeight());
+                    target.requestRectangleOnScreen(bounds,true);
+                    return;
                 }
-            });
-            if(offsets[0]<0){
-                SystemClock.sleep(100);
-                continue;
             }
-            start=false;
-            instrumentation.waitForIdleSync();
-            found=device.findObject(selector);
-            if(found!=null&&!found.getVisibleBounds().isEmpty())return found;
-            android.util.Log.i("SettingsUiAudit","Search "+label+" scrollY="+offsets[0]+" -> "+offsets[1]);
-            if(!resetToTop&&offsets[0]==offsets[1])break;
-        }
+        });
+        found=device.wait(Until.findObject(selector),10000L);
+        if(found!=null && !found.getVisibleBounds().isEmpty())return found;
         File output=outputDirectory();
         String key=label.replaceAll("[^A-Za-z0-9]+","_");
         device.takeScreenshot(new File(output,"settings_missing_"+key+".png"));
         try{device.dumpWindowHierarchy(new File(output,"settings_missing_"+key+".xml"));}catch(Exception e){android.util.Log.w("SettingsUiAudit","Hierarchy capture failed",e);}
         throw new AssertionError("Settings control not reachable: "+label+"; foreground="+device.getCurrentPackageName());
-    }
-
-    private static ScrollView findVisiblePageScroll(View view) {
-        if(!view.isShown())return null;
-        if(view instanceof ScrollView && view.getHeight()>0 && view.getGlobalVisibleRect(new android.graphics.Rect())){
-            return (ScrollView)view;
-        }
-        if(view instanceof ViewGroup){
-            ViewGroup group=(ViewGroup)view;
-            for(int i=0;i<group.getChildCount();i++){
-                ScrollView scroll=findVisiblePageScroll(group.getChildAt(i));
-                if(scroll!=null)return scroll;
-            }
-        }
-        return null;
     }
 
     private static void auditDialog(UiDevice device,String control,String heading,String close) {
