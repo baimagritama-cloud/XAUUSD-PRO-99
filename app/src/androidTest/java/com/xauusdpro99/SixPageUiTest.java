@@ -329,8 +329,8 @@ public final class SixPageUiTest {
         UiDevice device=device();
         launchApp(device,false);
         openNotificationPage(device);
-        android.util.Log.i("SettingsUiAudit","BEGIN auditCooldownAndQuietSettings");
-                auditCooldownAndQuietSettings(device);
+        android.util.Log.i("SettingsUiAudit","BEGIN auditCooldownSettings");
+                auditCooldownSettings(device);
         android.util.Log.i("SettingsUiAudit","BEGIN auditNotificationHistory");
                 auditNotificationHistory(device);
         android.util.Log.i("SettingsUiAudit","BEGIN auditVoiceChoices");
@@ -1767,6 +1767,8 @@ public final class SixPageUiTest {
             item.click();
             assertTrue("Read state not rendered",device.wait(Until.hasObject(By.text(java.util.regex.Pattern.compile("(?s)^DIBACA.*"+java.util.regex.Pattern.quote(title)+".*"))),10000L));
             click(device,"TUTUP");
+            assertTrue("Read-state history dialog did not close",
+                    device.wait(Until.gone(By.text("Pilih item untuk tandai dibaca")),10000L));
             history.close();
             history=new com.xauusdpro99.notification.NotificationCenter(context);
             boolean persisted=false;
@@ -1800,7 +1802,7 @@ public final class SixPageUiTest {
         }
     }
 
-    private static void auditCooldownAndQuietSettings(UiDevice device) throws Exception {
+    private static void auditCooldownSettings(UiDevice device) throws Exception {
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         android.content.SharedPreferences prefs=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
         int original=prefs.getInt("cooldown_minutes",5);
@@ -1839,21 +1841,22 @@ public final class SixPageUiTest {
             }
         }
         android.util.Log.i("SettingsUiAudit","Cooldown save, preference and reopen verified");
-        int start=prefs.getInt("quiet_start",1320),end=prefs.getInt("quiet_end",420);
-        boolean enabled=prefs.getBoolean("quiet_enabled",false);
-        String quiet="QUIET HOURS: "+(enabled?"AKTIF":"NONAKTIF");
-        device.wait(Until.gone(By.clazz("android.widget.EditText")),10000L);
-        UiObject2 toggle=findSettingsControl(device,By.pkg(PACKAGE).textStartsWith("QUIET HOURS: "),quiet);
-        assertTrue("Quiet hours UI/preference mismatch: "+toggle.getText()+" vs "+quiet,quiet.equals(toggle.getText()));
-        toggle.click();
-        String changed="QUIET HOURS: "+(!enabled?"AKTIF":"NONAKTIF");
-        assertTrue("Quiet toggle did not change",device.wait(Until.hasObject(By.text(changed)),10000L));
-        click(device,changed);
-        assertTrue("Quiet toggle did not restore",device.wait(Until.hasObject(By.text(quiet)),10000L));
-        assertTrue("Quiet time changed during toggle",prefs.getInt("quiet_start",1320)==start&&prefs.getInt("quiet_end",420)==end);
-        android.util.Log.i("SettingsUiAudit","Cooldown cancel and quiet toggle verified");
-        auditQuietTimePickers(device,prefs,start,end,enabled);
-        auditNotificationSettingsActivityRestart(device,prefs,original,start,end,enabled);
+        auditNotificationSettingsActivityRestart(device,prefs,original);
+    }
+
+    private static void seedLegacyQuietHours(android.content.SharedPreferences prefs) {
+        java.util.Calendar now=java.util.Calendar.getInstance();
+        int minute=now.get(java.util.Calendar.HOUR_OF_DAY)*60+now.get(java.util.Calendar.MINUTE);
+        assertTrue("Legacy Quiet Hours fixture could not be saved",prefs.edit()
+                .putBoolean("quiet_enabled",true)
+                .putInt("quiet_start",(minute+1380)%1440)
+                .putInt("quiet_end",(minute+60)%1440)
+                .commit());
+    }
+
+    private static void assertLegacyQuietHoursRemoved(android.content.SharedPreferences prefs) {
+        assertTrue("Legacy Quiet Hours keys survived startup",!prefs.contains("quiet_enabled")
+                && !prefs.contains("quiet_start") && !prefs.contains("quiet_end"));
     }
 
     @Test
@@ -1863,16 +1866,13 @@ public final class SixPageUiTest {
         openNotificationPage(device);
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         android.content.SharedPreferences prefs=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
-        int cooldown=prefs.getInt("cooldown_minutes",5),start=prefs.getInt("quiet_start",1320),end=prefs.getInt("quiet_end",420);
-        boolean enabled=prefs.getBoolean("quiet_enabled",false);
-        int next=cooldown==1440?1439:cooldown+1,ns=(start+60)%1440,ne=(end+60)%1440;
+        int cooldown=prefs.getInt("cooldown_minutes",5);
+        int next=cooldown==1440?1439:cooldown+1;
         saveCooldownThroughUi(device,prefs,cooldown,next);
-        saveQuietTimes(device,"ATUR JAM TENANG (DEFAULT 22:00–07:00)",ns,ne);
-        setQuietEnabledThroughUi(device,prefs,enabled,!enabled);
-        assertQuietPreferences(prefs,ns,ne,!enabled);
-        // Separate evidence file; never seed the production settings directly.
+        // Simulate existing installations that still have legacy settings on disk.
+        seedLegacyQuietHours(prefs);
         try(java.io.PrintWriter out=new java.io.PrintWriter(new File(context.getFilesDir(),"notification-restart-audit.txt"))){
-            out.println(android.os.Process.myPid()+" "+cooldown+" "+start+" "+end+" "+enabled+" "+next+" "+ns+" "+ne);
+            out.println(android.os.Process.myPid()+" "+cooldown+" "+next);
             assertTrue("Evidence write failed",!out.checkError());
         }
     }
@@ -1882,33 +1882,20 @@ public final class SixPageUiTest {
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         android.content.SharedPreferences prefs=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
         try(java.util.Scanner in=new java.util.Scanner(new File(context.getFilesDir(),"notification-restart-audit.txt"))){
-            int oldPid=in.nextInt(),cooldown=in.nextInt(),start=in.nextInt(),end=in.nextInt();
-            boolean enabled=in.nextBoolean();
-            int next=in.nextInt(),ns=in.nextInt(),ne=in.nextInt();
+            int oldPid=in.nextInt(),cooldown=in.nextInt(),next=in.nextInt();
             assertTrue("Instrumentation process PID did not change",oldPid!=android.os.Process.myPid());
             UiDevice device=device();
             launchApp(device,false);
             openNotificationPage(device);
             assertTrue("Cold restart cooldown mismatch",prefs.getInt("cooldown_minutes",-1)==next);
-            assertQuietPreferences(prefs,ns,ne,!enabled);
+            assertLegacyQuietHoursRemoved(prefs);
             String label="COOLDOWN: "+next+" MENIT";
             findSettingsControl(device,By.pkg(PACKAGE).text(label),label).click();
             UiObject2 input=device.wait(Until.findObject(By.clazz("android.widget.EditText")),10000L);
             assertTrue("Cold restart cooldown UI mismatch",input!=null&&Integer.toString(next).equals(input.getText()));
             click(device,"BATAL");
             assertTrue("Cooldown dialog still open",device.wait(Until.gone(By.clazz("android.widget.EditText")),10000L));
-            String control="ATUR JAM TENANG (DEFAULT 22:00–07:00)";
-            findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
-            assertQuietPickerTime(device,ns);
-            confirmQuietPicker(device);
-            assertQuietPickerTime(device,ne);
-            device.pressBack();
-            assertTrue("Quiet dialog still open",device.wait(Until.gone(By.res("android","timePicker")),10000L));
-            String quiet="QUIET HOURS: "+(!enabled?"AKTIF":"NONAKTIF");
-            setQuietEnabledThroughUi(device,prefs,!enabled,enabled);
             saveCooldownThroughUi(device,prefs,next,cooldown);
-            saveQuietTimes(device,control,start,end);
-            assertQuietPreferences(prefs,start,end,enabled);
             assertTrue("Original cooldown not restored",prefs.getInt("cooldown_minutes",5)==cooldown);
             MarketMonitoringService.start(context);
             long deadline=android.os.SystemClock.elapsedRealtime()+45000L;
@@ -1920,15 +1907,12 @@ public final class SixPageUiTest {
     }
 
     // Recreate MainActivity without killing instrumentation, SignalR or the foreground service.
-    private static void auditNotificationSettingsActivityRestart(UiDevice device,android.content.SharedPreferences prefs,int cooldown,int start,int end,boolean enabled) throws Exception {
-        String control="ATUR JAM TENANG (DEFAULT 22:00–07:00)";
+    private static void auditNotificationSettingsActivityRestart(UiDevice device,android.content.SharedPreferences prefs,int cooldown) throws Exception {
         int nextCooldown=cooldown==1440?1439:cooldown+1;
-        int nextStart=(start+60)%1440,nextEnd=(end+60)%1440;
         Throwable primary=null;
         try {
             saveCooldownThroughUi(device,prefs,cooldown,nextCooldown);
-            saveQuietTimes(device,control,nextStart,nextEnd);
-            assertQuietPreferences(prefs,nextStart,nextEnd,enabled);
+            seedLegacyQuietHours(prefs);
             java.util.concurrent.atomic.AtomicReference<android.app.Activity> before=new java.util.concurrent.atomic.AtomicReference<>();
             InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
                 for(android.app.Activity activity:androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)){
@@ -1951,31 +1935,19 @@ public final class SixPageUiTest {
             assertTrue("Navigation missing after recreation",device.wait(Until.hasObject(By.text("NOTIFICATIONS")),30000L));
             openNotificationPage(device);
             assertTrue("Cooldown preference lost on recreation",prefs.getInt("cooldown_minutes",-1)==nextCooldown);
-            assertQuietPreferences(prefs,nextStart,nextEnd,enabled);
+            assertLegacyQuietHoursRemoved(prefs);
             String saved="COOLDOWN: "+nextCooldown+" MENIT";
             findSettingsControl(device,By.pkg(PACKAGE).text(saved),saved).click();
             UiObject2 input=device.wait(Until.findObject(By.clazz("android.widget.EditText")),10000L);
             assertTrue("Recreated cooldown UI mismatch",input!=null&&Integer.toString(nextCooldown).equals(input.getText()));
             click(device,"BATAL");
             assertTrue("Cooldown dialog not dismissed",device.wait(Until.gone(By.clazz("android.widget.EditText")),10000L));
-            String quiet="QUIET HOURS: "+(enabled?"AKTIF":"NONAKTIF");
-            findSettingsControl(device,By.pkg(PACKAGE).text(quiet),quiet);
-            findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
-            assertQuietPickerTime(device,nextStart);
-            confirmQuietPicker(device);
-            assertQuietPickerTime(device,nextEnd);
-            device.pressBack();
-            assertTrue("Quiet picker not dismissed",device.wait(Until.gone(By.res("android","timePicker")),10000L));
             android.util.Log.i("SettingsUiAudit","Notification settings survived verified MainActivity recreation");
         } catch(Exception | AssertionError failure) {
             primary=failure;
             throw failure;
         } finally {
             try {
-                if(device.hasObject(By.res("android","timePicker"))) {
-                    device.pressBack();
-                    assertTrue("Quiet cleanup picker not dismissed",device.wait(Until.gone(By.res("android","timePicker")),10000L));
-                }
                 if(device.hasObject(By.clazz("android.widget.EditText"))) {
                     click(device,"BATAL");
                     assertTrue("Cooldown cleanup not dismissed",device.wait(Until.gone(By.clazz("android.widget.EditText")),10000L));
@@ -1983,138 +1955,11 @@ public final class SixPageUiTest {
                 if(device.hasObject(By.text("NOTIFICATIONS")))openNotificationPage(device);
                 if(prefs.getInt("cooldown_minutes",5)!=cooldown)
                     saveCooldownThroughUi(device,prefs,prefs.getInt("cooldown_minutes",5),cooldown);
-                if(prefs.getInt("quiet_start",1320)!=start||prefs.getInt("quiet_end",420)!=end)
-                    saveQuietTimes(device,control,start,end);
-                assertQuietPreferences(prefs,start,end,enabled);
                 assertTrue("Cooldown restore after recreation failed",prefs.getInt("cooldown_minutes",5)==cooldown);
             } catch(Exception | AssertionError cleanup) {
                 if(primary!=null)primary.addSuppressed(cleanup);else throw cleanup;
             }
         }
-    }
-
-    private static void auditQuietTimePickers(UiDevice device,android.content.SharedPreferences prefs,int start,int end,boolean enabled) throws Exception {
-        String control="ATUR JAM TENANG (DEFAULT 22:00–07:00)";
-        // First isolate cancellation without altering the active quiet-hours policy.
-        findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
-        assertTrue("Quiet start picker missing",device.wait(Until.hasObject(By.res("android","timePicker")),10000L));
-        device.pressBack();
-        assertTrue("Quiet start picker not dismissed",device.wait(Until.gone(By.res("android","timePicker")),10000L));
-        assertQuietPreferences(prefs,start,end,enabled);
-        findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
-        assertTrue("Quiet start picker missing on reopen",device.wait(Until.hasObject(By.res("android","timePicker")),10000L));
-        UiObject2 positive=device.wait(Until.findObject(By.res("android","button1")),10000L);
-        assertTrue("Quiet start confirmation missing",positive!=null);
-        positive.click();
-        device.waitForIdle();
-        assertTrue("Quiet end picker missing",device.wait(Until.hasObject(By.res("android","timePicker")),10000L));
-        device.pressBack();
-        assertTrue("Quiet end picker not dismissed",device.wait(Until.gone(By.res("android","timePicker")),10000L));
-        assertQuietPreferences(prefs,start,end,enabled);
-        android.util.Log.i("SettingsUiAudit","Quiet start/end picker cancellation verified; unchanged times="+start+"/"+end);
-        // Exercise actual changed values using the platform keyboard-mode picker.
-        int proposedStart=(start+60)%1440, proposedEnd=(end+60)%1440;
-        Throwable primary=null;
-        try {
-            findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
-            setQuietPickerTime(device,proposedStart);
-            confirmQuietPicker(device);
-            setQuietPickerTime(device,proposedEnd);
-            device.pressBack();
-            assertTrue("Changed end picker not dismissed",device.wait(Until.gone(By.res("android","timePicker")),10000L));
-            assertQuietPreferences(prefs,start,end,enabled);
-            saveQuietTimes(device,control,proposedStart,proposedEnd);
-            assertQuietPreferences(prefs,proposedStart,proposedEnd,enabled);
-            findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
-            assertQuietPickerTime(device,proposedStart);
-            confirmQuietPicker(device);
-            assertQuietPickerTime(device,proposedEnd);
-            device.pressBack();
-            assertTrue("Quiet reopen picker not dismissed",device.wait(Until.gone(By.res("android","timePicker")),10000L));
-            assertQuietPreferences(prefs,proposedStart,proposedEnd,enabled);
-        } catch(Exception | AssertionError failure) {
-            primary=failure;
-            throw failure;
-        } finally {
-            try {
-                if(device.hasObject(By.res("android","timePicker"))) {
-                    device.pressBack();
-                    assertTrue("Quiet cleanup picker not dismissed",device.wait(Until.gone(By.res("android","timePicker")),10000L));
-                }
-                if(prefs.getInt("quiet_start",1320)!=start || prefs.getInt("quiet_end",420)!=end)
-                    saveQuietTimes(device,control,start,end);
-                assertQuietPreferences(prefs,start,end,enabled);
-            } catch(Exception | AssertionError cleanup) {
-                if(primary!=null)primary.addSuppressed(cleanup);else throw cleanup;
-            }
-        }
-        android.util.Log.i("SettingsUiAudit","Quiet changed-value cancellation, save, reopen and restoration verified");
-    }
-
-    private static void confirmQuietPicker(UiDevice device) {
-        UiObject2 positive=device.wait(Until.findObject(By.res("android","button1")),10000L);
-        assertTrue("Quiet picker confirmation missing",positive!=null);
-        positive.click();
-        device.waitForIdle();
-    }
-
-    private static void openQuietKeyboard(UiDevice device) {
-        assertTrue("Quiet picker missing",device.wait(Until.hasObject(By.res("android","timePicker")),10000L));
-        if(!device.hasObject(By.res("android","input_hour"))) {
-            UiObject2 toggle=device.wait(Until.findObject(By.res("android","toggle_mode")),10000L);
-            assertTrue("Quiet keyboard mode toggle missing",toggle!=null);
-            toggle.click();
-        }
-        assertTrue("Quiet hour field missing",device.wait(Until.hasObject(By.res("android","input_hour")),10000L));
-        assertTrue("Quiet minute field missing",device.wait(Until.hasObject(By.res("android","input_minute")),10000L));
-    }
-
-    private static void setQuietPickerTime(UiDevice device,int minuteOfDay) {
-        openQuietKeyboard(device);
-        device.findObject(By.res("android","input_hour")).setText(String.format(java.util.Locale.US,"%02d",minuteOfDay/60));
-        device.findObject(By.res("android","input_minute")).setText(String.format(java.util.Locale.US,"%02d",minuteOfDay%60));
-        assertQuietPickerTime(device,minuteOfDay);
-    }
-
-    private static void assertQuietPickerTime(UiDevice device,int minuteOfDay) {
-        openQuietKeyboard(device);
-        String hour=device.findObject(By.res("android","input_hour")).getText();
-        String minute=device.findObject(By.res("android","input_minute")).getText();
-        assertTrue("Quiet picker value mismatch: "+hour+":"+minute,Integer.parseInt(hour)==minuteOfDay/60&&Integer.parseInt(minute)==minuteOfDay%60);
-    }
-
-    private static void saveQuietTimes(UiDevice device,String control,int start,int end) {
-        findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
-        setQuietPickerTime(device,start);
-        confirmQuietPicker(device);
-        setQuietPickerTime(device,end);
-        confirmQuietPicker(device);
-        assertTrue("Quiet save picker not dismissed",device.wait(Until.gone(By.res("android","timePicker")),10000L));
-    }
-
-    private static void setQuietEnabledThroughUi(UiDevice device,android.content.SharedPreferences prefs,boolean current,boolean desired) throws Exception {
-        String before="QUIET HOURS: "+(current?"AKTIF":"NONAKTIF");
-        String after="QUIET HOURS: "+(desired?"AKTIF":"NONAKTIF");
-        assertTrue("Quiet toggle initial preference mismatch",prefs.getBoolean("quiet_enabled",false)==current);
-        findSettingsControl(device,By.pkg(PACKAGE).text(before),before).click();
-        boolean rendered=device.wait(Until.hasObject(By.pkg(PACKAGE).text(after)),10000L);
-        long deadline=android.os.SystemClock.elapsedRealtime()+5000L;
-        while(prefs.getBoolean("quiet_enabled",false)!=desired&&android.os.SystemClock.elapsedRealtime()<deadline)
-            android.os.SystemClock.sleep(100);
-        boolean persisted=prefs.getBoolean("quiet_enabled",false)==desired;
-        android.util.Log.i("SettingsUiAudit","Quiet toggle expected="+desired+" actual="+prefs.getBoolean("quiet_enabled",false)+" rendered="+rendered);
-        if(!rendered||!persisted){
-            File output=outputDirectory();
-            device.takeScreenshot(new File(output,"quiet-toggle-failure.png"));
-            device.dumpWindowHierarchy(new File(output,"quiet-toggle-failure.xml"));
-        }
-        assertTrue("Quiet toggle failed: expected="+desired+" rendered="+rendered+" persisted="+persisted,rendered&&persisted);
-    }
-
-    private static void assertQuietPreferences(android.content.SharedPreferences prefs,int start,int end,boolean enabled) {
-        assertTrue("Quiet start changed unexpectedly",prefs.getInt("quiet_start",1320)==start);
-        assertTrue("Quiet end changed unexpectedly",prefs.getInt("quiet_end",420)==end);
-        assertTrue("Quiet enabled changed unexpectedly",prefs.getBoolean("quiet_enabled",false)==enabled);
     }
 
     private static void saveCooldownThroughUi(UiDevice device, android.content.SharedPreferences prefs,int current,int desired) throws Exception {
@@ -2315,9 +2160,7 @@ public final class SixPageUiTest {
         String[] anchors={"VOICE ENGINE & NOTIFICATION CENTER","PENGATURAN SESI & AKTIVITAS BESAR","TEST VOICE (BELL → SUARA)","PILIH SUARA","PILIH JENIS ALERT","RIWAYAT NOTIFIKASI","RIWAYAT SUARA"};
         for(String anchor:anchors)
             if(device.hasObject(By.pkg(PACKAGE).text(anchor)))return true;
-        return device.hasObject(By.pkg(PACKAGE).clazz("android.widget.Button").textStartsWith("COOLDOWN: "))
-            || device.hasObject(By.pkg(PACKAGE).clazz("android.widget.Button").textStartsWith("QUIET HOURS: "))
-            || device.hasObject(By.pkg(PACKAGE).clazz("android.widget.Button").textStartsWith("ATUR JAM TENANG"));
+        return device.hasObject(By.pkg(PACKAGE).clazz("android.widget.Button").textStartsWith("COOLDOWN: "));
     }
 
     private static void openNotificationPage(UiDevice device) {
@@ -2533,75 +2376,67 @@ public final class SixPageUiTest {
                 Thread.sleep(1000);
                 org.junit.Assert.assertEquals(before,c.getSharedPreferences("voice_history",Context.MODE_PRIVATE).getString("entries",""));
                 android.util.Log.i("NewsVoiceTest","Stale voice suppression checked; TTS status="+voice.get().getStatus());
-                if(voice.get().isReady()){
-                    String marker="FRESH_CPI_TEST_"+now;
-                    voice.get().speakAlert("NEWS_ALERT","NEWS",Double.NaN,marker,"INFO",true);
-                    long until=android.os.SystemClock.elapsedRealtime()+10000L;
-                    boolean accepted=false;
-                    while(android.os.SystemClock.elapsedRealtime()<until){
-                        if(c.getSharedPreferences("voice_history",Context.MODE_PRIVATE).getString("entries","").contains(marker)){accepted=true;break;}
-                        Thread.sleep(200);
-                    }
-                    assertTrue("Fresh news TTS request not accepted",accepted);
-                    long repeatDeadline=android.os.SystemClock.elapsedRealtime()+30000L;
-                    while(voice.get().getAcceptedPassCount()<2&&android.os.SystemClock.elapsedRealtime()<repeatDeadline)Thread.sleep(200);
-                    org.junit.Assert.assertEquals("Second TTS request not accepted",2,voice.get().getAcceptedPassCount());
-                    android.util.Log.i("NewsVoiceTest","Both TTS requests accepted; audible output not asserted");
-                    // A queued alert may become stale while waiting for the current utterance.
-                    java.util.concurrent.atomic.AtomicBoolean sourceFresh=new java.util.concurrent.atomic.AtomicBoolean(true);
-                    String staleMarker="QUEUED_STALE_TEST_"+now;
-                    String nextMarker="QUEUE_RECOVERY_TEST_"+now;
-                    java.util.concurrent.atomic.AtomicBoolean repeatFresh=new java.util.concurrent.atomic.AtomicBoolean(true);
-                    InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
-                        voice.get().speakAlert("NEWS_ALERT","NEWS",Double.NaN,staleMarker,"INFO",true,sourceFresh::get);
-                        sourceFresh.set(false);
-                        voice.get().speakAlert("NEWS_ALERT","NEWS",Double.NaN,nextMarker,"INFO",true,repeatFresh::get);
-                    });
-                    long recoveryDeadline=android.os.SystemClock.elapsedRealtime()+45000L;
-                    while(!c.getSharedPreferences("voice_history",Context.MODE_PRIVATE).getString("entries","").contains(nextMarker)
-                            &&android.os.SystemClock.elapsedRealtime()<recoveryDeadline)Thread.sleep(200);
-                    String history=c.getSharedPreferences("voice_history",Context.MODE_PRIVATE).getString("entries","");
-                    assertTrue("Queue did not recover after stale request",history.contains(nextMarker));
-                    assertTrue("Stale queued request reached TTS",!history.contains(staleMarker));
-                    org.junit.Assert.assertEquals("Unexpected accepted request count",3,voice.get().getAcceptedPassCount());
-                    android.util.Log.i("NewsVoiceTest","Dynamic queued stale suppression and queue recovery checked");
-                    repeatFresh.set(false);
-                    String finalMarker="REPEAT_RECOVERY_TEST_"+now;
-                    voice.get().speakAlert("NEWS_ALERT","NEWS",Double.NaN,finalMarker,"INFO",true);
-                    long finalDeadline=android.os.SystemClock.elapsedRealtime()+45000L;
-                    while(!c.getSharedPreferences("voice_history",Context.MODE_PRIVATE).getString("entries","").contains(finalMarker)
-                            &&android.os.SystemClock.elapsedRealtime()<finalDeadline)Thread.sleep(200);
-                    assertTrue("Queue did not recover after repeat freshness revoked",c.getSharedPreferences("voice_history",Context.MODE_PRIVATE).getString("entries","").contains(finalMarker));
-                    org.junit.Assert.assertEquals("Stale repeat must not reach TTS",4,voice.get().getAcceptedPassCount());
-                    android.util.Log.i("NewsVoiceTest","Repeat-time stale suppression and recovery checked");
-                    // Enter quiet hours after the first accepted pass; queued automatic alerts must also be suppressed.
-                    boolean hadQuiet=prefs.contains("quiet_enabled"),hadStart=prefs.contains("quiet_start"),hadEnd=prefs.contains("quiet_end");
-                    boolean oldQuiet=prefs.getBoolean("quiet_enabled",false);
-                    int oldStart=prefs.getInt("quiet_start",1320),oldEnd=prefs.getInt("quiet_end",420);
-                    String quietMarker="QUIET_QUEUE_TEST_"+now;
-                    try{
-                        int minute=com.xauusdpro99.notification.NotificationPolicy.currentMinuteOfDay();
-                        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
-                            prefs.edit().putBoolean("quiet_enabled",true).putInt("quiet_start",(minute+1380)%1440).putInt("quiet_end",(minute+60)%1440).commit();
-                            voice.get().speakAlert("NEWS_ALERT","NEWS",Double.NaN,quietMarker,"INFO",true);
-                            voice.get().testVoice();
-                        });
-                        long quietDeadline=android.os.SystemClock.elapsedRealtime()+45000L;
-                        while(voice.get().getAcceptedPassCount()<5&&android.os.SystemClock.elapsedRealtime()<quietDeadline)Thread.sleep(200);
-                        org.junit.Assert.assertEquals("Manual test must recover queue during quiet hours",5,voice.get().getAcceptedPassCount());
-                        String quietHistory=c.getSharedPreferences("voice_history",Context.MODE_PRIVATE).getString("entries","");
-                        assertTrue("Quiet queued alert reached TTS",!quietHistory.contains(quietMarker));
-                        assertTrue("Manual test did not bypass quiet hours",quietHistory.contains("Tes suara XAUUSD Pro sembilan sembilan"));
-                        android.util.Log.i("NewsVoiceTest","Quiet-hours repeat and queued suppression; manual recovery checked");
-                    }finally{
-                        android.content.SharedPreferences.Editor restore=prefs.edit();
-                        if(hadQuiet)restore.putBoolean("quiet_enabled",oldQuiet);else restore.remove("quiet_enabled");
-                        if(hadStart)restore.putInt("quiet_start",oldStart);else restore.remove("quiet_start");
-                        if(hadEnd)restore.putInt("quiet_end",oldEnd);else restore.remove("quiet_end");
-                        restore.commit();
-                    }
-                }else{
-                    android.util.Log.w("NewsVoiceTest","FRESH TTS NOT VERIFIED: emulator TTS unavailable");
+                assertTrue("TTS unavailable for legacy Quiet Hours playback regression",voice.get().isReady());
+                String marker="FRESH_CPI_TEST_"+now;
+                voice.get().speakAlert("NEWS_ALERT","NEWS",Double.NaN,marker,"INFO",true);
+                long until=android.os.SystemClock.elapsedRealtime()+10000L;
+                boolean accepted=false;
+                while(android.os.SystemClock.elapsedRealtime()<until){
+                    if(c.getSharedPreferences("voice_history",Context.MODE_PRIVATE).getString("entries","").contains(marker)){accepted=true;break;}
+                    Thread.sleep(200);
+                }
+                assertTrue("Fresh news TTS request not accepted",accepted);
+                long repeatDeadline=android.os.SystemClock.elapsedRealtime()+30000L;
+                while(voice.get().getAcceptedPassCount()<2&&android.os.SystemClock.elapsedRealtime()<repeatDeadline)Thread.sleep(200);
+                org.junit.Assert.assertEquals("Second TTS request not accepted",2,voice.get().getAcceptedPassCount());
+                android.util.Log.i("NewsVoiceTest","Both TTS requests accepted; audible output not asserted");
+                // A queued alert may become stale while waiting for the current utterance.
+                java.util.concurrent.atomic.AtomicBoolean sourceFresh=new java.util.concurrent.atomic.AtomicBoolean(true);
+                String staleMarker="QUEUED_STALE_TEST_"+now;
+                String nextMarker="QUEUE_RECOVERY_TEST_"+now;
+                java.util.concurrent.atomic.AtomicBoolean repeatFresh=new java.util.concurrent.atomic.AtomicBoolean(true);
+                InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                    voice.get().speakAlert("NEWS_ALERT","NEWS",Double.NaN,staleMarker,"INFO",true,sourceFresh::get);
+                    sourceFresh.set(false);
+                    voice.get().speakAlert("NEWS_ALERT","NEWS",Double.NaN,nextMarker,"INFO",true,repeatFresh::get);
+                });
+                long recoveryDeadline=android.os.SystemClock.elapsedRealtime()+45000L;
+                while(!c.getSharedPreferences("voice_history",Context.MODE_PRIVATE).getString("entries","").contains(nextMarker)
+                        &&android.os.SystemClock.elapsedRealtime()<recoveryDeadline)Thread.sleep(200);
+                String history=c.getSharedPreferences("voice_history",Context.MODE_PRIVATE).getString("entries","");
+                assertTrue("Queue did not recover after stale request",history.contains(nextMarker));
+                assertTrue("Stale queued request reached TTS",!history.contains(staleMarker));
+                org.junit.Assert.assertEquals("Unexpected accepted request count",3,voice.get().getAcceptedPassCount());
+                android.util.Log.i("NewsVoiceTest","Dynamic queued stale suppression and queue recovery checked");
+                repeatFresh.set(false);
+                String finalMarker="REPEAT_RECOVERY_TEST_"+now;
+                voice.get().speakAlert("NEWS_ALERT","NEWS",Double.NaN,finalMarker,"INFO",true);
+                long finalDeadline=android.os.SystemClock.elapsedRealtime()+45000L;
+                while(!c.getSharedPreferences("voice_history",Context.MODE_PRIVATE).getString("entries","").contains(finalMarker)
+                        &&android.os.SystemClock.elapsedRealtime()<finalDeadline)Thread.sleep(200);
+                assertTrue("Queue did not recover after repeat freshness revoked",c.getSharedPreferences("voice_history",Context.MODE_PRIVATE).getString("entries","").contains(finalMarker));
+                org.junit.Assert.assertEquals("Stale repeat must not reach TTS",4,voice.get().getAcceptedPassCount());
+                android.util.Log.i("NewsVoiceTest","Repeat-time stale suppression and recovery checked");
+                // Keep active legacy keys in storage while eligible alerts play and repeat.
+                String legacyMarker="LEGACY_QUIET_QUEUE_TEST_"+now;
+                try{
+                    seedLegacyQuietHours(prefs);
+                    voice.get().speakAlert("NEWS_ALERT","NEWS",Double.NaN,legacyMarker,"INFO",true);
+                    long legacyDeadline=android.os.SystemClock.elapsedRealtime()+60000L;
+                    while(voice.get().getAcceptedPassCount()<7&&android.os.SystemClock.elapsedRealtime()<legacyDeadline)Thread.sleep(200);
+                    org.junit.Assert.assertEquals("Both eligible alerts must complete two TTS requests",7,voice.get().getAcceptedPassCount());
+                    assertTrue("Legacy settings fixture disappeared before queue verification",prefs.getBoolean("quiet_enabled",false));
+                    assertTrue("Legacy Quiet Hours suppressed a fresh queued alert",
+                            c.getSharedPreferences("voice_history",Context.MODE_PRIVATE).getString("entries","").contains(legacyMarker));
+                    voice.get().testVoice();
+                    long manualDeadline=android.os.SystemClock.elapsedRealtime()+30000L;
+                    while(voice.get().getAcceptedPassCount()<8&&android.os.SystemClock.elapsedRealtime()<manualDeadline)Thread.sleep(200);
+                    assertTrue("Manual test did not reach TTS",
+                            voice.get().getAcceptedPassCount()>=8 && c.getSharedPreferences("voice_history",Context.MODE_PRIVATE)
+                                    .getString("entries","").contains("Tes suara XAUUSD Pro sembilan sembilan"));
+                    android.util.Log.i("NewsVoiceTest","Legacy Quiet Hours ignored at queue dispatch and repeat");
+                }finally{
+                    prefs.edit().remove("quiet_enabled").remove("quiet_start").remove("quiet_end").commit();
                 }
             }finally{InstrumentationRegistry.getInstrumentation().runOnMainSync(()->voice.get().shutdown());}
         }finally{nm.cancel((int)(id&0x7fffffff));center.close();}

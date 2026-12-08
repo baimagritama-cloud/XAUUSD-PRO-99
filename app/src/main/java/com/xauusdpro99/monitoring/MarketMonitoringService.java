@@ -103,7 +103,7 @@ public final class MarketMonitoringService extends Service
         signalDecisionStore=new com.xauusdpro99.data.signal.SignalDecisionStore(this);
         news=new EconomicNewsEngine();
         voice=new VoiceEngine(this,status->write("voice_status",status));
-        voiceSettings=getSharedPreferences("notification_settings",MODE_PRIVATE);
+        voiceSettings=NotificationSettings.open(this);
         voiceSettings.registerOnSharedPreferenceChangeListener(voiceSelectionListener);
         quoteEngine=new BiquoteConnectionEngine(this);
         candleEngine=new MultiTimeframeEngine(this, this);
@@ -338,9 +338,7 @@ public final class MarketMonitoringService extends Service
         SharedPreferences p=getSharedPreferences("notification_settings",MODE_PRIVATE);
         if(!p.getBoolean("institutional_alerts_enabled",false))return;
         boolean visual=p.getBoolean("notifications_enabled",true);
-        boolean quiet=p.getBoolean("quiet_enabled",false)&&NotificationPolicy.isQuietHours(
-            NotificationPolicy.currentMinuteOfDay(),p.getInt("quiet_start",1320),p.getInt("quiet_end",420));
-        boolean audio=p.getBoolean("voice_enabled",true)&&!quiet&&voice!=null&&voice.isReady();
+        boolean audio=p.getBoolean("voice_enabled",true)&&voice!=null&&voice.isReady();
         if(!visual&&!audio)return;
         Candle bar=snapshot.closed.get(snapshot.closed.size()-1);
         SharedPreferences ledger=getSharedPreferences("institutional_alert_ledger",MODE_PRIVATE);
@@ -362,8 +360,6 @@ public final class MarketMonitoringService extends Service
         boolean enabled=p.getBoolean("notifications_enabled",true),voiceOn=p.getBoolean("voice_enabled",true);
         int cooldown=Math.max(0,Math.min(1440,p.getInt("cooldown_minutes",5)));
         Set<String> types=p.getStringSet("alert_types",null);
-        boolean quiet=p.getBoolean("quiet_enabled",false)&&NotificationPolicy.isQuietHours(
-            NotificationPolicy.currentMinuteOfDay(),p.getInt("quiet_start",1320),p.getInt("quiet_end",420));
         for(MarketAlertEngine.Alert a:events){
             boolean typeOn=types==null||types.contains(a.type.name());
             if(!fresh||!voiceMarketFresh())continue;
@@ -375,7 +371,7 @@ public final class MarketMonitoringService extends Service
             long id=notifications.recordAlert(title,msg,a.timestampMs,now,cooldown*60000L);
             if(id<=0)continue;
             if(enabled)notifications.show(this,id,title,msg);
-            if(voiceOn&&!quiet&&voice!=null)voice.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,this::voiceMarketFresh);
+            if(voiceOn&&voice!=null)voice.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,this::voiceMarketFresh);
         }
     }
     private void pollCalendarIfDue(){if(System.currentTimeMillis()-lastCalendarPoll>15*60_000L)pollCalendar();}
@@ -415,9 +411,7 @@ public final class MarketMonitoringService extends Service
             int cooldown=Math.max(0,Math.min(1440,np.getInt("cooldown_minutes",5)));
             long id=notifications.recordCalendarAlert(title,msg,a.event.releaseAtMs,now,cooldown*60000L);
             if(id>0&&np.getBoolean("notifications_enabled",true))notifications.show(context,id,title,msg);
-            boolean quiet=np.getBoolean("quiet_enabled",false)&&NotificationPolicy.isQuietHours(
-                NotificationPolicy.currentMinuteOfDay(),np.getInt("quiet_start",1320),np.getInt("quiet_end",420));
-            if(id>0&&np.getBoolean("voice_enabled",true)&&!quiet&&voice!=null)
+            if(id>0&&np.getBoolean("voice_enabled",true)&&voice!=null)
                 voice.speakAlert("NEWS_ALERT","NEWS",Double.NaN,a.title()+". "+msg,"INFO",news.getDataStatus()==EconomicNewsEngine.DataStatus.LIVE,()->{news.markStale(System.currentTimeMillis());return news.getDataStatus()==EconomicNewsEngine.DataStatus.LIVE;});
         }
     }

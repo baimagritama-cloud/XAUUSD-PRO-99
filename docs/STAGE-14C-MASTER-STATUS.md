@@ -128,7 +128,7 @@ Source audit: landscape metadata places status, two timestamps and provider in o
 User approved all twelve enhancement proposals. Audit existing implementations first; reuse proven components, implement only missing behavior and test gaps. This is a planning record, not implementation or acceptance. Preserve canonical 14C numbering; schedule remaining enhancements after current 14C work as appropriate, before final APK, with 14D trend/news scope retained.
 | ID | Enhancement | Priority / acceptance intent |
 |---|---|---|
-| E01 | All notification triggers | Very high: end-to-end detection, eligibility, dispatch and actual delivery; settings, cooldown, dedup, quiet hours and physical audio |
+| E01 | All notification triggers | Very high: end-to-end detection, eligibility, dispatch and actual delivery; settings, cooldown, dedup, legacy settings migration and physical audio |
 | E02 | Cross-timeframe conflicts | Very high: explicit alignment/conflict and safe withholding |
 | E03 | False breakout | Very high: confirmed candle/retest and invalidation evidence |
 | E04 | Abnormal spread | Very high: verify hard gate, stale/invalid quote rejection |

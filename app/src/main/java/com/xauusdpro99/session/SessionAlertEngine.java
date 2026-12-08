@@ -3,7 +3,6 @@ package com.xauusdpro99.session;
 import android.content.Context;
 import android.content.SharedPreferences;
 import com.xauusdpro99.notification.NotificationCenter;
-import com.xauusdpro99.notification.NotificationPolicy;
 import com.xauusdpro99.voice.VoiceEngine;
 import java.time.*;
 import java.util.Map;
@@ -24,9 +23,7 @@ public final class SessionAlertEngine {
         // No provider-specific holiday/early-close schedule was found in the audited API.
         if(!MarketAvailabilityPolicy.permitsVerifiedSessionAlert(state,false))return;
         boolean visual=settings.getBoolean("notifications_enabled",true);
-        boolean quiet=settings.getBoolean("quiet_enabled",false)&&NotificationPolicy.isQuietHours(
-            NotificationPolicy.currentMinuteOfDay(),settings.getInt("quiet_start",1320),settings.getInt("quiet_end",420));
-        boolean audio=settings.getBoolean("voice_enabled",true)&&!quiet&&voice!=null&&voice.isReady();
+        boolean audio=settings.getBoolean("voice_enabled",true)&&voice!=null&&voice.isReady();
         if(!visual&&!audio)return;
         SharedPreferences ledger=context.getSharedPreferences("session_alert_ledger",Context.MODE_PRIVATE);
         SharedPreferences.Editor cleanup=ledger.edit();

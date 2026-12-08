@@ -2,7 +2,6 @@ package com.xauusdpro99;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.TimePickerDialog;
 import android.Manifest;
 import android.content.pm.PackageManager;
 import android.content.Intent;
@@ -44,6 +43,7 @@ import com.xauusdpro99.data.signal.MarketJourneyEngine;
 import com.xauusdpro99.voice.VoiceEngine;
 import com.xauusdpro99.notification.NotificationCenter;
 import com.xauusdpro99.notification.NotificationPolicy;
+import com.xauusdpro99.notification.NotificationSettings;
 import com.xauusdpro99.monitoring.MarketMonitoringService;
 import com.xauusdpro99.monitoring.MonitoringWorkScheduler;
 import java.util.ArrayList;
@@ -100,8 +100,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             newsHandler.postDelayed(this,30_000L);
         }
     };
-    private boolean notificationsEnabled=true, voiceEnabled=true, quietEnabled=false;
-    private int cooldownMinutes=5, quietStartMinute=1320, quietEndMinute=420;
+    private boolean notificationsEnabled=true, voiceEnabled=true;
+    private int cooldownMinutes=5;
     private final Set<String> enabledAlertTypes=new HashSet<>();
 
     @Override protected void onResume(){
@@ -130,7 +130,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         }
         MonitoringWorkScheduler.schedule(this);
         notificationCenter = new NotificationCenter(this);
-        notificationPrefs = getSharedPreferences("notification_settings", MODE_PRIVATE);
+        notificationPrefs = NotificationSettings.open(this);
         newsPrefs = getSharedPreferences("economic_news_settings", MODE_PRIVATE);
         calendarEndpoint = newsPrefs.getString("calendar_endpoint", EconomicCalendarClient.PRIMARY);
         if(calendarEndpoint.trim().isEmpty()) {
@@ -733,14 +733,14 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     }
 
     private void loadNotificationSettings(){
-        notificationsEnabled=notificationPrefs.getBoolean("notifications_enabled",true);voiceEnabled=notificationPrefs.getBoolean("voice_enabled",true);quietEnabled=notificationPrefs.getBoolean("quiet_enabled",false);
-        cooldownMinutes=notificationPrefs.getInt("cooldown_minutes",5);quietStartMinute=notificationPrefs.getInt("quiet_start",1320);quietEndMinute=notificationPrefs.getInt("quiet_end",420);
+        notificationsEnabled=notificationPrefs.getBoolean("notifications_enabled",true);voiceEnabled=notificationPrefs.getBoolean("voice_enabled",true);
+        cooldownMinutes=notificationPrefs.getInt("cooldown_minutes",5);
         Set<String> saved=notificationPrefs.getStringSet("alert_types",null);if(saved==null)for(MarketAlertEngine.Type t:MarketAlertEngine.Type.values())enabledAlertTypes.add(t.name());else enabledAlertTypes.addAll(saved);
         marketAlertEngine.setCooldownMinutes(cooldownMinutes);
     }
     private void saveNotificationSettings(){
-        notificationPrefs.edit().putBoolean("notifications_enabled",notificationsEnabled).putBoolean("voice_enabled",voiceEnabled).putBoolean("quiet_enabled",quietEnabled)
-            .putInt("cooldown_minutes",cooldownMinutes).putInt("quiet_start",quietStartMinute).putInt("quiet_end",quietEndMinute).putStringSet("alert_types",new HashSet<>(enabledAlertTypes)).apply();
+        notificationPrefs.edit().putBoolean("notifications_enabled",notificationsEnabled).putBoolean("voice_enabled",voiceEnabled)
+            .putInt("cooldown_minutes",cooldownMinutes).putStringSet("alert_types",new HashSet<>(enabledAlertTypes)).apply();
         marketAlertEngine.setCooldownMinutes(cooldownMinutes);
     }
     private void addSessionPreferences(LinearLayout root){
@@ -763,6 +763,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         root.addView(sessions,matchWrap());
     }
     private void addNotificationControls(LinearLayout root){
+        Button history=new Button(this);history.setText("RIWAYAT NOTIFIKASI");history.setOnClickListener(v->showNotificationHistory());root.addView(history,matchWrap());
         addSessionPreferences(root);
         root.addView(text("VOICE ENGINE & NOTIFICATION CENTER",16,0xFFFFFFFF),matchWrap());voiceStatus=text("VOICE: menyiapkan TextToSpeech…",12,0xFFFFD54F);root.addView(voiceStatus,matchWrap());
         Button test=new Button(this);test.setText("TEST VOICE (BELL → SUARA)");test.setOnClickListener(v->{if(voiceEngine!=null)voiceEngine.testVoice();});root.addView(test,matchWrap());
@@ -771,9 +772,6 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         Button sound=new Button(this);sound.setText("SUARA: "+(voiceEnabled?"AKTIF":"NONAKTIF"));sound.setOnClickListener(v->{voiceEnabled=!voiceEnabled;saveNotificationSettings();sound.setText("SUARA: "+(voiceEnabled?"AKTIF":"NONAKTIF"));});root.addView(sound,matchWrap());
         Button types=new Button(this);types.setText("PILIH JENIS ALERT");types.setOnClickListener(v->showAlertTypes());root.addView(types,matchWrap());
         Button cooldown=new Button(this);cooldown.setText("COOLDOWN: "+cooldownMinutes+" MENIT");cooldown.setOnClickListener(v->showCooldownDialog(cooldown));root.addView(cooldown,matchWrap());
-        Button quiet=new Button(this);quiet.setText("QUIET HOURS: "+(quietEnabled?"AKTIF":"NONAKTIF"));quiet.setOnClickListener(v->{quietEnabled=!quietEnabled;saveNotificationSettings();quiet.setText("QUIET HOURS: "+(quietEnabled?"AKTIF":"NONAKTIF"));});root.addView(quiet,matchWrap());
-        Button quietTime=new Button(this);quietTime.setText("ATUR JAM TENANG (DEFAULT 22:00–07:00)");quietTime.setOnClickListener(v->showQuietHoursDialog());root.addView(quietTime,matchWrap());
-        Button history=new Button(this);history.setText("RIWAYAT NOTIFIKASI");history.setOnClickListener(v->showNotificationHistory());root.addView(history,matchWrap());
         Button voiceHistory=new Button(this);voiceHistory.setText("RIWAYAT SUARA");voiceHistory.setOnClickListener(v->showVoiceHistory());root.addView(voiceHistory,matchWrap());
     }
     private void requestNotificationPermission(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},1101);}
@@ -799,7 +797,6 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private void showAlertTypes(){MarketAlertEngine.Type[] a=MarketAlertEngine.Type.values();String[] names=new String[a.length];boolean[] checked=new boolean[a.length];for(int i=0;i<a.length;i++){names[i]=a[i].name();checked[i]=enabledAlertTypes.contains(names[i]);}
         new AlertDialog.Builder(this).setTitle("Jenis alert aktif").setMultiChoiceItems(names,checked,(d,w,on)->{checked[w]=on;}).setPositiveButton("SIMPAN",(d,w)->{enabledAlertTypes.clear();for(int i=0;i<names.length;i++)if(checked[i])enabledAlertTypes.add(names[i]);saveNotificationSettings();}).setNegativeButton("BATAL",null).show();}
     private void showCooldownDialog(Button b){EditText input=new EditText(this);input.setInputType(2);input.setText(Integer.toString(cooldownMinutes));new AlertDialog.Builder(this).setTitle("Cooldown (menit, 0–1440)").setView(input).setPositiveButton("SIMPAN",(d,w)->{try{cooldownMinutes=Math.max(0,Math.min(1440,Integer.parseInt(input.getText().toString())));saveNotificationSettings();b.setText("COOLDOWN: "+cooldownMinutes+" MENIT");}catch(NumberFormatException e){Toast.makeText(this,"Cooldown tidak valid",Toast.LENGTH_SHORT).show();}}).setNegativeButton("BATAL",null).show();}
-    private void showQuietHoursDialog(){new TimePickerDialog(this,(v,h,m)->{final int proposedStart=h*60+m;new TimePickerDialog(this,(v2,h2,m2)->{quietStartMinute=proposedStart;quietEndMinute=h2*60+m2;saveNotificationSettings();Toast.makeText(this,"Quiet hours tersimpan",Toast.LENGTH_SHORT).show();},quietEndMinute/60,quietEndMinute%60,true).show();},quietStartMinute/60,quietStartMinute%60,true).show();}
     private void showVoiceHistory(){
         String history=getSharedPreferences("voice_history",MODE_PRIVATE).getString("entries","");
         if(history.trim().isEmpty())history="Belum ada pesan suara yang berhasil dikirim ke mesin TTS.";
@@ -918,9 +915,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if(!voiceMarketFresh())return;
         long id=notificationCenter.recordAlert(title,message,a.timestampMs,System.currentTimeMillis(),cooldownMinutes*60000L);
         if(id<=0)return;
-        boolean quiet=quietEnabled&&NotificationPolicy.isQuietHours(NotificationPolicy.currentMinuteOfDay(),quietStartMinute,quietEndMinute);
         if(notificationsEnabled)notificationCenter.show(this,id,title,message);
-        if(voiceEnabled&&!quiet&&voiceEngine!=null)voiceEngine.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,this::voiceMarketFresh);
+        if(voiceEnabled&&voiceEngine!=null)voiceEngine.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,this::voiceMarketFresh);
     }
 
     /** Entry point for a future economic-news provider; never publishes stale-market voice alerts. */
@@ -932,9 +928,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         String title="XAUUSD — NEWS ALERT",message=String.valueOf(headline)+". "+String.valueOf(summary);
         long id=notificationCenter.recordAlert(title,message,timestampMs,System.currentTimeMillis(),cooldownMinutes*60000L);
         if(id<=0)return;
-        boolean quiet=quietEnabled&&NotificationPolicy.isQuietHours(NotificationPolicy.currentMinuteOfDay(),quietStartMinute,quietEndMinute);
         if(notificationsEnabled)notificationCenter.show(this,id,title,message);
-        if(voiceEnabled&&!quiet&&voiceEngine!=null)voiceEngine.speakAlert("NEWS_ALERT","NEWS",Double.NaN,message,"INFO",fresh,this::voiceMarketFresh);
+        if(voiceEnabled&&voiceEngine!=null)voiceEngine.speakAlert("NEWS_ALERT","NEWS",Double.NaN,message,"INFO",fresh,this::voiceMarketFresh);
     }
 
     private final java.util.concurrent.ExecutorService signalHistoryExecutor =
