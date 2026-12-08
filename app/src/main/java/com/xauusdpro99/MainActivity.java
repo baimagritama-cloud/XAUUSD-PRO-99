@@ -240,13 +240,13 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         LinearLayout journeyPage=scrollPage();journeyPage.addView(marketJourneySummary,matchWrap());journeyPage.addView(supplySummary,matchWrap());journeyPage.addView(structureSummary,matchWrap());addScrollPage(journeyPage);
         LinearLayout indicatorPage=scrollPage();indicatorPage.addView(indicatorSummary,matchWrap());addScrollPage(indicatorPage);
         LinearLayout signalPage=scrollPage();
-        signalPage.addView(signalSummary,matchWrap());
-        signalPage.addView(entryRiskSummary,matchWrap());
         Button decisionHistory=new Button(this);
         decisionHistory.setText("RIWAYAT & STATISTIK SINYAL");
         decisionHistory.setContentDescription("SIGNAL_DECISION_HISTORY");
         decisionHistory.setOnClickListener(v->showSignalHistory());
         signalPage.addView(decisionHistory,matchWrap());
+        signalPage.addView(signalSummary,matchWrap());
+        signalPage.addView(entryRiskSummary,matchWrap());
         addScrollPage(signalPage);
         LinearLayout newsPage=scrollPage();newsPage.addView(text("ECONOMIC CALENDAR",15,0xFFFFFFFF),matchWrap());
         Button configureCalendar=new Button(this);configureCalendar.setText("ATUR SUMBER KALENDER EKONOMI");configureCalendar.setOnClickListener(v->configureCalendarEndpoint());newsPage.addView(configureCalendar,matchWrap());
