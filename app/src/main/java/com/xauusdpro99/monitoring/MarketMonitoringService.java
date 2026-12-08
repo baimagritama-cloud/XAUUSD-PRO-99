@@ -86,6 +86,13 @@ public final class MarketMonitoringService extends Service
         Intent i=new Intent(c,MarketMonitoringService.class).setAction(ACTION_START);
         if(Build.VERSION.SDK_INT>=26)c.startForegroundService(i);else c.startService(i);
     }
+    private static final String ACTION_REFRESH_QUOTE="com.xauusdpro99.monitor.REFRESH_QUOTE";
+    private static final String ACTION_REFRESH_OHLC="com.xauusdpro99.monitor.REFRESH_OHLC";
+    public static void requestManualRefresh(Context c,boolean ohlc){
+        if(!c.getSharedPreferences("monitoring_settings",Context.MODE_PRIVATE).getBoolean("background_monitor_enabled",false))return;
+        Intent i=new Intent(c,MarketMonitoringService.class).setAction(ohlc?ACTION_REFRESH_OHLC:ACTION_REFRESH_QUOTE);
+        if(Build.VERSION.SDK_INT>=26)c.startForegroundService(i);else c.startService(i);
+    }
     public static void stop(Context c) {
         c.stopService(new Intent(c,MarketMonitoringService.class));
     }
@@ -128,6 +135,19 @@ public final class MarketMonitoringService extends Service
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(intent!=null&&ACTION_STOP.equals(intent.getAction())){stopSelf();return START_NOT_STICKY;}
+        String action=intent==null?null:intent.getAction();
+        if(ACTION_REFRESH_QUOTE.equals(action)||ACTION_REFRESH_OHLC.equals(action)){
+            if(!stopping && getSharedPreferences("monitoring_settings",MODE_PRIVATE).getBoolean("background_monitor_enabled",false)){
+                if(ACTION_REFRESH_QUOTE.equals(action)){
+                    quoteEngine.refresh();
+                    write("manual_quote_refresh_at",System.currentTimeMillis());
+                }else{
+                    candleEngine.refreshAll();
+                    write("manual_ohlc_refresh_at",System.currentTimeMillis());
+                }
+            }
+            return START_STICKY;
+        }
         updateForeground("Pemantauan aktif — menunggu data BiQuote");
         return START_STICKY;
     }

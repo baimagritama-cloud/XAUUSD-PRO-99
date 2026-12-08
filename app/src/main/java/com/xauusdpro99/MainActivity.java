@@ -200,9 +200,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         }
         LinearLayout actions=new LinearLayout(this);actions.setOrientation(LinearLayout.HORIZONTAL);
         Button refresh=new Button(this);refresh.setText("REFRESH");refresh.setTextSize(11);styleCompactButton(refresh);
-        refresh.setOnClickListener(v->{if(engine!=null)engine.refresh();else Toast.makeText(this,"Tick dipantau Foreground Service",Toast.LENGTH_SHORT).show();});
+        refresh.setOnClickListener(v->{if(engine!=null)engine.refresh();else if(backgroundMonitoring)MarketMonitoringService.requestManualRefresh(this,false);else Toast.makeText(this,"Mesin tick belum siap",Toast.LENGTH_SHORT).show();});
         Button refreshCandles=new Button(this);refreshCandles.setText("REFRESH OHLC");refreshCandles.setTextSize(11);styleCompactButton(refreshCandles);
-        refreshCandles.setOnClickListener(v->{if(candleEngine!=null)candleEngine.refreshAll();else Toast.makeText(this,"Candle dipantau Foreground Service",Toast.LENGTH_SHORT).show();});
+        refreshCandles.setOnClickListener(v->{if(candleEngine!=null)candleEngine.refreshAll();else if(backgroundMonitoring)MarketMonitoringService.requestManualRefresh(this,true);else Toast.makeText(this,"Mesin candle belum siap",Toast.LENGTH_SHORT).show();});
         actions.addView(refresh,new LinearLayout.LayoutParams(0,dp(40),1));actions.addView(refreshCandles,new LinearLayout.LayoutParams(0,dp(40),1));if(!landscape)livePage.addView(actions);
         LinearLayout tfRow=new LinearLayout(this);tfRow.setOrientation(LinearLayout.HORIZONTAL);
         android.widget.HorizontalScrollView tfScroll=new android.widget.HorizontalScrollView(this);tfScroll.setHorizontalScrollBarEnabled(false);
