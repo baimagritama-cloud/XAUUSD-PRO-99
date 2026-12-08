@@ -122,3 +122,22 @@ Artifact 16119617058 from UI 47946452094 downloaded (27993719 bytes), ZIP CRC cl
 
 ## 2026-12-08 — Gate 10.2/10.3 compact metadata and provenance
 Source audit: landscape metadata places status, two timestamps and provider in one row; compact capture previously requires only two closed candles, which may be cached STALE. For landscape <=720dp move full timestamp to its own row, retain source/status and all controls; keep existing minimum chart height assertion. Add bounded 60s compact readiness observation using actual M1 snapshot LIVE provenance and received quote age <=15s plus visible LIVE status; explicit COMPACT_M1_LIVE_READY or COMPACT_M1_LIVE_NOT_VERIFIED, never promote cached data. This is M1 capture readiness only, not all-TF or all-page freshness. Pending CI and pixel review. No trading changes.
+
+
+## 2026-12-08 WIB — User-approved pre-release enhancement backlog
+User approved all twelve enhancement proposals. Audit existing implementations first; reuse proven components, implement only missing behavior and test gaps. This is a planning record, not implementation or acceptance. Preserve canonical 14C numbering; schedule remaining enhancements after current 14C work as appropriate, before final APK, with 14D trend/news scope retained.
+| ID | Enhancement | Priority / acceptance intent |
+|---|---|---|
+| E01 | All notification triggers | Very high: end-to-end detection, eligibility, dispatch and actual delivery; settings, cooldown, dedup, quiet hours and physical audio |
+| E02 | Cross-timeframe conflicts | Very high: explicit alignment/conflict and safe withholding |
+| E03 | False breakout | Very high: confirmed candle/retest and invalidation evidence |
+| E04 | Abnormal spread | Very high: verify hard gate, stale/invalid quote rejection |
+| E05 | Automatic signal outcome evaluation | Very high: TP1/2/3, SL, unresolved and ambiguous outcomes, no fabricated fills |
+| E06 | Bias-free backtest | Very high: no look-ahead, chronological data, realistic costs and out-of-sample evaluation |
+| E07 | Real-market forward test | Very high: actual coverage, frequency and outcomes; no guaranteed returns |
+| E08 | Calibrated probability estimates | High: distinguish quality score from empirical probability; withhold if sample insufficient |
+| E09 | Sideways detection | High: integrate trend engine and valid continuation/sideways notifications |
+| E10 | Engine health monitoring | High: detect stale/stopped engines, visible diagnostics and safe recovery |
+| E11 | 24-hour battery test | High: physical Android battery/thermal/background reliability evidence |
+| E12 | Settings and history backup | Medium: safe export/restore, integrity and privacy, no secrets |
+Keep free-only, no VPS, no Twelve Data, no fake market data, preserve SignalR, Background Monitoring, all 12 timeframes and indicators. Approx. 12 signals/day is an evaluation target, never a forced quota. Do not repeat passed tests without relevant changes. No production code changes in this planning commit.
