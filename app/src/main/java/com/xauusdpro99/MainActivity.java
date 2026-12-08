@@ -182,9 +182,16 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             quoteDetails.addView(bidAsk,matchWrap());
             LinearLayout meta=new LinearLayout(this);
             meta.addView(status,new LinearLayout.LayoutParams(-2,-2));
-            meta.addView(timestamp,new LinearLayout.LayoutParams(0,-2,1));
-            meta.addView(source,new LinearLayout.LayoutParams(-2,-2));
-            quoteDetails.addView(meta,matchWrap());
+            if(getResources().getConfiguration().screenWidthDp<=720){
+                status.setPadding(0,0,dp(8),0);
+                meta.addView(source,new LinearLayout.LayoutParams(0,-2,1));
+                quoteDetails.addView(meta,matchWrap());
+                quoteDetails.addView(timestamp,matchWrap());
+            }else{
+                meta.addView(timestamp,new LinearLayout.LayoutParams(0,-2,1));
+                meta.addView(source,new LinearLayout.LayoutParams(-2,-2));
+                quoteDetails.addView(meta,matchWrap());
+            }
             quoteRow.addView(quoteDetails,new LinearLayout.LayoutParams(0,-2,1));
             livePage.addView(quoteRow,matchWrap());
         }else{
@@ -378,6 +385,14 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         connectionStatus = value;
         status.setText(value.name() + " — " + detail);
         status.setTextColor(value==BiquoteConnectionEngine.Status.LIVE?0xFF20C997:value==BiquoteConnectionEngine.Status.STALE?0xFFFF6677:0xFFFFC857);
+    }
+
+    // Read-only instrumentation evidence; never changes quote or candle state.
+    boolean compactM1LiveEvidence(){
+        CandleEngine.Snapshot snap=latestSnapshots.get(CandleTimeframe.M1);
+        long age=System.currentTimeMillis()-latestQuoteReceivedAtMs;
+        return snap!=null && snap.sourceStatus==CandleEngine.SourceStatus.LIVE
+            && snap.closed.size()>=2 && latestQuoteReceivedAtMs>0 && age>=0 && age<=15000L;
     }
 
     @Override public void onTick(BiquoteTick tick, long receivedAt, Long sourceAt) {

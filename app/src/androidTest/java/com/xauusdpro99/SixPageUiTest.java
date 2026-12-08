@@ -1297,6 +1297,27 @@ public final class SixPageUiTest {
                     device.dumpWindowHierarchy(new File(debug, "compact_chart_data_unavailable.xml"));
                     throw new AssertionError("Compact chart actual history not ready; closed=" + state[0]);
                 }
+                // Cached candles prove geometry only. Wait separately for a live
+                // chart label, without treating provider unavailability as live evidence.
+                long liveDeadline=android.os.SystemClock.elapsedRealtime()+60000L;
+                boolean liveReady=false;
+                while(android.os.SystemClock.elapsedRealtime()<liveDeadline){
+                    UiObject2 live=device.findObject(By.pkg(PACKAGE).text("LIVE"));
+                    UiObject2 stale=device.findObject(By.pkg(PACKAGE).textContains("STALE HISTORIS"));
+                    if(live!=null && stale==null && chartState()[0]>=2){
+                        // The canvas status is not exposed as a text node; verify
+                        // snapshot provenance through the activity on its UI thread.
+                        final boolean[] fresh={false};
+                        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                            for(android.app.Activity activity:androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)){
+                                if(activity instanceof MainActivity)fresh[0]=((MainActivity)activity).compactM1LiveEvidence();
+                            }
+                        });
+                        if(fresh[0]){liveReady=true;break;}
+                    }
+                    android.os.SystemClock.sleep(500L);
+                }
+                android.util.Log.i("ChartUiTest",liveReady?"COMPACT_M1_LIVE_READY":"COMPACT_M1_LIVE_NOT_VERIFIED");
                 android.graphics.Rect bounds = awaitNativeChartBounds(device);
                 assertTrue("Compact chart visible area too short", bounds.height() >= device.getDisplayHeight()/6);
                 android.util.Log.i("ChartUiTest", "Compact actual M1 history ready; closed=" + state[0] + "; bounds=" + bounds);
