@@ -1347,6 +1347,9 @@ public final class SixPageUiTest {
                     }
                     android.os.SystemClock.sleep(500L);
                 }
+                android.util.Log.i("ChartUiTest","COMPACT_M1_UI_EVIDENCE liveLabel="+(device.findObject(By.pkg(PACKAGE).textStartsWith("LIVE —"))!=null)
+                    +" staleLabel="+(device.findObject(By.pkg(PACKAGE).textContains("STALE HISTORIS"))!=null)
+                    +" closed="+chartState()[0]);
                 android.util.Log.i("ChartUiTest",liveReady?"COMPACT_M1_LIVE_READY":"COMPACT_M1_LIVE_NOT_VERIFIED");
                 android.graphics.Rect bounds = awaitNativeChartBounds(device);
                 assertTrue("Compact chart visible area too short", bounds.height() >= device.getDisplayHeight()/6);
