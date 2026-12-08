@@ -1332,7 +1332,7 @@ public final class SixPageUiTest {
                 long liveDeadline=android.os.SystemClock.elapsedRealtime()+60000L;
                 boolean liveReady=false;
                 while(android.os.SystemClock.elapsedRealtime()<liveDeadline){
-                    UiObject2 live=device.findObject(By.pkg(PACKAGE).text("LIVE"));
+                    UiObject2 live=device.findObject(By.pkg(PACKAGE).textStartsWith("LIVE —"));
                     UiObject2 stale=device.findObject(By.pkg(PACKAGE).textContains("STALE HISTORIS"));
                     if(live!=null && stale==null && chartState()[0]>=2){
                         // The canvas status is not exposed as a text node; verify
