@@ -1499,6 +1499,28 @@ public final class SixPageUiTest {
 
     }
 
+    private static final class HeadsUpIsolation implements AutoCloseable {
+        private final UiDevice device;
+        private final String previous;
+        HeadsUpIsolation(UiDevice device) throws Exception {
+            this.device=device;
+            previous=device.executeShellCommand("settings get global heads_up_notifications_enabled").trim();
+            assertTrue("Unexpected heads-up setting: "+previous,previous.matches("null|[01]"));
+            try {
+                device.executeShellCommand("settings put global heads_up_notifications_enabled 0");
+                assertTrue("Could not isolate dialog taps","0".equals(device.executeShellCommand("settings get global heads_up_notifications_enabled").trim()));
+                device.executeShellCommand("cmd statusbar collapse");
+            } catch (Exception | AssertionError failure) {
+                try { close(); } catch (Exception | AssertionError cleanup) { failure.addSuppressed(cleanup); }
+                throw failure;
+            }
+        }
+        @Override public void close() throws Exception {
+            device.executeShellCommand(previous.equals("null")?"settings delete global heads_up_notifications_enabled":"settings put global heads_up_notifications_enabled "+previous);
+            assertTrue("Heads-up setting was not restored",previous.equals(device.executeShellCommand("settings get global heads_up_notifications_enabled").trim()));
+        }
+    }
+
     @Test
     public void indonesianVoiceSelectionPersistsAcrossEngines() throws Exception {
         UiDevice device=device();
@@ -1506,7 +1528,7 @@ public final class SixPageUiTest {
         android.content.SharedPreferences prefs=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
         String oldName=prefs.getString("selected_voice_name",null),oldLocale=prefs.getString("selected_voice_locale",null);
         java.util.concurrent.atomic.AtomicReference<com.xauusdpro99.voice.VoiceEngine> probe=new java.util.concurrent.atomic.AtomicReference<>();
-        try {
+        try (HeadsUpIsolation isolation=new HeadsUpIsolation(device)) {
             launchApp(device,false);
             openNotificationPage(device);
             String label=null;
@@ -1518,7 +1540,7 @@ public final class SixPageUiTest {
                 if(list!=null){
                     for(int i=0;i<30;i++){
                         UiObject2 candidate=device.findObject(By.text(java.util.regex.Pattern.compile(".*\\((?:id|in|ind)(?:-[^)]*)?\\)$")));
-                        if(candidate!=null){label=candidate.getText();candidate.click();break;}
+                        if(candidate!=null){label=candidate.getText();android.util.Log.i("SettingsUiAudit","VOICE_SELECTION_ROW "+label+" bounds="+candidate.getVisibleBounds());candidate.click();break;}
                         if(!list.scroll(androidx.test.uiautomator.Direction.DOWN,0.8f))break;
                     }
                 }
@@ -1564,13 +1586,7 @@ public final class SixPageUiTest {
         for(String key:new String[]{"selected_voice_name","selected_voice_locale"}){
             if(prefs.contains(key))evidence.setProperty("old."+key,prefs.getString(key,""));
         }
-        // System heads-up intercepted the actual voice row tap in run 48121099835.
-        String headsUp=device.executeShellCommand("settings get global heads_up_notifications_enabled").trim();
-        assertTrue("Unexpected heads-up setting: "+headsUp,headsUp.matches("null|[01]"));
-        try {
-            device.executeShellCommand("settings put global heads_up_notifications_enabled 0");
-            assertTrue("Could not isolate voice dialog taps","0".equals(device.executeShellCommand("settings get global heads_up_notifications_enabled").trim()));
-            device.executeShellCommand("cmd statusbar collapse");
+        try (HeadsUpIsolation isolation=new HeadsUpIsolation(device)) {
             launchApp(device,false);
             openNotificationPage(device);
             String label=null;
@@ -1602,9 +1618,6 @@ public final class SixPageUiTest {
             evidence.setProperty("name",name);evidence.setProperty("locale",locale);
             evidence.setProperty("pid",Integer.toString(android.os.Process.myPid()));
             try(java.io.FileOutputStream out=new java.io.FileOutputStream(new File(context.getFilesDir(),"voice-restart-audit.properties"))){evidence.store(out,"CI voice restart evidence");out.getFD().sync();}
-        } finally {
-            device.executeShellCommand(headsUp.equals("null")?"settings delete global heads_up_notifications_enabled":"settings put global heads_up_notifications_enabled "+headsUp);
-            assertTrue("Heads-up setting was not restored",headsUp.equals(device.executeShellCommand("settings get global heads_up_notifications_enabled").trim()));
         }
     }
 
