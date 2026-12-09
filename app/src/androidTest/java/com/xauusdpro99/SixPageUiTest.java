@@ -1360,6 +1360,10 @@ public final class SixPageUiTest {
                         }
                     });
                     org.junit.Assert.assertEquals("Compact timeframe selection " + tf, tf, actual[0]);
+                    UiObject2 activeStrip=device.findObject(By.desc("CHART_TIMEFRAME_NAVIGATION"));
+                    assertTrue("Active timeframe strip missing",activeStrip!=null);
+                    UiObject2 activeButton=activeStrip.findObject(By.text(tf));
+                    assertTrue("Active timeframe marker selection missing "+tf,activeButton!=null && activeButton.isSelected());
                     android.util.Log.i("ChartUiTest", "COMPACT_TIMEFRAME_SELECTION_VERIFIED " + tf);
                 }
                 long readyDeadline = android.os.SystemClock.elapsedRealtime() + 90_000L;

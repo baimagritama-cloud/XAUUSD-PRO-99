@@ -1056,3 +1056,7 @@ Full-resolution compact chart reviewed; price and quote labels visible, only par
 
 ## 2026-12-09 — Gate 10 compact timeframe selection PASS
 Build 48216080942 and UI 48216080938 job 148004141625 SUCCESS on c1c4a6d575191d9bcf8f8cf85619807e50ac9d83. Artifact 16246821113 downloaded and ZIP CRC verified. artifacts/diagnostics/stage1-compact-live/logcat-live.txt and stage1-logcat.txt independently confirm COMPACT_TIMEFRAME_SELECTION_VERIFIED in order M1 M2 M3 M5 M15 M30 H1 H4 H8 H12 D1 W1 M1 (03:01:31–03:02:42 UTC). All 12 actual compact button selections and return to M1 PASS. Active yellow blink and exhaustive control inventory remain open; selection does not prove historical depth. Capacity 2119/3600 deficit 1481 CAPACITY_NOT_MET. Documentation only, no redundant CI, no final acceptance.
+
+
+## 2026-12-09 — Gate 10 active timeframe marker
+Source audit found actual timeframe listeners but no active visual marker. Add a small 5dp yellow dot alternating bright/dim every 600ms, selected accessibility state, and lifecycle callback cleanup on pause/destroy. Preserve exact button text and all 12 listeners. Extend existing compact actual-tap test to assert selected accessibility state for each timeframe. CI pending; visual blink timing and pixel evidence still require independent verification. No trading engine changes.

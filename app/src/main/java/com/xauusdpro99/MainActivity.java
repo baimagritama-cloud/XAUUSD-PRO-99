@@ -61,6 +61,33 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private final java.util.List<View> appPages=new java.util.ArrayList<>();
     private LiveCandleChartView chartView;
     private CandleTimeframe selectedTimeframe=CandleTimeframe.M1;
+    private final java.util.EnumMap<CandleTimeframe,Button> timeframeButtons=new java.util.EnumMap<>(CandleTimeframe.class);
+    private final Handler timeframeHandler=new Handler(Looper.getMainLooper());
+    private boolean timeframeBlinkOn=true;
+    private final Runnable timeframeBlink=new Runnable(){
+        @Override public void run(){
+            timeframeBlinkOn=!timeframeBlinkOn;
+            renderTimeframeMarker();
+            timeframeHandler.postDelayed(this,600L);
+        }
+    };
+    private void renderTimeframeMarker(){
+        for(Map.Entry<CandleTimeframe,Button> entry:timeframeButtons.entrySet()){
+            boolean active=entry.getKey()==selectedTimeframe;
+            Button button=entry.getValue();
+            button.setSelected(active);
+            android.graphics.drawable.Drawable dot=null;
+            if(active){
+                android.graphics.drawable.GradientDrawable marker=new android.graphics.drawable.GradientDrawable();
+                marker.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+                marker.setColor(timeframeBlinkOn?0xFFFFD166:0xFF756438);
+                marker.setBounds(0,0,dp(5),dp(5));
+                dot=marker;
+            }
+            button.setCompoundDrawablePadding(dp(2));
+            button.setCompoundDrawables(dot,null,null,null);
+        }
+    }
     private String selectedEma="OFF",selectedChartIndicator="RSI14";
     private TextView chartIndicatorLabel;
     private volatile BiquoteConnectionEngine.Status connectionStatus = BiquoteConnectionEngine.Status.DISCONNECTED;
@@ -106,7 +133,15 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
 
     @Override protected void onResume(){
         super.onResume();
+        timeframeHandler.removeCallbacks(timeframeBlink);
+        timeframeBlinkOn=true;
+        renderTimeframeMarker();
+        timeframeHandler.postDelayed(timeframeBlink,600L);
         refreshMonitoringStatus();
+    }
+    @Override protected void onPause(){
+        timeframeHandler.removeCallbacks(timeframeBlink);
+        super.onPause();
     }
     private void refreshMonitoringStatus(){
         if(monitoringStatus==null)return;
@@ -207,7 +242,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         LinearLayout tfRow=new LinearLayout(this);tfRow.setOrientation(LinearLayout.HORIZONTAL);
         android.widget.HorizontalScrollView tfScroll=new android.widget.HorizontalScrollView(this);tfScroll.setHorizontalScrollBarEnabled(false);
         tfScroll.setContentDescription("CHART_TIMEFRAME_NAVIGATION");
-        for(CandleTimeframe tf:CandleTimeframe.values()){final CandleTimeframe choice=tf;Button t=new Button(this);t.setText(tf.name());t.setTextSize(10);styleCompactButton(t);t.setMinWidth(0);t.setPadding(dp(6),0,dp(6),0);t.setOnClickListener(v->{selectedTimeframe=choice;updateChartFromSnapshots();});tfRow.addView(t,new LinearLayout.LayoutParams(-2,dp(40)));}
+        for(CandleTimeframe tf:CandleTimeframe.values()){final CandleTimeframe choice=tf;Button t=new Button(this);t.setText(tf.name());t.setTextSize(10);styleCompactButton(t);t.setMinWidth(0);t.setPadding(dp(6),0,dp(6),0);t.setOnClickListener(v->{selectedTimeframe=choice;timeframeBlinkOn=true;renderTimeframeMarker();updateChartFromSnapshots();});timeframeButtons.put(tf,t);tfRow.addView(t,new LinearLayout.LayoutParams(-2,dp(40)));}
+        renderTimeframeMarker();
         tfScroll.addView(tfRow);
         if(landscape){
             LinearLayout chartControls=new LinearLayout(this);
@@ -980,6 +1016,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if (engine != null) engine.disconnect();
         if (candleEngine != null) candleEngine.close();
         if (voiceEngine != null) voiceEngine.shutdown();
+        timeframeHandler.removeCallbacks(timeframeBlink);
         newsHandler.removeCallbacks(newsTicker);
         newsExecutor.shutdownNow();
         if (notificationCenter != null) notificationCenter.close();
