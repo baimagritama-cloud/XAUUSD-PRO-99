@@ -275,7 +275,7 @@ public final class SixPageUiTest {
             }
             // Independently exercise the real button and accept only a valid snapshot state.
             for(int i=0;i<2;i++){
-                findSettingsControl(device,By.pkg(PACKAGE).text("RIWAYAT NOTIFIKASI"),"RIWAYAT NOTIFIKASI").click();
+                tapFreshSettingsControl(device,By.pkg(PACKAGE).text("RIWAYAT NOTIFIKASI"),"RIWAYAT NOTIFIKASI");
                 BySelector empty=By.text("Belum ada riwayat notifikasi.");
                 BySelector populated=By.text("Pilih item untuk tandai dibaca");
                 long deadline=android.os.SystemClock.elapsedRealtime()+10000L;
@@ -2583,9 +2583,20 @@ public final class SixPageUiTest {
         findSettingsControl(device,By.pkg(PACKAGE).text(expected),expected);
     }
 
+    // Dialog dismissal or live updates may invalidate the accessibility node.
+    private static UiObject2 currentSettingsNode(UiDevice device,BySelector selector,String label) {
+        try{
+            UiObject2 found=device.findObject(selector);
+            if(found!=null&&!found.getVisibleBounds().isEmpty())return found;
+        }catch(androidx.test.uiautomator.StaleObjectException stale){
+            android.util.Log.i("SettingsUiAudit","SETTINGS_NODE_STALE_REACQUIRE "+label);
+        }
+        return null;
+    }
+
     private static UiObject2 findSettingsControl(UiDevice device,BySelector selector,String label) {
-        UiObject2 found=device.findObject(selector);
-        if(found!=null&&!found.getVisibleBounds().isEmpty())return found;
+        UiObject2 found=currentSettingsNode(device,selector,label);
+        if(found!=null)return found;
 
         // Reveal the requested control and keep its viewport stationary while
         // accessibility publishes the new bounds to UiAutomator.
@@ -2603,13 +2614,48 @@ public final class SixPageUiTest {
                 }
             }
         });
-        found=device.wait(Until.findObject(selector),10000L);
-        if(found!=null && !found.getVisibleBounds().isEmpty())return found;
+        long deadline=android.os.SystemClock.elapsedRealtime()+10000L;
+        do{
+            found=currentSettingsNode(device,selector,label);
+            if(found!=null)return found;
+            android.os.SystemClock.sleep(150L);
+        }while(android.os.SystemClock.elapsedRealtime()<deadline);
         File output=outputDirectory();
         String key=label.replaceAll("[^A-Za-z0-9]+","_");
         device.takeScreenshot(new File(output,"settings_missing_"+key+".png"));
         try{device.dumpWindowHierarchy(new File(output,"settings_missing_"+key+".xml"));}catch(Exception e){android.util.Log.w("SettingsUiAudit","Hierarchy capture failed",e);}
         throw new AssertionError("Settings control not reachable: "+label+"; foreground="+device.getCurrentPackageName());
+    }
+
+    // Retry acquisition only, never repeat a dispatched tap.
+    private static void tapFreshSettingsControl(UiDevice device,BySelector selector,String label){
+        findSettingsControl(device,selector,label);
+        long deadline=android.os.SystemClock.elapsedRealtime()+10000L;
+        android.graphics.Rect previous=null;
+        while(android.os.SystemClock.elapsedRealtime()<deadline){
+            UiObject2 node=currentSettingsNode(device,selector,label);
+            android.graphics.Rect bounds=null;
+            if(node!=null){
+                try{
+                    if(node.isEnabled()&&node.isClickable())bounds=node.getVisibleBounds();
+                }catch(androidx.test.uiautomator.StaleObjectException stale){
+                    android.util.Log.i("SettingsUiAudit","SETTINGS_TAP_NODE_STALE_REACQUIRE "+label);
+                }
+            }
+            if(bounds!=null&&!bounds.isEmpty()&&bounds.equals(previous)&&PACKAGE.equals(device.getCurrentPackageName())){
+                android.util.Log.i("SettingsUiAudit","SETTINGS_FRESH_SCREEN_TAP "+label+" bounds="+bounds);
+                assertTrue("Settings touch injection failed: "+label,device.click(bounds.centerX(),bounds.centerY()));
+                return;
+            }
+            previous=bounds;
+            android.os.SystemClock.sleep(150L);
+        }
+        File output=outputDirectory();
+        String key=label.replaceAll("[^A-Za-z0-9]+","_");
+        device.takeScreenshot(new File(output,"settings_tap_unstable_"+key+".png"));
+        try{device.dumpWindowHierarchy(new File(output,"settings_tap_unstable_"+key+".xml"));}
+        catch(Exception e){android.util.Log.w("SettingsUiAudit","Hierarchy capture failed",e);}
+        throw new AssertionError("Settings control never stabilized before tap: "+label);
     }
 
     private static void auditDialog(UiDevice device,String control,String heading,String close) {
