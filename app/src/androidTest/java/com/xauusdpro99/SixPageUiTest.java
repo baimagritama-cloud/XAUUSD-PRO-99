@@ -1345,7 +1345,23 @@ public final class SixPageUiTest {
                 contentVisible=device.wait(Until.hasObject(contentSelector),10_000L);
             }
             if (!exerciseControls && page.equals("LIVE CHART") && contentVisible) {
-                clickTimeframe(device, "M1");
+                // Exercise every actual compact timeframe button, including off-screen choices.
+                java.lang.reflect.Field selected = MainActivity.class.getDeclaredField("selectedTimeframe");
+                selected.setAccessible(true);
+                for (String tf : new String[]{"M1","M2","M3","M5","M15","M30","H1","H4","H8","H12","D1","W1","M1"}) {
+                    clickTimeframe(device, tf);
+                    final String[] actual = {null};
+                    InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+                        for (android.app.Activity activity : androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)) {
+                            if (activity instanceof MainActivity) {
+                                try { actual[0] = String.valueOf(selected.get(activity)); }
+                                catch (IllegalAccessException e) { throw new AssertionError(e); }
+                            }
+                        }
+                    });
+                    org.junit.Assert.assertEquals("Compact timeframe selection " + tf, tf, actual[0]);
+                    android.util.Log.i("ChartUiTest", "COMPACT_TIMEFRAME_SELECTION_VERIFIED " + tf);
+                }
                 long readyDeadline = android.os.SystemClock.elapsedRealtime() + 90_000L;
                 int[] state = chartState();
                 while (state[0] < 2 && android.os.SystemClock.elapsedRealtime() < readyDeadline) {
