@@ -1820,6 +1820,15 @@ public final class SixPageUiTest {
             }else{
                 android.util.Log.i("PageScrollAudit","PAGE_END_FITS_VIEWPORT "+orientation+" "+page+" last="+end.lastLine);
             }
+            if("News".equalsIgnoreCase(page)){
+                // Preserve the original evidence; allow transient calendar Toast to expire.
+                assertTrue("News immediate evidence failed",device.takeScreenshot(new File(debug,key+"_immediate.png")));
+                android.os.SystemClock.sleep(4000L);
+                PageEnd settled=pageEnd(false);
+                assertTrue("News terminal text changed or clipped after settling",
+                        settled.lastLineVisible&&!settled.moreDown&&!settled.lastLine.isEmpty());
+                android.util.Log.i("PageScrollAudit","NEWS_SETTLED_CAPTURE "+orientation+" last="+settled.lastLine);
+            }
             assertTrue("Page end screenshot failed: "+page,device.takeScreenshot(new File(debug,key+".png")));
             device.dumpWindowHierarchy(new File(debug,key+".xml"));
         }catch(Exception|AssertionError failure){
