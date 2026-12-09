@@ -815,7 +815,7 @@ public final class SixPageUiTest {
         } finally {for(com.xauusdpro99.data.connection.BiquoteConnectionEngine engine:engines)engine.disconnect();}
     }
 
-    private void verifyActiveTimeframeBlink() throws Exception {
+    private static void verifyActiveTimeframeBlink() throws Exception {
         java.lang.reflect.Field field=MainActivity.class.getDeclaredField("timeframeButtons");
         field.setAccessible(true);
         long deadline=android.os.SystemClock.elapsedRealtime()+6500L;

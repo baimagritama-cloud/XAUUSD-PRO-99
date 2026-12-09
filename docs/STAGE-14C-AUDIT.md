@@ -1072,3 +1072,6 @@ UI run 48240804368 job 148087095536 failed stage9-subscription at SixPageUiTest.
 
 ## 2026-12-09 — Gate 4 regression passed; Gate 10 blink audit
 Commit 6a35e6c51a93289697219f3c9a47936cc963f153 Build 48246223097 and UI 48246222997 SUCCESS; job 148105263010 logged REPEATED_CONNECT_SINGLE_SUBSCRIPTION_VERIFIED and ALL INSTRUMENTATION STAGES PASSED. Process death probe initially asserted then PROCESS_DEATH_FRESH_LIVE_VERIFIED on retry. Capacity 2112/3600, deficit 1488. Added compact actual drawable color sampling: exactly one M1 marker, four bright/dim transitions, three measured intervals within 350–1000 ms emulator tolerance around nominal 600 ms. No production changes. CI pending; physical display and final visual audit remain open.
+
+
+2026-12-09: Build 48254525090 SUCCESS; UI 48254525004 job 148132839108 failed androidTest compilation at SixPageUiTest.java:1444 because static captureAllPages calls non-static verifyActiveTimeframeBlink. Helper uses no instance state; declare static. No assertions or production code changed. Blink runtime evidence pending.
