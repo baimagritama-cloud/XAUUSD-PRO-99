@@ -1011,6 +1011,25 @@ public final class SixPageUiTest {
         org.junit.Assert.assertEquals("Full level text missing or truncated in dialog",android.text.TextUtils.join("\n",opened),message.getText());
         assertTrue("Compact level detail screenshot failed",device.takeScreenshot(new File(debug,"compact_chart_levels.png")));
         device.dumpWindowHierarchy(new File(debug,"compact_chart_levels.xml"));
+        // The full text assertion above does not establish that the final line
+        // can actually be reached through the platform dialog's scroll view.
+        UiObject2 dialogScroll=device.findObject(By.clazz("android.widget.ScrollView").scrollable(true));
+        if(dialogScroll!=null){
+            boolean more=true;
+            int steps=0;
+            while(more&&steps<24){
+                dialogScroll=device.findObject(By.clazz("android.widget.ScrollView").scrollable(true));
+                assertNotNull("Chart level dialog scroll view disappeared",dialogScroll);
+                more=dialogScroll.scroll(androidx.test.uiautomator.Direction.DOWN,0.8f);
+                steps++;
+            }
+            assertTrue("Chart level dialog did not reach the end",!more);
+            android.util.Log.i("ChartUiTest","COMPACT_LEVEL_SCROLL_END steps="+steps+" last="+opened.get(opened.size()-1));
+        }else{
+            android.util.Log.i("ChartUiTest","COMPACT_LEVEL_SCROLL_NOT_NEEDED_OR_NOT_EXPOSED count="+opened.size()+" last="+opened.get(opened.size()-1));
+        }
+        assertTrue("Compact level end screenshot failed",device.takeScreenshot(new File(debug,"compact_chart_levels_end.png")));
+        device.dumpWindowHierarchy(new File(debug,"compact_chart_levels_end.xml"));
         click(device,"OK");
         assertTrue("Compact level dialog did not close",device.wait(Until.gone(By.text("Chart levels")),10000L));
         android.util.Log.i("ChartUiTest","COMPACT_LEVEL_DETAILS_VERIFIED count="+opened.size());
@@ -1683,7 +1702,130 @@ public final class SixPageUiTest {
                 click(device, "REFRESH ECONOMIC CALENDAR");
                 if (orientation.equals("landscape")) auditDialog(device, "ATUR SUMBER KALENDER EKONOMI", "Sumber kalender ekonomi", "BATAL");
             }
+            if (!page.equals("LIVE CHART")) auditPageEnd(device,debug,orientation,page);
 
+        }
+    }
+
+    // Locate the visible page's actual scroll container, not a hidden tab.
+    private static android.widget.ScrollView visiblePageScroll(View view){
+        if(!view.isShown())return null;
+        if(view instanceof android.widget.ScrollView)return (android.widget.ScrollView)view;
+        if(view instanceof android.view.ViewGroup){
+            android.view.ViewGroup group=(android.view.ViewGroup)view;
+            for(int i=0;i<group.getChildCount();i++){
+                android.widget.ScrollView found=visiblePageScroll(group.getChildAt(i));
+                if(found!=null)return found;
+            }
+        }
+        return null;
+    }
+
+    private static android.widget.ScrollView activePageScroll(){
+        for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+            if(!(activity instanceof MainActivity))continue;
+            android.widget.ScrollView found=visiblePageScroll(activity.getWindow().getDecorView());
+            if(found!=null)return found;
+        }
+        throw new AssertionError("Visible page ScrollView missing");
+    }
+
+    // Snapshot on the main thread: last nonblank text line must lie within
+    // the actual visible TextView rectangle, not merely exist in its text.
+    private static final class PageEnd {
+        int offset;
+        boolean moreUp,moreDown,lastLineVisible;
+        String lastLine="";
+        android.graphics.Rect bounds=new android.graphics.Rect();
+    }
+
+    private static PageEnd pageEnd(boolean seekEnd){
+        PageEnd result=new PageEnd();
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            android.widget.ScrollView scroll=activePageScroll();
+            assertTrue("Page scroll content missing",scroll.getChildCount()==1
+                    &&scroll.getChildAt(0) instanceof android.view.ViewGroup);
+            android.view.ViewGroup content=(android.view.ViewGroup)scroll.getChildAt(0);
+            if(seekEnd)scroll.scrollTo(0,content.getHeight());
+            result.offset=scroll.getScrollY();
+            result.moreUp=scroll.canScrollVertically(-1);
+            result.moreDown=scroll.canScrollVertically(1);
+            assertTrue("Page scroll bounds missing",scroll.getGlobalVisibleRect(result.bounds));
+            int[] scrollLocation=new int[2];
+            scroll.getLocationOnScreen(scrollLocation);
+            result.bounds.set(scrollLocation[0],scrollLocation[1],
+                    scrollLocation[0]+scroll.getWidth(),scrollLocation[1]+scroll.getHeight());
+            assertTrue("Page content empty",content.getChildCount()>0);
+            View tail=content.getChildAt(content.getChildCount()-1);
+            assertTrue("Expected terminal summary TextView",tail instanceof android.widget.TextView);
+            android.widget.TextView summary=(android.widget.TextView)tail;
+            android.text.Layout layout=summary.getLayout();
+            if(layout==null||layout.getLineCount()==0)return;
+            String value=summary.getText().toString();
+            int line=layout.getLineCount()-1;
+            while(line>=0){
+                int start=layout.getLineStart(line),end=layout.getLineEnd(line);
+                if(start>=0&&end<=value.length()&&end>=start){
+                    result.lastLine=value.substring(start,end).trim();
+                    if(!result.lastLine.isEmpty())break;
+                }
+                line--;
+            }
+            if(line<0)return;
+            android.graphics.Rect visible=new android.graphics.Rect();
+            if(!summary.getLocalVisibleRect(visible))return;
+            int top=summary.getTotalPaddingTop()+layout.getLineTop(line)-summary.getScrollY();
+            int bottom=summary.getTotalPaddingTop()+layout.getLineBottom(line)-summary.getScrollY();
+            float left=summary.getTotalPaddingLeft()+layout.getLineLeft(line)-summary.getScrollX();
+            float right=summary.getTotalPaddingLeft()+layout.getLineRight(line)-summary.getScrollX();
+            result.lastLineVisible=top>=visible.top-1&&bottom<=visible.bottom+1
+                    &&left>=visible.left-1&&right<=visible.right+1;
+        });
+        return result;
+    }
+
+    private static void auditPageEnd(UiDevice device,File debug,String orientation,String page) throws Exception {
+        String key=orientation+"_"+page.toLowerCase(java.util.Locale.US).replace(' ','_')+"_end";
+        try{
+            // Bounded seek for arbitrarily long structure/indicator reports.
+            // Then require a genuine screen swipe away from and back to the end.
+            PageEnd end=pageEnd(true);
+            for(int i=0;i<12&&(!end.lastLineVisible||end.moreDown);i++){
+                android.os.SystemClock.sleep(150L);
+                end=pageEnd(true);
+            }
+            assertTrue("Terminal text missing or clipped: "+page+" last="+end.lastLine,!end.lastLine.isEmpty()&&end.lastLineVisible&&!end.moreDown);
+            if(end.moreUp){
+                int old=end.offset;
+                android.graphics.Rect b=end.bounds;
+                int x=b.centerX(),top=b.top+b.height()/4,bottom=b.bottom-b.height()/4;
+                assertTrue("Page scroll viewport too short: "+page,bottom>top);
+                assertTrue("Page upward navigation swipe failed: "+page,device.swipe(x,top,x,bottom,30));
+                PageEnd away=pageEnd(false);
+                for(int i=0;i<12&&away.offset>=old;i++){android.os.SystemClock.sleep(100L);away=pageEnd(false);}
+                assertTrue("Page did not scroll away from end: "+page,away.offset<old);
+                for(int i=0;i<12;i++){
+                    PageEnd now=pageEnd(false);
+                    if(!now.moreDown&&now.lastLineVisible)break;
+                    assertTrue("Page return swipe failed: "+page,device.swipe(x,bottom,x,top,25));
+                    android.os.SystemClock.sleep(250L);
+                }
+                end=pageEnd(false);
+                for(int i=0;i<12&&(!end.lastLineVisible||end.moreDown);i++){
+                    android.os.SystemClock.sleep(150L);
+                    end=pageEnd(false);
+                }
+                assertTrue("Real swipes did not return to visible terminal text: "+page,end.lastLineVisible&&!end.moreDown);
+                android.util.Log.i("PageScrollAudit","PAGE_END_SWIPE_VERIFIED "+orientation+" "+page+" offset="+end.offset+" last="+end.lastLine);
+            }else{
+                android.util.Log.i("PageScrollAudit","PAGE_END_FITS_VIEWPORT "+orientation+" "+page+" last="+end.lastLine);
+            }
+            assertTrue("Page end screenshot failed: "+page,device.takeScreenshot(new File(debug,key+".png")));
+            device.dumpWindowHierarchy(new File(debug,key+".xml"));
+        }catch(Exception|AssertionError failure){
+            device.takeScreenshot(new File(debug,key+"_failed.png"));
+            try{device.dumpWindowHierarchy(new File(debug,key+"_failed.xml"));}catch(Exception diagnostic){failure.addSuppressed(diagnostic);}
+            throw failure;
         }
     }
 
