@@ -1502,6 +1502,30 @@ public final class SixPageUiTest {
                 click(device, "SUARA: NONAKTIF");
                 assertTrue("Voice restore failed", device.wait(Until.hasObject(By.text("SUARA: AKTIF")), 10000L));
             }
+            if (!exerciseControls && page.equals("NOTIFICATIONS")) {
+                String before=device.hasObject(By.text("SUARA: NONAKTIF"))?"SUARA: NONAKTIF":"SUARA: AKTIF";
+                // Reveal either state even when the control starts outside the compact viewport.
+                final String[] state={null};
+                InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                    for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                        if(!(activity instanceof MainActivity))continue;
+                        java.util.ArrayList<View> matches=new java.util.ArrayList<>();
+                        activity.getWindow().getDecorView().findViewsWithText(matches,"SUARA:",View.FIND_VIEWS_WITH_TEXT);
+                        for(View v:matches)if(v instanceof android.widget.Button && v.isShown()){
+                            String label=((android.widget.Button)v).getText().toString();
+                            if(label.equals("SUARA: AKTIF")||label.equals("SUARA: NONAKTIF"))state[0]=label;
+                        }
+                    }
+                });
+                assertTrue("Compact voice control missing",state[0]!=null);
+                before=state[0];
+                String after=before.equals("SUARA: AKTIF")?"SUARA: NONAKTIF":"SUARA: AKTIF";
+                findSettingsControl(device,By.pkg(PACKAGE).text(before),before).click();
+                assertTrue("Compact voice toggle failed",device.wait(Until.hasObject(By.text(after)),10000L));
+                findSettingsControl(device,By.pkg(PACKAGE).text(after),after).click();
+                assertTrue("Compact voice restore failed",device.wait(Until.hasObject(By.text(before)),10000L));
+                android.util.Log.i("SettingsUiAudit","COMPACT_VOICE_TOGGLE_RESTORE_VERIFIED");
+            }
             Thread.sleep(350L);
             File screenshot = new File(output,
                 orientation + "_" + page.toLowerCase().replace(' ', '_') + ".png");
