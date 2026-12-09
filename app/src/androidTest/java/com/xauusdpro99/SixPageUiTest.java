@@ -835,7 +835,16 @@ public final class SixPageUiTest {
                 for(java.util.concurrent.Future<?> call:calls)call.get(5,java.util.concurrent.TimeUnit.SECONDS);
             } finally {pool.shutdownNow();}
             Thread.sleep(3000);
-            assertTrue("Repeated connect created extra subscription",engine.getSubscriptionCount()==1&&live.get());
+            org.junit.Assert.assertEquals("Repeated connect created extra subscription; status="+engine.getStatus(),1,engine.getSubscriptionCount());
+            // A provider tick can become STALE independently of subscription idempotency.
+            // Require real LIVE recovery separately, without refresh or forced reconnect.
+            long recoveryDeadline=android.os.SystemClock.elapsedRealtime()+30000L;
+            while(!live.get() && android.os.SystemClock.elapsedRealtime()<recoveryDeadline){
+                org.junit.Assert.assertEquals("Subscription count changed while awaiting fresh tick",1,engine.getSubscriptionCount());
+                Thread.sleep(250L);
+            }
+            org.junit.Assert.assertEquals("Subscription count after observation",1,engine.getSubscriptionCount());
+            assertTrue("Fresh LIVE tick unavailable after repeated connect; status="+engine.getStatus(),live.get() && engine.getStatus()==com.xauusdpro99.data.connection.BiquoteConnectionEngine.Status.LIVE);
             android.util.Log.i("NetworkRecoveryAudit","REPEATED_CONNECT_SINGLE_SUBSCRIPTION_VERIFIED");
         } finally {engine.disconnect();}
     }

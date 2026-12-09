@@ -1064,3 +1064,7 @@ Source audit found actual timeframe listeners but no active visual marker. Add a
 
 ## 2026-12-09 — Gate 10 marker visibility follow-up
 Build #590 run 48225978241 and UI run 48225978200 succeeded; job 148037659546 reports 18 screenshots and all instrumentation stages passed; capacity 2113/3600 remains blocked. Artifact 16250750298. Follow-up source audit: selection did not explicitly reveal active button and marker could alter wrap-content width. Add minimum button width, reveal selected button after selection, viewport width changes and return to chart; do not scroll on blink or manual swipe. Extend compact test to assert exactly one compound marker and full visible button width. CI pending; actual blink timing and portrait pixels remain open.
+
+
+## 2026-12-09 — Gate 4 regression diagnosis
+UI run 48240804368 job 148087095536 failed stage9-subscription at SixPageUiTest.java:838; stage1 18 screenshots and actual network loss/recovery passed. Artifact 16256441685 stage9-subscription-live/logcat-live.txt shows one Subscribe sent at 06:37:48.662 UTC for owner 266725921, subscription state at 06:37:49.137, assertion at 06:37:52.144; no second send for that owner in captured interval. Existing combined count==1 && live assertion mislabels a status failure as duplicate subscription; exact status at failure not recorded. Separate count assertion from bounded 30s real LIVE recovery, continuously check count during wait, no forced reconnect or refresh, require LIVE at end. Production engine unchanged. CI pending. Capacity 2111/3600 remains blocked.
