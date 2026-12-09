@@ -1044,3 +1044,7 @@ Artifact 16211265638 from successful UI 48140679762 downloaded and ZIP CRC check
 
 ## 2026-12-09 — Gate 10 compact evidence isolation
 Prior artifact 16211265638 showed a heads-up banner obscuring compact chart metadata. Source review confirms compact capture did not use the existing HeadsUpIsolation helper, which already passed voice selection CI. Scope the helper to compact capture, including separate risk evidence, and retain all capture, navigation, dimension and restoration assertions. Production notifications and trading engines unchanged. Pending CI and full-resolution visual review; risk target availability remains dependent on actual market data. No gate closure.
+
+
+## 2026-12-09 — Gate 10 compact isolation scoped PASS
+Build 48195019463 and UI 48195019406 job 147932425477 SUCCESS on 1451ec2e. Artifact 16236656507 downloaded, ZIP CRC clean; contact sheet of 18 standard PNGs and three risk detail PNGs independently inspected. Compact chart no longer visibly obscured by heads-up banner. Stage1 log COMPACT_M1_LIVE_READY and COMPACT_HEADS_UP_ISOLATION_RESTORED. Actual component sums and categories verified: landscape BUY 69 EARLY, SELL 75 MODERATE; compact 79/79 MODERATE; portrait 71/77 MODERATE; all WAIT/FREQUENCY BLOCKED. RiskUiAudit in all three layouts valid=false, TP1=true TP2=true TP3=true (field presence, not numerical target validation). Full-resolution legibility and exhaustive control inventory remain open. Capacity 2112/3600 deficit 1488 CAPACITY_NOT_MET. No production changes or final acceptance.
