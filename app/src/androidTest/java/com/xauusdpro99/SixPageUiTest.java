@@ -1677,6 +1677,21 @@ public final class SixPageUiTest {
         for(String label:new String[]{"SERVICE: ","CONNECTION: ","MONITOR: ","LAST TICK: ","HEARTBEAT: ","WORKMANAGER: ","BOOT: ","LOG RECONNECT:"}){
             assertTrue("Monitoring status missing "+label,rendered!=null&&rendered.contains(label));
         }
+        assertTrue("Monitoring status contains literal newline escapes",!rendered.contains("\\n"));
+        assertTrue("Monitoring fields not on separate lines",rendered.startsWith("SERVICE: ")
+                &&rendered.contains("\nCONNECTION: ")&&rendered.contains("\nMONITOR: ")
+                &&rendered.contains("\nLAST TICK: ")&&rendered.contains("\nHEARTBEAT: ")
+                &&rendered.contains("\nWORKMANAGER: ")&&rendered.contains("\nBOOT: ")
+                &&rendered.contains("\n\nLOG RECONNECT:\n"));
+        String epoch=java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(0L));
+        for(String label:new String[]{"LAST TICK: ","HEARTBEAT: "}){
+            int offset=rendered.indexOf("\n"+label)+1+label.length();
+            int newline=rendered.indexOf('\n',offset);
+            assertTrue("Monitoring timestamp line missing: "+label,newline>offset);
+            String value=rendered.substring(offset,newline).trim();
+            assertTrue("Empty or misleading epoch timestamp: "+label,!value.isEmpty()&&!epoch.equals(value));
+        }
+        android.util.Log.i("SettingsUiAudit","MONITORING_READABLE_LINES_AND_TIMESTAMPS_VERIFIED compact="+(compactDebug!=null));
         if(compactDebug!=null)compactDialogEvidence(device,compactDebug,"monitoring_dialog");
         android.util.Log.i("SettingsUiAudit","Monitoring status and reconnect fields rendered; actual reconnect not asserted");
         click(device,"TUTUP");
