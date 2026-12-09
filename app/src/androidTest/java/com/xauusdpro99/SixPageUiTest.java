@@ -1344,6 +1344,90 @@ public final class SixPageUiTest {
         throw new AssertionError("Timeframe button not reachable: "+name);
     }
 
+    // The compact strip can shift as quote labels wrap or the selected marker is laid out.
+    // Require fresh, fully visible and stable native/accessibility bounds before a real tap.
+    private static android.graphics.Rect compactTimeframeBounds(String name, boolean reveal) {
+        final android.graphics.Rect[] result={null};
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                if(!(activity instanceof MainActivity))continue;
+                try{
+                    java.lang.reflect.Field f=MainActivity.class.getDeclaredField("timeframeButtons");
+                    f.setAccessible(true);
+                    java.util.Map<?,?> buttons=(java.util.Map<?,?>)f.get(activity);
+                    android.widget.Button button=(android.widget.Button)buttons.get(
+                            com.xauusdpro99.data.candle.CandleTimeframe.valueOf(name));
+                    if(button==null||!button.isShown()||!button.isEnabled()||!button.isClickable()
+                            ||button.getWidth()<=0||button.getHeight()<=0)return;
+                    if(reveal)button.requestRectangleOnScreen(new android.graphics.Rect(0,0,button.getWidth(),button.getHeight()),true);
+                    android.graphics.Rect visible=new android.graphics.Rect();
+                    if(!button.getGlobalVisibleRect(visible)||visible.width()!=button.getWidth()
+                            ||visible.height()!=button.getHeight())return;
+                    int[] location=new int[2];
+                    button.getLocationOnScreen(location);
+                    result[0]=new android.graphics.Rect(location[0],location[1],
+                            location[0]+button.getWidth(),location[1]+button.getHeight());
+                }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+                return;
+            }
+        });
+        return result[0];
+    }
+
+    private static String selectedTimeframeName(java.lang.reflect.Field field) {
+        final String[] name={null};
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                if(!(activity instanceof MainActivity))continue;
+                try{name[0]=String.valueOf(field.get(activity));}
+                catch(IllegalAccessException e){throw new AssertionError(e);}
+            }
+        });
+        return name[0];
+    }
+
+    private static void clickCompactTimeframe(UiDevice device,String name,java.lang.reflect.Field selected,File debug) throws Exception {
+        assertTrue("Compact timeframe requires 640x480",device.getDisplayWidth()==640&&device.getDisplayHeight()==480);
+        try{
+            compactTimeframeBounds(name,true);
+            android.graphics.Rect previous=null,stable=null;
+            int matches=0;
+            long deadline=android.os.SystemClock.elapsedRealtime()+12000L;
+            while(android.os.SystemClock.elapsedRealtime()<deadline){
+                android.graphics.Rect nativeBounds=compactTimeframeBounds(name,false);
+                UiObject2 strip=device.findObject(By.desc("CHART_TIMEFRAME_NAVIGATION"));
+                UiObject2 button=strip==null?null:strip.findObject(By.text(name).clazz("android.widget.Button"));
+                android.graphics.Rect accessibility=button==null?null:button.getVisibleBounds();
+                if(nativeBounds!=null&&nativeBounds.equals(accessibility)&&button.isEnabled()&&button.isClickable()
+                        &&PACKAGE.equals(device.getCurrentPackageName())){
+                    matches=nativeBounds.equals(previous)?matches+1:1;
+                    if(matches>=3){stable=nativeBounds;break;}
+                }else matches=0;
+                previous=nativeBounds;
+                android.os.SystemClock.sleep(150L);
+            }
+            assertTrue("Compact timeframe bounds not settled: "+name,stable!=null);
+            String before=selectedTimeframeName(selected);
+            android.util.Log.i("ChartUiTest","COMPACT_TIMEFRAME_TAP "+name+" before="+before+" bounds="+stable);
+            assertTrue("Compact timeframe touch injection failed: "+name,device.click(stable.centerX(),stable.centerY()));
+            long stateDeadline=android.os.SystemClock.elapsedRealtime()+5000L;
+            String actual=null;
+            while(android.os.SystemClock.elapsedRealtime()<stateDeadline){
+                actual=selectedTimeframeName(selected);
+                if(name.equals(actual))break;
+                android.os.SystemClock.sleep(100L);
+            }
+            android.util.Log.i("ChartUiTest","COMPACT_TIMEFRAME_TAP_RESULT "+name+" actual="+actual+" boundsAfter="+compactTimeframeBounds(name,false));
+            org.junit.Assert.assertEquals("Compact actual timeframe after tap",name,actual);
+            device.waitForIdle();
+        }catch(Exception | AssertionError failure){
+            device.takeScreenshot(new File(debug,"compact_timeframe_failed_"+name+".png"));
+            try{device.dumpWindowHierarchy(new File(debug,"compact_timeframe_failed_"+name+".xml"));}
+            catch(Exception diagnostic){failure.addSuppressed(diagnostic);}
+            throw failure;
+        }
+    }
+
     private static void captureAllPages(UiDevice device, File output, String orientation) throws Exception {
         captureAllPages(device,output,orientation,true);
     }
@@ -1403,7 +1487,7 @@ public final class SixPageUiTest {
                 java.lang.reflect.Field selected = MainActivity.class.getDeclaredField("selectedTimeframe");
                 selected.setAccessible(true);
                 for (String tf : new String[]{"M1","M2","M3","M5","M15","M30","H1","H4","H8","H12","D1","W1","M1"}) {
-                    clickTimeframe(device, tf);
+                    clickCompactTimeframe(device, tf, selected, debug);
                     final String[] actual = {null};
                     InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
                         for (android.app.Activity activity : androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)) {
