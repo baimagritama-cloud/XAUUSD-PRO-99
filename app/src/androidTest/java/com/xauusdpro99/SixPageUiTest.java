@@ -933,7 +933,11 @@ public final class SixPageUiTest {
             File compact=new File(output,"compact-4x3");
             assertTrue("Cannot create compact evidence directory",compact.isDirectory()||compact.mkdirs());
             android.util.Log.i("ChartUiTest","COMPACT_CAPTURE_BEGIN");
-            captureAllPages(device,compact,"landscape",false);
+            // Isolate layout evidence from transient System UI banners; restore the emulator setting on exit.
+            try (HeadsUpIsolation isolation = new HeadsUpIsolation(device)) {
+                captureAllPages(device,compact,"landscape",false);
+            }
+            android.util.Log.i("ChartUiTest","COMPACT_HEADS_UP_ISOLATION_RESTORED");
             android.util.Log.i("ChartUiTest","COMPACT_CAPTURE_END");
             assertScreenshots(compact,"landscape");
             for(String page:PAGES){
