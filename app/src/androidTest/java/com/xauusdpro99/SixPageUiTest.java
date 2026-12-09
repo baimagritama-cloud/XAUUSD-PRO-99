@@ -960,10 +960,60 @@ public final class SixPageUiTest {
                     assertTrue("No rendered labels",chart.chartRenderedLabelCount()>0);
                     assertTrue("Label column too narrow",chart.chartLabelColumnWidth()>20*density);
                     assertTrue("Overlapping label rows",chart.chartLabelRowsSeparated());
+                    assertLevelCounts(chart);
+                    assertTrue("Fixture must retain all full zone ranges",chart.chartFullLabels().stream().filter(v->v.contains("–")).count()==8);
+                    android.util.Log.i("ChartUiTest","LEVEL_FOOTER_FIXTURE_VERIFIED "+chart.chartLevelFooter());
                     android.util.Log.i("ChartUiTest","Compact chart fixture verified "+size[0]+"x"+size[1]+"dp; labels="+chart.chartRenderedLabelCount()+"/"+chart.chartLabelCount());
                 }finally{bitmap.recycle();}
             }
         });
+    }
+
+    private static void assertLevelCounts(LiveCandleChartView chart){
+        int total=chart.chartLabelCount(),shown=chart.chartRenderedLabelCount(),hidden=chart.chartOmittedLabelCount();
+        org.junit.Assert.assertEquals("Every chart level must be rendered or counted as hidden",total,shown+hidden);
+        assertTrue("Chart label row overlap",chart.chartLabelRowsSeparated());
+        if(total>0){
+            String footer=chart.chartLevelFooter();
+            assertTrue("Missing or inaccurate level footer: "+footer,footer.contains(shown+"/"+total)&&footer.contains("TAP"));
+        }
+    }
+
+    // Use the actual live compact chart and the real label-gutter touch.
+    // The dialog captures its own immutable label list when opened, so ongoing
+    // live candles cannot invalidate the comparison with the displayed dialog.
+    private static void auditCompactLevelDetails(UiDevice device,File debug) throws Exception {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(Activity a:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                View view=findChart(a.getWindow().getDecorView());
+                if(view instanceof LiveCandleChartView){assertLevelCounts((LiveCandleChartView)view);return;}
+            }
+            throw new AssertionError("Compact live chart missing");
+        });
+        int count=chartState()[3];
+        if(count==0){
+            android.util.Log.i("ChartUiTest","COMPACT_LEVEL_DETAILS_NOT_VERIFIED_NO_ACTUAL_LEVELS");
+            return;
+        }
+        android.graphics.Rect bounds=awaitNativeChartBounds(device);
+        assertTrue("Compact level details touch failed",device.click(safeLabelGestureX(bounds),bounds.centerY()));
+        assertTrue("Compact level details dialog missing",device.wait(Until.hasObject(By.text("Chart levels")),10000L));
+        UiObject2 message=device.wait(Until.findObject(By.res("android","message")),10000L);
+        assertTrue("Compact level details text missing",message!=null);
+        final java.util.List<String> opened=new java.util.ArrayList<>();
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(Activity a:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                View view=findChart(a.getWindow().getDecorView());
+                if(view instanceof LiveCandleChartView){opened.addAll(((LiveCandleChartView)view).chartOpenedLevelLabels());return;}
+            }
+        });
+        assertTrue("Compact opened level snapshot missing",!opened.isEmpty());
+        org.junit.Assert.assertEquals("Full level text missing or truncated in dialog",android.text.TextUtils.join("\n",opened),message.getText());
+        assertTrue("Compact level detail screenshot failed",device.takeScreenshot(new File(debug,"compact_chart_levels.png")));
+        device.dumpWindowHierarchy(new File(debug,"compact_chart_levels.xml"));
+        click(device,"OK");
+        assertTrue("Compact level dialog did not close",device.wait(Until.gone(By.text("Chart levels")),10000L));
+        android.util.Log.i("ChartUiTest","COMPACT_LEVEL_DETAILS_VERIFIED count="+opened.size());
     }
 
     private static void verifyCompactSixPageNavigation(UiDevice device,File output) throws Exception {
@@ -1615,6 +1665,9 @@ public final class SixPageUiTest {
                 orientation + "_" + page.toLowerCase().replace(' ', '_') + ".png");
             assertTrue("Screenshot failed for " + page + " (" + orientation + ")",
                 device.takeScreenshot(screenshot));
+            if (!exerciseControls && page.equals("LIVE CHART")) {
+                auditCompactLevelDetails(device, debug);
+            }
             if (page.equals("SIGNAL CENTER")) {
                 auditRiskEvidence(device, debug, orientation);
             }
