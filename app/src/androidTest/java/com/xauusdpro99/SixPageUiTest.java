@@ -1536,6 +1536,12 @@ public final class SixPageUiTest {
             }
             // Capture the resting News page before deliberately triggering manual
             // feedback. Keep the manual refresh and configuration dialog checks.
+            if (!exerciseControls && page.equals("NEWS")) {
+                auditCompactCalendarSettings(device, debug);
+            }
+            if (!exerciseControls && page.equals("NOTIFICATIONS")) {
+                auditCompactNotificationDialogs(device, debug);
+            }
             if (exerciseControls && page.equals("NEWS")) {
                 click(device, "REFRESH ECONOMIC CALENDAR");
                 if (orientation.equals("landscape")) auditDialog(device, "ATUR SUMBER KALENDER EKONOMI", "Sumber kalender ekonomi", "BATAL");
@@ -1544,7 +1550,123 @@ public final class SixPageUiTest {
         }
     }
 
+    // Compact-only: reveal the entire actual button, including when partially visible.
+    // Use the existing discovery helper and real UiAutomator taps, not performClick().
+    private static UiObject2 compactSettingsControl(UiDevice device, String label) {
+        assertTrue("Compact display required: "+label, device.getDisplayWidth()==640 && device.getDisplayHeight()==480);
+        final int[] size={0,0};
+        final boolean[] fullyVisible={false};
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                if(!(activity instanceof MainActivity))continue;
+                java.util.ArrayList<View> matches=new java.util.ArrayList<>();
+                activity.getWindow().getDecorView().findViewsWithText(matches,label,View.FIND_VIEWS_WITH_TEXT);
+                for(View v:matches){
+                    if(!(v instanceof android.widget.Button)||!v.isShown()||!v.isClickable()
+                            ||!label.contentEquals(((android.widget.Button)v).getText()))continue;
+                    size[0]=v.getWidth();size[1]=v.getHeight();
+                    v.requestRectangleOnScreen(new android.graphics.Rect(0,0,size[0],size[1]),true);
+                    android.graphics.Rect visible=new android.graphics.Rect();
+                    fullyVisible[0]=v.getGlobalVisibleRect(visible)&&visible.width()==size[0]&&visible.height()==size[1];
+                    return;
+                }
+            }
+        });
+        assertTrue("Compact control not fully visible: "+label,fullyVisible[0]&&size[0]>0&&size[1]>0);
+        BySelector selector=By.pkg(PACKAGE).clazz("android.widget.Button").text(label);
+        long deadline=android.os.SystemClock.elapsedRealtime()+10000L;
+        do {
+            UiObject2 button=findSettingsControl(device,selector,label);
+            android.graphics.Rect bounds=button.getVisibleBounds();
+            if(button.isEnabled()&&button.isClickable()&&bounds.width()==size[0]&&bounds.height()==size[1]){
+                android.util.Log.i("SettingsUiAudit","COMPACT_CONTROL_FULL_BOUNDS "+label+" "+bounds);
+                return button;
+            }
+            android.os.SystemClock.sleep(200);
+        }while(android.os.SystemClock.elapsedRealtime()<deadline);
+        throw new AssertionError("Compact accessibility bounds clipped: "+label);
+    }
+
+    private static void compactDialogEvidence(UiDevice device,File debug,String name){
+        assertTrue("Compact dialog screenshot failed: "+name,device.takeScreenshot(new File(debug,"compact_"+name+".png")));
+    }
+
+    private static void auditCompactCalendarSettings(UiDevice device,File debug){
+        String control="ATUR SUMBER KALENDER EKONOMI",heading="Sumber kalender ekonomi";
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences prefs=context.getSharedPreferences("economic_news_settings",Context.MODE_PRIVATE);
+        java.util.Map<String,?> before=prefs.getAll();
+        compactSettingsControl(device,control).click();
+        assertTrue("Compact calendar dialog missing",device.wait(Until.hasObject(By.text(heading)),10000L));
+        compactDialogEvidence(device,debug,"calendar_dialog");
+        assertTrue("Compact calendar source explanation missing",device.wait(Until.hasObject(By.textContains("ShowMyTrades")),10000L));
+        assertTrue("Compact calendar endpoint label missing",device.wait(Until.hasObject(By.text("ENDPOINT HTTPS (tanpa parameter c=)")),10000L));
+        assertTrue("Compact calendar credential label missing",device.wait(Until.hasObject(By.text("API KEY — disimpan terenkripsi Android Keystore")),10000L));
+        assertTrue("Compact calendar input fields missing",device.findObjects(By.clazz("android.widget.EditText")).size()==2);
+        click(device,"BATAL");
+        assertTrue("Compact calendar dialog did not close",device.wait(Until.gone(By.text(heading)),10000L));
+        assertTrue("Calendar settings changed on cancel",before.equals(prefs.getAll()));
+        compactSettingsControl(device,control); // Verify return to News, without navigating.
+        android.util.Log.i("SettingsUiAudit","COMPACT_CALENDAR_DIALOG_CANCEL_VERIFIED");
+    }
+
+    private static void auditCompactNotificationDialogs(UiDevice device,File debug){
+        String session="PENGATURAN SESI & AKTIVITAS BESAR",heading="Pilih notifikasi sesi";
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences prefs=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
+        String[] keys={"session_sydney","session_tokyo","session_london","session_new_york","session_overlap","institutional_alerts_enabled"};
+        String[] labels={"Sydney","Tokyo","London","New York","Overlap sesi","Indikasi aktivitas besar M5"};
+        java.util.Map<String,?> before=prefs.getAll();
+        compactSettingsControl(device,session).click();
+        assertTrue("Compact session dialog missing",device.wait(Until.hasObject(By.text(heading)),10000L));
+        compactDialogEvidence(device,debug,"session_dialog");
+        UiObject2 first=device.wait(Until.findObject(By.text("Sydney")),10000L);
+        assertTrue("Compact Sydney option missing",first!=null&&first.isCheckable());
+        boolean original=first.isChecked();
+        assertTrue("Compact Sydney UI disagrees with preference",original==prefs.getBoolean(keys[0],false));
+        first.click();
+        assertTrue("Compact session toggle failed",device.wait(Until.hasObject(By.text("Sydney").checked(!original)),5000L));
+        for(int i=1;i<labels.length;i++){
+            UiObject2 row=device.findObject(By.text(labels[i]));
+            for(int attempt=0;row==null&&attempt<6;attempt++){
+                UiObject2 list=device.findObject(By.clazz("android.widget.ListView"));
+                assertTrue("Compact session list missing",list!=null);
+                list.scroll(androidx.test.uiautomator.Direction.DOWN,0.6f);
+                row=device.wait(Until.findObject(By.text(labels[i])),1500L);
+            }
+            assertTrue("Compact session option missing: "+labels[i],row!=null&&row.isCheckable()
+                    &&row.isChecked()==prefs.getBoolean(keys[i],false));
+        }
+        compactDialogEvidence(device,debug,"session_dialog_scrolled");
+        click(device,"BATAL");
+        assertTrue("Compact session dialog did not close",device.wait(Until.gone(By.text(heading)),10000L));
+        compactSettingsControl(device,session).click();
+        assertTrue("Compact canceled session selection leaked",device.wait(Until.hasObject(By.text("Sydney").checked(original)),10000L));
+        click(device,"BATAL");
+        assertTrue("Compact session dialog did not close after reopen",device.wait(Until.gone(By.text(heading)),10000L));
+        for(String key:keys)assertTrue("Session preference changed on cancel: "+key,java.util.Objects.equals(before.get(key),prefs.getAll().get(key)));
+        compactSettingsControl(device,session);
+        android.util.Log.i("SettingsUiAudit","COMPACT_SESSION_DIALOG_CANCEL_VERIFIED");
+
+        String monitoring="STATUS & LOG RECONNECT BACKGROUND";
+        compactSettingsControl(device,monitoring);
+        auditMonitoringLog(device,debug);
+        compactSettingsControl(device,monitoring);
+        android.util.Log.i("SettingsUiAudit","COMPACT_MONITORING_DIALOG_VERIFIED");
+
+        String battery="PENGATURAN OPTIMASI BATERAI";
+        compactSettingsControl(device,battery);
+        auditBatterySettings(device,debug);
+        compactSettingsControl(device,battery); // No navigation: verify return to Notifications.
+        android.util.Log.i("SettingsUiAudit","COMPACT_BATTERY_DIALOG_RETURN_VERIFIED");
+        android.util.Log.i("SettingsUiAudit","COMPACT_FOUR_SETTINGS_CONTROLS_VERIFIED");
+    }
+
     private static void auditMonitoringLog(UiDevice device) {
+        auditMonitoringLog(device,null);
+    }
+
+    private static void auditMonitoringLog(UiDevice device,File compactDebug) {
         String control="STATUS & LOG RECONNECT BACKGROUND";
         String heading="Background Monitoring Status";
         findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
@@ -1555,12 +1677,17 @@ public final class SixPageUiTest {
         for(String label:new String[]{"SERVICE: ","CONNECTION: ","MONITOR: ","LAST TICK: ","HEARTBEAT: ","WORKMANAGER: ","BOOT: ","LOG RECONNECT:"}){
             assertTrue("Monitoring status missing "+label,rendered!=null&&rendered.contains(label));
         }
+        if(compactDebug!=null)compactDialogEvidence(device,compactDebug,"monitoring_dialog");
         android.util.Log.i("SettingsUiAudit","Monitoring status and reconnect fields rendered; actual reconnect not asserted");
         click(device,"TUTUP");
         assertTrue("Monitoring status dialog did not close",device.wait(Until.gone(By.text(heading)),10000L));
     }
 
     private static void auditBatterySettings(UiDevice device) {
+        auditBatterySettings(device,null);
+    }
+
+    private static void auditBatterySettings(UiDevice device,File compactDebug) {
         String control="PENGATURAN OPTIMASI BATERAI";
         String heading="Optimasi baterai Android";
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
@@ -1570,6 +1697,7 @@ public final class SixPageUiTest {
         assertTrue("Battery dialog missing",device.wait(Until.hasObject(By.text(heading)),10000L));
         String expected=exempt?"Aplikasi saat ini dikecualikan":"Aplikasi mungkin dibatasi Doze";
         assertTrue("Battery exemption explanation mismatches OS",device.wait(Until.hasObject(By.textContains(expected)),10000L));
+        if(compactDebug!=null)compactDialogEvidence(device,compactDebug,"battery_dialog");
         click(device,"TUTUP");
         assertTrue("Battery dialog did not close",device.wait(Until.gone(By.text(heading)),10000L));
         findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
