@@ -1068,3 +1068,7 @@ Build #590 run 48225978241 and UI run 48225978200 succeeded; job 148037659546 re
 
 ## 2026-12-09 — Gate 4 regression diagnosis
 UI run 48240804368 job 148087095536 failed stage9-subscription at SixPageUiTest.java:838; stage1 18 screenshots and actual network loss/recovery passed. Artifact 16256441685 stage9-subscription-live/logcat-live.txt shows one Subscribe sent at 06:37:48.662 UTC for owner 266725921, subscription state at 06:37:49.137, assertion at 06:37:52.144; no second send for that owner in captured interval. Existing combined count==1 && live assertion mislabels a status failure as duplicate subscription; exact status at failure not recorded. Separate count assertion from bounded 30s real LIVE recovery, continuously check count during wait, no forced reconnect or refresh, require LIVE at end. Production engine unchanged. CI pending. Capacity 2111/3600 remains blocked.
+
+
+## 2026-12-09 — Gate 4 regression passed; Gate 10 blink audit
+Commit 6a35e6c51a93289697219f3c9a47936cc963f153 Build 48246223097 and UI 48246222997 SUCCESS; job 148105263010 logged REPEATED_CONNECT_SINGLE_SUBSCRIPTION_VERIFIED and ALL INSTRUMENTATION STAGES PASSED. Process death probe initially asserted then PROCESS_DEATH_FRESH_LIVE_VERIFIED on retry. Capacity 2112/3600, deficit 1488. Added compact actual drawable color sampling: exactly one M1 marker, four bright/dim transitions, three measured intervals within 350–1000 ms emulator tolerance around nominal 600 ms. No production changes. CI pending; physical display and final visual audit remain open.

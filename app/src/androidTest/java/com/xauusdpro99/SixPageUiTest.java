@@ -815,6 +815,51 @@ public final class SixPageUiTest {
         } finally {for(com.xauusdpro99.data.connection.BiquoteConnectionEngine engine:engines)engine.disconnect();}
     }
 
+    private void verifyActiveTimeframeBlink() throws Exception {
+        java.lang.reflect.Field field=MainActivity.class.getDeclaredField("timeframeButtons");
+        field.setAccessible(true);
+        long deadline=android.os.SystemClock.elapsedRealtime()+6500L;
+        int previous=0, transitions=0;
+        long lastChange=0;
+        while(android.os.SystemClock.elapsedRealtime()<deadline && transitions<4){
+            final int[] color={0};
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                    if(!(activity instanceof MainActivity))continue;
+                    try{
+                        java.util.Map<?,?> buttons=(java.util.Map<?,?>)field.get(activity);
+                        int markers=0;
+                        for(Object value:buttons.values()){
+                            android.widget.Button button=(android.widget.Button)value;
+                            android.graphics.drawable.Drawable marker=button.getCompoundDrawables()[0];
+                            if(marker==null)continue;
+                            markers++;
+                            org.junit.Assert.assertEquals("Blink marker owner","M1",button.getText().toString());
+                            assertTrue("Blink marker drawable",marker instanceof android.graphics.drawable.GradientDrawable);
+                            color[0]=((android.graphics.drawable.GradientDrawable)marker).getColor().getDefaultColor();
+                        }
+                        org.junit.Assert.assertEquals("Blink marker count",1,markers);
+                    }catch(IllegalAccessException e){throw new AssertionError(e);}
+                }
+            });
+            long now=android.os.SystemClock.elapsedRealtime();
+            assertTrue("Unexpected marker color "+Integer.toHexString(color[0]),color[0]==0xFFFFD166||color[0]==0xFF756438);
+            if(previous!=0 && previous!=color[0]){
+                if(lastChange!=0){
+                    long interval=now-lastChange;
+                    assertTrue("Blink interval outside emulator tolerance: "+interval,interval>=350L&&interval<=1000L);
+                    android.util.Log.i("ChartUiTest","TIMEFRAME_BLINK_INTERVAL_MS "+interval);
+                }
+                lastChange=now;
+                transitions++;
+            }
+            previous=color[0];
+            android.os.SystemClock.sleep(60L);
+        }
+        org.junit.Assert.assertEquals("Four actual marker color transitions",4,transitions);
+        android.util.Log.i("ChartUiTest","TIMEFRAME_BLINK_VERIFIED");
+    }
+
     @Test
     public void repeatedConnectDoesNotResubscribe() throws Exception {
         java.util.concurrent.atomic.AtomicBoolean live=new java.util.concurrent.atomic.AtomicBoolean();
@@ -1396,6 +1441,7 @@ public final class SixPageUiTest {
                     });
                     android.util.Log.i("ChartUiTest", "COMPACT_TIMEFRAME_SELECTION_VERIFIED " + tf);
                 }
+                verifyActiveTimeframeBlink();
                 long readyDeadline = android.os.SystemClock.elapsedRealtime() + 90_000L;
                 int[] state = chartState();
                 while (state[0] < 2 && android.os.SystemClock.elapsedRealtime() < readyDeadline) {
