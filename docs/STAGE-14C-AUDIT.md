@@ -1060,3 +1060,7 @@ Build 48216080942 and UI 48216080938 job 148004141625 SUCCESS on c1c4a6d575191d9
 
 ## 2026-12-09 — Gate 10 active timeframe marker
 Source audit found actual timeframe listeners but no active visual marker. Add a small 5dp yellow dot alternating bright/dim every 600ms, selected accessibility state, and lifecycle callback cleanup on pause/destroy. Preserve exact button text and all 12 listeners. Extend existing compact actual-tap test to assert selected accessibility state for each timeframe. CI pending; visual blink timing and pixel evidence still require independent verification. No trading engine changes.
+
+
+## 2026-12-09 — Gate 10 marker visibility follow-up
+Build #590 run 48225978241 and UI run 48225978200 succeeded; job 148037659546 reports 18 screenshots and all instrumentation stages passed; capacity 2113/3600 remains blocked. Artifact 16250750298. Follow-up source audit: selection did not explicitly reveal active button and marker could alter wrap-content width. Add minimum button width, reveal selected button after selection, viewport width changes and return to chart; do not scroll on blink or manual swipe. Extend compact test to assert exactly one compound marker and full visible button width. CI pending; actual blink timing and portrait pixels remain open.

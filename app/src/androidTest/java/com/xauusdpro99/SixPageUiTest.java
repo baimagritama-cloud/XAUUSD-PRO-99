@@ -1364,6 +1364,27 @@ public final class SixPageUiTest {
                     assertTrue("Active timeframe strip missing",activeStrip!=null);
                     UiObject2 activeButton=activeStrip.findObject(By.text(tf));
                     assertTrue("Active timeframe marker selection missing "+tf,activeButton!=null && activeButton.isSelected());
+                    InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+                    InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                        for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                            if(!(activity instanceof MainActivity))continue;
+                            try{
+                                java.lang.reflect.Field f=MainActivity.class.getDeclaredField("timeframeButtons");
+                                f.setAccessible(true);
+                                java.util.Map<?,?> buttons=(java.util.Map<?,?>)f.get(activity);
+                                int markers=0;
+                                for(Object value:buttons.values()){
+                                    android.widget.Button button=(android.widget.Button)value;
+                                    if(button.getCompoundDrawables()[0]!=null){
+                                        markers++;
+                                        android.graphics.Rect visible=new android.graphics.Rect();
+                                        assertTrue("Active button clipped "+tf,button.getGlobalVisibleRect(visible)&&visible.width()==button.getWidth());
+                                    }
+                                }
+                                org.junit.Assert.assertEquals("Exactly one marker",1,markers);
+                            }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+                        }
+                    });
                     android.util.Log.i("ChartUiTest", "COMPACT_TIMEFRAME_SELECTION_VERIFIED " + tf);
                 }
                 long readyDeadline = android.os.SystemClock.elapsedRealtime() + 90_000L;

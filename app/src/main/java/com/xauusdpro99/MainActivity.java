@@ -63,6 +63,18 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private CandleTimeframe selectedTimeframe=CandleTimeframe.M1;
     private final java.util.EnumMap<CandleTimeframe,Button> timeframeButtons=new java.util.EnumMap<>(CandleTimeframe.class);
     private final Handler timeframeHandler=new Handler(Looper.getMainLooper());
+    private android.widget.HorizontalScrollView timeframeScroll;
+    private void revealSelectedTimeframe(){
+        if(timeframeScroll==null)return;
+        timeframeScroll.post(()->{
+            Button button=timeframeButtons.get(selectedTimeframe);
+            if(button==null)return;
+            int left=button.getLeft(), right=button.getRight();
+            int x=timeframeScroll.getScrollX(), width=timeframeScroll.getWidth();
+            if(left<x)timeframeScroll.scrollTo(left,0);
+            else if(right>x+width)timeframeScroll.scrollTo(right-width,0);
+        });
+    }
     private boolean timeframeBlinkOn=true;
     private final Runnable timeframeBlink=new Runnable(){
         @Override public void run(){
@@ -241,8 +253,10 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         actions.addView(refresh,new LinearLayout.LayoutParams(0,dp(40),1));actions.addView(refreshCandles,new LinearLayout.LayoutParams(0,dp(40),1));if(!landscape)livePage.addView(actions);
         LinearLayout tfRow=new LinearLayout(this);tfRow.setOrientation(LinearLayout.HORIZONTAL);
         android.widget.HorizontalScrollView tfScroll=new android.widget.HorizontalScrollView(this);tfScroll.setHorizontalScrollBarEnabled(false);
+        timeframeScroll=tfScroll;
         tfScroll.setContentDescription("CHART_TIMEFRAME_NAVIGATION");
-        for(CandleTimeframe tf:CandleTimeframe.values()){final CandleTimeframe choice=tf;Button t=new Button(this);t.setText(tf.name());t.setTextSize(10);styleCompactButton(t);t.setMinWidth(0);t.setPadding(dp(6),0,dp(6),0);t.setOnClickListener(v->{selectedTimeframe=choice;timeframeBlinkOn=true;renderTimeframeMarker();updateChartFromSnapshots();});timeframeButtons.put(tf,t);tfRow.addView(t,new LinearLayout.LayoutParams(-2,dp(40)));}
+        tfScroll.addOnLayoutChangeListener((v,l,top,r,b,ol,ot,or,ob)->{if(r-l!=or-ol)revealSelectedTimeframe();});
+        for(CandleTimeframe tf:CandleTimeframe.values()){final CandleTimeframe choice=tf;Button t=new Button(this);t.setText(tf.name());t.setTextSize(10);styleCompactButton(t);t.setMinWidth(0);t.setPadding(dp(6),0,dp(6),0);t.setMinWidth(dp(48));t.setOnClickListener(v->{selectedTimeframe=choice;timeframeBlinkOn=true;renderTimeframeMarker();revealSelectedTimeframe();updateChartFromSnapshots();});timeframeButtons.put(tf,t);tfRow.addView(t,new LinearLayout.LayoutParams(-2,dp(40)));}
         renderTimeframeMarker();
         tfScroll.addView(tfRow);
         if(landscape){
@@ -365,7 +379,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private LinearLayout scrollPage(){LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(8,8,8,20);return content;}
     private void addPage(View page){appPages.add(page);pageHost.addView(page,new LinearLayout.LayoutParams(-1,-1));}
     private void addScrollPage(LinearLayout content){ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.addView(content);LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.addView(scroll,new LinearLayout.LayoutParams(-1,-1));addPage(page);}
-    private void showPage(int index){for(int i=0;i<appPages.size();i++)appPages.get(i).setVisibility(i==index?View.VISIBLE:View.GONE);}
+    private void showPage(int index){for(int i=0;i<appPages.size();i++)appPages.get(i).setVisibility(i==index?View.VISIBLE:View.GONE);if(index==0)revealSelectedTimeframe();}
     private void updateChartFromSnapshots(){
         if(chartView==null)return;CandleEngine.Snapshot snap=latestSnapshots.get(selectedTimeframe);
         java.util.List<LiveCandleChartView.Zone> zones=new java.util.ArrayList<>();
