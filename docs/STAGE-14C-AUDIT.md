@@ -1052,3 +1052,7 @@ Build 48195019463 and UI 48195019406 job 147932425477 SUCCESS on 1451ec2e. Artif
 
 ## 2026-12-09 — Gate 10 compact timeframe reachability
 Full-resolution compact chart reviewed; price and quote labels visible, only part of timeframe strip visible simultaneously. MainActivity uses HorizontalScrollView and actual button listeners; existing compact test selected only M1. Add real UI taps for all twelve required timeframe choices and return to M1, assert actual activity selection on UI thread after each tap. No synthetic data or production changes. CI pending; selection is not historical capacity or active blink acceptance.
+
+
+## 2026-12-09 — Gate 10 compact timeframe selection PASS
+Build 48216080942 and UI 48216080938 job 148004141625 SUCCESS on c1c4a6d575191d9bcf8f8cf85619807e50ac9d83. Artifact 16246821113 downloaded and ZIP CRC verified. artifacts/diagnostics/stage1-compact-live/logcat-live.txt and stage1-logcat.txt independently confirm COMPACT_TIMEFRAME_SELECTION_VERIFIED in order M1 M2 M3 M5 M15 M30 H1 H4 H8 H12 D1 W1 M1 (03:01:31–03:02:42 UTC). All 12 actual compact button selections and return to M1 PASS. Active yellow blink and exhaustive control inventory remain open; selection does not prove historical depth. Capacity 2119/3600 deficit 1481 CAPACITY_NOT_MET. Documentation only, no redundant CI, no final acceptance.
