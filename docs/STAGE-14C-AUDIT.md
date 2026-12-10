@@ -1149,3 +1149,8 @@ Artifact 16352787902 ZIP CRC clean; independently decoded and visually reviewed 
 ## 2026-12-10 WIB — Gate 10D individual chart review
 
 Artifact 16352787902 CRC clean. Extracted and individually opened original Live Chart PNGs for portrait, landscape and compact. Visible candles, quote/bid/ask/spread, red supply and blue demand, yellow TF marker, refresh controls, indicator selection and M1 300/300. Level labels remain outside candle plot and no overlapping label text observed in these three captures. Compact labels small but readable in inspected image. EMA OFF in compact, EMA10 in portrait/landscape. This is static chart visual evidence only; remaining 15 individual standard page reviews and Gate 11 service reconciliation remain open. No production changes or rerun.
+
+
+## 2026-12-10 WIB — Gate 10D individual Market Journey review
+
+Artifact 16352787902: three original standard Market Journey PNGs individually opened. Visible direction, price, zones, caution, retest/rejection, bullish/bearish scenarios, invalidation and reversal text readable; long content continues below viewport (prior scroll gate). Semantic finding: portrait BUY confirmation above 3830.76 but stated next supply target 3828.45–3830.46; landscape confirmation above 3834.75 but target 3829.27–3832.37. Both target zones entirely below confirmation threshold. Investigate MarketJourneyEngine target selection relative to confirmation, not just current price; root cause not yet established. No production changes. Individual standard reviews 6/18; Gate 10D remains open.
