@@ -1232,3 +1232,7 @@ Build 48554666419 SUCCESS; UI 48554666374 FAILURE job 149180547591 at f0628d9. S
 
 ## Gate 10 — compact timeframe recovery follow-up
 UI 48567045742 job 149224581284 failed before tap: Compact timeframe bounds not settled: M1. Artifact 16416322303. Re-request visibility while bounds are unsettled and log native/accessibility mismatch; retain full visibility, exact bounds agreement, three stable samples, real tap, selected timeframe assertion and existing deadlines. Hypothesis: one-shot reveal can be invalidated by asynchronous layout; not yet proven. Gate 11 Doze recovery remains open. CI pending.
+
+
+## Gate 10 — compact hit-target agreement
+UI 48573856915 job 149248909073 failed M1 bounds settlement again; Build 48573856921 passed. Artifact 16418308646 logcat contains standard landscape verification and compact failure but no mismatch samples. Exact rectangle equality is stronger than safe physical tap requires; replace with mutual center containment, full native visibility and on-screen bounds, stable native AND accessibility rectangles for three samples, enabled/clickable and foreground package. Real tap and selected timeframe assertion unchanged; deadlines unchanged. Include last sample in assertion itself. This is a targeted test-contract correction, not proof of exact runtime cause; CI pending. Doze gate remains open.

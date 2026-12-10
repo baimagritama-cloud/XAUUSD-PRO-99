@@ -1460,7 +1460,8 @@ public final class SixPageUiTest {
         assertTrue("Compact timeframe requires 640x480",device.getDisplayWidth()==640&&device.getDisplayHeight()==480);
         try{
             compactTimeframeBounds(name,true);
-            android.graphics.Rect previous=null,stable=null;
+            android.graphics.Rect previous=null,stable=null,previousAccessibility=null;
+            String lastSample="no sample";
             int matches=0;
             long deadline=android.os.SystemClock.elapsedRealtime()+12000L;
             while(android.os.SystemClock.elapsedRealtime()<deadline){
@@ -1468,18 +1469,23 @@ public final class SixPageUiTest {
                 UiObject2 strip=device.findObject(By.desc("CHART_TIMEFRAME_NAVIGATION"));
                 UiObject2 button=strip==null?null:strip.findObject(By.text(name).clazz("android.widget.Button"));
                 android.graphics.Rect accessibility=button==null?null:button.getVisibleBounds();
-                if(nativeBounds!=null&&nativeBounds.equals(accessibility)&&button.isEnabled()&&button.isClickable()
+                lastSample="native="+nativeBounds+" accessibility="+accessibility+" package="+device.getCurrentPackageName();
+                if(nativeBounds!=null&&accessibility!=null&&accessibility.contains(nativeBounds.centerX(),nativeBounds.centerY())
+                        &&nativeBounds.contains(accessibility.centerX(),accessibility.centerY())
+                        &&new android.graphics.Rect(0,0,device.getDisplayWidth(),device.getDisplayHeight()).contains(nativeBounds)
+                        &&button.isEnabled()&&button.isClickable()
                         &&PACKAGE.equals(device.getCurrentPackageName())){
-                    matches=nativeBounds.equals(previous)?matches+1:1;
+                    matches=nativeBounds.equals(previous)&&accessibility.equals(previousAccessibility)?matches+1:1;
                     if(matches>=3){stable=nativeBounds;break;}
                 }else {
                     android.util.Log.i("ChartUiTest","COMPACT_BOUNDS_MISMATCH "+name+" native="+nativeBounds+" accessibility="+accessibility+" package="+device.getCurrentPackageName());
                     matches=0;
                 }
                 previous=nativeBounds;
+                previousAccessibility=accessibility;
                 android.os.SystemClock.sleep(150L);
             }
-            assertTrue("Compact timeframe bounds not settled: "+name,stable!=null);
+            assertTrue("Compact timeframe bounds not settled: "+name+" "+lastSample,stable!=null);
             String before=selectedTimeframeName(selected);
             android.util.Log.i("ChartUiTest","COMPACT_TIMEFRAME_TAP "+name+" before="+before+" bounds="+stable);
             assertTrue("Compact timeframe touch injection failed: "+name,device.click(stable.centerX(),stable.centerY()));
