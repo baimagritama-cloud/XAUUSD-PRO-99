@@ -532,6 +532,7 @@ public final class SixPageUiTest {
         assertTrue("Doze exit not verified",!power.isDeviceIdleMode());
         assertTrue("No fresh heartbeat after Doze",runtime.getBoolean("service_running",false)&&runtime.getLong("service_heartbeat_at",0)>=resumed);
         long tick=Long.parseLong(runtime.getString("last_tick_at","0"));
+        android.util.Log.i("DozeAudit","DOZE_EXIT_STATE idle="+power.isDeviceIdleMode()+" running="+runtime.getBoolean("service_running",false)+" startBefore="+started+" startAfter="+runtime.getLong("service_started_at",0)+" resumed="+resumed+" heartbeat="+runtime.getLong("service_heartbeat_at",0)+" tick="+tick+" tickAgeMs="+(System.currentTimeMillis()-tick)+" connection="+runtime.getString("connection_status",""));
         assertTrue("No fresh live tick after Doze","LIVE".equals(runtime.getString("connection_status",""))&&tick>=resumed&&System.currentTimeMillis()-tick<=15000L);
         android.util.Log.i("DozeAudit","DOZE_RECOVERY_VERIFIED startBefore="+started+" startAfter="+runtime.getLong("service_started_at",0)+" tick="+tick);
     }

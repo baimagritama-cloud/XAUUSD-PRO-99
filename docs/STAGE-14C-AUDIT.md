@@ -1225,3 +1225,6 @@ UI 48473016337 job 148901684065 logs: stage3 session delivery fails closed witho
 
 ## 2026-12-10 — Priority 07 risk stop display integrity
 EntryRiskEngine.stop previously returned raw buffered anchor even if crossed, while calculate blocked negative risk. Align risk detail with scoring directional stop sanitation: return NaN for invalid or wrong-side SL, no replacement, no change to buffer, target selection, RR or publication gates. Add isolated BUY/SELL regression for equality, crossed, nonfinite and nonpositive levels. CI pending; real market valid entry still unverified.
+
+## 2026-12-10 21:22 WIB — Gate 11 regression, Doze recovery
+Build 48554666419 SUCCESS; UI 48554666374 FAILURE job 149180547591 at f0628d9. Stage14-doze failed SixPageUiTest.java:535 No fresh live tick after Doze. Baseline LIVE, non-exempt deep idle; heartbeat advanced every 30s, connection STALE from sample 5 (150003 ms) through sample 10 (300014 ms). Exit and fresh heartbeat assertions passed, fresh tick assertion failed after 120s. This isolates feed recovery, not service death; exact transport cause unproven. Existing log omits final connection/tick age on failure. Add pre-assert exit-state diagnostic without changing timeout, assertions, production code or trading gates. CI pending; Gate 11 reopened, Gate 12 blocked.
