@@ -57,4 +57,16 @@ public class SignalScoringEngineTest {
    }
   }
  }
+ @Test public void directionalStopNeverExposesInvalidSideOrInventsReplacement(){
+  for(SignalScoringEngine.Direction direction:SignalScoringEngine.Direction.values()){
+   boolean buy=direction==SignalScoringEngine.Direction.BUY;
+   double valid=buy?1990:2010,wrong=buy?2010:1990;
+   assertEquals(valid,SignalScoringEngine.directionalStop(direction,2000,valid),0);
+   for(double stop:new double[]{wrong,2000,0,-1,Double.NaN,Double.POSITIVE_INFINITY})
+    assertTrue(Double.isNaN(SignalScoringEngine.directionalStop(direction,2000,stop)));
+   for(double entry:new double[]{0,-1,Double.NaN,Double.POSITIVE_INFINITY})
+    assertTrue(Double.isNaN(SignalScoringEngine.directionalStop(direction,entry,valid)));
+  }
+  assertTrue(Double.isNaN(SignalScoringEngine.directionalStop(SignalScoringEngine.Direction.SELL,3789.12,3787.33)));
+ }
 }

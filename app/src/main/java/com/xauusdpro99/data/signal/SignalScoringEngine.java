@@ -64,7 +64,9 @@ public final class SignalScoringEngine {
   boolean structureOk=structureSupports(in,d);
   if(structureOk)ok.add("Struktur utama dan setup mendukung");else bad.add("Struktur utama/setup belum mendukung");
   double entry=d==Direction.BUY?in.ask:in.bid,atr=atrM1(in);
-  double sl=p==null?Double.NaN:(d==Direction.BUY?p.patternLow-atr*.10:p.patternHigh+atr*.10);
+  double rawSl=p==null?Double.NaN:(d==Direction.BUY?p.patternLow-atr*.10:p.patternHigh+atr*.10);
+  double sl=directionalStop(d,entry,rawSl);
+  if(p!=null&&pos(rawSl)&&pos(entry)&&!pos(sl))bad.add("Harga entry telah mencapai atau melewati SL pola; kandidat tidak valid");
   double target=target(in,d,entry),risk=d==Direction.BUY?entry-sl:sl-entry,reward=d==Direction.BUY?target-entry:entry-target;
   double rr=pos(risk)&&pos(reward)?reward/risk:Double.NaN;
   boolean riskOk=pos(sl)&&pos(target)&&sl>0&&(d==Direction.BUY?sl<entry&&target>entry:sl>entry&&target<entry)&&Double.isFinite(rr)&&rr>=MIN_RISK_REWARD;
@@ -157,6 +159,9 @@ public final class SignalScoringEngine {
    if(d==Direction.BUY&&z.type==SupplyDemandEngine.ZoneType.SUPPLY&&z.lower>entry)best=Math.min(best,z.lower);
    if(d==Direction.SELL&&z.type==SupplyDemandEngine.ZoneType.DEMAND&&z.upper<entry)best=Math.max(best,z.upper);
   }return Double.isFinite(best)?best:Double.NaN;
+ }
+ static double directionalStop(Direction d,double entry,double stop){
+  return pos(entry)&&pos(stop)&&(d==Direction.BUY?stop<entry:stop>entry)?stop:Double.NaN;
  }
  private static double atrM1(Input x){IndicatorEngine.Result r=x.indicators==null?null:x.indicators.get(CandleTimeframe.M1);return r==null||r.atr14==null?0:r.atr14;}
  private static boolean hasBreak(MarketStructureEngine.Result r,Direction d){for(MarketStructureEngine.Event e:r.events)if(d==Direction.BUY?(e.type==MarketStructureEngine.EventType.BOS_BULLISH||e.type==MarketStructureEngine.EventType.CHOCH_BULLISH):(e.type==MarketStructureEngine.EventType.BOS_BEARISH||e.type==MarketStructureEngine.EventType.CHOCH_BEARISH))return true;return false;}
