@@ -1134,3 +1134,8 @@ Commit `d036374435a14866e83349ee8832949e4d2fbdb5`: Build 48348419868 and UI 4834
 ## 2026-12-10 WIB — Gate 10C portrait visual evidence
 
 Artifact 16318021524 from UI 48360940005 independently downloaded, ZIP CRC clean. Portrait log PAGE_END_SWIPE_VERIFIED for Market Journey, Indicator Center, Signal Center, News, Notifications at 17:37:19.180–17:38:03.017 UTC. Five portrait end screenshots visually reviewed at reduced display resolution: terminal lines visible; News has transient calendar-updated toast obscuring some text, so unobstructed News capture remains open. Signal Center displays actual blocked BUY score 64 entry 3781.62 SL 3769.19 TP 3800.44/3800.54/3801.59 and SELL score 89 entry 3781.48 SL 3850.19 TP 3658.57/3650.99/3647.12; displayed RR 1.51/1.52/1.61 and 1.79/1.90/1.96 respectively. Both blocked, not valid entry acceptance. W1 79/300 STALE. No production change, no manual rerun; push may trigger CI. Gate 10 remains open.
+
+
+## 2026-12-10 WIB — Gate 10C News settled visual PASS
+
+Commit c0d12e172bd9e150cd22dc3f330fd7b278ef9bec: Build 48434572278 and UI 48434572249 SUCCESS; job 148769818275. Artifact 16352787902 independently downloaded, ZIP CRC clean. Six News PNGs (immediate and settled for portrait, landscape, compact 4:3) present. Three settled screenshots visually inspected in a reduced-size composite: no calendar Toast obscuring text, terminal text visible. NEWS_SETTLED_CAPTURE log at 23:59:14.573 UTC landscape, 00:05:08.725 compact (logged landscape), 00:08:05.364 portrait. News release spread still DATA UNAVAILABLE; this is visual acceptance only, not data acceptance. Test-only four-second settling delay, no production change. Remaining full visual Gate 10D and other outstanding acceptance gates not closed. No manual rerun.
