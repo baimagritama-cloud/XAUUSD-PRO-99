@@ -623,10 +623,16 @@ def prefs(name):
 before, after = prefs("before"), prefs("after")
 kill_at, now = int(sys.argv[1])*1000, int(sys.argv[2])*1000+999
 start, heartbeat, tick = (int(after.get(k,0)) for k in ("service_started_at","service_heartbeat_at","last_tick_at"))
-assert start > int(before["service_started_at"]) and kill_at <= start <= heartbeat <= now
-assert start <= tick <= now and now-tick <= 15000
-assert after.get("service_running")=="true" and after.get("connection_status")=="LIVE"
-assert re.search(r"ServiceRecord.*MarketMonitoringService",open("artifacts/diagnostics/stage17-after-services.txt").read())
+checks = {
+    "new_service_start": start > int(before["service_started_at"]) and kill_at <= start <= heartbeat <= now,
+    "fresh_tick": start <= tick <= now and now-tick <= 15000,
+    "running_live": after.get("service_running")=="true" and after.get("connection_status")=="LIVE",
+    "android_service_record": bool(re.search(r"ServiceRecord.*MarketMonitoringService",open("artifacts/diagnostics/stage17-after-services.txt").read())),
+}
+pending = [name for name, passed in checks.items() if not passed]
+if pending:
+    print("PROCESS_DEATH_PENDING", ",".join(pending), "start", start, "heartbeat", heartbeat, "tick", tick, "now", now, "connection", after.get("connection_status"))
+    sys.exit(1)
 print("PROCESS_DEATH_FRESH_LIVE_VERIFIED",sys.argv[3],sys.argv[4],start,heartbeat,tick)
 PY
       then
