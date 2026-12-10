@@ -4,6 +4,24 @@
 User explicitly accepts incomplete candle capacity for release and intends native data to accumulate after installation. Items 01–03 historical depth/source acquisition deferred, not PASS; W1 freshness and safe withholding remain required. Keep 300 target, all 12 TF, SQLite accumulation, real BiQuote, SignalR and background monitoring; never fabricate data or relax indicator/hard-gate readiness. Accumulation speed and eventual completeness are not guaranteed. Continue independent remaining 05–12 acceptance and approved backlog; no automatic authorization to skip other gates or build final APK now.
 
 
+## Latest final acceptance reconciliation — 2026-12-10 WIB
+Tested baseline 6eeb52959a6a9f8e609ecf35934de0413c22f177; UI 48582451912 SUCCESS, job 149279616534, 42 instrumentation passes; artifact 16427123679 metadata verified, pixel review pending. Evidence recorded in audit commit 76d23e3b74cad3df58e0ea143a7f10142041fdac. This supersedes older snapshot for gates 10/11 only; other scopes retained.
+| ID | Disposition | Remaining evidence |
+|---|---|---|
+| 01 | DEFERRED by user | 300 closed candles per TF remains target; no capacity PASS |
+| 02 | DEFERRED by user | External rights/equivalence; no unauthorized import |
+| 03 | DEFERRED depth / PARTIAL freshness | W1 readiness and safe withholding |
+| 04 | PASS scoped emulator | Physical transport/server acknowledgement |
+| 05 | PARTIAL | W1, depth and external parity |
+| 06 | PARTIAL | Actual full-day frequency, positive live publication and outcomes |
+| 07 | PARTIAL | Positive live entry/risk/journey |
+| 08 | PARTIAL | Actual release dispatch/reaction and dated session calendar |
+| 09 | PARTIAL | Physical female Indonesian speaker audio |
+| 10 | PASS scoped regression | Compact UI passed; latest pixel review and complete action inventory pending |
+| 11 | PASS scoped regression | Non-exempt 300s Doze, fresh LIVE same service, network/handoff passed; latest reboot receiver only, automatic startup not asserted; physical OEM pending |
+| 12 | OPEN | Reconcile outstanding evidence; no final APK or stage 15/16 |
+Docs-only reconciliation; no production change or manual rerun. Build 48598006184 and UI 48598006164 in progress at inspection, not acceptance evidence yet.
+
 ## Current acceptance snapshot — 2026-12-10 WIB
 Tested production baseline 732bc393ee69e27f399a81512626d1e64a0f8a14; Build 48473016354 SUCCESS; UI 48473016337 SUCCESS, job 148901684065, artifact 16369364506. This snapshot supersedes the older resume table below; historical evidence retained.
 | ID | Current disposition | Remaining acceptance |
