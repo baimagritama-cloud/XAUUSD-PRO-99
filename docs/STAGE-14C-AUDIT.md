@@ -1240,3 +1240,7 @@ UI 48573856915 job 149248909073 failed M1 bounds settlement again; Build 4857385
 
 ## Gate 10 — bounded accessibility sampling
 UI 48578212878 job 149264387422 failed M1 with native and accessibility both Rect(190,195 - 278,235), correct foreground package. Coordinate mismatch not supported by final sample. UiAutomator idle waits can consume the 12-second sampling budget during live updates; scoped zero idle wait for polling only, restore original before tap and in finally. Preserve three stable samples, full visibility, enabled/clickable, actual tap and selected state. Add sample count, duration and enabled/clickable to assertion. Timing hypothesis pending CI; gate 11 remains open.
+
+
+## Gate 10/11 — regression recovery verified 2026-12-10
+Commit 6eeb52959a6a9f8e609ecf35934de0413c22f177; UI run 48582451912 job 149279616534 SUCCESS, 42 OK (1 test) records, ALL INSTRUMENTATION STAGES PASSED. Compact stage passed after scoped idle-wait correction; exact historical timing cause not independently measured. Doze non-exempt 300005 ms, final LIVE, DOZE_RECOVERY_VERIFIED same service start 1796919621886 and fresh tick 1796919982229. Network recovery, subscription dedupe, owner handoff passed. ACTUAL_REBOOT_RECEIVER_VERIFIED; automatic foreground service startup not asserted. Artifact 16427123679 (33757354 bytes), screenshot contents not yet independently reviewed. History capacity separate; physical device/voice and remaining acceptance gaps not closed. No production code changed in this evidence update.
