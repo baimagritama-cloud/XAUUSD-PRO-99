@@ -1,4 +1,23 @@
 # STAGE 14C — MASTER STATUS / HANDOFF
+
+## Current acceptance snapshot — 2026-12-10 WIB
+Tested production baseline 732bc393ee69e27f399a81512626d1e64a0f8a14; Build 48473016354 SUCCESS; UI 48473016337 SUCCESS, job 148901684065, artifact 16369364506. This snapshot supersedes the older resume table below; historical evidence retained.
+| ID | Current disposition | Remaining acceptance |
+|---|---|---|
+| 01 | BLOCKED 2117/3600, deficit 1483 | Actual provider depth |
+| 02 | BLOCKED | Rights and equivalence of external history |
+| 03 | BLOCKED W1 79/300 STALE | Session calendar and depth |
+| 04 | PASS scoped emulator | Physical transport and server acknowledgement |
+| 05 | PARTIAL | W1, full depth, external parity |
+| 06 | PARTIAL | Actual full-day frequency, positive publication and outcomes; thresholds unchanged |
+| 07 | PARTIAL | Corrected SL and six Journey directional targets verified; positive live entry remains unverified |
+| 08 | PARTIAL | Real release spread/reaction, dated session calendar and delivery |
+| 09 | PARTIAL | Cold restart and two bells/two TTS/3002ms verified; physical female Indonesian audio |
+| 10 | PASS visual scope | 18/18 standard plus six corrected PNGs; complete field/action inventory not certified |
+| 11 | PASS emulator scope | Actual reboot, SIGKILL, 300s Doze and reconnect verified; physical OEM and screenshot setup reconciliation |
+| 12 | BLOCKED | No final acceptance until remaining requirements evidenced |
+Resume: prioritize actual history source rights/depth and W1; independent missing coverage may proceed without rerunning passed tests. Physical tests require user device; no Stage 15/16 or final APK. E01–E12 and 14D backlog retained.
+
 Updated 2026-12-05 WIB. Tested baseline bb06f57fcc4917ec423ab6f0719a4b494070d91c.
 This is the canonical 12-item project numbering, not historical gate numbers or instrumentation stage numbers. Historical records remain intact in STAGE-14C-AUDIT.md. Status PASS scoped means only the specified test scope passed; PARTIAL/BLOCKED are not final acceptance. Do not repeat passed tests absent relevant changes. No final APK or stage 15/16.
 Latest Build [47482718188](https://github.com/baimagritama-cloud/XAUUSD-PRO-99/actions/runs/47482718188) SUCCESS 12:14 WIB; UI [47482718251](https://github.com/baimagritama-cloud/XAUUSD-PRO-99/actions/runs/47482718251) SUCCESS 12:36 WIB, independent instrumentation only; stages 8/9/11/12/13 deferred. Latest unit ZIP 15917345613 locally CRC verified: 119 tests, 118 passed, 1 skipped (LiveCalendarVerificationTest), zero failures/errors, 25 suites. Earlier UI ZIP 15914871999 locally CRC verified: 134 entries, 18 main screenshots plus four debug PNGs; actual history TSV 2091/3600. Latest UI log confirms same total; latest UI ZIP 15918400216 not inspected.
