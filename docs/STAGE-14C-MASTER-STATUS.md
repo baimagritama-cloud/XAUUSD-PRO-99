@@ -1,5 +1,9 @@
 # STAGE 14C — MASTER STATUS / HANDOFF
 
+## 2026-12-10 WIB — User decision: defer historical capacity
+User explicitly accepts incomplete candle capacity for release and intends native data to accumulate after installation. Items 01–03 historical depth/source acquisition deferred, not PASS; W1 freshness and safe withholding remain required. Keep 300 target, all 12 TF, SQLite accumulation, real BiQuote, SignalR and background monitoring; never fabricate data or relax indicator/hard-gate readiness. Accumulation speed and eventual completeness are not guaranteed. Continue independent remaining 05–12 acceptance and approved backlog; no automatic authorization to skip other gates or build final APK now.
+
+
 ## Current acceptance snapshot — 2026-12-10 WIB
 Tested production baseline 732bc393ee69e27f399a81512626d1e64a0f8a14; Build 48473016354 SUCCESS; UI 48473016337 SUCCESS, job 148901684065, artifact 16369364506. This snapshot supersedes the older resume table below; historical evidence retained.
 | ID | Current disposition | Remaining acceptance |

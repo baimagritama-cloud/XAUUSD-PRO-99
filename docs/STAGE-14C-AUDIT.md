@@ -1206,3 +1206,7 @@ Independently fetched job 148901684065 logs for UI 48473016337 at production com
 
 ## 2026-12-10 WIB — Gate 12 acceptance reconciliation
 Current canonical master snapshot updated from latest verified CI and visual/lifecycle evidence. Job 148901684065 reports TOTAL 2117/3600 deficit 1483 CAPACITY_NOT_MET; W1 79 STALE, indicator NOT_ENOUGH_DATA; voice cold restart and bells=2 accepted=2 completed=2 delayMs=3002, acoustic output not asserted. Gate 12 BLOCKED; no final APK or stage advancement. Documentation only, no redundant CI.
+
+
+## 2026-12-10 WIB — User decision: defer historical capacity
+User explicitly accepts incomplete candle capacity for release and intends native data to accumulate after installation. Items 01–03 historical depth/source acquisition deferred, not PASS; W1 freshness and safe withholding remain required. Keep 300 target, all 12 TF, SQLite accumulation, real BiQuote, SignalR and background monitoring; never fabricate data or relax indicator/hard-gate readiness. Accumulation speed and eventual completeness are not guaranteed. Continue independent remaining 05–12 acceptance and approved backlog; no automatic authorization to skip other gates or build final APK now.
