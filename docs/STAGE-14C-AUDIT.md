@@ -1144,3 +1144,8 @@ Commit c0d12e172bd9e150cd22dc3f330fd7b278ef9bec: Build 48434572278 and UI 484345
 ## 2026-12-10 WIB — Gate 10D standard screenshot review
 
 Artifact 16352787902 ZIP CRC clean; independently decoded and visually reviewed all 18 standard PNGs in three contact sheets (6 each: portrait 1080x1920, landscape 1920x1080, compact 640x480). Chart live quote, bid/ask/spread, candles, supply/demand colors, separate level labels, yellow TF marker, indicator values and missing-data status, journey scenarios, signal categories, calendar and notification controls visible. Portrait and landscape reduced for review; no full-resolution text acceptance claimed. Notifications portrait/landscape show BACKGROUND MONITORING: NOT RUNNING and female voice not identified; screenshot alone cannot establish service failure or lifecycle cause. Gate 11 must reconcile service state with test setup and logs. News release spread unavailable. Full Gate 10D remains open pending detailed readability review and reconciliation of outstanding evidence. No production changes or manual rerun.
+
+
+## 2026-12-10 WIB — Gate 10D individual chart review
+
+Artifact 16352787902 CRC clean. Extracted and individually opened original Live Chart PNGs for portrait, landscape and compact. Visible candles, quote/bid/ask/spread, red supply and blue demand, yellow TF marker, refresh controls, indicator selection and M1 300/300. Level labels remain outside candle plot and no overlapping label text observed in these three captures. Compact labels small but readable in inspected image. EMA OFF in compact, EMA10 in portrait/landscape. This is static chart visual evidence only; remaining 15 individual standard page reviews and Gate 11 service reconciliation remain open. No production changes or rerun.
