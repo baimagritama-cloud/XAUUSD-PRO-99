@@ -141,7 +141,10 @@ public final class EntryRiskEngine {
     if(d==SignalScoringEngine.Direction.BUY&&sw.price<e)anchor=Math.min(anchor,sw.price);
     if(d==SignalScoringEngine.Direction.SELL&&sw.price>e)anchor=Math.max(anchor,sw.price);
    }}
-  return d==SignalScoringEngine.Direction.BUY?anchor-b:anchor+b;
+  return directionalStop(d,e,d==SignalScoringEngine.Direction.BUY?anchor-b:anchor+b);
+ }
+ static double directionalStop(SignalScoringEngine.Direction d,double entry,double stop){
+  return d!=null&&pos(entry)&&pos(stop)&&(d==SignalScoringEngine.Direction.BUY?stop<entry:stop>entry)?stop:Double.NaN;
  }
  private static List<Target> targets(Input x,SignalScoringEngine.Direction d,double e,double risk){
   List<Level> ls=new ArrayList<>();

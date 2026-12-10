@@ -83,4 +83,13 @@ public class EntryRiskEngineTest {
    }
   }
  }
+ @Test public void crossedOrInvalidRiskStopIsNeverExposed(){
+  for(SignalScoringEngine.Direction d:SignalScoringEngine.Direction.values()){
+   double sign=d==SignalScoringEngine.Direction.BUY?1:-1;
+   assertEquals(2000-sign*2,EntryRiskEngine.directionalStop(d,2000,2000-sign*2),0);
+   for(double stop:new double[]{2000,2000+sign*2,0,-1,Double.NaN,Double.POSITIVE_INFINITY})
+    assertTrue(Double.isNaN(EntryRiskEngine.directionalStop(d,2000,stop)));
+   assertTrue(Double.isNaN(EntryRiskEngine.directionalStop(d,Double.NaN,1998)));
+  }
+ }
 }
