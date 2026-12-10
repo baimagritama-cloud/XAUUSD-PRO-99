@@ -1162,3 +1162,7 @@ Source diagnosis: nextOpposingZone and swing selected targets relative to curren
 
 ## 2026-12-10 WIB — Gate 10D targeted regression
 HEAD d050f5c5: Build 48446058925 SUCCESS; UI 48446059030 FAILURE, job 148809878182, artifact 16354413834. Job log exit 124; instrumentation default timeout 600 seconds, no assertion failure established. Root cause of slowness remains open; no timeout change or manual rerun. Add test-only fixture regression for both directions, wrong-side and equal confirmation targets rejected, valid farther zone selected, unavailable when none. Fixtures are not production market data. Pending CI; Gate 10D remains open.
+
+
+## Gate 10D — regression fixture correction
+Run 48455961993 job 148843978016 failed unit test breakoutTargetsMustBeBeyondConfirmationInBothDirections at line 116 IndexOutOfBoundsException (125 tests, 1 failed, 1 skipped). Source comparison shows Zone constructor expects upper then lower; new fixture reversed all four zones, so validZone correctly rejected them. Zone label is generated from timeframe/type, not ID; assert exact rendered price range instead, assert scenario count before indexing, retain both directions and unavailable target checks. Test-only correction, no production change. Pending CI. Earlier emulator timeout remains independent.

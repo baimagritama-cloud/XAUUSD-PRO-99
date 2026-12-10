@@ -104,21 +104,27 @@ public class MarketJourneyEngineTest {
   for(boolean buy:new boolean[]{true,false}){
    SupplyDemandEngine.ZoneType type=buy?SupplyDemandEngine.ZoneType.SUPPLY:SupplyDemandEngine.ZoneType.DEMAND;
    SupplyDemandEngine.ZoneType opposite=buy?SupplyDemandEngine.ZoneType.DEMAND:SupplyDemandEngine.ZoneType.SUPPLY;
-   SupplyDemandEngine.Zone origin=fixture(SupplyDemandEngine.Zone.class,"origin","M5",opposite,buy?1985d:2015d,buy?1988d:2018d,now-5000,0,SupplyDemandEngine.ZoneStatus.FRESH,0d,now,"fixture");
-   SupplyDemandEngine.Zone wrong=fixture(SupplyDemandEngine.Zone.class,"wrong","M5",type,buy?2004d:1994d,buy?2006d:1996d,now-5000,0,SupplyDemandEngine.ZoneStatus.FRESH,0d,now,"fixture");
-   SupplyDemandEngine.Zone equal=fixture(SupplyDemandEngine.Zone.class,"equal","M5",type,buy?2010d:1988d,buy?2012d:1990d,now-5000,0,SupplyDemandEngine.ZoneStatus.FRESH,0d,now,"fixture");
-   SupplyDemandEngine.Zone good=fixture(SupplyDemandEngine.Zone.class,"good","M5",type,buy?2020d:1978d,buy?2022d:1980d,now-5000,0,SupplyDemandEngine.ZoneStatus.FRESH,0d,now,"fixture");
+   SupplyDemandEngine.Zone origin=fixture(SupplyDemandEngine.Zone.class,"origin","M5",opposite,buy?1988d:2018d,buy?1985d:2015d,now-5000,0,SupplyDemandEngine.ZoneStatus.FRESH,0d,now,"fixture");
+   SupplyDemandEngine.Zone wrong=fixture(SupplyDemandEngine.Zone.class,"wrong","M5",type,buy?2006d:1996d,buy?2004d:1994d,now-5000,0,SupplyDemandEngine.ZoneStatus.FRESH,0d,now,"fixture");
+   SupplyDemandEngine.Zone equal=fixture(SupplyDemandEngine.Zone.class,"equal","M5",type,buy?2012d:1990d,buy?2010d:1988d,now-5000,0,SupplyDemandEngine.ZoneStatus.FRESH,0d,now,"fixture");
+   SupplyDemandEngine.Zone good=fixture(SupplyDemandEngine.Zone.class,"good","M5",type,buy?2022d:1980d,buy?2020d:1978d,now-5000,0,SupplyDemandEngine.ZoneStatus.FRESH,0d,now,"fixture");
    Map<CandleTimeframe,SupplyDemandEngine.Result> zones=new HashMap<>();
    MarketJourneyEngine.Input in=new MarketJourneyEngine.Input(2000,1999.9,2000.1,.2,true,true,now,now,Collections.singletonMap(CandleTimeframe.M5,snapshot),Collections.emptyMap(),Collections.emptyMap(),zones,Collections.emptyMap());
    MarketJourneyEngine engine=new MarketJourneyEngine();
    zones.put(CandleTimeframe.M5,fixture(SupplyDemandEngine.Result.class,"M5",Arrays.asList(origin,wrong,equal,good),Collections.emptyList(),now,"VALID fixture"));
    MarketJourneyEngine.Result actual=engine.analyze(in);
-   String scenario=(buy?actual.bullishScenario:actual.bearishScenario).get(1);
-   assertTrue(scenario,scenario.contains("good"));
-   assertFalse(scenario,scenario.contains("wrong")||scenario.contains("equal"));
+   List<String> scenarios=buy?actual.bullishScenario:actual.bearishScenario;
+   assertTrue(actual.dataValid);
+   assertEquals("Expected origin and confirmation scenario",2,scenarios.size());
+   String scenario=scenarios.get(1);
+   assertTrue(scenario,scenario.endsWith(buy?"[2020.00–2022.00].":"[1978.00–1980.00]."));
+   assertFalse(scenario,scenario.contains(buy?"[2004.00–2006.00]":"[1994.00–1996.00]"));
+   assertFalse(scenario,scenario.contains(buy?"[2010.00–2012.00]":"[1988.00–1990.00]"));
    zones.put(CandleTimeframe.M5,fixture(SupplyDemandEngine.Result.class,"M5",Arrays.asList(origin,wrong,equal),Collections.emptyList(),now,"VALID fixture"));
    actual=engine.analyze(in);
-   scenario=(buy?actual.bullishScenario:actual.bearishScenario).get(1);
+   scenarios=buy?actual.bullishScenario:actual.bearishScenario;
+   assertEquals("Expected scenario even without valid target",2,scenarios.size());
+   scenario=scenarios.get(1);
    assertTrue(scenario,scenario.contains("Belum tersedia"));
   }
  }
