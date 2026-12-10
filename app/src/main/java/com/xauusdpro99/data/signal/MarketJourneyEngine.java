@@ -57,10 +57,18 @@ public final class MarketJourneyEngine {
   if(bearishTarget==null)bearishTarget=support;
   String dest=describe(dir.equals("BULLISH")?bullishTarget:dir.equals("BEARISH")?bearishTarget:null);
   Candle m5=last(x,CandleTimeframe.M5);
+  Level buyAfter=null,sellAfter=null;
+  if(m5!=null&&pos(m5.high)&&pos(m5.low)&&m5.high>=m5.low){
+   double buyFloor=Math.max(x.price,m5.high),sellCeiling=Math.min(x.price,m5.low);
+   buyAfter=nextOpposingZone(x,"BULLISH",buyFloor);
+   if(buyAfter==null)buyAfter=swing(x,true,buyFloor);
+   sellAfter=nextOpposingZone(x,"BEARISH",sellCeiling);
+   if(sellAfter==null)sellAfter=swing(x,false,sellCeiling);
+  }
   if(dem!=null){bull.add("Demand "+dem.timeframe+" berada pada "+f(dem.lower)+"–"+f(dem.upper)+".");
-   if(m5!=null)bull.add("Skenario BUY: tunggu candle M5 close di atas high candle konfirmasi aktual "+f(m5.high)+" dan retest bertahan; tujuan teknis berikutnya "+describe(bullishTarget)+".");}
+   if(m5!=null&&pos(m5.high)&&pos(m5.low)&&m5.high>=m5.low)bull.add("Skenario BUY: tunggu candle M5 close di atas high candle konfirmasi aktual "+f(m5.high)+" dan retest bertahan; tujuan teknis berikutnya "+describe(buyAfter)+".");}
   if(sup!=null){bear.add("Supply "+sup.timeframe+" berada pada "+f(sup.lower)+"–"+f(sup.upper)+".");
-   if(m5!=null)bear.add("Skenario SELL: tunggu candle M5 close di bawah low candle konfirmasi aktual "+f(m5.low)+" dan retest gagal; tujuan teknis berikutnya "+describe(bearishTarget)+".");}
+   if(m5!=null&&pos(m5.high)&&pos(m5.low)&&m5.high>=m5.low)bear.add("Skenario SELL: tunggu candle M5 close di bawah low candle konfirmasi aktual "+f(m5.low)+" dan retest gagal; tujuan teknis berikutnya "+describe(sellAfter)+".");}
   String cb=dem==null?"Level invalidasi bullish belum tersedia":"Bullish batal jika candle tertutup menembus Demand bawah "+f(dem.lower)+" lalu retest dari bawah gagal.";
   String cr=sup==null?"Level invalidasi bearish belum tersedia":"Bearish batal jika candle tertutup menembus Supply atas "+f(sup.upper)+" lalu retest dari atas gagal.";
   if(dem!=null&&dem.distance==0)rev.add("Potensi reversal bullish: tunggu rejection dan close M5/M15 terkonfirmasi; jangan entry hanya karena harga menyentuh Demand.");
@@ -96,12 +104,13 @@ public final class MarketJourneyEngine {
   MarketStructureEngine.Result r=x.structures.get(t);if(r!=null&&validSource(r.validity)){if(r.trend==MarketStructureEngine.Trend.BULLISH)b++;if(r.trend==MarketStructureEngine.Trend.BEARISH)s++;}}
   if(b>s)return "BULLISH";if(s>b)return "BEARISH";return "MIXED / UNKNOWN";}
 
- private static Level nextOpposingZone(Input x,String dir){
+ private static Level nextOpposingZone(Input x,String dir){return nextOpposingZone(x,dir,x.price);}
+ private static Level nextOpposingZone(Input x,String dir,double threshold){
   if(x.zones==null)return null;Level best=null;
   for(SupplyDemandEngine.Result r:x.zones.values())if(r!=null&&validSource(r.validity))
    for(SupplyDemandEngine.Zone z:r.activeZones()){
-    boolean valid=dir.equals("BULLISH")?z.type==SupplyDemandEngine.ZoneType.SUPPLY&&z.lower>x.price:
-      dir.equals("BEARISH")&&z.type==SupplyDemandEngine.ZoneType.DEMAND&&z.upper<x.price;
+    boolean valid=dir.equals("BULLISH")?z.type==SupplyDemandEngine.ZoneType.SUPPLY&&z.lower>threshold&& !f(z.lower).equals(f(threshold)):
+      dir.equals("BEARISH")&&z.type==SupplyDemandEngine.ZoneType.DEMAND&&z.upper<threshold&& !f(z.upper).equals(f(threshold));
     if(!valid||!validZone(z))continue;Level n=new Level(z.label,z.timeframe,z.type.name(),z.lower,z.upper,x.price);
     if(best==null||n.distance<best.distance)best=n;
    }
@@ -109,9 +118,10 @@ public final class MarketJourneyEngine {
  }
  private static Level zone(Input x,SupplyDemandEngine.ZoneType type){Level best=null;if(x.zones!=null)for(SupplyDemandEngine.Result r:x.zones.values())if(r!=null&&validSource(r.validity))
   for(SupplyDemandEngine.Zone z:r.activeZones())if(z.type==type&&validZone(z)){Level n=new Level(z.label,z.timeframe,type.name(),z.lower,z.upper,x.price);if(best==null||n.distance<best.distance)best=n;}return best;}
- private static Level swing(Input x,boolean high){Level best=null;if(x.structures!=null)for(Map.Entry<CandleTimeframe,MarketStructureEngine.Result> it:x.structures.entrySet()){
+ private static Level swing(Input x,boolean high){return swing(x,high,x.price);}
+ private static Level swing(Input x,boolean high,double threshold){Level best=null;if(x.structures!=null)for(Map.Entry<CandleTimeframe,MarketStructureEngine.Result> it:x.structures.entrySet()){
   MarketStructureEngine.Result r=it.getValue();if(r==null||!validSource(r.validity))continue;MarketStructureEngine.Swing s=high?r.lastSwingHigh:r.lastSwingLow;
-  if(s==null||!pos(s.price)||s.type!=(high?MarketStructureEngine.SwingType.SWING_HIGH:MarketStructureEngine.SwingType.SWING_LOW)||s.pivotTimeMs<=0||s.confirmedAtMs<=s.pivotTimeMs||s.confirmedAtMs>x.now||high&&s.price<=x.price||!high&&s.price>=x.price)continue;Level n=new Level((high?"Swing High ":"Swing Low ")+s.label,it.getKey().name(),high?"RESISTANCE":"SUPPORT",s.price,s.price,x.price);if(best==null||n.distance<best.distance)best=n;}return best;}
+  if(s==null||!pos(s.price)||s.type!=(high?MarketStructureEngine.SwingType.SWING_HIGH:MarketStructureEngine.SwingType.SWING_LOW)||s.pivotTimeMs<=0||s.confirmedAtMs<=s.pivotTimeMs||s.confirmedAtMs>x.now||high&&s.price<=threshold||!high&&s.price>=threshold||f(s.price).equals(f(threshold)))continue;Level n=new Level((high?"Swing High ":"Swing Low ")+s.label,it.getKey().name(),high?"RESISTANCE":"SUPPORT",s.price,s.price,x.price);if(best==null||n.distance<best.distance)best=n;}return best;}
  private static Candle last(Input x,CandleTimeframe tf){CandleEngine.Snapshot s=x.candles==null?null:x.candles.get(tf);return s==null||s.sourceStatus!=CandleEngine.SourceStatus.LIVE||s.closed.isEmpty()?null:s.closed.get(s.closed.size()-1);}
  private static double atr(Input x){IndicatorEngine.Result r=x.indicators==null?null:x.indicators.get(CandleTimeframe.M5);return r==null||r.validity!=IndicatorEngine.Validity.LIVE||r.atr14==null?Double.NaN:r.atr14;}
  private static String describe(Level l){return l==null?"Belum tersedia":l.label+" "+l.timeframe+" ["+f(l.lower)+"–"+f(l.upper)+"]";}

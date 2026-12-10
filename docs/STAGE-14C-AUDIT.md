@@ -1154,3 +1154,7 @@ Artifact 16352787902 CRC clean. Extracted and individually opened original Live 
 ## 2026-12-10 WIB — Gate 10D individual Market Journey review
 
 Artifact 16352787902: three original standard Market Journey PNGs individually opened. Visible direction, price, zones, caution, retest/rejection, bullish/bearish scenarios, invalidation and reversal text readable; long content continues below viewport (prior scroll gate). Semantic finding: portrait BUY confirmation above 3830.76 but stated next supply target 3828.45–3830.46; landscape confirmation above 3834.75 but target 3829.27–3832.37. Both target zones entirely below confirmation threshold. Investigate MarketJourneyEngine target selection relative to confirmation, not just current price; root cause not yet established. No production changes. Individual standard reviews 6/18; Gate 10D remains open.
+
+
+## Gate 10D — Market Journey target correction
+Source diagnosis: nextOpposingZone and swing selected targets relative to current quote rather than M5 confirmation. Separate conditional BUY/SELL targets using max(price,M5 high) and min(price,M5 low); reject targets equal at displayed precision; preserve current-price destination, use directional swing fallback or unavailable. Pending CI and targeted regression evidence; gate remains open.
