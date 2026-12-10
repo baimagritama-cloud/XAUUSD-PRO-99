@@ -1789,6 +1789,19 @@ public final class SixPageUiTest {
         try{
             // Bounded seek for arbitrarily long structure/indicator reports.
             // Then require a genuine screen swipe away from and back to the end.
+            if("News".equalsIgnoreCase(page)){
+                // Refresh is asynchronous; do not certify the short loading placeholder.
+                PageEnd ready=pageEnd(false);
+                long deadline=android.os.SystemClock.elapsedRealtime()+45000L;
+                while((ready.lastLine.isEmpty()||ready.lastLine.contains("MENGAMBIL KALENDER"))
+                        &&android.os.SystemClock.elapsedRealtime()<deadline){
+                    android.os.SystemClock.sleep(250L);
+                    ready=pageEnd(false);
+                }
+                assertTrue("News refresh did not finish before scroll audit",
+                        !ready.lastLine.isEmpty()&&!ready.lastLine.contains("MENGAMBIL KALENDER"));
+                android.util.Log.i("PageScrollAudit","NEWS_REFRESH_SETTLED_BEFORE_SCROLL "+orientation+" last="+ready.lastLine);
+            }
             PageEnd end=pageEnd(true);
             for(int i=0;i<12&&(!end.lastLineVisible||end.moreDown);i++){
                 android.os.SystemClock.sleep(150L);
