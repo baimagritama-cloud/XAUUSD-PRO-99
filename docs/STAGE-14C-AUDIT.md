@@ -1158,3 +1158,7 @@ Artifact 16352787902: three original standard Market Journey PNGs individually o
 
 ## Gate 10D — Market Journey target correction
 Source diagnosis: nextOpposingZone and swing selected targets relative to current quote rather than M5 confirmation. Separate conditional BUY/SELL targets using max(price,M5 high) and min(price,M5 low); reject targets equal at displayed precision; preserve current-price destination, use directional swing fallback or unavailable. Pending CI and targeted regression evidence; gate remains open.
+
+
+## 2026-12-10 WIB — Gate 10D targeted regression
+HEAD d050f5c5: Build 48446058925 SUCCESS; UI 48446059030 FAILURE, job 148809878182, artifact 16354413834. Job log exit 124; instrumentation default timeout 600 seconds, no assertion failure established. Root cause of slowness remains open; no timeout change or manual rerun. Add test-only fixture regression for both directions, wrong-side and equal confirmation targets rejected, valid farther zone selected, unavailable when none. Fixtures are not production market data. Pending CI; Gate 10D remains open.

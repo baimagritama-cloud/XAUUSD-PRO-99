@@ -96,4 +96,31 @@ public class MarketJourneyEngineTest {
    }
   }
  }
+
+ @Test public void breakoutTargetsMustBeBeyondConfirmationInBothDirections()throws Exception{
+  long now=1800000000000L;
+  com.xauusdpro99.data.candle.Candle candle=new com.xauusdpro99.data.candle.Candle("XAUUSD",CandleTimeframe.M5,now-300000,2000,2010,1990,2000,0,0,false,"test fixture",now);
+  com.xauusdpro99.data.candle.CandleEngine.Snapshot snapshot=fixture(com.xauusdpro99.data.candle.CandleEngine.Snapshot.class,CandleTimeframe.M5,Collections.singletonList(candle),null,com.xauusdpro99.data.candle.CandleEngine.DataKind.AGGREGATED,com.xauusdpro99.data.candle.CandleEngine.SourceStatus.LIVE,"fixture",now,now-300000,0,0);
+  for(boolean buy:new boolean[]{true,false}){
+   SupplyDemandEngine.ZoneType type=buy?SupplyDemandEngine.ZoneType.SUPPLY:SupplyDemandEngine.ZoneType.DEMAND;
+   SupplyDemandEngine.ZoneType opposite=buy?SupplyDemandEngine.ZoneType.DEMAND:SupplyDemandEngine.ZoneType.SUPPLY;
+   SupplyDemandEngine.Zone origin=fixture(SupplyDemandEngine.Zone.class,"origin","M5",opposite,buy?1985d:2015d,buy?1988d:2018d,now-5000,0,SupplyDemandEngine.ZoneStatus.FRESH,0d,now,"fixture");
+   SupplyDemandEngine.Zone wrong=fixture(SupplyDemandEngine.Zone.class,"wrong","M5",type,buy?2004d:1994d,buy?2006d:1996d,now-5000,0,SupplyDemandEngine.ZoneStatus.FRESH,0d,now,"fixture");
+   SupplyDemandEngine.Zone equal=fixture(SupplyDemandEngine.Zone.class,"equal","M5",type,buy?2010d:1988d,buy?2012d:1990d,now-5000,0,SupplyDemandEngine.ZoneStatus.FRESH,0d,now,"fixture");
+   SupplyDemandEngine.Zone good=fixture(SupplyDemandEngine.Zone.class,"good","M5",type,buy?2020d:1978d,buy?2022d:1980d,now-5000,0,SupplyDemandEngine.ZoneStatus.FRESH,0d,now,"fixture");
+   Map<CandleTimeframe,SupplyDemandEngine.Result> zones=new HashMap<>();
+   MarketJourneyEngine.Input in=new MarketJourneyEngine.Input(2000,1999.9,2000.1,.2,true,true,now,now,Collections.singletonMap(CandleTimeframe.M5,snapshot),Collections.emptyMap(),Collections.emptyMap(),zones,Collections.emptyMap());
+   MarketJourneyEngine engine=new MarketJourneyEngine();
+   zones.put(CandleTimeframe.M5,fixture(SupplyDemandEngine.Result.class,"M5",Arrays.asList(origin,wrong,equal,good),Collections.emptyList(),now,"VALID fixture"));
+   MarketJourneyEngine.Result actual=engine.analyze(in);
+   String scenario=(buy?actual.bullishScenario:actual.bearishScenario).get(1);
+   assertTrue(scenario,scenario.contains("good"));
+   assertFalse(scenario,scenario.contains("wrong")||scenario.contains("equal"));
+   zones.put(CandleTimeframe.M5,fixture(SupplyDemandEngine.Result.class,"M5",Arrays.asList(origin,wrong,equal),Collections.emptyList(),now,"VALID fixture"));
+   actual=engine.analyze(in);
+   scenario=(buy?actual.bullishScenario:actual.bearishScenario).get(1);
+   assertTrue(scenario,scenario.contains("Belum tersedia"));
+  }
+ }
+
 }
