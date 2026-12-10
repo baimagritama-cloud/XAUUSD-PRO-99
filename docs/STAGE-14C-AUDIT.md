@@ -1236,3 +1236,7 @@ UI 48567045742 job 149224581284 failed before tap: Compact timeframe bounds not 
 
 ## Gate 10 — compact hit-target agreement
 UI 48573856915 job 149248909073 failed M1 bounds settlement again; Build 48573856921 passed. Artifact 16418308646 logcat contains standard landscape verification and compact failure but no mismatch samples. Exact rectangle equality is stronger than safe physical tap requires; replace with mutual center containment, full native visibility and on-screen bounds, stable native AND accessibility rectangles for three samples, enabled/clickable and foreground package. Real tap and selected timeframe assertion unchanged; deadlines unchanged. Include last sample in assertion itself. This is a targeted test-contract correction, not proof of exact runtime cause; CI pending. Doze gate remains open.
+
+
+## Gate 10 — bounded accessibility sampling
+UI 48578212878 job 149264387422 failed M1 with native and accessibility both Rect(190,195 - 278,235), correct foreground package. Coordinate mismatch not supported by final sample. UiAutomator idle waits can consume the 12-second sampling budget during live updates; scoped zero idle wait for polling only, restore original before tap and in finally. Preserve three stable samples, full visibility, enabled/clickable, actual tap and selected state. Add sample count, duration and enabled/clickable to assertion. Timing hypothesis pending CI; gate 11 remains open.

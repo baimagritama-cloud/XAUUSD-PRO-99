@@ -1458,13 +1458,19 @@ public final class SixPageUiTest {
 
     private static void clickCompactTimeframe(UiDevice device,String name,java.lang.reflect.Field selected,File debug) throws Exception {
         assertTrue("Compact timeframe requires 640x480",device.getDisplayWidth()==640&&device.getDisplayHeight()==480);
+        androidx.test.uiautomator.Configurator config=androidx.test.uiautomator.Configurator.getInstance();
+        long oldIdle=config.getWaitForIdleTimeout();
         try{
+            // Live quote updates and blinking marker can prevent accessibility idle.
+            config.setWaitForIdleTimeout(0L);
             compactTimeframeBounds(name,true);
             android.graphics.Rect previous=null,stable=null,previousAccessibility=null;
             String lastSample="no sample";
-            int matches=0;
+            int matches=0,samples=0;
             long deadline=android.os.SystemClock.elapsedRealtime()+12000L;
             while(android.os.SystemClock.elapsedRealtime()<deadline){
+                long sampleStart=android.os.SystemClock.elapsedRealtime();
+                samples++;
                 android.graphics.Rect nativeBounds=compactTimeframeBounds(name,matches==0);
                 UiObject2 strip=device.findObject(By.desc("CHART_TIMEFRAME_NAVIGATION"));
                 UiObject2 button=strip==null?null:strip.findObject(By.text(name).clazz("android.widget.Button"));
@@ -1481,11 +1487,13 @@ public final class SixPageUiTest {
                     android.util.Log.i("ChartUiTest","COMPACT_BOUNDS_MISMATCH "+name+" native="+nativeBounds+" accessibility="+accessibility+" package="+device.getCurrentPackageName());
                     matches=0;
                 }
+                lastSample+=" enabled="+(button!=null&&button.isEnabled())+" clickable="+(button!=null&&button.isClickable())+" samples="+samples+" matches="+matches+" sampleMs="+(android.os.SystemClock.elapsedRealtime()-sampleStart);
                 previous=nativeBounds;
                 previousAccessibility=accessibility;
                 android.os.SystemClock.sleep(150L);
             }
             assertTrue("Compact timeframe bounds not settled: "+name+" "+lastSample,stable!=null);
+            config.setWaitForIdleTimeout(oldIdle);
             String before=selectedTimeframeName(selected);
             android.util.Log.i("ChartUiTest","COMPACT_TIMEFRAME_TAP "+name+" before="+before+" bounds="+stable);
             assertTrue("Compact timeframe touch injection failed: "+name,device.click(stable.centerX(),stable.centerY()));
@@ -1504,6 +1512,8 @@ public final class SixPageUiTest {
             try{device.dumpWindowHierarchy(new File(debug,"compact_timeframe_failed_"+name+".xml"));}
             catch(Exception diagnostic){failure.addSuppressed(diagnostic);}
             throw failure;
+        }finally{
+            config.setWaitForIdleTimeout(oldIdle);
         }
     }
 
