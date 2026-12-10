@@ -1464,7 +1464,7 @@ public final class SixPageUiTest {
             int matches=0;
             long deadline=android.os.SystemClock.elapsedRealtime()+12000L;
             while(android.os.SystemClock.elapsedRealtime()<deadline){
-                android.graphics.Rect nativeBounds=compactTimeframeBounds(name,false);
+                android.graphics.Rect nativeBounds=compactTimeframeBounds(name,matches==0);
                 UiObject2 strip=device.findObject(By.desc("CHART_TIMEFRAME_NAVIGATION"));
                 UiObject2 button=strip==null?null:strip.findObject(By.text(name).clazz("android.widget.Button"));
                 android.graphics.Rect accessibility=button==null?null:button.getVisibleBounds();
@@ -1472,7 +1472,10 @@ public final class SixPageUiTest {
                         &&PACKAGE.equals(device.getCurrentPackageName())){
                     matches=nativeBounds.equals(previous)?matches+1:1;
                     if(matches>=3){stable=nativeBounds;break;}
-                }else matches=0;
+                }else {
+                    android.util.Log.i("ChartUiTest","COMPACT_BOUNDS_MISMATCH "+name+" native="+nativeBounds+" accessibility="+accessibility+" package="+device.getCurrentPackageName());
+                    matches=0;
+                }
                 previous=nativeBounds;
                 android.os.SystemClock.sleep(150L);
             }

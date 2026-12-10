@@ -1228,3 +1228,7 @@ EntryRiskEngine.stop previously returned raw buffered anchor even if crossed, wh
 
 ## 2026-12-10 21:22 WIB — Gate 11 regression, Doze recovery
 Build 48554666419 SUCCESS; UI 48554666374 FAILURE job 149180547591 at f0628d9. Stage14-doze failed SixPageUiTest.java:535 No fresh live tick after Doze. Baseline LIVE, non-exempt deep idle; heartbeat advanced every 30s, connection STALE from sample 5 (150003 ms) through sample 10 (300014 ms). Exit and fresh heartbeat assertions passed, fresh tick assertion failed after 120s. This isolates feed recovery, not service death; exact transport cause unproven. Existing log omits final connection/tick age on failure. Add pre-assert exit-state diagnostic without changing timeout, assertions, production code or trading gates. CI pending; Gate 11 reopened, Gate 12 blocked.
+
+
+## Gate 10 — compact timeframe recovery follow-up
+UI 48567045742 job 149224581284 failed before tap: Compact timeframe bounds not settled: M1. Artifact 16416322303. Re-request visibility while bounds are unsettled and log native/accessibility mismatch; retain full visibility, exact bounds agreement, three stable samples, real tap, selected timeframe assertion and existing deadlines. Hypothesis: one-shot reveal can be invalidated by asynchronous layout; not yet proven. Gate 11 Doze recovery remains open. CI pending.
