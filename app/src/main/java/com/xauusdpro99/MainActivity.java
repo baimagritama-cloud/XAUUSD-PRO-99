@@ -103,7 +103,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private String selectedEma="OFF",selectedChartIndicator="RSI14";
     private TextView chartIndicatorLabel;
     private volatile BiquoteConnectionEngine.Status connectionStatus = BiquoteConnectionEngine.Status.DISCONNECTED;
-    private TextView zoneCompact, zoneDetail;
+    private TextView zoneCompact, zoneDetail, zoneDialogDetail;
     private final java.util.Map<CandleTimeframe, SupplyDemandEngine.Result> positionZones = new java.util.EnumMap<>(CandleTimeframe.class);
     private final Runnable zoneTicker = new Runnable(){public void run(){renderZonePosition();timeframeHandler.postDelayed(this,1000L);}};
     private volatile BiquoteTick latestTick;
@@ -292,7 +292,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         zoneCompact.setPadding(0,0,0,0);
         zoneCompact.setMaxLines(1);
         zoneCompact.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        zoneCompact.setOnClickListener(v->{ScrollView scroll=new ScrollView(this);TextView detail=text("",13,0xFFEAF2FF);detail.setText(zoneDetail.getText());scroll.addView(detail);new AlertDialog.Builder(this).setTitle("POSISI HARGA LIVE — SUPPLY / DEMAND").setView(scroll).setPositiveButton("TUTUP",null).show();});
+        zoneCompact.setTextSize(12);
+        zoneCompact.setContentDescription("ZONE_POSITION_DETAILS");
+        zoneCompact.setOnClickListener(v->{ScrollView scroll=new ScrollView(this);zoneDialogDetail=text("",13,0xFFEAF2FF);zoneDialogDetail.setText(zoneDetail.getText());scroll.addView(zoneDialogDetail);AlertDialog dialog=new AlertDialog.Builder(this).setTitle("POSISI HARGA LIVE — SUPPLY / DEMAND").setView(scroll).setPositiveButton("TUTUP",null).create();dialog.setOnDismissListener(x->zoneDialogDetail=null);dialog.show();});
         livePage.addView(zoneCompact,matchWrap());
         addPage(livePage);
 
@@ -447,8 +449,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if(zoneCompact==null||zoneDetail==null)return;
         BiquoteTick tick=latestTick;
         if(!voiceMarketFresh()||tick==null||!Double.isFinite(tick.mid)||tick.mid<=0){
-            zoneCompact.setText("POSISI ZONA: DATA TIDAK LIVE");
-            zoneDetail.setText("POSISI HARGA LIVE — DATA TIDAK LIVE");return;
+            zoneCompact.setText("ZONA: TIDAK LIVE | DETAIL");
+            setZoneDetail("POSISI HARGA LIVE — DATA TIDAK LIVE");return;
         }
         double mid=tick.mid;
         java.util.List<SupplyDemandEngine.Zone> inside=new java.util.ArrayList<>();
@@ -470,18 +472,24 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         }
         android.text.SpannableStringBuilder detail=new android.text.SpannableStringBuilder();
         zoneLine(detail,"POSISI HARGA LIVE: "+fmt(mid)+" | TF valid "+covered+"/12",0xFFFFD166);
+        java.util.Set<String> supplyTf=new java.util.LinkedHashSet<>(), demandTf=new java.util.LinkedHashSet<>();
         StringBuilder compact=new StringBuilder("ZONA: ");
         for(SupplyDemandEngine.Zone z:inside){
             zoneLine(detail,"DI DALAM "+z.label+" ["+fmt(z.lower)+" – "+fmt(z.upper)+"] | "+z.status,z.type==SupplyDemandEngine.ZoneType.SUPPLY?0xFFFF6464:0xFF60A5FA);
-            if(compact.length()>6)compact.append(" / ");compact.append(z.label);
+            (z.type==SupplyDemandEngine.ZoneType.SUPPLY?supplyTf:demandTf).add(z.timeframe);
         }
         if(inside.isEmpty()){zoneLine(detail,covered==0?"DATA ZONA BELUM TERSEDIA":"Di luar zona aktif yang tersedia",0xFFEAF2FF);compact.append(covered==0?"DATA BELUM TERSEDIA":"DI LUAR ZONA");}
         if(supply!=null&&sd>0)zoneLine(detail,"SUPPLY TERDEKAT "+supply.label+" ["+fmt(supply.lower)+" – "+fmt(supply.upper)+"] | Jarak "+fmt(sd)+" USD",0xFFFF6464);
         if(demand!=null&&dd>0)zoneLine(detail,"DEMAND TERDEKAT "+demand.label+" ["+fmt(demand.lower)+" – "+fmt(demand.upper)+"] | Jarak "+fmt(dd)+" USD",0xFF60A5FA);
         if(!inside.isEmpty())zoneLine(detail,"AREA WASPADA: "+(inside.size()>1?"Zona bertumpang tindih. ":"")+"Tunggu konfirmasi rejection atau breakout.",0xFFFFD166);
         if(covered<12)zoneLine(detail,"Cakupan parsial; TF tidak LIVE atau belum cukup data dikecualikan.",0xFFB8C7D9);
+        if(!inside.isEmpty())compact.append("S ").append(supplyTf.size()).append(" TF / D ").append(demandTf.size()).append(" TF");
         zoneCompact.setText(compact+" | DETAIL");
-        zoneDetail.setText(detail);
+        setZoneDetail(detail);
+    }
+    private void setZoneDetail(CharSequence value){
+        zoneDetail.setText(value);
+        if(zoneDialogDetail!=null)zoneDialogDetail.setText(value);
     }
     private void zoneLine(android.text.SpannableStringBuilder out,String line,int color){
         int start=out.length();out.append(line).append("\n");
@@ -736,7 +744,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             StringBuilder journeyText = new StringBuilder("MARKET JOURNEY — ")
                     .append(journey.dataValid ? "DATA AKTUAL" : "DATA TIDAK VALID / BUKAN LIVE")
                     .append("\n");
-            journeyText.append("Harga=").append(fmt(journey.currentPrice)).append(" | Arah=").append(journey.mainDirection)
+            journeyText.append("Harga analisis (snapshot)=").append(fmt(journey.currentPrice)).append(" | Arah=").append(journey.mainDirection)
                     .append(" | State=").append(journey.state).append(" | Area=").append(journey.safety)
                     .append("\nPosisi=").append(journey.position).append("\nDemand=").append(journey.nearestDemand)
                     .append("\nSupply=").append(journey.nearestSupply).append("\nTujuan=").append(journey.nextDestination)

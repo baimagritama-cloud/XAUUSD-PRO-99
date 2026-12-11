@@ -1256,3 +1256,7 @@ Build 48671753757 SUCCESS; UI 48671753630 FAILURE at SixPageUiTest:335, Alert op
 
 ## Gate 10 — live zone position text
 User approved text-only multi-timeframe zone position. Added one-line chart summary with detail dialog and colored Market Journey panel; uses common fresh tick, active zones, LIVE snapshots, explicit partial coverage, no alert dispatch. Existing trading calculations unchanged. UI #550 run 48680380491 passed prior baseline including Doze, reboot and process death. New implementation pending CI and dedicated acceptance; compact chart viewport and live dialog refresh remain to be checked.
+
+
+## 2026-12-11 11:22 WIB — Gate 10 zone panel follow-up
+HEAD b108d4c4 Build 48701131243 and UI 48701131301 SUCCESS; job 149700737635 all instrumentation stages passed, artifact 16484470668. Prior visual review reported 18 screenshots and clipped compact summary. Code confirms dialog copied text only once and analysis price is a separate snapshot. Replace long summary with distinct supply/demand TF counts, keep full ranges in detail, update open dialog including stale state, label Journey analysis price as snapshot rather than imply live synchronization. No trading or alert changes. Dedicated visual and mathematical acceptance still pending; no final gate closure.
