@@ -330,9 +330,30 @@ public final class SixPageUiTest {
                 UiObject2 option=waitForText(device,first,10000L);
                 assertTrue("Alert option missing",option!=null);
                 boolean original=option.isChecked();
-                option.click();
-                option=waitForText(device,first,10000L);
-                assertTrue("Alert option did not toggle",option!=null&&option.isChecked()!=original);
+                android.graphics.Rect bounds=option.getVisibleBounds();
+                assertTrue("Alert option not enabled/checkable",option.isEnabled()&&option.isCheckable());
+                assertTrue("Alert option has no visible hit target",!bounds.isEmpty());
+                android.util.Log.i("SettingsUiAudit","ALERT_TAP "+first+" original="+original+" bounds="+bounds);
+                assertTrue("Alert tap injection failed",device.click(bounds.centerX(),bounds.centerY()));
+                boolean changed=false;
+                String last="missing";
+                long deadline=android.os.SystemClock.elapsedRealtime()+10000L;
+                while(android.os.SystemClock.elapsedRealtime()<deadline){
+                    option=device.findObject(By.pkg(PACKAGE).text(first).checkable(true));
+                    if(option!=null){
+                        boolean checked=option.isChecked();
+                        last="checked="+checked+" bounds="+option.getVisibleBounds();
+                        if(checked!=original){changed=true;break;}
+                    }
+                    android.os.SystemClock.sleep(150L);
+                }
+                if(!changed){
+                    File debug=new File(outputDirectory(),"debug");
+                    debug.mkdirs();
+                    device.takeScreenshot(new File(debug,"alert-toggle-failed.png"));
+                    device.dumpWindowHierarchy(new File(debug,"alert-toggle-failed.xml"));
+                }
+                assertTrue("Alert option did not toggle: "+first+" original="+original+" "+last,changed);
                 click(device,"BATAL");
                 click(device,"PILIH JENIS ALERT");
                 option=waitForText(device,first,10000L);
