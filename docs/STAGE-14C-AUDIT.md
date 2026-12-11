@@ -1276,3 +1276,7 @@ Extract existing display-only interval distance into pure ZonePositionMath used 
 
 ## Gate 10 — interval unit evidence verified
 Commit a774b61e Build #624 48728219641 SUCCESS; UI #555 48728219703 job 149790880085 SUCCESS, all instrumentation stages passed. Downloaded unit XML artifact 16493032366 and UI artifact 16496297325; both ZIP CRC checks passed. TEST-com.xauusdpro99.ZonePositionMathTest.xml reports tests=3 skipped=0 failures=0 errors=0: invalidInputs, outsideAndNearestDistance, inclusiveBoundariesAndInterior. UI log capacity 2115/3600 deferred; Doze, automatic reboot and process death fresh LIVE passed. Full nearest-zone selection, live dialog refresh and stale transition remain open. UI artifact pixels not reviewed in this cycle. Documentation only.
+
+
+## Gate 10 — nearest-zone selection tests
+Extract independent supply/demand minima into display-only Nearest helper used by MainActivity. Preserve first-on-tie, zero-distance containment and existing LIVE/active-zone filtering. Tests cover cross-timeframe candidates, separate types, boundary distance rather than midpoint, empty/invalid, ties and inside precedence. Synthetic unit fixtures only. CI pending; live refresh and stale transition remain open.

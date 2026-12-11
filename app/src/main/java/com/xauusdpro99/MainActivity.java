@@ -454,8 +454,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         }
         double mid=tick.mid;
         java.util.List<SupplyDemandEngine.Zone> inside=new java.util.ArrayList<>();
-        SupplyDemandEngine.Zone supply=null,demand=null;
-        double sd=Double.POSITIVE_INFINITY,dd=Double.POSITIVE_INFINITY;
+        ZonePositionMath.Nearest<SupplyDemandEngine.Zone> nearest=new ZonePositionMath.Nearest<>();
         int covered=0;
         for(CandleTimeframe tf:CandleTimeframe.values()){
             SupplyDemandEngine.Result result=positionZones.get(tf);
@@ -466,10 +465,11 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 double distance=ZonePositionMath.distance(mid,z.lower,z.upper);
                 if(!Double.isFinite(distance))continue;
                 if(distance==0)inside.add(z);
-                if(z.type==SupplyDemandEngine.ZoneType.SUPPLY&&distance<sd){supply=z;sd=distance;}
-                if(z.type==SupplyDemandEngine.ZoneType.DEMAND&&distance<dd){demand=z;dd=distance;}
+                nearest.consider(z,z.type==SupplyDemandEngine.ZoneType.SUPPLY,distance);
             }
         }
+        SupplyDemandEngine.Zone supply=nearest.supply,demand=nearest.demand;
+        double sd=nearest.supplyDistance,dd=nearest.demandDistance;
         android.text.SpannableStringBuilder detail=new android.text.SpannableStringBuilder();
         zoneLine(detail,"POSISI HARGA LIVE: "+fmt(mid)+" | TF valid "+covered+"/12",0xFFFFD166);
         java.util.Set<String> supplyTf=new java.util.LinkedHashSet<>(), demandTf=new java.util.LinkedHashSet<>();
