@@ -1260,3 +1260,7 @@ User approved text-only multi-timeframe zone position. Added one-line chart summ
 
 ## 2026-12-11 11:22 WIB — Gate 10 zone panel follow-up
 HEAD b108d4c4 Build 48701131243 and UI 48701131301 SUCCESS; job 149700737635 all instrumentation stages passed, artifact 16484470668. Prior visual review reported 18 screenshots and clipped compact summary. Code confirms dialog copied text only once and analysis price is a separate snapshot. Replace long summary with distinct supply/demand TF counts, keep full ranges in detail, update open dialog including stale state, label Journey analysis price as snapshot rather than imply live synchronization. No trading or alert changes. Dedicated visual and mathematical acceptance still pending; no final gate closure.
+
+
+## 2026-12-11 12:22 WIB — Gate 10 dedicated zone dialog acceptance
+HEAD c3140423 Build #621 48712744901 SUCCESS; UI #552 48712744735 SUCCESS job 149739817166. ALL INSTRUMENTATION STAGES PASSED, Doze same service, automatic reboot and process-death fresh LIVE markers. Capacity 2115/3600 deficit 1485 deferred. Artifact 16489611984 (34471199 bytes), log metadata only; pixels not yet reviewed. Source audit found no dedicated zone control test in page capture; add actual tap, dialog title/content, screenshot/XML and close-to-chart assertion for each capture orientation. No production or trading changes. Dedicated math/live refresh acceptance remains open; CI pending.

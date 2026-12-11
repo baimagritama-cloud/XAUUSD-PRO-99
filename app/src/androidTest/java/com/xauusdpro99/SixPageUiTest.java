@@ -1675,6 +1675,20 @@ public final class SixPageUiTest {
                 assertTrue("Compact chart visible area too short", bounds.height() >= device.getDisplayHeight()/6);
                 android.util.Log.i("ChartUiTest", "Compact actual M1 history ready; closed=" + state[0] + "; bounds=" + bounds);
             }
+            if(page.equals("LIVE CHART") && contentVisible){
+                UiObject2 zone=device.wait(Until.findObject(By.desc("ZONE_POSITION_DETAILS")),10000L);
+                assertTrue("Zone detail control missing",zone!=null);
+                android.graphics.Rect zb=zone.getVisibleBounds();
+                assertTrue("Zone control not visible",zb.width()>0&&zb.height()>0);
+                device.click(zb.centerX(),zb.centerY());
+                assertTrue("Zone dialog missing",device.wait(Until.hasObject(By.text("POSISI HARGA LIVE — SUPPLY / DEMAND")),10000L));
+                assertTrue("Zone dialog content missing",device.wait(Until.hasObject(By.textStartsWith("POSISI HARGA LIVE")),10000L));
+                assertTrue("Zone dialog screenshot failed",device.takeScreenshot(new File(debug,orientation+"_zone_dialog.png")));
+                device.dumpWindowHierarchy(new File(debug,orientation+"_zone_dialog.xml"));
+                click(device,"TUTUP");
+                assertTrue("Zone dialog did not close",device.wait(Until.hasObject(By.desc("LIVE_CANDLE_CHART")),10000L));
+                android.util.Log.i("ChartUiTest","ZONE_DIALOG_OPEN_CLOSE_VERIFIED "+orientation+" exerciseControls="+exerciseControls);
+            }
             String pageKey = page.toLowerCase().replace(' ', '_');
             // Keep a hierarchy snapshot for every page, not only failed pages.
             device.dumpWindowHierarchy(new File(debug, orientation + "_" + pageKey + ".xml"));
