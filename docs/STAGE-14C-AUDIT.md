@@ -1280,3 +1280,7 @@ Commit a774b61e Build #624 48728219641 SUCCESS; UI #555 48728219703 job 14979088
 
 ## Gate 10 — nearest-zone selection tests
 Extract independent supply/demand minima into display-only Nearest helper used by MainActivity. Preserve first-on-tie, zero-distance containment and existing LIVE/active-zone filtering. Tests cover cross-timeframe candidates, separate types, boundary distance rather than midpoint, empty/invalid, ties and inside precedence. Synthetic unit fixtures only. CI pending; live refresh and stale transition remain open.
+
+
+## Gate 10 — integrated live dialog acceptance candidate
+Baseline fac35c08 Build #626 48756437604 and UI #557 48756437370 SUCCESS. Add landscape open-dialog test observing real quote changes, matching dialog and Market Journey text, actual network disable, non-LIVE withholding, network restore in finally, recovered LIVE without replacing dialog. Capture three PNG/XML pairs and log markers. No production changes. CI and visual acceptance pending; non-LIVE display test does not distinguish internal STALE from RECONNECTING.

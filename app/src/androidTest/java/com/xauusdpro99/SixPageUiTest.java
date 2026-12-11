@@ -732,6 +732,68 @@ public final class SixPageUiTest {
 
 
 
+    // Observe the actual ticker and open dialog on the UI thread; never inject quotes.
+    private static String[] zoneLiveSample() {
+        String[] out={"","","",""};
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(Activity a:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                if(!(a instanceof MainActivity))continue;
+                try {
+                    java.lang.reflect.Field dialog=MainActivity.class.getDeclaredField("zoneDialogDetail");
+                    java.lang.reflect.Field detail=MainActivity.class.getDeclaredField("zoneDetail");
+                    java.lang.reflect.Field tick=MainActivity.class.getDeclaredField("latestTick");
+                    java.lang.reflect.Method fresh=MainActivity.class.getDeclaredMethod("voiceMarketFresh");
+                    dialog.setAccessible(true);detail.setAccessible(true);tick.setAccessible(true);fresh.setAccessible(true);
+                    android.widget.TextView v=(android.widget.TextView)dialog.get(a);
+                    if(v==null)return;
+                    out[0]=v.getText().toString();
+                    out[1]=((android.widget.TextView)detail.get(a)).getText().toString();
+                    com.xauusdpro99.data.connection.BiquoteTick t=(com.xauusdpro99.data.connection.BiquoteTick)tick.get(a);
+                    if(t!=null&&(Boolean)fresh.invoke(a))out[2]=String.format(java.util.Locale.US,"%.2f",t.mid);
+                    out[3]=Integer.toString(System.identityHashCode(v));
+                }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+            }
+        });
+        return out;
+    }
+
+    private static String[] awaitZoneSample(String identity,String different,boolean live,long timeout) throws Exception {
+        long end=android.os.SystemClock.elapsedRealtime()+timeout;
+        String[] sample=null;
+        while(android.os.SystemClock.elapsedRealtime()<end){
+            sample=zoneLiveSample();
+            if(!identity.isEmpty())assertTrue("Open zone dialog replaced",identity.equals(sample[3]));
+            boolean matched=live?!sample[2].isEmpty()&&!sample[2].equals(different)&&sample[0].startsWith("POSISI HARGA LIVE: "+sample[2]+" |"):
+                sample[0].equals("POSISI HARGA LIVE — DATA TIDAK LIVE")&&sample[2].isEmpty();
+            if(matched&&sample[0].equals(sample[1]))return sample;
+            Thread.sleep(200);
+        }
+        throw new AssertionError("Zone state timeout live="+live+" sample="+java.util.Arrays.toString(sample));
+    }
+
+    private static void auditZoneLiveRecovery(UiDevice device,File debug) throws Exception {
+        String[] first=awaitZoneSample("","",true,90000);
+        String[] moved=awaitZoneSample(first[3],first[2],true,90000);
+        android.util.Log.i("ZoneLiveAudit","ZONE_DIALOG_LIVE_PRICE_CHANGED "+first[2]+" -> "+moved[2]);
+        device.takeScreenshot(new File(debug,"zone_live_changed.png"));
+        device.dumpWindowHierarchy(new File(debug,"zone_live_changed.xml"));
+        try{
+            device.executeShellCommand("svc wifi disable");
+            device.executeShellCommand("svc data disable");
+            String[] stale=awaitZoneSample(first[3],"",false,60000);
+            android.util.Log.i("ZoneLiveAudit","ZONE_DIALOG_NOT_LIVE_VERIFIED "+stale[0]);
+            device.takeScreenshot(new File(debug,"zone_not_live.png"));
+            device.dumpWindowHierarchy(new File(debug,"zone_not_live.xml"));
+        }finally{
+            device.executeShellCommand("svc wifi enable");
+            device.executeShellCommand("svc data enable");
+        }
+        String[] recovered=awaitZoneSample(first[3],"",true,120000);
+        android.util.Log.i("ZoneLiveAudit","ZONE_DIALOG_RECOVERED_LIVE "+recovered[2]);
+        device.takeScreenshot(new File(debug,"zone_recovered_live.png"));
+        device.dumpWindowHierarchy(new File(debug,"zone_recovered_live.xml"));
+    }
+
     private static boolean activityLiveAfter(long after) throws Exception {
         java.util.concurrent.atomic.AtomicBoolean ok=new java.util.concurrent.atomic.AtomicBoolean();
         InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
@@ -1685,6 +1747,7 @@ public final class SixPageUiTest {
                 assertTrue("Zone dialog content missing",device.wait(Until.hasObject(By.textStartsWith("POSISI HARGA LIVE")),10000L));
                 assertTrue("Zone dialog screenshot failed",device.takeScreenshot(new File(debug,orientation+"_zone_dialog.png")));
                 device.dumpWindowHierarchy(new File(debug,orientation+"_zone_dialog.xml"));
+                if("landscape".equals(orientation)&&exerciseControls) auditZoneLiveRecovery(device,debug);
                 click(device,"TUTUP");
                 assertTrue("Zone dialog did not close",device.wait(Until.hasObject(By.desc("LIVE_CANDLE_CHART")),10000L));
                 android.util.Log.i("ChartUiTest","ZONE_DIALOG_OPEN_CLOSE_VERIFIED "+orientation+" exerciseControls="+exerciseControls);
