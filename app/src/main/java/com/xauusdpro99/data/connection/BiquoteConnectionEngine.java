@@ -58,6 +58,8 @@ public final class BiquoteConnectionEngine {
     private volatile Status status = Status.DISCONNECTED;
     private volatile long lastReceiveAtMs;
     private volatile long nextBackoffMs = INITIAL_BACKOFF_MS;
+    private final AtomicBoolean staleRecoveryQueued = new AtomicBoolean(false);
+    private volatile long lastStaleRecoveryAtMs;
 
     public BiquoteConnectionEngine(Listener listener) {
         this.listener = listener;
@@ -124,7 +126,7 @@ public final class BiquoteConnectionEngine {
             HubConnection current = hub;
             if (current != null && started.get()) {
                 try {
-                    BiquoteTick tick = current.invoke(BiquoteTick.class, "GetLatestTick", SYMBOL).blockingGet();
+                    BiquoteTick tick = current.invoke(BiquoteTick.class, "GetLatestTick", SYMBOL).timeout(10, TimeUnit.SECONDS).blockingGet();
                     String outcome=acceptTick(tick);
                     log("REFRESH SignalR GetLatestTick: "+outcome);
                     if(completion!=null)completion.accept("SIGNALR:"+outcome);
@@ -206,6 +208,23 @@ public final class BiquoteConnectionEngine {
         if (last > 0 && System.currentTimeMillis() - last > STALE_AFTER_MS
                 && status == Status.LIVE) {
             setStatus(Status.STALE, "Tidak ada tick baru selama lebih dari 15 detik.");
+        }
+        // A connected and acknowledged subscription can still stop delivering fresh quotes.
+        // Probe the existing hub, not a second subscription. Bound the probe and rate-limit it.
+        long now=System.currentTimeMillis();
+        if(started.get() && status==Status.STALE && now-lastStaleRecoveryAtMs>=30000L
+                && staleRecoveryQueued.compareAndSet(false,true)){
+            lastStaleRecoveryAtMs=now;
+            android.util.Log.i("BiquoteProtocol","STALE_RECOVERY_PROBE");
+            try{
+                refresh(outcome->{
+                    staleRecoveryQueued.set(false);
+                    android.util.Log.i("BiquoteProtocol","STALE_RECOVERY_RESULT "+outcome);
+                });
+            }catch(java.util.concurrent.RejectedExecutionException e){
+                staleRecoveryQueued.set(false);
+                if(!closed.get())throw e;
+            }
         }
     }
 
