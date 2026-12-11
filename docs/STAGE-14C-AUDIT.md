@@ -1252,3 +1252,7 @@ HEAD 7e8987f8fbdd01f6d35968234e569fd2928fb48a Build 48598200432 SUCCESS; UI 4859
 
 ## Gate 10 — alert checkbox regression
 Build 48671753757 SUCCESS; UI 48671753630 FAILURE at SixPageUiTest:335, Alert option did not toggle. Artifact 16469100320. Production MainActivity.showAlertTypes uses standard multi-choice dialog, local checked array, saves only on SIMPAN; no demonstrated production defect. Test waitForText only waits for existence, not changed checked state. Replace immediate read with bounded polling of actual checkable row after one physical tap; retain cancel rollback and capture failure screenshot/XML, original state and bounds. Runtime cause not yet proven; CI pending. No production changes.
+
+
+## Gate 10 — live zone position text
+User approved text-only multi-timeframe zone position. Added one-line chart summary with detail dialog and colored Market Journey panel; uses common fresh tick, active zones, LIVE snapshots, explicit partial coverage, no alert dispatch. Existing trading calculations unchanged. UI #550 run 48680380491 passed prior baseline including Doze, reboot and process death. New implementation pending CI and dedicated acceptance; compact chart viewport and live dialog refresh remain to be checked.
