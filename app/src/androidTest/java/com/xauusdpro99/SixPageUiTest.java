@@ -367,6 +367,21 @@ public final class SixPageUiTest {
         UiDevice device=device();
         launchApp(device,false);
         openNotificationPage(device);
+        android.content.SharedPreferences notificationPrefs=InstrumentationRegistry.getInstrumentation().getTargetContext().getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
+        boolean initial=notificationPrefs.getBoolean("notifications_enabled",true);
+        String original="NOTIFIKASI: "+(initial?"AKTIF":"NONAKTIF");
+        String changed="NOTIFIKASI: "+(initial?"NONAKTIF":"AKTIF");
+        try{
+            findSettingsControl(device,By.pkg(PACKAGE).text(original),original).click();
+            assertTrue("Notification toggle label",device.wait(Until.hasObject(By.text(changed)),10000L));
+            assertTrue("Notification toggle preference",notificationPrefs.getBoolean("notifications_enabled",true)!=initial);
+        }finally{
+            if(notificationPrefs.getBoolean("notifications_enabled",true)!=initial)
+                findSettingsControl(device,By.pkg(PACKAGE).text(changed),changed).click();
+        }
+        assertTrue("Notification toggle restore label",device.wait(Until.hasObject(By.text(original)),10000L));
+        assertTrue("Notification toggle restore preference",notificationPrefs.getBoolean("notifications_enabled",true)==initial);
+        android.util.Log.i("SettingsUiAudit","NOTIFICATION_MASTER_TOGGLE_RESTORE_VERIFIED");
         android.util.Log.i("SettingsUiAudit","BEGIN auditCooldownSettings");
                 auditCooldownSettings(device);
         android.util.Log.i("SettingsUiAudit","BEGIN auditNotificationHistory");
@@ -774,6 +789,33 @@ public final class SixPageUiTest {
     private static void auditZoneLiveRecovery(UiDevice device,File debug) throws Exception {
         String[] first=awaitZoneSample("","",true,90000);
         String[] moved=awaitZoneSample(first[3],first[2],true,90000);
+        // Isolated synchronous status-path check on the actual open dialog.
+        // Retain the real tick; never publish a fabricated quote or status.
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                if(!(activity instanceof MainActivity))continue;
+                try{
+                    java.lang.reflect.Field status=MainActivity.class.getDeclaredField("connectionStatus");
+                    java.lang.reflect.Field dialog=MainActivity.class.getDeclaredField("zoneDialogDetail");
+                    java.lang.reflect.Field detail=MainActivity.class.getDeclaredField("zoneDetail");
+                    java.lang.reflect.Method render=MainActivity.class.getDeclaredMethod("renderZonePosition");
+                    status.setAccessible(true);dialog.setAccessible(true);detail.setAccessible(true);render.setAccessible(true);
+                    Object original=status.get(activity);
+                    android.widget.TextView view=(android.widget.TextView)dialog.get(activity);
+                    assertNotNull(view);
+                    try{
+                        status.set(activity,com.xauusdpro99.data.connection.BiquoteConnectionEngine.Status.STALE);
+                        render.invoke(activity);
+                        org.junit.Assert.assertEquals("POSISI HARGA LIVE — DATA TIDAK LIVE",view.getText().toString());
+                        org.junit.Assert.assertEquals(view.getText().toString(),((android.widget.TextView)detail.get(activity)).getText().toString());
+                        org.junit.Assert.assertSame(view,dialog.get(activity));
+                    }finally{status.set(activity,original);render.invoke(activity);}
+                    android.util.Log.i("ZoneLiveAudit","ZONE_DIALOG_EXPLICIT_STALE_RENDER_VERIFIED");
+                    return;
+                }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+            }
+            throw new AssertionError("No resumed activity for STALE audit");
+        });
         android.util.Log.i("ZoneLiveAudit","ZONE_DIALOG_LIVE_PRICE_CHANGED "+first[2]+" -> "+moved[2]);
         device.takeScreenshot(new File(debug,"zone_live_changed.png"));
         device.dumpWindowHierarchy(new File(debug,"zone_live_changed.xml"));
