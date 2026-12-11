@@ -463,8 +463,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             if(result==null||snap==null||snap.sourceStatus!=CandleEngine.SourceStatus.LIVE||!result.validity.startsWith("VALID CLOSED OHLC"))continue;
             covered++;
             for(SupplyDemandEngine.Zone z:result.activeZones()){
-                if(!Double.isFinite(z.lower)||!Double.isFinite(z.upper)||z.lower>z.upper)continue;
-                double distance=Math.max(0,Math.max(z.lower-mid,mid-z.upper));
+                double distance=ZonePositionMath.distance(mid,z.lower,z.upper);
+                if(!Double.isFinite(distance))continue;
                 if(distance==0)inside.add(z);
                 if(z.type==SupplyDemandEngine.ZoneType.SUPPLY&&distance<sd){supply=z;sd=distance;}
                 if(z.type==SupplyDemandEngine.ZoneType.DEMAND&&distance<dd){demand=z;dd=distance;}

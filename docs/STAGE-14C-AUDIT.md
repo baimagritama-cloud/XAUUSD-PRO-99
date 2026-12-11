@@ -1268,3 +1268,7 @@ HEAD c3140423 Build #621 48712744901 SUCCESS; UI #552 48712744735 SUCCESS job 14
 
 ## Gate 10 — UI #553 artifact acceptance
 Build #622 48720201804 SUCCESS; UI #553 48720201801 job 149764465534 SUCCESS. Artifact 16492033676 (33019964 bytes) downloaded and ZIP CRC verified. 18 standard screenshots plus three zone dialog PNG/XML pairs. Visual review confirms dialog title, colored ranges, coverage and close control on 1920x1080, 1080x1920 and 640x480. Independently parsed displayed price and every DI DALAM range from XML: landscape 3654.44 (12), portrait 3656.75 (21), compact 3653.22 (10); all 43 inclusive range checks passed at displayed precision. All three show both zone types and partial coverage 11/12. This is positive sample evidence only; boundary, nearest distance, stale transitions and live dialog refresh still require dedicated tests. Doze, automatic reboot and process death fresh LIVE passed. Capacity 2115/3600 deferred. No production changes; Gate 10 remains open.
+
+
+## Gate 10 — dedicated interval distance tests
+Extract existing display-only interval distance into pure ZonePositionMath used by MainActivity. Preserve inclusive boundaries and nearest selection; reject nonfinite distance. Add JUnit tests for both boundaries, interior, zero-width interval, outside distances, minimum comparison and invalid inputs. Synthetic fixtures are test-only, never market data. CI pending. Full nearest selection and live dialog refresh still open. No trading engine changes.
