@@ -1272,3 +1272,7 @@ Build #622 48720201804 SUCCESS; UI #553 48720201801 job 149764465534 SUCCESS. Ar
 
 ## Gate 10 — dedicated interval distance tests
 Extract existing display-only interval distance into pure ZonePositionMath used by MainActivity. Preserve inclusive boundaries and nearest selection; reject nonfinite distance. Add JUnit tests for both boundaries, interior, zero-width interval, outside distances, minimum comparison and invalid inputs. Synthetic fixtures are test-only, never market data. CI pending. Full nearest selection and live dialog refresh still open. No trading engine changes.
+
+
+## Gate 10 — interval unit evidence verified
+Commit a774b61e Build #624 48728219641 SUCCESS; UI #555 48728219703 job 149790880085 SUCCESS, all instrumentation stages passed. Downloaded unit XML artifact 16493032366 and UI artifact 16496297325; both ZIP CRC checks passed. TEST-com.xauusdpro99.ZonePositionMathTest.xml reports tests=3 skipped=0 failures=0 errors=0: invalidInputs, outsideAndNearestDistance, inclusiveBoundariesAndInterior. UI log capacity 2115/3600 deferred; Doze, automatic reboot and process death fresh LIVE passed. Full nearest-zone selection, live dialog refresh and stale transition remain open. UI artifact pixels not reviewed in this cycle. Documentation only.
