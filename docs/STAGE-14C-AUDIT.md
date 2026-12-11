@@ -1284,3 +1284,7 @@ Extract independent supply/demand minima into display-only Nearest helper used b
 
 ## Gate 10 — integrated live dialog acceptance candidate
 Baseline fac35c08 Build #626 48756437604 and UI #557 48756437370 SUCCESS. Add landscape open-dialog test observing real quote changes, matching dialog and Market Journey text, actual network disable, non-LIVE withholding, network restore in finally, recovered LIVE without replacing dialog. Capture three PNG/XML pairs and log markers. No production changes. CI and visual acceptance pending; non-LIVE display test does not distinguish internal STALE from RECONNECTING.
+
+
+## Gate 10 — live dialog evidence review
+Tested 2bd34b91 Build #627 48772146837 SUCCESS, UI #558 48772146869 job 149938738773 SUCCESS. Artifact 16520395592 downloaded, ZIP CRC clean; inspected three 1920x1080 PNGs and corresponding XML. Logcat 11:26:36.966 UTC price 3729.74 -> 3729.76; 11:26:37.923 non-LIVE; 11:26:42.903 recovered 3729.38 (4.980s between markers). XML shows 11/12 valid TF, recovered M1 demand [3726.36,3729.48], overlap warning; non-LIVE dialog contains no old zone details. Screenshot underlying status RECONNECTING, not explicit STALE. Targets 6 and 7 pass scoped live/non-LIVE/recovery. Target 8 remains partial: full page/action inventory and explicit STALE evidence not certified; physical device review pending. Capacity 2117/3600 deferred. No production change.
