@@ -1352,3 +1352,6 @@ Build 48971372304 and UI 48971372226 SUCCESS, job 150622751402. Artifact 1661664
 
 ### UI #576 risk visual follow-up
 Run 48975326912 SUCCESS, artifact 16618064865. Existing risk screenshots show blocked plan but truncate lower details. Existing auditRiskEvidence stops on first visible risk TextView. Extend evidence capture with bounded overlapping downward scroll screenshots and end hierarchy; assert end reached. No production changes, no claim of valid live targets. Stale withheld branch remains separate. CI pending.
+
+### UI #577 risk scroll visual evidence
+Build 48979041692 and UI 48979041725 SUCCESS, job 150647187277. Artifact 16619604372: 274 entries, CRC clean. Direct visual review of risk_scroll_end PNGs at 640x480, 1920x1080, 1080x1920 confirms bottom rejection reasons readable, BUY 22 / SELL 43 blocked, SL/ATR/RR unavailable, no valid targets. Risk scroll-end blocked-plan visual gate PASS. Valid TP1–3 and stale-withheld branch remain separate; other page scroll-end review remains open. No production changes.
