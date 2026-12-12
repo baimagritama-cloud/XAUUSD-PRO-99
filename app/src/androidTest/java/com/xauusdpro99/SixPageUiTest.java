@@ -1961,6 +1961,7 @@ public final class SixPageUiTest {
                 auditCompactLevelDetails(device, debug);
             }
             if (!exerciseControls && page.equals("INDICATOR CENTER")) auditActualZoneBounds();
+            if (!exerciseControls && page.equals("ENTRY/RISK")) auditHistoricalRiskReplay();
             if (page.equals("SIGNAL CENTER")) {
                 auditRiskEvidence(device, debug, orientation);
             }
@@ -1982,6 +1983,23 @@ public final class SixPageUiTest {
     }
 
     // Independent geometric checks on the actual activity snapshot, including stale chart-only data.
+    private static void auditHistoricalRiskReplay() throws Exception {
+        final java.util.Map<Object,Object> copy=new java.util.HashMap<>();
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                if(!(activity instanceof MainActivity))continue;
+                try {
+                    java.lang.reflect.Field field=MainActivity.class.getDeclaredField("latestSnapshots");
+                    field.setAccessible(true);
+                    copy.putAll((java.util.Map<?,?>)field.get(activity));
+                    return;
+                }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+            }
+            throw new AssertionError("MainActivity not resumed");
+        });
+        EntryRiskHistoricalReplay.audit(copy);
+    }
+
     private static void auditActualZoneBounds() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
             for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
