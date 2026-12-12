@@ -1346,3 +1346,6 @@ Add compact EMA10 screenshot/XML immediately after existing renderer verificatio
 
 ### UI #574 evidence correction
 Build 48966625783 and UI 48966625919 SUCCESS, artifact 16614209268 ZIP 263 entries CRC clean. Actual compact_ema10_visual.png shows EMA: OFF with 300 closed M1 candles, so capture marker alone is insufficient. Add explicit EMA10 UI/native state and rendered-point assertions before capture; retain existing selector restoration. Root cause of OFF state not conclusively established; guard against incorrect capture state. CI and visual review pending. No production changes.
+
+### UI #575 compact EMA visual evidence accepted
+Build 48971372304 and UI 48971372226 SUCCESS, job 150622751402. Artifact 16616643462 ZIP 263 entries CRC clean. Direct inspection of compact_ema10_visual.png (640x480) confirms EMA: 10 button and yellow overlay on 300 actual closed M1 candles, readable price axis and separate zone labels. STALE history, RSI14 62.66 displayed; not numerical or LIVE acceptance. Compact EMA visual gate PASS; do not repeat absent relevant regression. Scroll-end and Entry/Risk detail visual gates remain open. Capacity 2090/3600 and LIVE weekend gates remain deferred. Evidence-only update.
