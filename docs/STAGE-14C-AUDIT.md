@@ -1316,3 +1316,7 @@ Artifact 16587180969 locally opened, ZIP CRC clean. stage1-live logcat 00:47:35.
 
 ## 2026-12-12 — run 48912153163 provider availability regression
 Artifact 16589246119 physically inspected; Python zipfile testzip None. stage1-live/logcat-live.txt shows subscription state 01:25:50.964 UTC; REST HTTP 404 No tick data available for XAUUSD at 01:26:01.066 and 01:27:01.689; recovery interval 60000 then 120000 ms. Initial LIVE wait failed 01:28:15 UTC. Provider closure not explicitly confirmed. Separate initial zone live availability from UI safety: run explicit STALE rendering assertion first; on initial LIVE timeout only, require actual matching non-LIVE dialog/page, screenshot and XML, emit ZONE_DIALOG_LIVE_ACCEPTANCE_DEFERRED_PROVIDER_UNAVAILABLE. This marker is not LIVE PASS; subsequent live-dependent stages remain strict and may fail while provider unavailable. No production changes, no fabricated quote, no relaxation of trading gates. CI pending.
+
+
+## UI #566 compile regression
+Run 48914271450 job 150437188427 failed compileDebugAndroidTestJavaWithJavac at SixPageUiTest.java:825: cannot find symbol assertFalse(String,boolean). Build #635 48914271477 succeeded. Qualify assertion with org.junit.Assert; preserve assertion and all live gates. CI pending.

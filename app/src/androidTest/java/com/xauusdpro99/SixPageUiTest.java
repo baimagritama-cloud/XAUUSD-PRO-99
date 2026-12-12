@@ -822,7 +822,7 @@ public final class SixPageUiTest {
         } catch (AssertionError unavailable) {
             if (!unavailable.getMessage().startsWith("Zone state timeout live=true")) throw unavailable;
             String[] nonLive=awaitZoneSample("","",false,5000);
-            assertFalse("Zone dialog missing",nonLive[3].isEmpty());
+            org.junit.Assert.assertFalse("Zone dialog missing",nonLive[3].isEmpty());
             assertTrue("Non-LIVE screenshot",device.takeScreenshot(new File(debug,"zone_live_unavailable.png")));
             device.dumpWindowHierarchy(new File(debug,"zone_live_unavailable.xml"));
             android.util.Log.w("ZoneLiveAudit","ZONE_DIALOG_LIVE_ACCEPTANCE_DEFERRED_PROVIDER_UNAVAILABLE");
