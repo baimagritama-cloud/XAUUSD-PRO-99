@@ -73,7 +73,10 @@ public final class LiveCandleChartView extends View {
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);emaRenderedPoints=0;labelRows.clear();fullLabels.clear();omittedLabels=0;levelFooter="";float w=getWidth(),h=getHeight();if(w<80||h<100)return;
         float left=dp(6),right=w-priceGutter(w),top=dp(20),bottom=h-dp(25);if(right<=left||bottom<=top)return;float plotW=right-left,plotH=bottom-top;
-        p.setColor(0xFFB9C7D8);p.setTextSize(dp(10));p.setStyle(Paint.Style.FILL);c.drawText(timeframe+"  |  "+candles.size()+" CLOSED CANDLES  |  DRAG / PINCH / DOUBLE TAP RESET",left,dp(13),p);
+        p.setColor(0xFFB9C7D8);p.setTextSize(dp(10));p.setStyle(Paint.Style.FILL);String header=timeframe+"  |  "+candles.size()+" CLOSED CANDLES  |  DRAG / PINCH / DOUBLE TAP RESET";
+        if(p.measureText(header)>w-left-dp(4))header=timeframe+" | "+candles.size()+" CLOSED CANDLES";
+        if(p.measureText(header)>w-left-dp(4))header=timeframe+" | "+candles.size()+" BARS";
+        c.drawText(header,left,dp(13),p);
         for(int i=0;i<=4;i++){float y=top+plotH*i/4f;p.setColor(grid);p.setStrokeWidth(1);c.drawLine(left,y,right,y,p);}
         if(candles.isEmpty()){p.setColor(0xFFB9C7D8);p.setTextSize(14);c.drawText("DATA UNAVAILABLE — menunggu OHLC",left+8,top+plotH/2,p);return;}
         int end=Math.max(0,candles.size()-panBars),start=Math.max(0,end-visibleBars);if(end<=start)end=Math.min(candles.size(),start+1);
@@ -82,7 +85,7 @@ public final class LiveCandleChartView extends View {
         for(Zone z:zones){min=Math.min(min,z.lower);max=Math.max(max,z.upper);}
         if(Double.isFinite(support))min=Math.min(min,support);if(Double.isFinite(resistance))max=Math.max(max,resistance);
         double pad=Math.max((max-min)*.08,.01);min-=pad;max+=pad;final double range=max-min;
-        for(int i=0;i<5;i++){double v=max-range*i/4d;float y=map(v,min,max,top,bottom);p.setColor(0xFF9AA9BC);p.setTextSize(dp(10));c.drawText(String.format(Locale.US,"%.2f",v),right+dp(3),y+dp(3),p);}
+        for(int i=0;i<5;i++){double v=max-range*i/4d;float y=map(v,min,max,top,bottom);p.setColor(0xFF9AA9BC);p.setTextSize(dp(10));String price=String.format(Locale.US,"%.2f",v);float available=levelLabelX(right)-right-dp(5);float measured=p.measureText(price);if(available>0&&measured>available)p.setTextSize(p.getTextSize()*available/measured);if(available>0)c.drawText(price,right+dp(3),y+dp(3),p);}
         // Paint all zones first, then reserve label rows for S/R and both zone directions.
         for(Zone z:zones){float y1=map(z.upper,min,max,top,bottom),y2=map(z.lower,min,max,top,bottom);p.setColor(z.demand?0x3320A8FF:0x33FF5268);c.drawRect(left,Math.min(y1,y2),right,Math.max(y1,y2),p);}
         if(Double.isFinite(resistance))level(c,left,right,map(resistance,min,max,top,bottom),0xFFFF6677,"R "+String.format(Locale.US,"%.2f",resistance),top,bottom);

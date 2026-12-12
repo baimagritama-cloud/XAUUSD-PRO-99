@@ -1334,3 +1334,6 @@ UI #569 48938944498 job 150518968607 SUCCESS; 18 screenshots captured, 2090/3600
 
 ### Compact OHLC candidate — 2026-12-12
 UI #570 48943813470 job 150534794398 SUCCESS; artifact 16605720483 matches HEAD. Selector-specific logcat acceptance requires archive verification. Add compact OHLC dialog open/close/reopen, nonempty source summary and screenshot/XML evidence; no production changes. Full dialog content comparison and numeric OHLC validation remain open. CI pending.
+
+## 2026-12-12 — chart visual readability candidate
+UI #571 48948482230 job 150549842878 SUCCESS, artifact 16606523546 available and matches c10d254e. Source audit found unbounded chart header and price-axis text width; compact layouts can clip header or overlap the separate level column. Use shorter header variants preserving timeframe/count and fit full precision price text within axis column. No candle, EMA, zone, scoring or gesture calculation changed. Visual screenshot acceptance and minimum legibility remain open; CI pending. Prior locked scopes not reopened except automatic regression.
