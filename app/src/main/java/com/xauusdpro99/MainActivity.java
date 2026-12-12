@@ -231,13 +231,24 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             LinearLayout quoteDetails=new LinearLayout(this);quoteDetails.setOrientation(LinearLayout.VERTICAL);
             quoteDetails.addView(bidAsk,matchWrap());
             LinearLayout meta=new LinearLayout(this);
-            meta.addView(status,new LinearLayout.LayoutParams(-2,-2));
             if(getResources().getConfiguration().screenWidthDp<=720){
-                status.setPadding(0,0,dp(8),0);
-                meta.addView(source,new LinearLayout.LayoutParams(0,-2,1));
+                // A long connection error must not consume the source column's width
+                // or grow the quote header until the timeframe strip is clipped.
+                // The full, unmodified quote metadata remains accessible on tap.
+                for(TextView detail:new TextView[]{bidAsk,status,source,timestamp}){
+                    detail.setMinWidth(0);
+                    detail.setMaxLines(2);
+                    detail.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    detail.setPadding(0,dp(2),0,dp(2));
+                    detail.setOnClickListener(v->showCompactQuoteDetails());
+                }
+                status.setPadding(0,dp(2),dp(8),dp(2));
+                meta.addView(status,new LinearLayout.LayoutParams(0,-2,3));
+                meta.addView(source,new LinearLayout.LayoutParams(0,-2,2));
                 quoteDetails.addView(meta,matchWrap());
                 quoteDetails.addView(timestamp,matchWrap());
             }else{
+                meta.addView(status,new LinearLayout.LayoutParams(-2,-2));
                 meta.addView(timestamp,new LinearLayout.LayoutParams(0,-2,1));
                 meta.addView(source,new LinearLayout.LayoutParams(-2,-2));
                 quoteDetails.addView(meta,matchWrap());
@@ -443,6 +454,20 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     }
     private LinearLayout.LayoutParams matchWrap() {
         return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    private void showCompactQuoteDetails(){
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout details=new LinearLayout(this);
+        details.setOrientation(LinearLayout.VERTICAL);
+        for(TextView original:new TextView[]{price,bidAsk,status,source,timestamp}){
+            TextView line=text(original.getText().toString(),13,original.getCurrentTextColor());
+            line.setTextIsSelectable(true);
+            details.addView(line,matchWrap());
+        }
+        scroll.addView(details);
+        new AlertDialog.Builder(this).setTitle("DETAIL QUOTE BIQUOTE")
+            .setView(scroll).setPositiveButton("TUTUP",null).show();
     }
 
     private void renderZonePosition(){
