@@ -1806,6 +1806,30 @@ public final class SixPageUiTest {
                 }
                 assertTrue("Indicator wraparound failed",device.wait(Until.hasObject(By.text("INDICATOR: RSI14")),10000L));
                 android.util.Log.i("ChartUiTest","COMPACT_SELECTOR_BINDING_VERIFIED");
+                // Verify the real compact OHLC dialog, its complete snapshot text and reopening.
+                for(int attempt=0;attempt<2;attempt++){
+                    click(device,"DETAIL OHLC");
+                    assertTrue("Compact OHLC dialog title missing",device.wait(Until.hasObject(By.textContains("OHLC — seluruh timeframe")),10000L));
+                    InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                        for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                            if(!(activity instanceof MainActivity))continue;
+                            try{
+                                java.lang.reflect.Field summary=MainActivity.class.getDeclaredField("candleSummary");
+                                summary.setAccessible(true);
+                                String value=((android.widget.TextView)summary.get(activity)).getText().toString();
+                                assertTrue("OHLC summary empty",!value.trim().isEmpty());
+                                return;
+                            }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+                        }
+                        throw new AssertionError("MainActivity not resumed");
+                    });
+                    assertTrue("Compact OHLC screenshot failed",device.takeScreenshot(new File(debug,"compact_ohlc_"+attempt+".png")));
+                    device.dumpWindowHierarchy(new File(debug,"compact_ohlc_"+attempt+".xml"));
+                    click(device,"TUTUP");
+                    assertTrue("OHLC dialog did not close",device.wait(Until.gone(By.textContains("OHLC — seluruh timeframe")),10000L));
+                    assertTrue("OHLC control not restored",device.wait(Until.hasObject(By.text("DETAIL OHLC")),10000L));
+                }
+                android.util.Log.i("ChartUiTest","COMPACT_OHLC_OPEN_CLOSE_REOPEN_VERIFIED");
                 verifyActiveTimeframeBlink();
                 long readyDeadline = android.os.SystemClock.elapsedRealtime() + 90_000L;
                 int[] state = chartState();
