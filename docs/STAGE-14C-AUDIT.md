@@ -1355,3 +1355,7 @@ Run 48975326912 SUCCESS, artifact 16618064865. Existing risk screenshots show bl
 
 ### UI #577 risk scroll visual evidence
 Build 48979041692 and UI 48979041725 SUCCESS, job 150647187277. Artifact 16619604372: 274 entries, CRC clean. Direct visual review of risk_scroll_end PNGs at 640x480, 1920x1080, 1080x1920 confirms bottom rejection reasons readable, BUY 22 / SELL 43 blocked, SL/ATR/RR unavailable, no valid targets. Risk scroll-end blocked-plan visual gate PASS. Valid TP1–3 and stale-withheld branch remain separate; other page scroll-end review remains open. No production changes.
+
+
+### Priority 6C — actual historical zone geometry
+Add compact Indicator Center snapshot audit: independently match each emitted zone to actual one-to-three candle base extrema and formation timestamp, verify finite bounds, distance and timeframe, and require non-LIVE trading zones withheld. Log coverage counts; zero zones or missing history do not certify numerical coverage. No production changes. CI pending; swing S/R and external parity remain open.

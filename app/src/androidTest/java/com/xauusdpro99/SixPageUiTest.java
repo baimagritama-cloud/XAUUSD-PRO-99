@@ -1960,6 +1960,7 @@ public final class SixPageUiTest {
             if (!exerciseControls && page.equals("LIVE CHART")) {
                 auditCompactLevelDetails(device, debug);
             }
+            if (!exerciseControls && page.equals("INDICATOR CENTER")) auditActualZoneBounds();
             if (page.equals("SIGNAL CENTER")) {
                 auditRiskEvidence(device, debug, orientation);
             }
@@ -1978,6 +1979,57 @@ public final class SixPageUiTest {
             if (!page.equals("LIVE CHART")) auditPageEnd(device,debug,orientation,page);
 
         }
+    }
+
+    // Independent geometric checks on the actual activity snapshot, including stale chart-only data.
+    private static void auditActualZoneBounds() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                if(!(activity instanceof MainActivity))continue;
+                try {
+                    java.lang.reflect.Field field=MainActivity.class.getDeclaredField("latestSnapshots");
+                    field.setAccessible(true);
+                    java.util.Map<?,?> snapshots=(java.util.Map<?,?>)field.get(activity);
+                    long now=System.currentTimeMillis();
+                    int checked=0, zones=0;
+                    for(Object value:snapshots.values()){
+                        com.xauusdpro99.data.candle.CandleEngine.Snapshot s=(com.xauusdpro99.data.candle.CandleEngine.Snapshot)value;
+                        if(s.closed.isEmpty())continue;
+                        java.util.List<com.xauusdpro99.data.candle.Candle> bars=new java.util.ArrayList<>();
+                        for(com.xauusdpro99.data.candle.Candle c:s.closed)
+                            if(c!=null&&!c.isOpen&&c.timeframe==s.timeframe&&c.isClosedAt(now)&&com.xauusdpro99.data.candle.CandleEngine.isValid(c,now))bars.add(c);
+                        bars.sort(java.util.Comparator.comparingLong(c->c.openTimeMs));
+                        if(bars.size()<8)continue;
+                        double price=bars.get(bars.size()-1).close;
+                        com.xauusdpro99.data.structure.SupplyDemandEngine engine=new com.xauusdpro99.data.structure.SupplyDemandEngine();
+                        com.xauusdpro99.data.structure.SupplyDemandEngine.Result result=engine.analyzeForChart(s,price,now);
+                        for(com.xauusdpro99.data.structure.SupplyDemandEngine.Zone z:result.zones){
+                            assertTrue("Invalid zone bounds",Double.isFinite(z.lower)&&Double.isFinite(z.upper)&&z.lower<=z.upper);
+                            org.junit.Assert.assertEquals(s.timeframe.name(),z.timeframe);
+                            org.junit.Assert.assertEquals(Math.max(0d,Math.max(z.lower-price,price-z.upper)),z.distance,1e-8);
+                            boolean matched=false;
+                            for(int end=0;end<bars.size();end++){
+                                if(bars.get(end).closeTimeMs()!=z.formedAtMs)continue;
+                                double high=Double.NEGATIVE_INFINITY,low=Double.POSITIVE_INFINITY;
+                                for(int start=end;start>=Math.max(0,end-2);start--){
+                                    high=Math.max(high,bars.get(start).high);low=Math.min(low,bars.get(start).low);
+                                    if(Math.abs(high-z.upper)<1e-8&&Math.abs(low-z.lower)<1e-8)matched=true;
+                                }
+                            }
+                            assertTrue("Zone has no matching actual base OHLC",matched);
+                            zones++;
+                        }
+                        if(s.sourceStatus!=com.xauusdpro99.data.candle.CandleEngine.SourceStatus.LIVE)
+                            assertTrue("Non-live trading zones leaked",engine.analyze(s,price,now).zones.isEmpty());
+                        checked++;
+                        android.util.Log.i("ActualZoneAudit","ACTUAL_ZONE_BOUNDS "+s.timeframe+" "+s.sourceStatus+" bars="+bars.size()+" zones="+result.zones.size());
+                    }
+                    android.util.Log.i("ActualZoneAudit","ACTUAL_ZONE_BOUNDS_SUMMARY timeframes="+checked+" zones="+zones);
+                    return;
+                }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+            }
+            throw new AssertionError("MainActivity not resumed");
+        });
     }
 
     // Locate the visible page's actual scroll container, not a hidden tab.
