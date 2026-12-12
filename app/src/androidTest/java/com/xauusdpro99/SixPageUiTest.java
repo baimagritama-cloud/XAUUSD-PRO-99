@@ -1782,6 +1782,11 @@ public final class SixPageUiTest {
                 }
                 click(device,"EMA: OFF");
                 verifyEmaRender(device);
+                // Capture the previously missing compact EMA-on visual evidence.
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+                assertTrue("Compact EMA-on screenshot failed",device.takeScreenshot(new File(debug,"compact_ema10_visual.png")));
+                device.dumpWindowHierarchy(new File(debug,"compact_ema10_visual.xml"));
+                android.util.Log.i("ChartUiTest","COMPACT_EMA10_VISUAL_CAPTURED");
                 // Restore default overlay after verifying the real compact renderer.
                 for(String period:new String[]{"10","20","50","100","200"})click(device,"EMA: "+period);
                 for(String indicator:new String[]{"RSI14","MOM14","ADX14","ATR14"}){
