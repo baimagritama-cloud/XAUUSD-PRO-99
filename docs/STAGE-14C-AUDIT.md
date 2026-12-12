@@ -1349,3 +1349,6 @@ Build 48966625783 and UI 48966625919 SUCCESS, artifact 16614209268 ZIP 263 entri
 
 ### UI #575 compact EMA visual evidence accepted
 Build 48971372304 and UI 48971372226 SUCCESS, job 150622751402. Artifact 16616643462 ZIP 263 entries CRC clean. Direct inspection of compact_ema10_visual.png (640x480) confirms EMA: 10 button and yellow overlay on 300 actual closed M1 candles, readable price axis and separate zone labels. STALE history, RSI14 62.66 displayed; not numerical or LIVE acceptance. Compact EMA visual gate PASS; do not repeat absent relevant regression. Scroll-end and Entry/Risk detail visual gates remain open. Capacity 2090/3600 and LIVE weekend gates remain deferred. Evidence-only update.
+
+### UI #576 risk visual follow-up
+Run 48975326912 SUCCESS, artifact 16618064865. Existing risk screenshots show blocked plan but truncate lower details. Existing auditRiskEvidence stops on first visible risk TextView. Extend evidence capture with bounded overlapping downward scroll screenshots and end hierarchy; assert end reached. No production changes, no claim of valid live targets. Stale withheld branch remains separate. CI pending.

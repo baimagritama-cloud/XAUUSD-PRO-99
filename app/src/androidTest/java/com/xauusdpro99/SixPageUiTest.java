@@ -2991,6 +2991,20 @@ public final class SixPageUiTest {
                 + "; TP1=" + value.contains("TP1=") + "; TP2=" + value.contains("TP2=") + "; TP3=" + value.contains("TP3="));
         device.dumpWindowHierarchy(new File(debug, orientation + "_risk_plan_detail.xml"));
         assertTrue("Risk detail screenshot failed", device.takeScreenshot(new File(debug, orientation + "_risk_plan_detail.png")));
+        // Existing screenshot stops at the first visible risk text, not the page end.
+        boolean reachedEnd=false;
+        for(int attempt=0;attempt<40;attempt++){
+            UiObject2 scroll=device.findObject(By.pkg(PACKAGE).clazz("android.widget.ScrollView").scrollable(true));
+            if(scroll==null){reachedEnd=true;break;}
+            boolean more=scroll.scroll(androidx.test.uiautomator.Direction.DOWN,0.65f);
+            device.waitForIdle(1000L);
+            assertTrue("Risk scroll screenshot failed",device.takeScreenshot(new File(debug,orientation+"_risk_scroll_"+attempt+".png")));
+            if(!more){reachedEnd=true;break;}
+        }
+        assertTrue("Risk page end not reached within bounded scroll",reachedEnd);
+        device.dumpWindowHierarchy(new File(debug,orientation+"_risk_scroll_end.xml"));
+        assertTrue("Risk end screenshot failed",device.takeScreenshot(new File(debug,orientation+"_risk_scroll_end.png")));
+        android.util.Log.i("RiskUiAudit","RISK_SCROLL_END_CAPTURED "+orientation);
     }
 
     // Validate the actual rendered production evaluation, without injecting market data.
