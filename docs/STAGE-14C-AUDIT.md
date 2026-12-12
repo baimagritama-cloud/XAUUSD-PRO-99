@@ -1343,3 +1343,6 @@ Run 48961344201 job 150591036580 SUCCESS; artifact 16612836943 at a8bacb3451711c
 
 ### Remaining visual evidence candidate
 Add compact EMA10 screenshot/XML immediately after existing renderer verification restores EMA10, before selector cycles to OFF. No duplicate standalone test or production changes. Screenshot review still required; scroll-end and Entry/Risk detail remain open. CI pending.
+
+### UI #574 evidence correction
+Build 48966625783 and UI 48966625919 SUCCESS, artifact 16614209268 ZIP 263 entries CRC clean. Actual compact_ema10_visual.png shows EMA: OFF with 300 closed M1 candles, so capture marker alone is insufficient. Add explicit EMA10 UI/native state and rendered-point assertions before capture; retain existing selector restoration. Root cause of OFF state not conclusively established; guard against incorrect capture state. CI and visual review pending. No production changes.

@@ -1782,7 +1782,24 @@ public final class SixPageUiTest {
                 }
                 click(device,"EMA: OFF");
                 verifyEmaRender(device);
-                // Capture the previously missing compact EMA-on visual evidence.
+                // Renderer helper returns after a click; wait for both UI and native state.
+                if(device.hasObject(By.text("EMA: OFF")))click(device,"EMA: OFF");
+                assertTrue("EMA10 button not active before evidence",device.wait(Until.hasObject(By.text("EMA: 10")),10000L));
+                InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                    for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                        View view=findChart(activity.getWindow().getDecorView());
+                        if(!(view instanceof LiveCandleChartView))continue;
+                        LiveCandleChartView chart=(LiveCandleChartView)view;
+                        org.junit.Assert.assertEquals("EMA10 evidence native state","10",chart.chartEmaSelection());
+                        assertTrue("EMA10 evidence needs actual closed history",chart.chartClosedCount()>=11);
+                        android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(chart.getWidth(),chart.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
+                        try{chart.draw(new android.graphics.Canvas(bitmap));}finally{bitmap.recycle();}
+                        assertTrue("EMA10 evidence path missing",chart.chartEmaRenderedPoints()>=2);
+                        return;
+                    }
+                    throw new AssertionError("EMA10 evidence chart missing");
+                });
+                device.waitForIdle(2000L);
                 InstrumentationRegistry.getInstrumentation().waitForIdleSync();
                 assertTrue("Compact EMA-on screenshot failed",device.takeScreenshot(new File(debug,"compact_ema10_visual.png")));
                 device.dumpWindowHierarchy(new File(debug,"compact_ema10_visual.xml"));
