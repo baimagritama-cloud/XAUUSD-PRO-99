@@ -22,6 +22,7 @@ final class EntryRiskHistoricalReplay {
   EnumMap<SignalScoringEngine.Direction,Integer> counts=new EnumMap<>(SignalScoringEngine.Direction.class);
   for(SignalScoringEngine.Direction d:SignalScoringEngine.Direction.values())counts.put(d,0);
   int attempts=0;
+  Map<String,Integer> reasons=new TreeMap<>();
   for(Candle anchor:minute.closed){
    long now=anchor.closeTimeMs(); double price=anchor.close;
    if(!CandleEngine.isValid(anchor,now)||anchor.isOpen)continue;
@@ -52,7 +53,13 @@ final class EntryRiskHistoricalReplay {
     SignalScoringEngine.Result score=new SignalScoringEngine().evaluateDirection(input,d);
     EntryRiskEngine.Result plan=new EntryRiskEngine().calculate(new EntryRiskEngine.Input(score,c,i,m,z,p,price,price,0,price,now,now,true,true));
     attempts++;
-    if(!plan.valid||plan.targets.size()!=3)continue;
+    if(!plan.valid||plan.targets.size()!=3){
+     String prefix=d.name()+" ";
+     for(String reason:score.rejectedReasons) reasons.merge(prefix+"SCORING "+reason.replaceAll("[0-9]+(?:[.,][0-9]+)?","#"),1,Integer::sum);
+     for(String reason:plan.rejected) reasons.merge(prefix+"PLAN "+reason.replaceAll("[0-9]+(?:[.,][0-9]+)?","#"),1,Integer::sum);
+     reasons.merge(prefix+"STATUS "+score.status+" PLAN_VALID "+plan.valid+" TARGET_COUNT "+plan.targets.size(),1,Integer::sum);
+     continue;
+    }
     double sign=d==SignalScoringEngine.Direction.BUY?1:-1;
     assertEquals(price,plan.entry,1e-8);
     assertTrue(sign*(plan.entry-plan.sl)>0);
@@ -70,6 +77,7 @@ final class EntryRiskHistoricalReplay {
     android.util.Log.i("RiskReplay","RISK_REPLAY_PLAN "+d+" time="+now+" entry="+plan.entry+" sl="+plan.sl+" tp1="+plan.targets.get(0).price+" tp2="+plan.targets.get(1).price+" tp3="+plan.targets.get(2).price);
    }
   }
+  for(Map.Entry<String,Integer> reason:reasons.entrySet()) android.util.Log.i("RiskReplay","RISK_REPLAY_REJECTION "+reason.getValue()+" "+reason.getKey());
   android.util.Log.i("RiskReplay","RISK_REPLAY_SUMMARY CLOSE_PROXY_ONLY attempts="+attempts+" BUY="+counts.get(SignalScoringEngine.Direction.BUY)+" SELL="+counts.get(SignalScoringEngine.Direction.SELL)+" status="+(counts.values().contains(0)?"EVIDENCE_INCOMPLETE":"NUMERIC_PASS"));
  }
 }
