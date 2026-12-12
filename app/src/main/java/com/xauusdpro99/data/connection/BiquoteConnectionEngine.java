@@ -60,6 +60,8 @@ public final class BiquoteConnectionEngine {
     private volatile long nextBackoffMs = INITIAL_BACKOFF_MS;
     private final AtomicBoolean staleRecoveryQueued = new AtomicBoolean(false);
     private volatile long lastStaleRecoveryAtMs;
+    private volatile boolean providerMarketClosed;
+    private volatile long recoveryIntervalMs = 30000L;
 
     public BiquoteConnectionEngine(Listener listener) {
         this.listener = listener;
@@ -164,7 +166,9 @@ public final class BiquoteConnectionEngine {
             log("REFRESH REST snapshot: "+outcome);
             if(completion!=null)completion.accept("REST:"+outcome);
         } catch (Throwable error) {
-            setStatus(Status.ERROR, "Refresh gagal: " + messageOf(error));
+            if (status != Status.LIVE || System.currentTimeMillis()-lastReceiveAtMs>STALE_AFTER_MS)
+                setStatus(Status.ERROR, "Refresh gagal: " + messageOf(error));
+            android.util.Log.w("BiquoteProtocol", "REST refresh failed: "+messageOf(error));
             log("REST refresh error: " + messageOf(error));
             if(completion!=null)completion.accept("REST:ERROR");
         } finally {
@@ -185,9 +189,11 @@ public final class BiquoteConnectionEngine {
                 || "closed".equalsIgnoreCase(tick.marketState)
                 || (tick.quoteAgeSeconds != null && (tick.quoteAgeSeconds < 0 || tick.quoteAgeSeconds > 15))
                 || sourceTime == null || sourceTime > received || received - sourceTime > STALE_AFTER_MS;
+        providerMarketClosed = "closed".equalsIgnoreCase(tick.marketState);
+        if (!stale) recoveryIntervalMs = 30000L;
         if (stale) {
             lastReceiveAtMs = received;
-            setStatus(Status.STALE, "BiQuote menyatakan quote stale/market closed.");
+            setStatus(Status.STALE, providerMarketClosed ? "BiQuote: pasar tutup." : "BiQuote: quote tidak segar.");
         } else {
             lastReceiveAtMs = received;
             setStatus(Status.LIVE, "Tick diterima dari " + safe(tick.source));
@@ -212,14 +218,16 @@ public final class BiquoteConnectionEngine {
         // A connected and acknowledged subscription can still stop delivering fresh quotes.
         // Probe the existing hub, not a second subscription. Bound the probe and rate-limit it.
         long now=System.currentTimeMillis();
-        if(started.get() && status==Status.STALE && now-lastStaleRecoveryAtMs>=30000L
+        if(started.get() && (status==Status.STALE || status==Status.ERROR)
+                && now-lastStaleRecoveryAtMs>= (providerMarketClosed ? 300000L : recoveryIntervalMs)
                 && staleRecoveryQueued.compareAndSet(false,true)){
             lastStaleRecoveryAtMs=now;
             android.util.Log.i("BiquoteProtocol","STALE_RECOVERY_PROBE");
             try{
                 refresh(outcome->{
+                    recoveryIntervalMs = outcome.endsWith(":LIVE") ? 30000L : Math.min(300000L, recoveryIntervalMs * 2);
                     staleRecoveryQueued.set(false);
-                    android.util.Log.i("BiquoteProtocol","STALE_RECOVERY_RESULT "+outcome);
+                    android.util.Log.i("BiquoteProtocol","STALE_RECOVERY_RESULT "+outcome+" nextIntervalMs="+recoveryIntervalMs+" providerClosed="+providerMarketClosed);
                 });
             }catch(java.util.concurrent.RejectedExecutionException e){
                 staleRecoveryQueued.set(false);
