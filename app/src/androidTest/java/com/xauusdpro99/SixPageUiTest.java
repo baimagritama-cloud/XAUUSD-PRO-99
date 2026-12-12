@@ -1961,7 +1961,7 @@ public final class SixPageUiTest {
                 auditCompactLevelDetails(device, debug);
             }
             if (!exerciseControls && page.equals("INDICATOR CENTER")) auditActualZoneBounds();
-            if (!exerciseControls && page.equals("ENTRY/RISK")) auditHistoricalRiskReplay();
+            if (!exerciseControls && page.equals("SIGNAL CENTER")) auditHistoricalRiskReplay();
             if (page.equals("SIGNAL CENTER")) {
                 auditRiskEvidence(device, debug, orientation);
             }
