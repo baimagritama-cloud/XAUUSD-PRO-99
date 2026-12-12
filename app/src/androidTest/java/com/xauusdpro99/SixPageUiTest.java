@@ -1320,6 +1320,7 @@ public final class SixPageUiTest {
             assertTrue("Indicator cycle failed: "+indicatorOptions[i+1],
                 device.wait(Until.hasObject(By.text("INDICATOR: "+indicatorOptions[i+1])),10000L));
         }
+        verifyEmaRender(device);
         android.util.Log.i("ChartUiTest","CHART_SELECTOR_FULL_CYCLE_VERIFIED");
 
         UiObject2 chart=device.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),10000L);
@@ -1358,6 +1359,33 @@ public final class SixPageUiTest {
         click(device, "TUTUP");
         assertTrue("Chart controls unavailable after closing details", device.wait(Until.hasObject(By.text("DETAIL OHLC")), 10000L));
         device.waitForIdle();
+    }
+
+    private static void verifyEmaRender(UiDevice device) {
+        String[] periods={"10","20","50","100","200","OFF"};
+        for(int i=0;i<periods.length;i++){
+            final String expected=periods[i];
+            if(i>0)click(device,"EMA: "+periods[i-1]);
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                for(android.app.Activity a:androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)){
+                    android.view.View view=findChart(a.getWindow().getDecorView());
+                    if(!(view instanceof LiveCandleChartView))continue;
+                    LiveCandleChartView chart=(LiveCandleChartView)view;
+                    org.junit.Assert.assertEquals("EMA renderer selection",expected,chart.chartEmaSelection());
+                    android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(chart.getWidth(),chart.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
+                    try{chart.draw(new android.graphics.Canvas(bitmap));}finally{bitmap.recycle();}
+                    int points=chart.chartEmaRenderedPoints();
+                    if("OFF".equals(expected))org.junit.Assert.assertEquals("OFF must draw no EMA points",0,points);
+                    else if(chart.chartClosedCount()>=Integer.parseInt(expected)+1)
+                        assertTrue("EMA must render a path for "+expected,points>=2);
+                    else android.util.Log.i("ChartUiTest","EMA_RENDER_CAPACITY_LIMIT "+expected+" closed="+chart.chartClosedCount());
+                    return;
+                }
+                throw new AssertionError("Chart unavailable for EMA renderer verification");
+            });
+        }
+        click(device,"EMA: OFF");
+        android.util.Log.i("ChartUiTest","EMA_RENDER_SELECTION_VERIFIED_CAPACITY_SCOPED");
     }
 
     private static android.view.View findChart(android.view.View view) {

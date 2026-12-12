@@ -1326,3 +1326,6 @@ Baseline 87485031c03fa0373e83900a34114084af40cbe2; Build #636 48919012616 SUCCES
 
 ### Evidence lock policy
 Previously documented successful checks are PASS — LOCKED only for their original commit, run, artifact and scope. Historical passes remain evidence, not proof of current regressions or of whole-gate acceptance. Do not schedule duplicate targeted tests without a code-impact, regression or missing-evidence reason; existing automatic CI remains intact. UI #567 compact timeframe selection is OPEN/FAIL until new evidence; LIVE availability, complete numeric audits, physical-device checks and final acceptance remain open. No Stage 15/16 or final APK.
+
+## 2026-12-12 — compact regression acceptance and selector render candidate
+UI #568 48933381813 job 150500806444 SUCCESS; artifact 16600631315 available; stage 1 eighteen screenshots passed. Compact regression PASS — LOCKED for tested scope. Capacity 2090/3600 deferred; LIVE gates deferred weekend, not PASS. Existing selector cycle checks button text only; add renderer selection and actual finite EMA path point assertions on real chart candles, OFF zero points, explicit capacity limitation. No trading formula changes. Candidate CI pending; compact selector and numeric indicator acceptance remain open.

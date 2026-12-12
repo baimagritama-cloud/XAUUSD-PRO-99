@@ -66,9 +66,12 @@ public final class LiveCandleChartView extends View {
     int chartVisibleBars(){return visibleBars;}
     int chartPanBars(){return panBars;}
     int chartClosedCount(){return candles.size();}
+    int chartEmaRenderedPoints(){return emaRenderedPoints;}
+    String chartEmaSelection(){return ema;}
+    private int emaRenderedPoints;
     public void setEma(String value){ema=value==null?"OFF":value;invalidate();}
     @Override protected void onDraw(Canvas c){
-        super.onDraw(c);labelRows.clear();fullLabels.clear();omittedLabels=0;levelFooter="";float w=getWidth(),h=getHeight();if(w<80||h<100)return;
+        super.onDraw(c);emaRenderedPoints=0;labelRows.clear();fullLabels.clear();omittedLabels=0;levelFooter="";float w=getWidth(),h=getHeight();if(w<80||h<100)return;
         float left=dp(6),right=w-priceGutter(w),top=dp(20),bottom=h-dp(25);if(right<=left||bottom<=top)return;float plotW=right-left,plotH=bottom-top;
         p.setColor(0xFFB9C7D8);p.setTextSize(dp(10));p.setStyle(Paint.Style.FILL);c.drawText(timeframe+"  |  "+candles.size()+" CLOSED CANDLES  |  DRAG / PINCH / DOUBLE TAP RESET",left,dp(13),p);
         for(int i=0;i<=4;i++){float y=top+plotH*i/4f;p.setColor(grid);p.setStrokeWidth(1);c.drawLine(left,y,right,y,p);}
@@ -110,7 +113,7 @@ public final class LiveCandleChartView extends View {
         int period;try{period=Integer.parseInt(ema);}catch(Exception ex){return;}if(period<2)return;
         double[] closes=new double[end];for(int i=0;i<end;i++)closes[i]=candles.get(i).close;
         double[] values=com.xauusdpro99.data.indicator.IndicatorEngine.emaSeries(closes,period);Path path=new Path();boolean begun=false;
-        for(int i=start;i<end;i++){double value=values[i];if(Double.isFinite(value)){float x=left+(i-start+.5f)*step,y=map(value,min,max,top,bottom);if(!begun){path.moveTo(x,y);begun=true;}else path.lineTo(x,y);}}
+        for(int i=start;i<end;i++){double value=values[i];if(Double.isFinite(value)){emaRenderedPoints++;float x=left+(i-start+.5f)*step,y=map(value,min,max,top,bottom);if(!begun){path.moveTo(x,y);begun=true;}else path.lineTo(x,y);}}
         p.setColor(0xFFFFD166);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.5f);c.drawPath(path,p);p.setStyle(Paint.Style.FILL);
     }
     private void level(Canvas c,float l,float r,float y,int color,String label,float top,float bottom){p.setColor(color);p.setStrokeWidth(1.2f);p.setStyle(Paint.Style.STROKE);c.drawLine(l,y,r,y,p);p.setStyle(Paint.Style.FILL);label(c,label,levelLabelX(r),y,top,bottom);}
