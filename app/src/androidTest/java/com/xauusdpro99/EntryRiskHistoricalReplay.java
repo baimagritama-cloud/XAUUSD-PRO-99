@@ -1,0 +1,75 @@
+package com.xauusdpro99;
+
+import com.xauusdpro99.data.candle.*;
+import com.xauusdpro99.data.indicator.IndicatorEngine;
+import com.xauusdpro99.data.pattern.CandlePatternEngine;
+import com.xauusdpro99.data.structure.*;
+import com.xauusdpro99.data.signal.*;
+import java.util.*;
+import static org.junit.Assert.*;
+
+/** Instrumentation-only replay. Close-price proxy is NOT a historical executable quote. */
+final class EntryRiskHistoricalReplay {
+ static void audit(Map<?,?> raw) throws Exception {
+  EnumMap<CandleTimeframe,CandleEngine.Snapshot> originals=new EnumMap<>(CandleTimeframe.class);
+  for(Object v:raw.values()) if(v instanceof CandleEngine.Snapshot){
+   CandleEngine.Snapshot s=(CandleEngine.Snapshot)v; originals.put(s.timeframe,s);
+  }
+  CandleEngine.Snapshot minute=originals.get(CandleTimeframe.M1);
+  if(minute==null){android.util.Log.i("RiskReplay","RISK_REPLAY_BLOCKED missing M1");return;}
+  java.lang.reflect.Constructor<CandleEngine.Snapshot> ctor=CandleEngine.Snapshot.class.getDeclaredConstructor(CandleTimeframe.class,List.class,Candle.class,CandleEngine.DataKind.class,CandleEngine.SourceStatus.class,String.class,long.class,long.class,int.class,int.class);
+  ctor.setAccessible(true);
+  EnumMap<SignalScoringEngine.Direction,Integer> counts=new EnumMap<>(SignalScoringEngine.Direction.class);
+  for(SignalScoringEngine.Direction d:SignalScoringEngine.Direction.values())counts.put(d,0);
+  int attempts=0;
+  for(Candle anchor:minute.closed){
+   long now=anchor.closeTimeMs(); double price=anchor.close;
+   if(!CandleEngine.isValid(anchor,now)||anchor.isOpen)continue;
+   EnumMap<CandleTimeframe,CandleEngine.Snapshot> c=new EnumMap<>(CandleTimeframe.class);
+   for(CandleEngine.Snapshot original:originals.values()){
+    List<Candle> bars=new ArrayList<>();
+    for(Candle b:original.closed)if(!b.isOpen&&b.closeTimeMs()<=now&&CandleEngine.isValid(b,now))bars.add(b);
+    bars.sort(Comparator.comparingLong(b->b.openTimeMs));
+    if(!bars.isEmpty())c.put(original.timeframe,ctor.newInstance(original.timeframe,bars,null,original.kind,CandleEngine.SourceStatus.LIVE,"TEST REPLAY ONLY",now,bars.get(bars.size()-1).openTimeMs,0,0));
+   }
+   EnumMap<CandleTimeframe,IndicatorEngine.Result> i=new EnumMap<>(CandleTimeframe.class);
+   EnumMap<CandleTimeframe,MarketStructureEngine.Result> m=new EnumMap<>(CandleTimeframe.class);
+   EnumMap<CandleTimeframe,SupplyDemandEngine.Result> z=new EnumMap<>(CandleTimeframe.class);
+   EnumMap<CandleTimeframe,List<CandlePatternEngine.Pattern>> p=new EnumMap<>(CandleTimeframe.class);
+   for(CandleEngine.Snapshot s:c.values()){
+    i.put(s.timeframe,new IndicatorEngine().calculate(s,c.get(CandleTimeframe.D1),now));
+    m.put(s.timeframe,new MarketStructureEngine().analyze(s,now));
+    z.put(s.timeframe,new SupplyDemandEngine().analyze(s,price,now));
+   }
+   List<CandlePatternEngine.PriceZone> zones=new ArrayList<>();
+   for(SupplyDemandEngine.Result result:z.values())for(SupplyDemandEngine.Zone zone:result.activeZones())
+    zones.add(new CandlePatternEngine.PriceZone(zone.type==SupplyDemandEngine.ZoneType.DEMAND?CandlePatternEngine.ZoneType.DEMAND:CandlePatternEngine.ZoneType.SUPPLY,zone.lower,zone.upper,zone.label));
+   for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.M1,CandleTimeframe.M2,CandleTimeframe.M3,CandleTimeframe.M5})
+    p.put(tf,new CandlePatternEngine().detect(c.get(tf),new CandlePatternEngine.Context(i.get(tf),i.get(CandleTimeframe.M15),zones),now));
+   // Zero spread close proxy isolates arithmetic; never evidence of actual bid/ask.
+   SignalScoringEngine.Input input=new SignalScoringEngine.Input(c,i,m,z,p,true,true,now,now,price,price,0,SignalScoringEngine.DEFAULT_MAX_SPREAD);
+   for(SignalScoringEngine.Direction d:SignalScoringEngine.Direction.values()){
+    SignalScoringEngine.Result score=new SignalScoringEngine().evaluateDirection(input,d);
+    EntryRiskEngine.Result plan=new EntryRiskEngine().calculate(new EntryRiskEngine.Input(score,c,i,m,z,p,price,price,0,price,now,now,true,true));
+    attempts++;
+    if(!plan.valid||plan.targets.size()!=3)continue;
+    double sign=d==SignalScoringEngine.Direction.BUY?1:-1;
+    assertEquals(price,plan.entry,1e-8);
+    assertTrue(sign*(plan.entry-plan.sl)>0);
+    assertEquals(Math.abs(plan.entry-plan.sl),plan.risk,1e-8);
+    double previous=plan.entry;
+    for(int k=0;k<3;k++){
+     EntryRiskEngine.Target t=plan.targets.get(k);
+     assertEquals("TP"+(k+1),t.label);
+     assertTrue(sign*(t.price-previous)>0);
+     assertEquals(Math.abs(t.price-plan.entry)/plan.risk,t.rr,1e-8);
+     assertTrue(t.rr>=EntryRiskEngine.MIN_RR);
+     previous=t.price;
+    }
+    counts.put(d,counts.get(d)+1);
+    android.util.Log.i("RiskReplay","RISK_REPLAY_PLAN "+d+" time="+now+" entry="+plan.entry+" sl="+plan.sl+" tp1="+plan.targets.get(0).price+" tp2="+plan.targets.get(1).price+" tp3="+plan.targets.get(2).price);
+   }
+  }
+  android.util.Log.i("RiskReplay","RISK_REPLAY_SUMMARY CLOSE_PROXY_ONLY attempts="+attempts+" BUY="+counts.get(SignalScoringEngine.Direction.BUY)+" SELL="+counts.get(SignalScoringEngine.Direction.SELL)+" status="+(counts.values().contains(0)?"EVIDENCE_INCOMPLETE":"NUMERIC_PASS"));
+ }
+}
