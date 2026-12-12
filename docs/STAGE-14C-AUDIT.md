@@ -1329,3 +1329,5 @@ Previously documented successful checks are PASS — LOCKED only for their origi
 
 ## 2026-12-12 — compact regression acceptance and selector render candidate
 UI #568 48933381813 job 150500806444 SUCCESS; artifact 16600631315 available; stage 1 eighteen screenshots passed. Compact regression PASS — LOCKED for tested scope. Capacity 2090/3600 deferred; LIVE gates deferred weekend, not PASS. Existing selector cycle checks button text only; add renderer selection and actual finite EMA path point assertions on real chart candles, OFF zero points, explicit capacity limitation. No trading formula changes. Candidate CI pending; compact selector and numeric indicator acceptance remain open.
+
+UI #569 48938944498 job 150518968607 SUCCESS; 18 screenshots captured, 2090/3600 capacity deferred, LIVE stages deferred weekend. EMA marker not present in workflow stdout; not accepted as proof. Add compact selector renderer and indicator state/label binding assertions to independent compact capture path. Numeric independent reference comparison remains open; CI pending.

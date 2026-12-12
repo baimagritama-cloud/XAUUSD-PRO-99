@@ -1780,6 +1780,32 @@ public final class SixPageUiTest {
                     });
                     android.util.Log.i("ChartUiTest", "COMPACT_TIMEFRAME_SELECTION_VERIFIED " + tf);
                 }
+                click(device,"EMA: OFF");
+                verifyEmaRender(device);
+                // Restore default overlay after verifying the real compact renderer.
+                for(String period:new String[]{"10","20","50","100","200"})click(device,"EMA: "+period);
+                for(String indicator:new String[]{"RSI14","MOM14","ADX14","ATR14"}){
+                    assertTrue("Compact indicator button missing "+indicator,device.wait(Until.hasObject(By.text("INDICATOR: "+indicator)),10000L));
+                    InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                        for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                            if(!(activity instanceof MainActivity))continue;
+                            try{
+                                java.lang.reflect.Field selectedIndicator=MainActivity.class.getDeclaredField("selectedChartIndicator");
+                                java.lang.reflect.Field label=MainActivity.class.getDeclaredField("chartIndicatorLabel");
+                                selectedIndicator.setAccessible(true);label.setAccessible(true);
+                                org.junit.Assert.assertEquals("Compact indicator state",indicator,selectedIndicator.get(activity));
+                                String value=((android.widget.TextView)label.get(activity)).getText().toString();
+                                assertTrue("Compact indicator label mismatch "+value,value.startsWith(indicator+" • ")||value.equals(indicator+": DATA UNAVAILABLE"));
+                                android.util.Log.i("ChartUiTest","COMPACT_INDICATOR_VALUE "+value);
+                                return;
+                            }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+                        }
+                        throw new AssertionError("MainActivity not resumed");
+                    });
+                    click(device,"INDICATOR: "+indicator);
+                }
+                assertTrue("Indicator wraparound failed",device.wait(Until.hasObject(By.text("INDICATOR: RSI14")),10000L));
+                android.util.Log.i("ChartUiTest","COMPACT_SELECTOR_BINDING_VERIFIED");
                 verifyActiveTimeframeBlink();
                 long readyDeadline = android.os.SystemClock.elapsedRealtime() + 90_000L;
                 int[] state = chartState();
