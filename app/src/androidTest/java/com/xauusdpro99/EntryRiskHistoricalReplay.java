@@ -25,6 +25,7 @@ final class EntryRiskHistoricalReplay {
   int blockedGeometryChecked=0, provenanceChecked=0;
   Map<String,Integer> stopCapRejected=new TreeMap<>();
   int warmupChecked=0, liveChecked=0, numericChecked=0;
+  int adxChecked=0,swingChecked=0;
   Map<String,Integer> numericByTf=new TreeMap<>();
   Map<String,Integer> coverage=new TreeMap<>();
   Map<String,Integer> reasons=new TreeMap<>();
@@ -126,6 +127,39 @@ final class EntryRiskHistoricalReplay {
      Double[] actual={indicator.pivot,indicator.r1,indicator.r2,indicator.r3,indicator.s1,indicator.s2,indicator.s3};
      double[] expected={pivot,2*pivot-day.low,pivot+range,day.high+2*(pivot-day.low),2*pivot-day.high,pivot-range,day.low-2*(day.high-pivot)};
      for(int k=0;k<actual.length;k++){assertNotNull(actual[k]);assertEquals("Daily pivot "+tf,expected[k],actual[k],1e-8);}
+    }
+    if(indicator!=null && snap!=null){
+     if(bars>=28){
+      double pos=0,neg=0,expectedAdx=0;
+      for(int j=1;j<bars;j++){
+       Candle a=snap.closed.get(j-1),b=snap.closed.get(j);
+       double up=b.high-a.high,down=a.low-b.low;
+       double pd=up>down&&up>0?up:0,md=down>up&&down>0?down:0;
+       if(j<=14){pos+=pd/14;neg+=md/14;}
+       else{pos=pos*13/14+pd/14;neg=neg*13/14+md/14;}
+       if(j>=14){
+        double dx=pos+neg==0?0:100*Math.abs(pos-neg)/(pos+neg);
+        expectedAdx+=dx*Math.pow(13d/14d,bars-1-Math.max(j,27))/14;
+       }
+      }
+      assertNotNull(indicator.adx14);
+      assertEquals("ADX weighted DX reference "+tf,expectedAdx,indicator.adx14,1e-7);
+      adxChecked++;
+     }else assertNull("ADX warmup "+tf,indicator.adx14);
+     List<Double> support=new ArrayList<>(),resistance=new ArrayList<>();
+     for(int j=bars-3;j>=2;j--){
+      Candle b=snap.closed.get(j);
+      boolean low=true,high=true;
+      for(int k:new int[]{j-2,j-1,j+1,j+2}){
+       low &= b.low<snap.closed.get(k).low;
+       high &= b.high>snap.closed.get(k).high;
+      }
+      if(low&&support.size()<5)support.add(b.low);
+      if(high&&resistance.size()<5)resistance.add(b.high);
+     }
+     assertEquals("Confirmed swing support "+tf,support,indicator.swingSupports);
+     assertEquals("Confirmed swing resistance "+tf,resistance,indicator.swingResistances);
+     swingChecked++;
     }
     coverage.merge(tf.name()+" bars="+bars+" indicator="+(indicator==null?"MISSING":indicator.validity),1,Integer::sum);
     if(snap!=null)for(Candle bar:snap.closed)assertTrue("Replay lookahead "+tf,bar.closeTimeMs()<=now);
@@ -232,6 +266,7 @@ final class EntryRiskHistoricalReplay {
     android.util.Log.i("RiskReplay","RISK_REPLAY_PLAN "+d+" time="+now+" entry="+plan.entry+" sl="+plan.sl+" tp1="+plan.targets.get(0).price+" tp2="+plan.targets.get(1).price+" tp3="+plan.targets.get(2).price);
    }
   }
+  android.util.Log.i("RiskReplay","RISK_REPLAY_ADX_SWING checkedADX="+adxChecked+" checkedSwing="+swingChecked);
   android.util.Log.i("RiskReplay","RISK_REPLAY_INDICATOR_NUMERIC checked="+numericChecked+" byTf="+numericByTf);
   android.util.Log.i("RiskReplay","RISK_REPLAY_WARMUP_COUNTS insufficient="+warmupChecked+" live="+liveChecked);
   android.util.Log.i("RiskReplay","RISK_REPLAY_TARGET_PROVENANCE checked="+provenanceChecked);

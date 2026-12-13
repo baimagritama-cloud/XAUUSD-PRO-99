@@ -1463,3 +1463,7 @@ Run 49140021914 job log reports 3512 partial numeric checks across 12 TF, 600 ri
 
 ### Accelerated batch — priority 5 actual OHLC RSI, ATR, DI and daily pivots
 Owner reiterates parallel batch development and targeted testing as the default. Add independent weighted Wilder reference for RSI, ATR, DI+/DI- and seven daily pivot levels using closed replay prefixes. No production changes. ADX numerical reference and full acceptance remain open. CI pending; avoid declaring success before evidence.
+
+
+### Accelerated batch — ADX and confirmed swing S/R
+Add weighted DX reference independent of production TR normalization, ADX warmup checks, reverse chronological confirmed swing support/resistance comparison with five-level retention, and separate evidence counters. No production changes. CI pending; actual live and complete acceptance remain open.
