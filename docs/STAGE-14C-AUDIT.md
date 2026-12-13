@@ -1395,3 +1395,7 @@ Build 49086748351 and UI 49086748341 SUCCESS, job 150993835392. Artifact 1666571
 
 ### Priority 7 — warmup counts and target provenance
 HEAD dc5f84017304165a91f89373984772c206ae2062; Build 49092333613 and UI 49092333656 SUCCESS; job 151011460280. Artifact 16668099232 downloaded, 274 ZIP entries CRC clean. Exact stage1-logcat: WARMUP_COUNTS insufficient=2895 live=701; 600 publication guard records; blocked geometry checked=600; BUY=0 SELL=0 EVIDENCE_INCOMPLETE. Workflow confirms 18 screenshot captures and 2090/3600 capacity; live gates deferred. Prior arithmetic assertions did not independently match each target to eligible historical source. Add target provenance assertions against actual zone edges, LIVE indicator S/R and valid structure swings, including source label and timeframe. No production changes. CI pending; valid entry and valid UI remain open.
+
+
+### Priority 7 — replay evidence capture ordering
+HEAD ff5720559f8c34de1f137cfc5ae560b7403b151d; Build 49097906568 and UI 49097906545 SUCCESS, job 151029057018. Artifact 16670564293 downloaded, 274 ZIP entries CRC clean. No TARGET_PROVENANCE marker in any captured logcat; exact stage1 log ends replay records partway through rejection histogram. Thus provenance count not verified despite CI success. Move aggregate markers ahead of verbose coverage/rejection histograms to mitigate observed missing tail; capture mechanism root cause not yet established. No production changes. CI pending. Workflow confirms 18 screenshots, 2090/3600 capacity and LIVE gates deferred.

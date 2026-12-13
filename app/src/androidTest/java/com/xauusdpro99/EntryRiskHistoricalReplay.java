@@ -161,11 +161,12 @@ final class EntryRiskHistoricalReplay {
     android.util.Log.i("RiskReplay","RISK_REPLAY_PLAN "+d+" time="+now+" entry="+plan.entry+" sl="+plan.sl+" tp1="+plan.targets.get(0).price+" tp2="+plan.targets.get(1).price+" tp3="+plan.targets.get(2).price);
    }
   }
-  for(Map.Entry<String,Integer> item:coverage.entrySet()) android.util.Log.i("RiskReplay","RISK_REPLAY_COVERAGE "+item.getValue()+" "+item.getKey());
-  for(Map.Entry<String,Integer> reason:reasons.entrySet()) android.util.Log.i("RiskReplay","RISK_REPLAY_REJECTION "+reason.getValue()+" "+reason.getKey());
   android.util.Log.i("RiskReplay","RISK_REPLAY_WARMUP_COUNTS insufficient="+warmupChecked+" live="+liveChecked);
   android.util.Log.i("RiskReplay","RISK_REPLAY_TARGET_PROVENANCE checked="+provenanceChecked);
   android.util.Log.i("RiskReplay","RISK_REPLAY_BLOCKED_GEOMETRY checked="+blockedGeometryChecked+" NOT_ENTRY_ACCEPTANCE");
   android.util.Log.i("RiskReplay","RISK_REPLAY_SUMMARY CLOSE_PROXY_ONLY attempts="+attempts+" BUY="+counts.get(SignalScoringEngine.Direction.BUY)+" SELL="+counts.get(SignalScoringEngine.Direction.SELL)+" status="+(counts.values().contains(0)?"EVIDENCE_INCOMPLETE":"NUMERIC_PASS"));
+  for(Map.Entry<String,Integer> item:coverage.entrySet()) android.util.Log.i("RiskReplay","RISK_REPLAY_COVERAGE "+item.getValue()+" "+item.getKey());
+  for(Map.Entry<String,Integer> reason:reasons.entrySet()) android.util.Log.i("RiskReplay","RISK_REPLAY_REJECTION "+reason.getValue()+" "+reason.getKey());
+
  }
 }
