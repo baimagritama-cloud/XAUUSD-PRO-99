@@ -53,6 +53,12 @@ final class EntryRiskHistoricalReplay {
     SignalScoringEngine.Result score=new SignalScoringEngine().evaluateDirection(input,d);
     EntryRiskEngine.Result plan=new EntryRiskEngine().calculate(new EntryRiskEngine.Input(score,c,i,m,z,p,price,price,0,price,now,now,true,true));
     attempts++;
+    for(SupplyDemandEngine.Result zr:z.values()) for(SupplyDemandEngine.Zone zone:zr.activeZones()){
+     double edge=d==SignalScoringEngine.Direction.BUY?zone.lower:zone.upper;
+     double anchor=d==SignalScoringEngine.Direction.BUY?plan.sl+plan.buffer:plan.sl-plan.buffer;
+     if(Double.isFinite(anchor)&&Math.abs(edge-anchor)<1e-7)
+      android.util.Log.i("RiskReplay","RISK_REPLAY_STOP_ZONE "+d+" time="+now+" tf="+zone.timeframe+" type="+zone.type+" lower="+zone.lower+" upper="+zone.upper+" label="+zone.label);
+    }
     double cap=Math.max(plan.atr*EntryRiskEngine.MAX_STOP_ATR,plan.spread*3);
     android.util.Log.i("RiskReplay","RISK_REPLAY_GEOMETRY "+d+" time="+now+" tf="+plan.timeframe+" entry="+plan.entry+" sl="+plan.sl+" risk="+plan.risk+" atr="+plan.atr+" buffer="+plan.buffer+" cap="+cap+" ratio="+(plan.risk/plan.atr)+" valid="+plan.valid);
     if(!plan.valid||plan.targets.size()!=3){
