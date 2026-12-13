@@ -1423,3 +1423,7 @@ Parallel Batch Development & Targeted Testing applies through final APK. Audit r
 
 ### Accelerated CI — documentation-only filtering
 Both Android workflows previously triggered on every main push, including audit-only updates. Ignore docs/** and README.md on push; mixed code/docs changes still trigger both, workflow_dispatch remains available, and all existing build/test steps remain unchanged. This workflow change itself triggers CI. Check required-check policy before using documentation-only pull requests; skipped checks may remain pending. No acceptance gate removed. CI pending.
+
+
+### Owner directive — consistent execution (2026-12-13)
+Execute clear approved instructions immediately without repeated confirmation or stopping at plans. Each implementation cycle must audit code and evidence, diagnose root causes, batch independent changes, implement, commit with expected HEAD, run necessary tests and verify CI/logs/artifacts. If CI is pending, record the run and continue independent work where safe. Fix evidenced failures; report concrete blockers and continue unblocked work. Do not fabricate evidence, weaken gates, remove features, or claim unverified completion. Apply through final APK, preserving approved stage order and free infrastructure. Documentation-only directive; no redundant Android CI required.
