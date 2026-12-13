@@ -1467,3 +1467,7 @@ Owner reiterates parallel batch development and targeted testing as the default.
 
 ### Accelerated batch — ADX and confirmed swing S/R
 Add weighted DX reference independent of production TR normalization, ADX warmup checks, reverse chronological confirmed swing support/resistance comparison with five-level retention, and separate evidence counters. No production changes. CI pending; actual live and complete acceptance remain open.
+
+
+### Owner-approved remaining targets 1–8 — parallel evidence batch
+Three indicator builds succeeded; emulator runs 49146904224, 49147133614, 49147415002 pending at inspection. Existing refresh test checks service dispatch timestamps and unchanged service start, not actual provider completion; preserve it. Existing page-end test already asserts terminal visibility and real swipe return; index its markers rather than duplicate it. Trigger targeted live calendar test on changes to its own workflow, with explicit live opt-in on push and existing manual options retained; this run may fail on provider availability, which is evidence not acceptance. Valid BUY/SELL and valid three-target UI remain blocked by actual replay candidates; physical Indonesian female speaker listening requires a real device. No production changes or gate relaxation.

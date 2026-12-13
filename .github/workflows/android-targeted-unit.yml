@@ -1,5 +1,9 @@
 name: Targeted Android Unit Tests
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/android-targeted-unit.yml'
   workflow_dispatch:
     inputs:
       test_filter:
@@ -27,8 +31,8 @@ jobs:
           gradle-version: '8.9'
       - name: Run selected unit tests
         env:
-          VERIFY_LIVE_CALENDAR: ${{ inputs.verify_live_calendar && '1' || '0' }}
-          TEST_FILTER: ${{ inputs.test_filter }}
+          VERIFY_LIVE_CALENDAR: ${{ (github.event_name == 'push' || inputs.verify_live_calendar) && '1' || '0' }}
+          TEST_FILTER: ${{ inputs.test_filter || 'com.xauusdpro99.data.news.LiveCalendarVerificationTest' }}
         run: gradle --no-daemon :app:testDebugUnitTest --tests "$TEST_FILTER"
       - name: Index results
         if: always()
