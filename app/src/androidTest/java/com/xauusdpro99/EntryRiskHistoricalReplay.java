@@ -54,6 +54,16 @@ final class EntryRiskHistoricalReplay {
     SignalScoringEngine.Result score=new SignalScoringEngine().evaluateDirection(input,d);
     EntryRiskEngine.Result plan=new EntryRiskEngine().calculate(new EntryRiskEngine.Input(score,c,i,m,z,p,price,price,0,price,now,now,true,true));
     attempts++;
+    // Independently verify that a blocked plan never carries a published entry status.
+    if(plan.valid){
+     assertEquals(d==SignalScoringEngine.Direction.BUY?SignalScoringEngine.Status.BUY:SignalScoringEngine.Status.SELL,score.status);
+     assertTrue(score.totalScore>=57);
+     assertTrue(plan.risk<=Math.max(plan.atr*EntryRiskEngine.MAX_STOP_ATR,plan.spread*3));
+    }
+    if(score.status!= (d==SignalScoringEngine.Direction.BUY?SignalScoringEngine.Status.BUY:SignalScoringEngine.Status.SELL)){
+     assertFalse("Unpublished scoring must not authorize entry",plan.valid);
+     android.util.Log.i("RiskReplay","RISK_REPLAY_PUBLICATION_GUARD "+d+" time="+now+" status="+score.status+" valid="+plan.valid);
+    }
     for(SupplyDemandEngine.Result zr:z.values()) for(SupplyDemandEngine.Zone zone:zr.activeZones()){
      double edge=d==SignalScoringEngine.Direction.BUY?zone.lower:zone.upper;
      double stopAnchor=d==SignalScoringEngine.Direction.BUY?plan.sl+plan.buffer:plan.sl-plan.buffer;

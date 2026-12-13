@@ -1375,3 +1375,7 @@ UI 49050777704 job 150879079871 failed compileDebugAndroidTestJavaWithJavac at E
 
 ### Priority 7 — stop-zone evidence and independent blocked target arithmetic
 Build 49052932939 and UI 49052932923 SUCCESS; job 150886008327; artifact 16652055523 ZIP 274 entries CRC clean. stage1-logcat contains 1800 matching zone-edge records: BUY H1/H4 each 300; SELL H4/H8/H12/D1 each 300. Other logcat copies duplicate these records. Replay 600 attempts, zero valid BUY/SELL, EVIDENCE_INCOMPLETE. Code confirms stop() expands to outermost overlapping same-side zone; shared edges prevent unique provenance. This explains extreme anchor candidates but does not establish that broad zone invalidation is incorrect trading policy. Keep production gates unchanged. Existing replay skipped arithmetic assertions for blocked plans; extend independent checks to blocked plans with three targets and positive finite risk, explicitly not entry acceptance. CI pending. Capacity 2090/3600 remains deferred.
+
+
+### Priority 7 — blocked arithmetic and publication guard
+HEAD 669e49ed156dad0751ef102e6cce7575036c8e95; Build 49061231080 and UI 49061231089 SUCCESS (job 150913056489). Prior artifact review 16654384121 reported 600 blocked geometry checks and zero valid BUY/SELL; arithmetic only, not entry acceptance. Add independent cross-engine assertion that unpublished scoring cannot authorize a valid risk plan, and any valid plan must satisfy direction/status, score and stop cap. CI pending. No production changes; valid entry and valid UI remain open.
