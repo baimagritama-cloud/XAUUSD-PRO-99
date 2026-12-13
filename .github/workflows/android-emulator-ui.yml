@@ -141,6 +141,10 @@ jobs:
           # Keep shell functions, loops and EXIT traps in one Bash process.
           script: bash .github/scripts/run-emulator-ui-tests.sh
 
+      - name: Index captured acceptance evidence
+        if: always()
+        run: python3 .github/scripts/index-ui-evidence.py
+
       - name: Upload UI screenshots and full diagnostics
         if: always()
         uses: actions/upload-artifact@v4

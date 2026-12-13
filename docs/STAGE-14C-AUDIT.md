@@ -1427,3 +1427,7 @@ Both Android workflows previously triggered on every main push, including audit-
 
 ### Owner directive — consistent execution (2026-12-13)
 Execute clear approved instructions immediately without repeated confirmation or stopping at plans. Each implementation cycle must audit code and evidence, diagnose root causes, batch independent changes, implement, commit with expected HEAD, run necessary tests and verify CI/logs/artifacts. If CI is pending, record the run and continue independent work where safe. Fix evidenced failures; report concrete blockers and continue unblocked work. Do not fabricate evidence, weaken gates, remove features, or claim unverified completion. Apply through final APK, preserving approved stage order and free infrastructure. Documentation-only directive; no redundant Android CI required.
+
+
+### Accelerated CI — automatic evidence indexing
+Add post-emulator evidence index on success or failure before artifact upload. Extract exact risk replay, UI target, capacity and deferred-live markers from captured logcat text, deduplicate identical lines while preserving source paths, inventory PNGs, emit JSON and workflow log. Index is not acceptance; absent markers remain unverified. No production or existing test changes. CI pending.
