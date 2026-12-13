@@ -23,6 +23,7 @@ final class EntryRiskHistoricalReplay {
   for(SignalScoringEngine.Direction d:SignalScoringEngine.Direction.values())counts.put(d,0);
   int attempts=0;
   int blockedGeometryChecked=0;
+  int warmupChecked=0, liveChecked=0;
   Map<String,Integer> coverage=new TreeMap<>();
   Map<String,Integer> reasons=new TreeMap<>();
   for(Candle anchor:minute.closed){
@@ -51,11 +52,13 @@ final class EntryRiskHistoricalReplay {
     if(indicator!=null && bars<200){
      assertFalse("EMA200 warmup must not be LIVE "+tf,indicator.validity==IndicatorEngine.Validity.LIVE);
      assertNull("EMA200 must not be fabricated "+tf,indicator.ema200);
+     warmupChecked++;
     }
     if(indicator!=null && indicator.validity==IndicatorEngine.Validity.LIVE){
      assertTrue("LIVE requires EMA200 warmup "+tf,bars>=200);
      assertNotNull("LIVE requires EMA200 "+tf,indicator.ema200);
      assertTrue("LIVE EMA200 finite "+tf,Double.isFinite(indicator.ema200));
+     liveChecked++;
     }
     coverage.merge(tf.name()+" bars="+bars+" indicator="+(indicator==null?"MISSING":indicator.validity),1,Integer::sum);
     if(snap!=null)for(Candle bar:snap.closed)assertTrue("Replay lookahead "+tf,bar.closeTimeMs()<=now);
@@ -131,6 +134,7 @@ final class EntryRiskHistoricalReplay {
   }
   for(Map.Entry<String,Integer> item:coverage.entrySet()) android.util.Log.i("RiskReplay","RISK_REPLAY_COVERAGE "+item.getValue()+" "+item.getKey());
   for(Map.Entry<String,Integer> reason:reasons.entrySet()) android.util.Log.i("RiskReplay","RISK_REPLAY_REJECTION "+reason.getValue()+" "+reason.getKey());
+  android.util.Log.i("RiskReplay","RISK_REPLAY_WARMUP_COUNTS insufficient="+warmupChecked+" live="+liveChecked);
   android.util.Log.i("RiskReplay","RISK_REPLAY_BLOCKED_GEOMETRY checked="+blockedGeometryChecked+" NOT_ENTRY_ACCEPTANCE");
   android.util.Log.i("RiskReplay","RISK_REPLAY_SUMMARY CLOSE_PROXY_ONLY attempts="+attempts+" BUY="+counts.get(SignalScoringEngine.Direction.BUY)+" SELL="+counts.get(SignalScoringEngine.Direction.SELL)+" status="+(counts.values().contains(0)?"EVIDENCE_INCOMPLETE":"NUMERIC_PASS"));
  }

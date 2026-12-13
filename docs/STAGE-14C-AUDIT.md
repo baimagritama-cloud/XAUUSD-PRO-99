@@ -1387,3 +1387,7 @@ HEAD 8f862830417bcddb09ea38512679dcb58d307421; Build 49069619521 and UI 49069619
 
 ### Priority 7 — verified replay coverage and EMA200 warmup guard
 Build 49076320296 and UI 49076320290 SUCCESS; job 150961074891. Artifact 16660634837 independently opened: 273 ZIP entries, CRC clean. stage1-logcat confirms 600 blocked arithmetic checks, zero valid BUY/SELL. Coverage LIVE counts out of 300: M1 101, M5 300, D1 300; M2/M3/M15/M30/H1/H4/H8/H12/W1 zero, all below 200 bars. IndicatorEngine requires >=200 bars and all indicator values for LIVE. Add replay assertions that insufficient bars cannot publish LIVE or EMA200 and LIVE requires finite EMA200. No production changes. CI pending; history deferred, valid entry/UI remain open.
+
+
+### Priority 7 — EMA200 guard execution evidence
+Build 49086748351 and UI 49086748341 SUCCESS, job 150993835392. Artifact 16665713395 downloaded and CRC verified (272 entries). Exact stage1-logcat contains 600 publication guard records, blocked geometry checked=600, summary attempts=600 BUY=0 SELL=0 EVIDENCE_INCOMPLETE. Warmup assertions completed within replay; explicit assertion coverage counts were missing, so add separate insufficient/live counters to make coverage auditable. Workflow confirms 18 screenshot captures, 2090/3600 capacity, LIVE gates deferred. No production changes. CI pending; entry acceptance remains blocked.
