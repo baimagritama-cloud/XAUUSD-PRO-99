@@ -1459,3 +1459,7 @@ HEAD bc472ef503bef1ddb72ec9427b47aa9515e59f45 Build 49133619549 and UI 491336194
 
 ### Priority 5 — independent actual OHLC EMA and Ichimoku arithmetic
 Run 49140021914 job log reports 3512 partial numeric checks across 12 TF, 600 risk attempts, zero valid entries and 300 stop-cap rejections per direction. Add independent weighted-sum EMA10/20/50/100/200 reference, warmup null checks, rolling high/low Ichimoku 9/26/52 and span A comparisons on actual closed replay prefixes. No production changes; CI pending. This does not close full indicator or risk acceptance.
+
+
+### Accelerated batch — priority 5 actual OHLC RSI, ATR, DI and daily pivots
+Owner reiterates parallel batch development and targeted testing as the default. Add independent weighted Wilder reference for RSI, ATR, DI+/DI- and seven daily pivot levels using closed replay prefixes. No production changes. ADX numerical reference and full acceptance remain open. CI pending; avoid declaring success before evidence.

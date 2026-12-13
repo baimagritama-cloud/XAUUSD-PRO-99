@@ -99,6 +99,34 @@ final class EntryRiskHistoricalReplay {
       assertEquals("Ichimoku span A "+tf,(indicator.tenkan9+indicator.kijun26)/2,indicator.senkouA,1e-8);
      }
     }
+    if(indicator!=null && snap!=null && bars>=15){
+     double gain=0,loss=0,tr=0,plus=0,minus=0;
+     for(int j=1;j<bars;j++){
+      Candle a=snap.closed.get(j-1),b=snap.closed.get(j);
+      double w=Math.pow(13d/14d,bars-1-Math.max(j,14))/14d;
+      double delta=b.close-a.close,up=b.high-a.high,down=a.low-b.low;
+      gain+=w*Math.max(delta,0);loss+=w*Math.max(-delta,0);
+      tr+=w*Math.max(b.high-b.low,Math.max(Math.abs(b.high-a.close),Math.abs(b.low-a.close)));
+      plus+=w*(up>down&&up>0?up:0);
+      minus+=w*(down>up&&down>0?down:0);
+     }
+     assertNotNull(indicator.rsi14);assertNotNull(indicator.atr14);
+     assertEquals("RSI weighted reference "+tf,gain+loss==0?50:100*gain/(gain+loss),indicator.rsi14,1e-7);
+     assertEquals("ATR weighted reference "+tf,tr,indicator.atr14,1e-7);
+     if(bars>=28){
+      assertNotNull(indicator.plusDi14);assertNotNull(indicator.minusDi14);
+      assertEquals("DI+ weighted reference "+tf,tr==0?0:100*plus/tr,indicator.plusDi14,1e-7);
+      assertEquals("DI- weighted reference "+tf,tr==0?0:100*minus/tr,indicator.minusDi14,1e-7);
+     }
+    }
+    if(indicator!=null && c.containsKey(CandleTimeframe.D1)){
+     List<Candle> days=c.get(CandleTimeframe.D1).closed;
+     Candle day=days.get(days.size()-1);
+     double pivot=(day.high+day.low+day.close)/3d,range=day.high-day.low;
+     Double[] actual={indicator.pivot,indicator.r1,indicator.r2,indicator.r3,indicator.s1,indicator.s2,indicator.s3};
+     double[] expected={pivot,2*pivot-day.low,pivot+range,day.high+2*(pivot-day.low),2*pivot-day.high,pivot-range,day.low-2*(day.high-pivot)};
+     for(int k=0;k<actual.length;k++){assertNotNull(actual[k]);assertEquals("Daily pivot "+tf,expected[k],actual[k],1e-8);}
+    }
     coverage.merge(tf.name()+" bars="+bars+" indicator="+(indicator==null?"MISSING":indicator.validity),1,Integer::sum);
     if(snap!=null)for(Candle bar:snap.closed)assertTrue("Replay lookahead "+tf,bar.closeTimeMs()<=now);
    }
