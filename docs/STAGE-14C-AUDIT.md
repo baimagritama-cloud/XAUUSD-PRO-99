@@ -1367,3 +1367,7 @@ Commit b8e5285ff06ebdb63b02adc31a5612b00b2e35eb; UI 49041813018 job 150849776379
 
 ### Priority 7 — stop geometry evidence
 Commit 601f37e5662140d3f3e1d53a99201ff7cc19e9e7; Build 49046582271 and UI 49046582270 SUCCESS, job 150865338100, artifact 16649166182 ZIP 274 entries CRC clean. 600 unique geometry records; BUY risk/ATR 11.43–89.48, SELL 17.28–112.32 versus cap 2.5 (zero spread proxy). All 600 blocked, 3 technical targets each, zero valid plans. M2/M3/M15/M30/H1/H4/H8/H12/W1 indicator rejection 300 per direction; M1 199 per direction. Code stop() expands anchor to outermost overlapping same-side zone across all TFs; swing expansion is already limited to 1.5 ATR. This is a plausible source of extreme stops, not yet proof of a defect or exact zone provenance. Add test-only matching of selected stop anchor to zone edges to identify candidate source; matching alone does not establish causality. No production changes. CI pending.
+
+
+### Priority 7 — stop-zone diagnostic compile correction
+UI 49050777704 job 150879079871 failed compileDebugAndroidTestJavaWithJavac at EntryRiskHistoricalReplay.java:58: variable anchor already defined in audit(Map<?,?>). Outer Candle anchor conflicts with inner double anchor. Rename inner variable and both references to stopAnchor; no production changes. Build 49050777703 SUCCESS does not establish instrumentation compilation. Replacement CI pending.

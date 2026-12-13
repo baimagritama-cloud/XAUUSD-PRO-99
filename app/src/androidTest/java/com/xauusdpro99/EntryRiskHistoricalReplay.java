@@ -55,8 +55,8 @@ final class EntryRiskHistoricalReplay {
     attempts++;
     for(SupplyDemandEngine.Result zr:z.values()) for(SupplyDemandEngine.Zone zone:zr.activeZones()){
      double edge=d==SignalScoringEngine.Direction.BUY?zone.lower:zone.upper;
-     double anchor=d==SignalScoringEngine.Direction.BUY?plan.sl+plan.buffer:plan.sl-plan.buffer;
-     if(Double.isFinite(anchor)&&Math.abs(edge-anchor)<1e-7)
+     double stopAnchor=d==SignalScoringEngine.Direction.BUY?plan.sl+plan.buffer:plan.sl-plan.buffer;
+     if(Double.isFinite(stopAnchor)&&Math.abs(edge-stopAnchor)<1e-7)
       android.util.Log.i("RiskReplay","RISK_REPLAY_STOP_ZONE "+d+" time="+now+" tf="+zone.timeframe+" type="+zone.type+" lower="+zone.lower+" upper="+zone.upper+" label="+zone.label);
     }
     double cap=Math.max(plan.atr*EntryRiskEngine.MAX_STOP_ATR,plan.spread*3);
