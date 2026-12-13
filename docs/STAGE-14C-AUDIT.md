@@ -1399,3 +1399,7 @@ HEAD dc5f84017304165a91f89373984772c206ae2062; Build 49092333613 and UI 49092333
 
 ### Priority 7 — replay evidence capture ordering
 HEAD ff5720559f8c34de1f137cfc5ae560b7403b151d; Build 49097906568 and UI 49097906545 SUCCESS, job 151029057018. Artifact 16670564293 downloaded, 274 ZIP entries CRC clean. No TARGET_PROVENANCE marker in any captured logcat; exact stage1 log ends replay records partway through rejection histogram. Thus provenance count not verified despite CI success. Move aggregate markers ahead of verbose coverage/rejection histograms to mitigate observed missing tail; capture mechanism root cause not yet established. No production changes. CI pending. Workflow confirms 18 screenshots, 2090/3600 capacity and LIVE gates deferred.
+
+
+### Priority 7 — target provenance verified
+HEAD c8c0f3d4e723d38969dc018c417a666898be2769; Build 49103437983 and UI 49103437988 SUCCESS, job 151046542187. Artifact 16673505713 independently opened and CRC checked: 273 entries, no bad entry. Logcat at 11:35:24.496 UTC: TARGET_PROVENANCE checked=1800; BLOCKED_GEOMETRY checked=600 NOT_ENTRY_ACCEPTANCE; SUMMARY CLOSE_PROXY_ONLY attempts=600 BUY=0 SELL=0 EVIDENCE_INCOMPLETE. Three copies of identical markers are not independent trials. Target provenance and arithmetic verified for blocked plans only. Valid BUY, SELL and valid-plan UI SL/TP1/TP2/TP3/RR remain open; no gate relaxation. Capacity 2090/3600 and weekend live deferral remain blockers. Documentation-only evidence update.
