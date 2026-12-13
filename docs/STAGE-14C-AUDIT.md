@@ -1431,3 +1431,7 @@ Execute clear approved instructions immediately without repeated confirmation or
 
 ### Accelerated CI — automatic evidence indexing
 Add post-emulator evidence index on success or failure before artifact upload. Extract exact risk replay, UI target, capacity and deferred-live markers from captured logcat text, deduplicate identical lines while preserving source paths, inventory PNGs, emit JSON and workflow log. Index is not acceptance; absent markers remain unverified. No production or existing test changes. CI pending.
+
+
+### Accelerated CI — targeted unit workflow and numeric unit evidence
+Add manually dispatched Gradle test filter workflow, separate from mandatory full push CI. Add XML suite count index to build and emulator workflows, preserving raw XML in build and existing gates. Targeted results do not replace full acceptance. CI pending; manual dispatch not yet exercised.

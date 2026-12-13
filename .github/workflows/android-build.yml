@@ -22,6 +22,15 @@ jobs:
           gradle-version: '8.9'
       - name: Run candle engine unit tests and assemble debug APK
         run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - name: Index unit test evidence
+        if: always()
+        run: python3 .github/scripts/index-unit-evidence.py
+      - name: Upload unit test index
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-index
+          path: artifacts/diagnostics/unit-test-index.json
       - name: Upload individual unit test evidence
         if: always()
         uses: actions/upload-artifact@v4

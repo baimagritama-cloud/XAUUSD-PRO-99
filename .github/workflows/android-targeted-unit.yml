@@ -1,0 +1,36 @@
+name: Targeted Android Unit Tests
+on:
+  workflow_dispatch:
+    inputs:
+      test_filter:
+        description: Gradle test class or package pattern
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  targeted:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Run selected unit tests
+        env:
+          TEST_FILTER: ${{ inputs.test_filter }}
+        run: gradle --no-daemon :app:testDebugUnitTest --tests "$TEST_FILTER"
+      - name: Index results
+        if: always()
+        run: python3 .github/scripts/index-unit-evidence.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: targeted-unit-evidence
+          path: |
+            app/build/test-results/testDebugUnitTest/*.xml
+            artifacts/diagnostics/unit-test-index.json
