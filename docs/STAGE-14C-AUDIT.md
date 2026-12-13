@@ -1371,3 +1371,7 @@ Commit 601f37e5662140d3f3e1d53a99201ff7cc19e9e7; Build 49046582271 and UI 490465
 
 ### Priority 7 — stop-zone diagnostic compile correction
 UI 49050777704 job 150879079871 failed compileDebugAndroidTestJavaWithJavac at EntryRiskHistoricalReplay.java:58: variable anchor already defined in audit(Map<?,?>). Outer Candle anchor conflicts with inner double anchor. Rename inner variable and both references to stopAnchor; no production changes. Build 49050777703 SUCCESS does not establish instrumentation compilation. Replacement CI pending.
+
+
+### Priority 7 — stop-zone evidence and independent blocked target arithmetic
+Build 49052932939 and UI 49052932923 SUCCESS; job 150886008327; artifact 16652055523 ZIP 274 entries CRC clean. stage1-logcat contains 1800 matching zone-edge records: BUY H1/H4 each 300; SELL H4/H8/H12/D1 each 300. Other logcat copies duplicate these records. Replay 600 attempts, zero valid BUY/SELL, EVIDENCE_INCOMPLETE. Code confirms stop() expands to outermost overlapping same-side zone; shared edges prevent unique provenance. This explains extreme anchor candidates but does not establish that broad zone invalidation is incorrect trading policy. Keep production gates unchanged. Existing replay skipped arithmetic assertions for blocked plans; extend independent checks to blocked plans with three targets and positive finite risk, explicitly not entry acceptance. CI pending. Capacity 2090/3600 remains deferred.

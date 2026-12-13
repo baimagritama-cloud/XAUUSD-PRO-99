@@ -22,6 +22,7 @@ final class EntryRiskHistoricalReplay {
   EnumMap<SignalScoringEngine.Direction,Integer> counts=new EnumMap<>(SignalScoringEngine.Direction.class);
   for(SignalScoringEngine.Direction d:SignalScoringEngine.Direction.values())counts.put(d,0);
   int attempts=0;
+  int blockedGeometryChecked=0;
   Map<String,Integer> reasons=new TreeMap<>();
   for(Candle anchor:minute.closed){
    long now=anchor.closeTimeMs(); double price=anchor.close;
@@ -61,6 +62,22 @@ final class EntryRiskHistoricalReplay {
     }
     double cap=Math.max(plan.atr*EntryRiskEngine.MAX_STOP_ATR,plan.spread*3);
     android.util.Log.i("RiskReplay","RISK_REPLAY_GEOMETRY "+d+" time="+now+" tf="+plan.timeframe+" entry="+plan.entry+" sl="+plan.sl+" risk="+plan.risk+" atr="+plan.atr+" buffer="+plan.buffer+" cap="+cap+" ratio="+(plan.risk/plan.atr)+" valid="+plan.valid);
+    if(!plan.valid && plan.targets.size()==3 && Double.isFinite(plan.risk) && plan.risk>0){
+     double sign=d==SignalScoringEngine.Direction.BUY?1:-1;
+     assertEquals(price,plan.entry,1e-8);
+     assertTrue(sign*(plan.entry-plan.sl)>0);
+     assertEquals(Math.abs(plan.entry-plan.sl),plan.risk,1e-8);
+     double previous=plan.entry;
+     for(int k=0;k<3;k++){
+      EntryRiskEngine.Target target=plan.targets.get(k);
+      assertEquals("TP"+(k+1),target.label);
+      assertTrue(sign*(target.price-previous)>0);
+      assertEquals(Math.abs(target.price-plan.entry)/plan.risk,target.rr,1e-8);
+      assertTrue(target.rr>=EntryRiskEngine.MIN_RR);
+      previous=target.price;
+     }
+     blockedGeometryChecked++;
+    }
     if(!plan.valid||plan.targets.size()!=3){
      String prefix=d.name()+" ";
      for(String reason:score.rejectedReasons) reasons.merge(prefix+"SCORING "+reason.replaceAll("(?<![A-Za-z0-9])[0-9]+(?:[.,][0-9]+)?(?![A-Za-z0-9])","#"),1,Integer::sum);
@@ -86,6 +103,7 @@ final class EntryRiskHistoricalReplay {
    }
   }
   for(Map.Entry<String,Integer> reason:reasons.entrySet()) android.util.Log.i("RiskReplay","RISK_REPLAY_REJECTION "+reason.getValue()+" "+reason.getKey());
+  android.util.Log.i("RiskReplay","RISK_REPLAY_BLOCKED_GEOMETRY checked="+blockedGeometryChecked+" NOT_ENTRY_ACCEPTANCE");
   android.util.Log.i("RiskReplay","RISK_REPLAY_SUMMARY CLOSE_PROXY_ONLY attempts="+attempts+" BUY="+counts.get(SignalScoringEngine.Direction.BUY)+" SELL="+counts.get(SignalScoringEngine.Direction.SELL)+" status="+(counts.values().contains(0)?"EVIDENCE_INCOMPLETE":"NUMERIC_PASS"));
  }
 }
