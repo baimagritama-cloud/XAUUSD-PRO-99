@@ -1359,3 +1359,7 @@ Build 48979041692 and UI 48979041725 SUCCESS, job 150647187277. Artifact 1661960
 
 ### Priority 6C — actual historical zone geometry
 Add compact Indicator Center snapshot audit: independently match each emitted zone to actual one-to-three candle base extrema and formation timestamp, verify finite bounds, distance and timeframe, and require non-LIVE trading zones withheld. Log coverage counts; zero zones or missing history do not certify numerical coverage. No production changes. CI pending; swing S/R and external parity remain open.
+
+
+### Priority 7 — historical replay rejection evidence
+Commit b8e5285ff06ebdb63b02adc31a5612b00b2e35eb; UI 49041813018 job 150849776379 SUCCESS; artifact 16647415506 inspected, 274 ZIP entries CRC clean. RISK_REPLAY_SUMMARY CLOSE_PROXY_ONLY attempts=600 BUY=0 SELL=0 EVIDENCE_INCOMPLETE. Each direction 300 WAIT, invalid plan, target count 3; all 300 per direction rejected for SL distance above ATR/spread cap and W1 indicator NOT LIVE/NOT ENOUGH DATA. Pattern unconfirmed BUY 285 SELL 276; scoring SL/TP/RR rejected BUY 265 SELL 261. Counts overlap. Diagnostic normalization collapses timeframe digits (M#, H#, W#), so per-TF attribution incomplete. Three technical targets are not valid entry acceptance. Next isolate timeframe-specific reasons and actual SL/risk/ATR/cap values; no production gate changes justified. Historical capacity 2090/3600 deferred, executable quote and valid UI TP1–3 still open.
