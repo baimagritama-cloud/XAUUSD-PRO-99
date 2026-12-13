@@ -1419,3 +1419,7 @@ Mandatory sequence before final APK: finish 14C (all 12 gates), then 14D Multi-T
 
 ## Owner-approved accelerated development policy — 2026-12-13
 Parallel Batch Development & Targeted Testing applies through final APK. Audit root causes first; batch related changes and work on independent open gates in parallel without waiting for blocked gates. Use targeted unit tests before integrated emulator regression; automate evidence extraction and verification; avoid redundant reruns and status-only commits. Preserve all acceptance gates, production features, real market data, SignalR, Background Monitoring, 12 timeframes and scoring thresholds. Use expected HEAD for commits and verify CI and artifacts. Never claim PASS without evidence. Keep 14C acceptance before 14D/14E/14F, then 15/16 and final APK. No paid infrastructure or VPS; respect CI quota. This policy records owner approval; workflow configuration changes require separate implementation and verification.
+
+
+### Accelerated CI — documentation-only filtering
+Both Android workflows previously triggered on every main push, including audit-only updates. Ignore docs/** and README.md on push; mixed code/docs changes still trigger both, workflow_dispatch remains available, and all existing build/test steps remain unchanged. This workflow change itself triggers CI. Check required-check policy before using documentation-only pull requests; skipped checks may remain pending. No acceptance gate removed. CI pending.
