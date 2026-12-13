@@ -1455,3 +1455,7 @@ Build 49132703959 SUCCESS; UI 49132704101 still running at audit. MonitoringStat
 
 ### Priority 7 — bounded stop-cap evidence before verbose histogram
 HEAD bc472ef503bef1ddb72ec9427b47aa9515e59f45 Build 49133619549 and UI 49133619497 SUCCESS, job 151142230016. Actual job log: 133 tests, 1 skipped, zero failures/errors; numeric checks 3512 across 12 TF; viewport 1920x1080, 640x480 and 1080x1920; 600 replay attempts, zero valid BUY/SELL. Index captures BUY stop-cap rejection 300 but not SELL histogram tail. Add direct independent stop-cap assertion and compact per-direction counts before verbose coverage/rejection logs. Artifact 16685428957 uploaded, ZIP contents not independently inspected in this cycle. Capacity 2090/3600; live gates deferred. No production change. CI pending.
+
+
+### Priority 5 — independent actual OHLC EMA and Ichimoku arithmetic
+Run 49140021914 job log reports 3512 partial numeric checks across 12 TF, 600 risk attempts, zero valid entries and 300 stop-cap rejections per direction. Add independent weighted-sum EMA10/20/50/100/200 reference, warmup null checks, rolling high/low Ichimoku 9/26/52 and span A comparisons on actual closed replay prefixes. No production changes; CI pending. This does not close full indicator or risk acceptance.

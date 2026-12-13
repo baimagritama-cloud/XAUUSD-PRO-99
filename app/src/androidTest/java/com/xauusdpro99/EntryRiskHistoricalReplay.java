@@ -71,6 +71,34 @@ final class EntryRiskHistoricalReplay {
      numericChecked++;
      numericByTf.merge(tf.name(),1,Integer::sum);
     }
+    if(indicator!=null && snap!=null){
+     Double[] emas={indicator.ema10,indicator.ema20,indicator.ema50,indicator.ema100,indicator.ema200};
+     int[] periods={10,20,50,100,200};
+     for(int k=0;k<periods.length;k++){
+      int n=periods[k];
+      if(bars<n){assertNull("EMA warmup "+tf+" "+n,emas[k]);continue;}
+      double q=(n-1d)/(n+1d), seed=0, expected=0;
+      for(int j=0;j<n;j++)seed+=snap.closed.get(j).close/n;
+      expected=seed*Math.pow(q,bars-n);
+      for(int j=n;j<bars;j++)expected+=(1-q)*snap.closed.get(j).close*Math.pow(q,bars-1-j);
+      assertNotNull("EMA missing "+tf+" "+n,emas[k]);
+      assertEquals("EMA weighted closed OHLC "+tf+" "+n,expected,emas[k],1e-7);
+     }
+     Double[] midpoints={indicator.tenkan9,indicator.kijun26,indicator.senkouB52};
+     int[] windows={9,26,52};
+     for(int k=0;k<windows.length;k++){
+      int n=windows[k];
+      if(bars<n){assertNull("Ichimoku warmup "+tf,midpoints[k]);continue;}
+      double hi=Double.NEGATIVE_INFINITY,lo=Double.POSITIVE_INFINITY;
+      for(int j=bars-n;j<bars;j++){hi=Math.max(hi,snap.closed.get(j).high);lo=Math.min(lo,snap.closed.get(j).low);}
+      assertNotNull(midpoints[k]);
+      assertEquals("Ichimoku closed window "+tf,(hi+lo)/2,midpoints[k],1e-8);
+     }
+     if(indicator.tenkan9!=null&&indicator.kijun26!=null){
+      assertNotNull(indicator.senkouA);
+      assertEquals("Ichimoku span A "+tf,(indicator.tenkan9+indicator.kijun26)/2,indicator.senkouA,1e-8);
+     }
+    }
     coverage.merge(tf.name()+" bars="+bars+" indicator="+(indicator==null?"MISSING":indicator.validity),1,Integer::sum);
     if(snap!=null)for(Candle bar:snap.closed)assertTrue("Replay lookahead "+tf,bar.closeTimeMs()<=now);
    }
