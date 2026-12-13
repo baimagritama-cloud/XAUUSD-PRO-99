@@ -6,6 +6,11 @@ on:
         description: Gradle test class or package pattern
         required: true
         type: string
+      verify_live_calendar:
+        description: Enable real primary and fallback calendar network verification
+        required: false
+        default: false
+        type: boolean
 permissions:
   contents: read
 jobs:
@@ -22,6 +27,7 @@ jobs:
           gradle-version: '8.9'
       - name: Run selected unit tests
         env:
+          VERIFY_LIVE_CALENDAR: ${{ inputs.verify_live_calendar && '1' || '0' }}
           TEST_FILTER: ${{ inputs.test_filter }}
         run: gradle --no-daemon :app:testDebugUnitTest --tests "$TEST_FILTER"
       - name: Index results

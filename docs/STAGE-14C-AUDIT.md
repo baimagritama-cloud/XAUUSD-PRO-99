@@ -1435,3 +1435,7 @@ Add post-emulator evidence index on success or failure before artifact upload. E
 
 ### Accelerated CI — targeted unit workflow and numeric unit evidence
 Add manually dispatched Gradle test filter workflow, separate from mandatory full push CI. Add XML suite count index to build and emulator workflows, preserving raw XML in build and existing gates. Targeted results do not replace full acceptance. CI pending; manual dispatch not yet exercised.
+
+
+### Priority 8 / accelerated CI — explicit calendar verification option
+Build 49126037884 SUCCESS, job 151117897445 log UNIT_TEST_INDEX: 132 tests, 0 failures, 0 errors, 1 skipped (LiveCalendarVerificationTest); artifact 16680912889 uploaded. Source confirms skip is intentional unless VERIFY_LIVE_CALENDAR=1. Targeted workflow lacked this opt-in; add boolean dispatch input default false, mapping to 1/0, so real primary/fallback test can run independently without changing ordinary regression or provider settings. Manual dispatch not available in current GitHub connector; owner can dispatch via Actions UI. No claim of live calendar acceptance. UI 49126037895 and 49125917422 pending at audit. No production changes.
