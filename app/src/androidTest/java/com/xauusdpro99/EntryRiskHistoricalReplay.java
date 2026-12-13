@@ -24,6 +24,7 @@ final class EntryRiskHistoricalReplay {
   int attempts=0;
   int blockedGeometryChecked=0, provenanceChecked=0;
   Map<String,Integer> stopCapRejected=new TreeMap<>();
+  Map<String,Integer> stopIsolation=new TreeMap<>();
   int warmupChecked=0, liveChecked=0, numericChecked=0;
   int adxChecked=0,swingChecked=0;
   Map<String,Integer> numericByTf=new TreeMap<>();
@@ -224,6 +225,20 @@ final class EntryRiskHistoricalReplay {
     if(Double.isFinite(plan.risk)&&Double.isFinite(cap)&&plan.risk>cap){
      assertFalse("Stop cap must block entry",plan.valid);
      stopCapRejected.merge(d.name(),1,Integer::sum);
+     // Diagnostic only: isolate the effect of zones outside the matched entry timeframe.
+     // Keep the same score, quote, candles, indicators, structures and pattern.
+     CandleTimeframe entryTf=null;
+     try{entryTf=CandleTimeframe.valueOf(plan.timeframe);}catch(IllegalArgumentException ignored){}
+     if(entryTf!=null){
+      EnumMap<CandleTimeframe,SupplyDemandEngine.Result> local=new EnumMap<>(CandleTimeframe.class);
+      if(z.containsKey(entryTf))local.put(entryTf,z.get(entryTf));
+      EntryRiskEngine.Result localPlan=new EntryRiskEngine().calculate(new EntryRiskEngine.Input(score,c,i,m,local,p,price,price,0,price,now,now,true,true));
+      EntryRiskEngine.Result patternSwing=new EntryRiskEngine().calculate(new EntryRiskEngine.Input(score,c,i,m,Collections.emptyMap(),p,price,price,0,price,now,now,true,true));
+      boolean localFits=Double.isFinite(localPlan.risk)&&localPlan.risk>0&&localPlan.risk<=cap;
+      boolean patternFits=Double.isFinite(patternSwing.risk)&&patternSwing.risk>0&&patternSwing.risk<=cap;
+      stopIsolation.merge(d.name()+" "+entryTf+" localFits="+localFits+" patternSwingFits="+patternFits+" score="+score.status,1,Integer::sum);
+      // Counterfactual plans are never counted as valid acceptance or published.
+     }else stopIsolation.merge(d.name()+" NO_MATCHED_PATTERN",1,Integer::sum);
     }
     android.util.Log.i("RiskReplay","RISK_REPLAY_GEOMETRY "+d+" time="+now+" tf="+plan.timeframe+" entry="+plan.entry+" sl="+plan.sl+" risk="+plan.risk+" atr="+plan.atr+" buffer="+plan.buffer+" cap="+cap+" ratio="+(plan.risk/plan.atr)+" valid="+plan.valid);
     if(!plan.valid && plan.targets.size()==3 && Double.isFinite(plan.risk) && plan.risk>0){
@@ -273,6 +288,7 @@ final class EntryRiskHistoricalReplay {
   android.util.Log.i("RiskReplay","RISK_REPLAY_BLOCKED_GEOMETRY checked="+blockedGeometryChecked+" NOT_ENTRY_ACCEPTANCE");
   android.util.Log.i("RiskReplay","RISK_REPLAY_SUMMARY CLOSE_PROXY_ONLY attempts="+attempts+" BUY="+counts.get(SignalScoringEngine.Direction.BUY)+" SELL="+counts.get(SignalScoringEngine.Direction.SELL)+" status="+(counts.values().contains(0)?"EVIDENCE_INCOMPLETE":"NUMERIC_PASS"));
   android.util.Log.i("RiskReplay","RISK_REPLAY_STOP_CAP_COUNTS "+stopCapRejected);
+  android.util.Log.i("RiskReplay","RISK_REPLAY_STOP_ISOLATION DIAGNOSTIC_ONLY "+stopIsolation);
   for(Map.Entry<String,Integer> item:coverage.entrySet()) android.util.Log.i("RiskReplay","RISK_REPLAY_COVERAGE "+item.getValue()+" "+item.getKey());
   for(Map.Entry<String,Integer> reason:reasons.entrySet()) android.util.Log.i("RiskReplay","RISK_REPLAY_REJECTION "+reason.getValue()+" "+reason.getKey());
 
