@@ -1447,3 +1447,7 @@ Latest job 151121914513 reports 132 tests, one skipped, 600 replay attempts, zer
 
 ### Parallel priority 10 and 7 — risk viewport and evidence coverage
 Risk UI previously checked text presence without positive visible bounds, and withheld/missing markers omitted orientation. Add viewport intersection assertion and orientation-specific diagnostics, assert direction identity for valid blocks, index scroll-end and withheld/missing markers and PNG inventory across all artifact directories. Positive bounds do not establish full text readability; manual visual review remains open. No production changes. CI pending.
+
+
+### Priority 11 — heartbeat expiry and recovery boundary
+Build 49132703959 SUCCESS; UI 49132704101 still running at audit. MonitoringStatePolicy uses inclusive 180000 ms expiry; existing three tests cover generic fresh/stale/disabled/future but not exact boundary, missing heartbeat, stopped flag or fresh recovery. Add independent policy assertions for these cases. No production change; not evidence of actual process death or Doze recovery. CI pending.
