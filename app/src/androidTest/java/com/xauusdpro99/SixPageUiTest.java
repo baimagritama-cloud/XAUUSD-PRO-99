@@ -3059,6 +3059,23 @@ public final class SixPageUiTest {
         assertTrue("Risk summary missing entry/SL", value.contains("Entry=") && value.contains("SL="));
         android.util.Log.i("RiskUiAudit", "Actual risk plan visible; valid=" + value.contains("ENTRY PLAN VALID")
                 + "; TP1=" + value.contains("TP1=") + "; TP2=" + value.contains("TP2=") + "; TP3=" + value.contains("TP3="));
+        // Validate each direction separately; a blocked opposite direction cannot supply missing targets.
+        int validThreeTargetBlocks=0;
+        for(String block:value.split("(?m)(?=^(?:BUY|SELL) \\| SCORE )")){
+            if(!block.contains("ENTRY PLAN VALID"))continue;
+            assertTrue("Valid risk block missing SL or RR",block.contains("SL=")&&block.contains("RR="));
+            int t1=block.indexOf("TP1="),t2=block.indexOf("TP2="),t3=block.indexOf("TP3=");
+            if(t1<0||t2<0||t3<0){
+                android.util.Log.i("RiskUiAudit","VALID_THREE_TARGET_UI_INCOMPLETE "+orientation);
+                continue;
+            }
+            assertTrue("Target display order",t1<t2&&t2<t3);
+            for(String line:block.split("\\n"))if(line.startsWith("TP1=")||line.startsWith("TP2=")||line.startsWith("TP3="))
+                assertTrue("Target missing RR",line.contains(" | RR="));
+            validThreeTargetBlocks++;
+            android.util.Log.i("RiskUiAudit","VALID_THREE_TARGET_UI "+orientation+" "+(block.startsWith("BUY")?"BUY":"SELL"));
+        }
+        android.util.Log.i("RiskUiAudit","VALID_THREE_TARGET_UI_COUNT "+orientation+" "+validThreeTargetBlocks);
         device.dumpWindowHierarchy(new File(debug, orientation + "_risk_plan_detail.xml"));
         assertTrue("Risk detail screenshot failed", device.takeScreenshot(new File(debug, orientation + "_risk_plan_detail.png")));
         // Existing screenshot stops at the first visible risk text, not the page end.

@@ -1403,3 +1403,7 @@ HEAD ff5720559f8c34de1f137cfc5ae560b7403b151d; Build 49097906568 and UI 49097906
 
 ### Priority 7 — target provenance verified
 HEAD c8c0f3d4e723d38969dc018c417a666898be2769; Build 49103437983 and UI 49103437988 SUCCESS, job 151046542187. Artifact 16673505713 independently opened and CRC checked: 273 entries, no bad entry. Logcat at 11:35:24.496 UTC: TARGET_PROVENANCE checked=1800; BLOCKED_GEOMETRY checked=600 NOT_ENTRY_ACCEPTANCE; SUMMARY CLOSE_PROXY_ONLY attempts=600 BUY=0 SELL=0 EVIDENCE_INCOMPLETE. Three copies of identical markers are not independent trials. Target provenance and arithmetic verified for blocked plans only. Valid BUY, SELL and valid-plan UI SL/TP1/TP2/TP3/RR remain open; no gate relaxation. Capacity 2090/3600 and weekend live deferral remain blockers. Documentation-only evidence update.
+
+
+### Priority 7 — direction-isolated risk UI acceptance
+Existing auditRiskEvidence checked TP labels across the combined BUY/SELL text, allowing blocked opposite-direction targets to be counted as valid evidence. Add per-direction valid-block assertions for SL/RR, TP1–3 order and per-target RR labels, with explicit incomplete and coverage markers. No fabricated quotes, no production changes. Valid plans with fewer than three technical targets are not forced to invent targets. CI pending; numerical entry acceptance remains blocked by history and risk gates.
