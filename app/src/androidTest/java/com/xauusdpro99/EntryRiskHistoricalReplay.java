@@ -48,6 +48,15 @@ final class EntryRiskHistoricalReplay {
     CandleEngine.Snapshot snap=c.get(tf);
     IndicatorEngine.Result indicator=i.get(tf);
     int bars=snap==null?0:snap.closed.size();
+    if(indicator!=null && bars<200){
+     assertFalse("EMA200 warmup must not be LIVE "+tf,indicator.validity==IndicatorEngine.Validity.LIVE);
+     assertNull("EMA200 must not be fabricated "+tf,indicator.ema200);
+    }
+    if(indicator!=null && indicator.validity==IndicatorEngine.Validity.LIVE){
+     assertTrue("LIVE requires EMA200 warmup "+tf,bars>=200);
+     assertNotNull("LIVE requires EMA200 "+tf,indicator.ema200);
+     assertTrue("LIVE EMA200 finite "+tf,Double.isFinite(indicator.ema200));
+    }
     coverage.merge(tf.name()+" bars="+bars+" indicator="+(indicator==null?"MISSING":indicator.validity),1,Integer::sum);
     if(snap!=null)for(Candle bar:snap.closed)assertTrue("Replay lookahead "+tf,bar.closeTimeMs()<=now);
    }

@@ -1383,3 +1383,7 @@ HEAD 669e49ed156dad0751ef102e6cce7575036c8e95; Build 49061231080 and UI 49061231
 
 ### Priority 7 — verified publication guard and replay coverage
 HEAD 8f862830417bcddb09ea38512679dcb58d307421; Build 49069619521 and UI 49069619485 SUCCESS; job 150939881350. Downloaded artifact 16658514505, ZIP 274 entries, CRC clean. stage1-logcat.txt has 600 publication guard records and BLOCKED_GEOMETRY checked=600 NOT_ENTRY_ACCEPTANCE; SUMMARY attempts=600 BUY=0 SELL=0 EVIDENCE_INCOMPLETE. Duplicate logcat copies excluded. Workflow log confirms 18 screenshots captured, capacity 2090/3600, live gates deferred. Add per-anchor per-timeframe closed-bar count and indicator validity histogram plus explicit no-lookahead assertion to distinguish unavailable historical context from entry rejection. Test only, no production changes. CI pending; valid BUY/SELL and UI remain open.
+
+
+### Priority 7 — verified replay coverage and EMA200 warmup guard
+Build 49076320296 and UI 49076320290 SUCCESS; job 150961074891. Artifact 16660634837 independently opened: 273 ZIP entries, CRC clean. stage1-logcat confirms 600 blocked arithmetic checks, zero valid BUY/SELL. Coverage LIVE counts out of 300: M1 101, M5 300, D1 300; M2/M3/M15/M30/H1/H4/H8/H12/W1 zero, all below 200 bars. IndicatorEngine requires >=200 bars and all indicator values for LIVE. Add replay assertions that insufficient bars cannot publish LIVE or EMA200 and LIVE requires finite EMA200. No production changes. CI pending; history deferred, valid entry/UI remain open.
