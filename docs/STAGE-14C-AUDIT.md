@@ -1443,3 +1443,7 @@ Build 49126037884 SUCCESS, job 151117897445 log UNIT_TEST_INDEX: 132 tests, 0 fa
 
 ### Parallel priorities 5 and 7 — actual OHLC numeric checks and rejection indexing
 Latest job 151121914513 reports 132 tests, one skipped, 600 replay attempts, zero valid BUY/SELL, 1800 target provenance and 600 blocked geometry checks. Add independent momentum and ATR-percent arithmetic on available actual closed historical prefixes, RSI/ADX bounds and per-TF coverage; index rejection histogram and numeric marker for diagnosis. These are partial indicator checks, not full indicator acceptance. No production changes or gate relaxation. CI pending.
+
+
+### Parallel priority 10 and 7 — risk viewport and evidence coverage
+Risk UI previously checked text presence without positive visible bounds, and withheld/missing markers omitted orientation. Add viewport intersection assertion and orientation-specific diagnostics, assert direction identity for valid blocks, index scroll-end and withheld/missing markers and PNG inventory across all artifact directories. Positive bounds do not establish full text readability; manual visual review remains open. No production changes. CI pending.

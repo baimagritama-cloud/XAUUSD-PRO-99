@@ -3039,7 +3039,7 @@ public final class SixPageUiTest {
             risk = device.findObject(By.pkg(PACKAGE).textStartsWith("ENTRY / STOP LOSS / TAKE PROFIT"));
             if (risk != null) break;
             if (device.hasObject(By.pkg(PACKAGE).textStartsWith("ENTRY / RISK PLAN — DITAHAN"))) {
-                android.util.Log.i("RiskUiAudit", "STALE_WITHHELD");
+                android.util.Log.i("RiskUiAudit", "STALE_WITHHELD "+orientation);
                 return;
             }
             UiObject2 scroll=device.findObject(By.pkg(PACKAGE).clazz("android.widget.ScrollView").scrollable(true));
@@ -3051,9 +3051,12 @@ public final class SixPageUiTest {
             device.waitForIdle(1000L);
         }
         if (risk == null) {
-            android.util.Log.w("RiskUiAudit", "NOT_VERIFIED: actual risk plan not visible");
+            android.util.Log.w("RiskUiAudit", "NOT_VERIFIED: actual risk plan not visible "+orientation);
             return;
         }
+        android.graphics.Rect visibleRisk = risk.getVisibleBounds();
+        assertTrue("Risk text has no visible viewport intersection",visibleRisk.width()>0 && visibleRisk.height()>0);
+        android.util.Log.i("RiskUiAudit","RISK_VIEWPORT "+orientation+" bounds="+visibleRisk.toShortString()+" screen="+device.getDisplayWidth()+"x"+device.getDisplayHeight());
         String value = risk.getText();
         assertTrue("Risk summary missing plan status", value.contains("ENTRY PLAN VALID") || value.contains("ENTRY PLAN BLOCKED"));
         assertTrue("Risk summary missing entry/SL", value.contains("Entry=") && value.contains("SL="));
@@ -3063,6 +3066,7 @@ public final class SixPageUiTest {
         int validThreeTargetBlocks=0;
         for(String block:value.split("(?m)(?=^(?:BUY|SELL) \\| SCORE )")){
             if(!block.contains("ENTRY PLAN VALID"))continue;
+            assertTrue("Valid risk block missing direction",block.startsWith("BUY")||block.startsWith("SELL"));
             assertTrue("Valid risk block missing SL or RR",block.contains("SL=")&&block.contains("RR="));
             int t1=block.indexOf("TP1="),t2=block.indexOf("TP2="),t3=block.indexOf("TP3=");
             if(t1<0||t2<0||t3<0){

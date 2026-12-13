@@ -3,7 +3,7 @@ import re
 import json
 
 root = pathlib.Path("artifacts")
-patterns = re.compile(r"RISK_REPLAY_(?:SUMMARY|TARGET_PROVENANCE|BLOCKED_GEOMETRY|WARMUP_COUNTS|INDICATOR_NUMERIC|REJECTION)|VALID_THREE_TARGET_UI_COUNT|CAPACITY_NOT_MET|LIVE GATES DEFERRED|STAGE [0-9]+ PASSED")
+patterns = re.compile(r"RISK_REPLAY_(?:SUMMARY|TARGET_PROVENANCE|BLOCKED_GEOMETRY|WARMUP_COUNTS|INDICATOR_NUMERIC|REJECTION)|VALID_THREE_TARGET_UI_COUNT|RISK_VIEWPORT|RISK_SCROLL_END_CAPTURED|STALE_WITHHELD|NOT_VERIFIED: actual risk plan not visible|CAPACITY_NOT_MET|LIVE GATES DEFERRED|STAGE [0-9]+ PASSED")
 records = {}
 for path in sorted((root / "diagnostics").rglob("*.txt")):
     if "logcat" not in path.name.lower():
@@ -12,7 +12,7 @@ for path in sorted((root / "diagnostics").rglob("*.txt")):
         for line in stream:
             if patterns.search(line):
                 records.setdefault(line.strip(), []).append(str(path))
-screens = sorted(str(p) for p in (root / "ui-screenshots").rglob("*.png"))
+screens = sorted(str(p) for p in root.rglob("*.png"))
 report = {"status": "EVIDENCE_INDEX_ONLY_NOT_ACCEPTANCE", "unique_marker_count": len(records), "markers": [{"line": k, "files": sorted(set(v))} for k,v in records.items()], "png_files": screens}
 out = root / "diagnostics" / "evidence-index.json"
 out.parent.mkdir(parents=True, exist_ok=True)
