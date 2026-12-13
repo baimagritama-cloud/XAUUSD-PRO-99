@@ -53,10 +53,12 @@ final class EntryRiskHistoricalReplay {
     SignalScoringEngine.Result score=new SignalScoringEngine().evaluateDirection(input,d);
     EntryRiskEngine.Result plan=new EntryRiskEngine().calculate(new EntryRiskEngine.Input(score,c,i,m,z,p,price,price,0,price,now,now,true,true));
     attempts++;
+    double cap=Math.max(plan.atr*EntryRiskEngine.MAX_STOP_ATR,plan.spread*3);
+    android.util.Log.i("RiskReplay","RISK_REPLAY_GEOMETRY "+d+" time="+now+" tf="+plan.timeframe+" entry="+plan.entry+" sl="+plan.sl+" risk="+plan.risk+" atr="+plan.atr+" buffer="+plan.buffer+" cap="+cap+" ratio="+(plan.risk/plan.atr)+" valid="+plan.valid);
     if(!plan.valid||plan.targets.size()!=3){
      String prefix=d.name()+" ";
-     for(String reason:score.rejectedReasons) reasons.merge(prefix+"SCORING "+reason.replaceAll("[0-9]+(?:[.,][0-9]+)?","#"),1,Integer::sum);
-     for(String reason:plan.rejected) reasons.merge(prefix+"PLAN "+reason.replaceAll("[0-9]+(?:[.,][0-9]+)?","#"),1,Integer::sum);
+     for(String reason:score.rejectedReasons) reasons.merge(prefix+"SCORING "+reason.replaceAll("(?<![A-Za-z0-9])[0-9]+(?:[.,][0-9]+)?(?![A-Za-z0-9])","#"),1,Integer::sum);
+     for(String reason:plan.rejected) reasons.merge(prefix+"PLAN "+reason.replaceAll("(?<![A-Za-z0-9])[0-9]+(?:[.,][0-9]+)?(?![A-Za-z0-9])","#"),1,Integer::sum);
      reasons.merge(prefix+"STATUS "+score.status+" PLAN_VALID "+plan.valid+" TARGET_COUNT "+plan.targets.size(),1,Integer::sum);
      continue;
     }
