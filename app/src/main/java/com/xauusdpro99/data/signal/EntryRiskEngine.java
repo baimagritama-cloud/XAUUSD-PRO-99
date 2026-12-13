@@ -129,7 +129,9 @@ public final class EntryRiskEngine {
  }
  private static double stop(Input x,SignalScoringEngine.Direction d,CandlePatternEngine.Pattern p,double e,double b){
   if(p==null||!pos(b))return Double.NaN;double anchor=d==SignalScoringEngine.Direction.BUY?p.patternLow:p.patternHigh;
-  if(x.zones!=null)for(SupplyDemandEngine.Result r:x.zones.values())if(r!=null&&validSource(r.validity))for(SupplyDemandEngine.Zone z:r.activeZones()){
+  // Higher timeframe zones remain context and targets; the matched entry setup owns its invalidation.
+  SupplyDemandEngine.Result entryZones=x.zones==null?null:x.zones.get(tf(p.timeframe));
+  if(entryZones!=null&&validSource(entryZones.validity))for(SupplyDemandEngine.Zone z:entryZones.activeZones()){
    boolean right=d==SignalScoringEngine.Direction.BUY?z.type==SupplyDemandEngine.ZoneType.DEMAND:z.type==SupplyDemandEngine.ZoneType.SUPPLY;
    if(right&&p.formationPrice>=z.lower&&p.formationPrice<=z.upper){double v=d==SignalScoringEngine.Direction.BUY?z.lower:z.upper;
     if(d==SignalScoringEngine.Direction.BUY&&v<e)anchor=Math.min(anchor,v);

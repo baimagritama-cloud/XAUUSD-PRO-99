@@ -1475,3 +1475,7 @@ Three indicator builds succeeded; emulator runs 49146904224, 49147133614, 491474
 
 ### Priority 7 — BUY and SELL stop-cap causal isolation
 Source inspection: stop() expands pattern invalidation across every overlapping same-direction zone, while cap uses entry ATR. Add paired counterfactual calculations only for actual rejected historical candidates: entry-timeframe zones only, and pattern/swing without zones, holding score and all other inputs constant. Count whether each geometry fits original cap, grouped by direction, entry TF and score status. These are diagnostics, not accepted trades; no production changes or relaxation. If neither fits, pattern/swing or price distance remains a blocker. If local fits, inspect structural validity before considering any production change. CI pending.
+
+
+### BUY/SELL entry invalidation candidate
+Run 49148621213 SUCCESS; log STOP_ISOLATION shows entry-timeframe-only cap fits BUY 290/300 and SELL 269/300, all scoring WAIT; replay valid BUY=0 SELL=0. Adopt matched entry timeframe zone invalidation for EntryRiskEngine, retaining pattern extreme, local swing, buffer, original cap, scoring gates and all higher timeframe context/targets. This is a strategy-scope change, not proof of valid entries; regression and real candidate evidence pending. No fabricated levels or changes to scoring threshold. Calendar targeted run 49148156049 one test passed, none skipped. Capacity 2090/3600 deferred.
