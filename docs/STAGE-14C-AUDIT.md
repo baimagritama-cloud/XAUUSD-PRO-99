@@ -1439,3 +1439,7 @@ Add manually dispatched Gradle test filter workflow, separate from mandatory ful
 
 ### Priority 8 / accelerated CI — explicit calendar verification option
 Build 49126037884 SUCCESS, job 151117897445 log UNIT_TEST_INDEX: 132 tests, 0 failures, 0 errors, 1 skipped (LiveCalendarVerificationTest); artifact 16680912889 uploaded. Source confirms skip is intentional unless VERIFY_LIVE_CALENDAR=1. Targeted workflow lacked this opt-in; add boolean dispatch input default false, mapping to 1/0, so real primary/fallback test can run independently without changing ordinary regression or provider settings. Manual dispatch not available in current GitHub connector; owner can dispatch via Actions UI. No claim of live calendar acceptance. UI 49126037895 and 49125917422 pending at audit. No production changes.
+
+
+### Parallel priorities 5 and 7 — actual OHLC numeric checks and rejection indexing
+Latest job 151121914513 reports 132 tests, one skipped, 600 replay attempts, zero valid BUY/SELL, 1800 target provenance and 600 blocked geometry checks. Add independent momentum and ATR-percent arithmetic on available actual closed historical prefixes, RSI/ADX bounds and per-TF coverage; index rejection histogram and numeric marker for diagnosis. These are partial indicator checks, not full indicator acceptance. No production changes or gate relaxation. CI pending.

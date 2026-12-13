@@ -3,7 +3,7 @@ import re
 import json
 
 root = pathlib.Path("artifacts")
-patterns = re.compile(r"RISK_REPLAY_(?:SUMMARY|TARGET_PROVENANCE|BLOCKED_GEOMETRY|WARMUP_COUNTS)|VALID_THREE_TARGET_UI_COUNT|CAPACITY_NOT_MET|LIVE GATES DEFERRED|STAGE [0-9]+ PASSED")
+patterns = re.compile(r"RISK_REPLAY_(?:SUMMARY|TARGET_PROVENANCE|BLOCKED_GEOMETRY|WARMUP_COUNTS|INDICATOR_NUMERIC|REJECTION)|VALID_THREE_TARGET_UI_COUNT|CAPACITY_NOT_MET|LIVE GATES DEFERRED|STAGE [0-9]+ PASSED")
 records = {}
 for path in sorted((root / "diagnostics").rglob("*.txt")):
     if "logcat" not in path.name.lower():

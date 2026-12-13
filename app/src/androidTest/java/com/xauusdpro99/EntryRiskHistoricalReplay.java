@@ -23,7 +23,8 @@ final class EntryRiskHistoricalReplay {
   for(SignalScoringEngine.Direction d:SignalScoringEngine.Direction.values())counts.put(d,0);
   int attempts=0;
   int blockedGeometryChecked=0, provenanceChecked=0;
-  int warmupChecked=0, liveChecked=0;
+  int warmupChecked=0, liveChecked=0, numericChecked=0;
+  Map<String,Integer> numericByTf=new TreeMap<>();
   Map<String,Integer> coverage=new TreeMap<>();
   Map<String,Integer> reasons=new TreeMap<>();
   for(Candle anchor:minute.closed){
@@ -59,6 +60,15 @@ final class EntryRiskHistoricalReplay {
      assertNotNull("LIVE requires EMA200 "+tf,indicator.ema200);
      assertTrue("LIVE EMA200 finite "+tf,Double.isFinite(indicator.ema200));
      liveChecked++;
+    }
+    if(indicator!=null && bars>=15 && indicator.momentum14!=null){
+     double last=snap.closed.get(bars-1).close;
+     assertEquals("Actual OHLC momentum "+tf,last/snap.closed.get(bars-15).close*100d,indicator.momentum14,1e-8);
+     if(indicator.atr14!=null)assertEquals("Actual OHLC ATR percent "+tf,indicator.atr14/last*100d,indicator.atrPercent,1e-8);
+     if(indicator.rsi14!=null)assertTrue("RSI bounds "+tf,indicator.rsi14>=0&&indicator.rsi14<=100);
+     if(indicator.adx14!=null)assertTrue("ADX bounds "+tf,indicator.adx14>=0&&indicator.adx14<=100.0000001);
+     numericChecked++;
+     numericByTf.merge(tf.name(),1,Integer::sum);
     }
     coverage.merge(tf.name()+" bars="+bars+" indicator="+(indicator==null?"MISSING":indicator.validity),1,Integer::sum);
     if(snap!=null)for(Candle bar:snap.closed)assertTrue("Replay lookahead "+tf,bar.closeTimeMs()<=now);
@@ -161,6 +171,7 @@ final class EntryRiskHistoricalReplay {
     android.util.Log.i("RiskReplay","RISK_REPLAY_PLAN "+d+" time="+now+" entry="+plan.entry+" sl="+plan.sl+" tp1="+plan.targets.get(0).price+" tp2="+plan.targets.get(1).price+" tp3="+plan.targets.get(2).price);
    }
   }
+  android.util.Log.i("RiskReplay","RISK_REPLAY_INDICATOR_NUMERIC checked="+numericChecked+" byTf="+numericByTf);
   android.util.Log.i("RiskReplay","RISK_REPLAY_WARMUP_COUNTS insufficient="+warmupChecked+" live="+liveChecked);
   android.util.Log.i("RiskReplay","RISK_REPLAY_TARGET_PROVENANCE checked="+provenanceChecked);
   android.util.Log.i("RiskReplay","RISK_REPLAY_BLOCKED_GEOMETRY checked="+blockedGeometryChecked+" NOT_ENTRY_ACCEPTANCE");
