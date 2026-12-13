@@ -1391,3 +1391,7 @@ Build 49076320296 and UI 49076320290 SUCCESS; job 150961074891. Artifact 1666063
 
 ### Priority 7 — EMA200 guard execution evidence
 Build 49086748351 and UI 49086748341 SUCCESS, job 150993835392. Artifact 16665713395 downloaded and CRC verified (272 entries). Exact stage1-logcat contains 600 publication guard records, blocked geometry checked=600, summary attempts=600 BUY=0 SELL=0 EVIDENCE_INCOMPLETE. Warmup assertions completed within replay; explicit assertion coverage counts were missing, so add separate insufficient/live counters to make coverage auditable. Workflow confirms 18 screenshot captures, 2090/3600 capacity, LIVE gates deferred. No production changes. CI pending; entry acceptance remains blocked.
+
+
+### Priority 7 — warmup counts and target provenance
+HEAD dc5f84017304165a91f89373984772c206ae2062; Build 49092333613 and UI 49092333656 SUCCESS; job 151011460280. Artifact 16668099232 downloaded, 274 ZIP entries CRC clean. Exact stage1-logcat: WARMUP_COUNTS insufficient=2895 live=701; 600 publication guard records; blocked geometry checked=600; BUY=0 SELL=0 EVIDENCE_INCOMPLETE. Workflow confirms 18 screenshot captures and 2090/3600 capacity; live gates deferred. Prior arithmetic assertions did not independently match each target to eligible historical source. Add target provenance assertions against actual zone edges, LIVE indicator S/R and valid structure swings, including source label and timeframe. No production changes. CI pending; valid entry and valid UI remain open.

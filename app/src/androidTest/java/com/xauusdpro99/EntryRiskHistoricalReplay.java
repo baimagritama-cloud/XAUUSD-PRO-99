@@ -22,7 +22,7 @@ final class EntryRiskHistoricalReplay {
   EnumMap<SignalScoringEngine.Direction,Integer> counts=new EnumMap<>(SignalScoringEngine.Direction.class);
   for(SignalScoringEngine.Direction d:SignalScoringEngine.Direction.values())counts.put(d,0);
   int attempts=0;
-  int blockedGeometryChecked=0;
+  int blockedGeometryChecked=0, provenanceChecked=0;
   int warmupChecked=0, liveChecked=0;
   Map<String,Integer> coverage=new TreeMap<>();
   Map<String,Integer> reasons=new TreeMap<>();
@@ -74,6 +74,35 @@ final class EntryRiskHistoricalReplay {
     SignalScoringEngine.Result score=new SignalScoringEngine().evaluateDirection(input,d);
     EntryRiskEngine.Result plan=new EntryRiskEngine().calculate(new EntryRiskEngine.Input(score,c,i,m,z,p,price,price,0,price,now,now,true,true));
     attempts++;
+    // Each emitted target must match an actual eligible level in this historical prefix.
+    for(EntryRiskEngine.Target target:plan.targets){
+     boolean matched=false;
+     for(Map.Entry<CandleTimeframe,SupplyDemandEngine.Result> item:z.entrySet()){
+      SupplyDemandEngine.Result result=item.getValue();
+      if(result.validity==null||!result.validity.startsWith("VALID"))continue;
+      for(SupplyDemandEngine.Zone zone:result.activeZones()){
+       boolean buy=d==SignalScoringEngine.Direction.BUY;
+       if(zone.type==(buy?SupplyDemandEngine.ZoneType.SUPPLY:SupplyDemandEngine.ZoneType.DEMAND)
+         &&zone.timeframe.equals(target.timeframe)
+         &&target.source.equals((buy?"SUPPLY ":"DEMAND ")+zone.label)
+         &&Double.compare(target.price,buy?zone.lower:zone.upper)==0)matched=true;
+      }
+     }
+     for(Map.Entry<CandleTimeframe,IndicatorEngine.Result> item:i.entrySet()){
+      if(item.getValue().validity!=IndicatorEngine.Validity.LIVE||!item.getKey().name().equals(target.timeframe)||!target.source.equals("SWING S/R"))continue;
+      List<Double> levels=d==SignalScoringEngine.Direction.BUY?item.getValue().swingResistances:item.getValue().swingSupports;
+      if(levels.contains(target.price))matched=true;
+     }
+     for(Map.Entry<CandleTimeframe,MarketStructureEngine.Result> item:m.entrySet()){
+      MarketStructureEngine.Result result=item.getValue();
+      if(result.validity==null||!result.validity.startsWith("VALID"))continue;
+      MarketStructureEngine.Swing swing=d==SignalScoringEngine.Direction.BUY?result.lastSwingHigh:result.lastSwingLow;
+      if(swing!=null&&item.getKey().name().equals(target.timeframe)&&target.source.equals("CONFIRMED SWING "+swing.label)&&Double.compare(target.price,swing.price)==0)matched=true;
+     }
+     assertTrue("Target lacks eligible historical source: "+target.label+" "+target.source,matched);
+     provenanceChecked++;
+    }
+
     // Independently verify that a blocked plan never carries a published entry status.
     if(plan.valid){
      assertEquals(d==SignalScoringEngine.Direction.BUY?SignalScoringEngine.Status.BUY:SignalScoringEngine.Status.SELL,score.status);
@@ -135,6 +164,7 @@ final class EntryRiskHistoricalReplay {
   for(Map.Entry<String,Integer> item:coverage.entrySet()) android.util.Log.i("RiskReplay","RISK_REPLAY_COVERAGE "+item.getValue()+" "+item.getKey());
   for(Map.Entry<String,Integer> reason:reasons.entrySet()) android.util.Log.i("RiskReplay","RISK_REPLAY_REJECTION "+reason.getValue()+" "+reason.getKey());
   android.util.Log.i("RiskReplay","RISK_REPLAY_WARMUP_COUNTS insufficient="+warmupChecked+" live="+liveChecked);
+  android.util.Log.i("RiskReplay","RISK_REPLAY_TARGET_PROVENANCE checked="+provenanceChecked);
   android.util.Log.i("RiskReplay","RISK_REPLAY_BLOCKED_GEOMETRY checked="+blockedGeometryChecked+" NOT_ENTRY_ACCEPTANCE");
   android.util.Log.i("RiskReplay","RISK_REPLAY_SUMMARY CLOSE_PROXY_ONLY attempts="+attempts+" BUY="+counts.get(SignalScoringEngine.Direction.BUY)+" SELL="+counts.get(SignalScoringEngine.Direction.SELL)+" status="+(counts.values().contains(0)?"EVIDENCE_INCOMPLETE":"NUMERIC_PASS"));
  }
