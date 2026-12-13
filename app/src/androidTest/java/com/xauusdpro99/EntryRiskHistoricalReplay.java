@@ -23,6 +23,7 @@ final class EntryRiskHistoricalReplay {
   for(SignalScoringEngine.Direction d:SignalScoringEngine.Direction.values())counts.put(d,0);
   int attempts=0;
   int blockedGeometryChecked=0;
+  Map<String,Integer> coverage=new TreeMap<>();
   Map<String,Integer> reasons=new TreeMap<>();
   for(Candle anchor:minute.closed){
    long now=anchor.closeTimeMs(); double price=anchor.close;
@@ -42,6 +43,13 @@ final class EntryRiskHistoricalReplay {
     i.put(s.timeframe,new IndicatorEngine().calculate(s,c.get(CandleTimeframe.D1),now));
     m.put(s.timeframe,new MarketStructureEngine().analyze(s,now));
     z.put(s.timeframe,new SupplyDemandEngine().analyze(s,price,now));
+   }
+   for(CandleTimeframe tf:CandleTimeframe.values()){
+    CandleEngine.Snapshot snap=c.get(tf);
+    IndicatorEngine.Result indicator=i.get(tf);
+    int bars=snap==null?0:snap.closed.size();
+    coverage.merge(tf.name()+" bars="+bars+" indicator="+(indicator==null?"MISSING":indicator.validity),1,Integer::sum);
+    if(snap!=null)for(Candle bar:snap.closed)assertTrue("Replay lookahead "+tf,bar.closeTimeMs()<=now);
    }
    List<CandlePatternEngine.PriceZone> zones=new ArrayList<>();
    for(SupplyDemandEngine.Result result:z.values())for(SupplyDemandEngine.Zone zone:result.activeZones())
@@ -112,6 +120,7 @@ final class EntryRiskHistoricalReplay {
     android.util.Log.i("RiskReplay","RISK_REPLAY_PLAN "+d+" time="+now+" entry="+plan.entry+" sl="+plan.sl+" tp1="+plan.targets.get(0).price+" tp2="+plan.targets.get(1).price+" tp3="+plan.targets.get(2).price);
    }
   }
+  for(Map.Entry<String,Integer> item:coverage.entrySet()) android.util.Log.i("RiskReplay","RISK_REPLAY_COVERAGE "+item.getValue()+" "+item.getKey());
   for(Map.Entry<String,Integer> reason:reasons.entrySet()) android.util.Log.i("RiskReplay","RISK_REPLAY_REJECTION "+reason.getValue()+" "+reason.getKey());
   android.util.Log.i("RiskReplay","RISK_REPLAY_BLOCKED_GEOMETRY checked="+blockedGeometryChecked+" NOT_ENTRY_ACCEPTANCE");
   android.util.Log.i("RiskReplay","RISK_REPLAY_SUMMARY CLOSE_PROXY_ONLY attempts="+attempts+" BUY="+counts.get(SignalScoringEngine.Direction.BUY)+" SELL="+counts.get(SignalScoringEngine.Direction.SELL)+" status="+(counts.values().contains(0)?"EVIDENCE_INCOMPLETE":"NUMERIC_PASS"));

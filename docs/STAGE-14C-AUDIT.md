@@ -1379,3 +1379,7 @@ Build 49052932939 and UI 49052932923 SUCCESS; job 150886008327; artifact 1665205
 
 ### Priority 7 — blocked arithmetic and publication guard
 HEAD 669e49ed156dad0751ef102e6cce7575036c8e95; Build 49061231080 and UI 49061231089 SUCCESS (job 150913056489). Prior artifact review 16654384121 reported 600 blocked geometry checks and zero valid BUY/SELL; arithmetic only, not entry acceptance. Add independent cross-engine assertion that unpublished scoring cannot authorize a valid risk plan, and any valid plan must satisfy direction/status, score and stop cap. CI pending. No production changes; valid entry and valid UI remain open.
+
+
+### Priority 7 — verified publication guard and replay coverage
+HEAD 8f862830417bcddb09ea38512679dcb58d307421; Build 49069619521 and UI 49069619485 SUCCESS; job 150939881350. Downloaded artifact 16658514505, ZIP 274 entries, CRC clean. stage1-logcat.txt has 600 publication guard records and BLOCKED_GEOMETRY checked=600 NOT_ENTRY_ACCEPTANCE; SUMMARY attempts=600 BUY=0 SELL=0 EVIDENCE_INCOMPLETE. Duplicate logcat copies excluded. Workflow log confirms 18 screenshots captured, capacity 2090/3600, live gates deferred. Add per-anchor per-timeframe closed-bar count and indicator validity histogram plus explicit no-lookahead assertion to distinguish unavailable historical context from entry rejection. Test only, no production changes. CI pending; valid BUY/SELL and UI remain open.
