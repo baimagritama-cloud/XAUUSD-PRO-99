@@ -1451,3 +1451,7 @@ Risk UI previously checked text presence without positive visible bounds, and wi
 
 ### Priority 11 — heartbeat expiry and recovery boundary
 Build 49132703959 SUCCESS; UI 49132704101 still running at audit. MonitoringStatePolicy uses inclusive 180000 ms expiry; existing three tests cover generic fresh/stale/disabled/future but not exact boundary, missing heartbeat, stopped flag or fresh recovery. Add independent policy assertions for these cases. No production change; not evidence of actual process death or Doze recovery. CI pending.
+
+
+### Priority 7 — bounded stop-cap evidence before verbose histogram
+HEAD bc472ef503bef1ddb72ec9427b47aa9515e59f45 Build 49133619549 and UI 49133619497 SUCCESS, job 151142230016. Actual job log: 133 tests, 1 skipped, zero failures/errors; numeric checks 3512 across 12 TF; viewport 1920x1080, 640x480 and 1080x1920; 600 replay attempts, zero valid BUY/SELL. Index captures BUY stop-cap rejection 300 but not SELL histogram tail. Add direct independent stop-cap assertion and compact per-direction counts before verbose coverage/rejection logs. Artifact 16685428957 uploaded, ZIP contents not independently inspected in this cycle. Capacity 2090/3600; live gates deferred. No production change. CI pending.

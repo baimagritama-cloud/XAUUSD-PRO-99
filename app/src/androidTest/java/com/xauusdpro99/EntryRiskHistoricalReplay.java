@@ -23,6 +23,7 @@ final class EntryRiskHistoricalReplay {
   for(SignalScoringEngine.Direction d:SignalScoringEngine.Direction.values())counts.put(d,0);
   int attempts=0;
   int blockedGeometryChecked=0, provenanceChecked=0;
+  Map<String,Integer> stopCapRejected=new TreeMap<>();
   int warmupChecked=0, liveChecked=0, numericChecked=0;
   Map<String,Integer> numericByTf=new TreeMap<>();
   Map<String,Integer> coverage=new TreeMap<>();
@@ -130,6 +131,10 @@ final class EntryRiskHistoricalReplay {
       android.util.Log.i("RiskReplay","RISK_REPLAY_STOP_ZONE "+d+" time="+now+" tf="+zone.timeframe+" type="+zone.type+" lower="+zone.lower+" upper="+zone.upper+" label="+zone.label);
     }
     double cap=Math.max(plan.atr*EntryRiskEngine.MAX_STOP_ATR,plan.spread*3);
+    if(Double.isFinite(plan.risk)&&Double.isFinite(cap)&&plan.risk>cap){
+     assertFalse("Stop cap must block entry",plan.valid);
+     stopCapRejected.merge(d.name(),1,Integer::sum);
+    }
     android.util.Log.i("RiskReplay","RISK_REPLAY_GEOMETRY "+d+" time="+now+" tf="+plan.timeframe+" entry="+plan.entry+" sl="+plan.sl+" risk="+plan.risk+" atr="+plan.atr+" buffer="+plan.buffer+" cap="+cap+" ratio="+(plan.risk/plan.atr)+" valid="+plan.valid);
     if(!plan.valid && plan.targets.size()==3 && Double.isFinite(plan.risk) && plan.risk>0){
      double sign=d==SignalScoringEngine.Direction.BUY?1:-1;
@@ -176,6 +181,7 @@ final class EntryRiskHistoricalReplay {
   android.util.Log.i("RiskReplay","RISK_REPLAY_TARGET_PROVENANCE checked="+provenanceChecked);
   android.util.Log.i("RiskReplay","RISK_REPLAY_BLOCKED_GEOMETRY checked="+blockedGeometryChecked+" NOT_ENTRY_ACCEPTANCE");
   android.util.Log.i("RiskReplay","RISK_REPLAY_SUMMARY CLOSE_PROXY_ONLY attempts="+attempts+" BUY="+counts.get(SignalScoringEngine.Direction.BUY)+" SELL="+counts.get(SignalScoringEngine.Direction.SELL)+" status="+(counts.values().contains(0)?"EVIDENCE_INCOMPLETE":"NUMERIC_PASS"));
+  android.util.Log.i("RiskReplay","RISK_REPLAY_STOP_CAP_COUNTS "+stopCapRejected);
   for(Map.Entry<String,Integer> item:coverage.entrySet()) android.util.Log.i("RiskReplay","RISK_REPLAY_COVERAGE "+item.getValue()+" "+item.getKey());
   for(Map.Entry<String,Integer> reason:reasons.entrySet()) android.util.Log.i("RiskReplay","RISK_REPLAY_REJECTION "+reason.getValue()+" "+reason.getKey());
 
