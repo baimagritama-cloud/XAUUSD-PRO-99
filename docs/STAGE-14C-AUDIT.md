@@ -1407,3 +1407,7 @@ HEAD c8c0f3d4e723d38969dc018c417a666898be2769; Build 49103437983 and UI 49103437
 
 ### Priority 7 — direction-isolated risk UI acceptance
 Existing auditRiskEvidence checked TP labels across the combined BUY/SELL text, allowing blocked opposite-direction targets to be counted as valid evidence. Add per-direction valid-block assertions for SL/RR, TP1–3 order and per-target RR labels, with explicit incomplete and coverage markers. No fabricated quotes, no production changes. Valid plans with fewer than three technical targets are not forced to invent targets. CI pending; numerical entry acceptance remains blocked by history and risk gates.
+
+
+### Priority 7 — direction-isolated UI execution evidence
+HEAD 7ce0d72be72fce8f6b367b8d3fac5ddcca7917bd; Build 49113115785 and UI 49113115824 SUCCESS; job 151077221692. Artifact 16677690355 actually opened with Python zipfile: 274 entries, testzip returned None. Exact stage1-logcat.txt: VALID_THREE_TARGET_UI_COUNT landscape 0 at 13:12:32.313 and 13:19:07.348 UTC; portrait 0 at 13:21:32.853 UTC. Actual risk plan visible but valid=false and TP1/2/3=false in these captures. Replay summary at 13:18:46.008 UTC attempts=600 BUY=0 SELL=0 EVIDENCE_INCOMPLETE. Duplicate logcat copies excluded. Valid-entry UI gate remains OPEN, compact-specific marker not established. Capacity 2090/3600 and weekend live gates deferred. No production changes.
