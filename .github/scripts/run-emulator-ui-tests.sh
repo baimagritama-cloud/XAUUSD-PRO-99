@@ -209,7 +209,10 @@ case "${UI_TEST_SCOPE:-main}" in
     run_orchestrated local-history-comparesAllEightFieldsAndSeparatesPartialOrMissingTargets comparesAllEightFieldsAndSeparatesPartialOrMissingTargets com.xauusdpro99.LocalHistoryQualityAuditTest
     run_orchestrated local-history-emptyOrOtherSourceNeverClaimsPriceParity emptyOrOtherSourceNeverClaimsPriceParity com.xauusdpro99.LocalHistoryQualityAuditTest
     run_orchestrated local-history-invalid-quality invalidGeometryOrMisalignmentDoesNotAbortAuditOrClaimParity com.xauusdpro99.LocalHistoryQualityAuditTest
-    echo "LOCAL_HISTORY_FIXTURE_SUITE_PASSED 35 named methods; actual imported history acceptance separate"
+    run_orchestrated local-history-allTwelveCandidateTimeframesRemainStaleWithNumericWarmup allTwelveCandidateTimeframesRemainStaleWithNumericWarmup com.xauusdpro99.LocalHistoryResearchAuditTest
+    run_orchestrated local-history-exactUtcComparisonNeverApprovesDifferentFeedOrMissingOverlap exactUtcComparisonNeverApprovesDifferentFeedOrMissingOverlap com.xauusdpro99.LocalHistoryResearchAuditTest
+    run_orchestrated local-history-nominalWeeklyRefusesMissingOrExtraDaysAndOpenWeek nominalWeeklyRefusesMissingOrExtraDaysAndOpenWeek com.xauusdpro99.LocalHistoryResearchAuditTest
+    echo "LOCAL_HISTORY_FIXTURE_SUITE_PASSED 38 named methods; actual imported history acceptance separate"
 
     # New candidate UI actions; screenshots in debug subdirectory, not the standard 18.
     wait_for_stable_framework stage-local-history-picker

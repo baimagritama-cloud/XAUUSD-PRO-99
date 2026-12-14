@@ -1,0 +1,136 @@
+package com.xauusdpro99;
+
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import com.xauusdpro99.data.candle.*;
+import com.xauusdpro99.data.indicator.IndicatorEngine;
+import java.util.*;
+
+/** Device-local research and exact-UTC cross-feed diagnostics; no native writes. */
+public final class LocalHistoryResearchAudit {
+    private LocalHistoryResearchAudit(){}
+    private static final String SOURCE="EVTradeLabs-local";
+    private static final long DAY=86400L,WEEK=604800L;
+    private static final String ATTRIBUTION="EV Trading Labs (Dukascopy tick aggregation), https://evtradelabs.com/data";
+    public static List<LocalHistoryCandidate.Bar> nominalWeeks(List<LocalHistoryCandidate.Bar> daily,long nowSec){
+        TreeMap<Long,List<Long>> schedule=new TreeMap<>();
+        for(LocalHistoryCandidate.Bar b:daily){
+            long start=b.timestamp-Math.floorMod(b.timestamp+4*DAY,WEEK);
+            if(start<=0 || start+WEEK>nowSec)continue;
+            if(!schedule.containsKey(start)){
+                ArrayList<Long> days=new ArrayList<>();
+                for(int i=0;i<6;i++)days.add(start+i*DAY);
+                schedule.put(start,days);
+            }
+        }
+        return LocalHistoryWeekly.aggregate(daily,schedule,nowSec);
+    }
+    private static List<LocalHistoryCandidate.Bar> last300(List<LocalHistoryCandidate.Bar> bars){
+        return bars.subList(Math.max(0,bars.size()-300),bars.size());
+    }
+    private static CandleEngine.Snapshot snapshot(CandleTimeframe tf,List<LocalHistoryCandidate.Bar> bars,long now){
+        List<Candle> out=new ArrayList<>();
+        for(LocalHistoryCandidate.Bar b:last300(bars)){
+            long ts=Math.multiplyExact(b.timestamp,1000L);
+            if(ts+tf.durationMs>now)continue;
+            out.add(new Candle("XAUUSD",tf,ts,b.price(0),b.price(1),b.price(2),b.price(3),0,0,false,"EVTradeLabs candidate BID",0));
+        }
+        return CandidateResearchSnapshot.create(tf,out,now);
+    }
+    private static void metric(StringBuilder out,String scope,String key,Object value,String status){
+        out.append(scope).append('\t').append(key).append('\t').append(value).append('\t').append(status).append('\n');
+    }
+    public static String report(SQLiteDatabase db,Map<CandleTimeframe,List<Candle>> nativeRows,long now){
+        if(now<=0 || nativeRows==null)throw new IllegalArgumentException();
+        StringBuilder out=new StringBuilder("scope\tmetric\tvalue\tstatus\n");
+        metric(out,"SOURCE","attribution",ATTRIBUTION,"LOCAL_RESEARCH_ONLY");
+        metric(out,"SOURCE","price_semantics","EVTradeLabs BID/ASK vs BiQuote MID","NOT_INTERCHANGEABLE");
+        metric(out,"SOURCE","production_promotion","BLOCKED","NO_APPROVED_EQUIVALENCE");
+        db.beginTransactionNonExclusive();
+        try{
+            List<LocalHistoryCandidate.Bar> daily=LocalHistoryReadback.read(db,SOURCE,86400,10000);
+            List<LocalHistoryCandidate.Bar> weekly=nominalWeeks(daily,now/1000L);
+            int capped=0,nominalCapped=0;
+            for(CandleTimeframe tf:CandleTimeframe.values()){
+                List<LocalHistoryCandidate.Bar> bars=tf==CandleTimeframe.W1?weekly:
+                    LocalHistoryReadback.read(db,SOURCE,(int)(tf.durationMs/1000),300);
+                CandleEngine.Snapshot snap=snapshot(tf,bars,now);
+                IndicatorEngine.Result historical=new IndicatorEngine().calculateForChart(snap,null,now);
+                IndicatorEngine.Result trading=new IndicatorEngine().calculate(snap,null,now);
+                String scope=tf.name();
+                String status=tf==CandleTimeframe.W1?"NOMINAL_SUNDAY_FRIDAY_UNVERIFIED":"CANDIDATE_BID_STALE";
+                metric(out,scope,"closed_capped",snap.closed.size(),status);
+                nominalCapped+=snap.closed.size();if(tf!=CandleTimeframe.W1)capped+=snap.closed.size();
+                metric(out,scope,"trading_validity",trading.validity,"MUST_NOT_BE_LIVE");
+                if(trading.validity==IndicatorEngine.Validity.LIVE)throw new IllegalStateException("Candidate became LIVE");
+                Double[] values={historical.rsi14,historical.momentum14,historical.adx14,historical.plusDi14,historical.minusDi14,
+                    historical.ema10,historical.ema20,historical.ema50,historical.ema100,historical.ema200,
+                    historical.tenkan9,historical.kijun26,historical.senkouA,historical.senkouB52,
+                    historical.atr14,historical.atrPercent,historical.atrVsAverage};
+                String[] labels={"RSI14","Momentum14","ADX14","PlusDI14","MinusDI14","EMA10","EMA20","EMA50","EMA100","EMA200","Tenkan9","Kijun26","SenkouA","SenkouB52","ATR14","ATRPercent","ATRVsAverage"};
+                int finite=0;
+                for(int i=0;i<values.length;i++){
+                    boolean ok=values[i]!=null && Double.isFinite(values[i]);
+                    if(ok)finite++;
+                    metric(out,scope,labels[i],ok?values[i]:"NOT_AVAILABLE",status);
+                }
+                metric(out,scope,"finite_indicators",finite,status);
+                metric(out,scope,"swing_support_count",historical.swingSupports.size(),status);
+                metric(out,scope,"swing_resistance_count",historical.swingResistances.size(),status);
+                metric(out,scope,"production_pivots","WITHHELD","NO_LIVE_D1");
+                if(tf.nativeSupported)compare(db,tf,nativeRows.get(tf),now,out);
+            }
+            if(!daily.isEmpty()){
+                LocalHistoryCandidate.Bar d=daily.get(daily.size()-1);
+                if(d.timestamp+DAY<=now/1000){
+                    double high=d.price(1),low=d.price(2),p=(high+low+d.price(3))/3d,range=high-low;
+                    String status="CANDIDATE_BID_DAILY_PIVOT_ONLY";
+                    metric(out,"D1_PIVOT","pivot",p,status);
+                    metric(out,"D1_PIVOT","r1",2*p-low,status);metric(out,"D1_PIVOT","s1",2*p-high,status);
+                    metric(out,"D1_PIVOT","r2",p+range,status);metric(out,"D1_PIVOT","s2",p-range,status);
+                    metric(out,"D1_PIVOT","r3",2*p+high-2*low,status);metric(out,"D1_PIVOT","s3",2*p-2*high+low,status);
+                }
+            }
+            metric(out,"TOTAL","capped_excluding_unverified_w1",capped,"NOT_PRODUCTION_CAPACITY");
+            metric(out,"TOTAL","capped_including_nominal_w1",nominalCapped,"NOT_PRODUCTION_CAPACITY");
+            metric(out,"W1","nominal_complete_weeks",weekly.size(),"CALENDAR_UNVERIFIED");
+            db.setTransactionSuccessful();
+            return out.toString();
+        }finally{db.endTransaction();}
+    }
+    private static void compare(SQLiteDatabase db,CandleTimeframe tf,List<Candle> refs,long now,StringBuilder out){
+        long eligible=0,paired=0,outside=0;double maxOutside=0;
+        String scope=tf.name()+"_CROSS_FEED";
+        List<Candle> list=refs==null?Collections.emptyList():refs;
+        boolean table;
+        try(Cursor c=db.rawQuery("SELECT 1 FROM sqlite_master WHERE type='table' AND name='local_history_candidate'",null)){table=c.moveToFirst();}
+        Set<Long> seen=new HashSet<>();
+        for(Candle ref:list){
+            if(ref==null || ref.timeframe!=tf || ref.isOpen || !"BiQuote OHLC SQLite".equals(ref.source) ||
+                !CandleEngine.isValid(ref,now) || ref.receivedAtMs<ref.closeTimeMs() || ref.receivedAtMs>now ||
+                ref.openTimeMs%1000!=0 || !seen.add(ref.openTimeMs))continue;
+            eligible++;
+            if(!table)continue;
+            try(Cursor c=db.rawQuery("SELECT o,h,l,c,ao,ah,al,ac FROM local_history_candidate WHERE source=? AND seconds=? AND ts=?",
+                new String[]{SOURCE,Long.toString(tf.durationMs/1000),Long.toString(ref.openTimeMs/1000)})){
+                if(!c.moveToFirst())continue;
+                double[] mid={ref.open,ref.high,ref.low,ref.close};
+                boolean valid=true;for(int i=0;i<4;i++)if(!Double.isFinite(c.getDouble(i))||!Double.isFinite(c.getDouble(i+4))||c.getDouble(i)>c.getDouble(i+4))valid=false;
+                if(!valid)continue;
+                paired++;boolean mismatch=false;
+                for(int i=0;i<4;i++){
+                    // A same-tick mid lies within corresponding bid/ask extrema.
+                    // Distinct feeds and independent extrema mean no proof of equivalence.
+                    double distance=Math.max(0,Math.max(c.getDouble(i)-mid[i],mid[i]-c.getDouble(i+4)));
+                    if(distance>0){mismatch=true;maxOutside=Math.max(maxOutside,distance);}
+                }
+                if(mismatch)outside++;
+            }
+        }
+        String status="DIAGNOSTIC_ONLY_NOT_EQUIVALENCE";
+        metric(out,scope,"native_eligible",eligible,status);metric(out,scope,"exact_utc_overlap",paired,status);
+        metric(out,scope,"outside_bid_ask_envelope_bars",outside,status);
+        metric(out,scope,"max_outside_envelope_delta",paired==0?"NOT_AVAILABLE":maxOutside,status);
+        metric(out,scope,"equivalence","NOT_ESTABLISHED",status);
+    }
+}
