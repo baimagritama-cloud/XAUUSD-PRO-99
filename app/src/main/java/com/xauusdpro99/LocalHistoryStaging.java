@@ -16,7 +16,7 @@ public final class LocalHistoryStaging {
                 insert.bindString(1,source);
                 insert.bindLong(2,seconds);
                 for(LocalHistoryCandidate.Bar bar:bars) {
-                    if(bar==null || bar.timestamp<=0 || bar.timestamp%seconds!=0) throw new IllegalArgumentException("Invalid candidate timestamp");
+                    if(bar==null || bar.timestamp<=0 || bar.timestamp%(seconds==604800?86400:seconds)!=0) throw new IllegalArgumentException("Invalid candidate timestamp");
                     for(int i=0;i<8;i++){
                         double v=bar.price(i);
                         if(!Double.isFinite(v)||v<=0) throw new IllegalArgumentException("Invalid candidate price");
