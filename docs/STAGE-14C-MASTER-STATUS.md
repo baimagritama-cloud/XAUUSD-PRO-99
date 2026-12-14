@@ -273,3 +273,6 @@ Per-TF research report now exposes deficit to 300, capacity percentage, first/la
 
 ### Closed-before-limit readback (2026-12-14)
 Candidate audit now applies closed cutoff in SQL before LIMIT for daily and per-TF reads, preventing open/future rows from displacing closed warmup bars or daily pivot selection. Existing general readback behavior retained. Fixture covers exact close boundary, open exclusion, chronological ordering and no closed rows. CI pending; no production promotion.
+
+### W1 nominal calendar diagnostics (2026-12-14)
+Report observed closed weekly groups, complete nominal groups, groups missing expected daily slots, groups with unexpected days and total missing nominal daily slots. Entirely absent weeks are not counted; missing slots are not verified market outages. Existing weekly fixture extended for missing and unexpected days. Provider holiday/DST calendar remains unverified. CI pending.

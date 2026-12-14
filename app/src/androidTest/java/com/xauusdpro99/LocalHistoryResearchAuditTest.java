@@ -100,7 +100,14 @@ public class LocalHistoryResearchAuditTest {
         assertTrue(LocalHistoryResearchAudit.nominalWeeks(daily,START+WEEK-1).isEmpty());
         daily.add(bar(START+6*DAY,110));
         assertTrue(LocalHistoryResearchAudit.nominalWeeks(daily,START+WEEK).isEmpty());
+        StringBuilder extra=new StringBuilder();
+        LocalHistoryResearchAudit.nominalWeekDiagnostics(daily,START+WEEK,extra);
+        assertTrue(extra.toString().contains("groups_with_unexpected_days\t1\t"));
         daily.remove(6);daily.remove(2);
+        StringBuilder missing=new StringBuilder();
+        LocalHistoryResearchAudit.nominalWeekDiagnostics(daily,START+WEEK,missing);
+        assertTrue(missing.toString().contains("groups_missing_expected_days\t1\t"));
+        assertTrue(missing.toString().contains("missing_nominal_daily_slots\t1\t"));
         assertTrue(LocalHistoryResearchAudit.nominalWeeks(daily,START+WEEK).isEmpty());
     }
 }

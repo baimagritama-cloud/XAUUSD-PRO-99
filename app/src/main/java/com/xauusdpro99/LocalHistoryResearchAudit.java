@@ -25,6 +25,31 @@ public final class LocalHistoryResearchAudit {
         }
         return LocalHistoryWeekly.aggregate(daily,schedule,nowSec);
     }
+    static void nominalWeekDiagnostics(List<LocalHistoryCandidate.Bar> daily,long nowSec,StringBuilder out){
+        TreeMap<Long,Set<Long>> groups=new TreeMap<>();
+        for(LocalHistoryCandidate.Bar b:daily){
+            long start=b.timestamp-Math.floorMod(b.timestamp+4*DAY,WEEK);
+            if(start<=0 || start+WEEK>nowSec)continue;
+            groups.computeIfAbsent(start,k->new HashSet<>()).add(b.timestamp);
+        }
+        int missingWeeks=0,extraWeeks=0,missingDays=0,complete=0;
+        for(Map.Entry<Long,Set<Long>> entry:groups.entrySet()){
+            long start=entry.getKey();Set<Long> days=entry.getValue();
+            int missing=0;
+            for(int i=0;i<6;i++)if(!days.contains(start+i*DAY))missing++;
+            boolean extra=false;
+            for(long day:days)if(day<start || day>start+5*DAY || (day-start)%DAY!=0)extra=true;
+            if(missing>0){missingWeeks++;missingDays+=missing;}
+            if(extra)extraWeeks++;
+            if(missing==0&&!extra)complete++;
+        }
+        String status="NOMINAL_CALENDAR_UNVERIFIED";
+        metric(out,"W1","observed_closed_week_groups",groups.size(),status);
+        metric(out,"W1","nominal_complete_groups",complete,status);
+        metric(out,"W1","groups_missing_expected_days",missingWeeks,status);
+        metric(out,"W1","groups_with_unexpected_days",extraWeeks,status);
+        metric(out,"W1","missing_nominal_daily_slots",missingDays,status);
+    }
     private static List<LocalHistoryCandidate.Bar> last300(List<LocalHistoryCandidate.Bar> bars){
         return bars.subList(Math.max(0,bars.size()-300),bars.size());
     }
@@ -102,6 +127,7 @@ public final class LocalHistoryResearchAudit {
             metric(out,"TOTAL","capped_excluding_unverified_w1",capped,"NOT_PRODUCTION_CAPACITY");
             metric(out,"TOTAL","capped_including_nominal_w1",nominalCapped,"NOT_PRODUCTION_CAPACITY");
             metric(out,"W1","nominal_complete_weeks",weekly.size(),"CALENDAR_UNVERIFIED");
+            nominalWeekDiagnostics(daily,now/1000L,out);
             db.setTransactionSuccessful();
             return out.toString();
         }finally{db.endTransaction();}
