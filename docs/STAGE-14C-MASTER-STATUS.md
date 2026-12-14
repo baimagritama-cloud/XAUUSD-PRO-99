@@ -285,3 +285,6 @@ Owner requests that outstanding actual historical candle capacity be resolved fi
 
 ### Candidate price integrity gate — 2026-12-14
 Reject crossed BID/ASK corresponding OHLC fields in both streaming parser and direct staging writes. This is candidate integrity only, not proof of equivalence to BiQuote MID. CI pending. Production import and actual native gap bridge remain open.
+
+### Actual local SQLite import — 2026-12-14
+Recovered all 14 user archives and decoded actual gzip JSON. Local SQLite candidate table imported 782501 rows including 74319 M5 rows from 2006. Counts M1 325659 M2 162817 M3 108540 M5 139457 M15 21713 M30 10856 H1 5431 H4 3067 H8 1479 H12 984 D1 2152 W1 346 nominal. All rows passed timestamp alignment (native), positive finite prices, OHLC geometry, corresponding BID<=ASK and uniqueness; derived bars use complete source buckets. PRAGMA integrity_check ok. 3600 capped including nominal W1, 3300 excluding W1. Latest M1 2026-12-01 23:59 UTC; latest nominal W1 Nov22. Local working database only, no raw data committed, no Android production import or actual bridge/equivalence acceptance. Production capacity remains CAPACITY_NOT_MET.
