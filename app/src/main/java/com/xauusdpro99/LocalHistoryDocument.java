@@ -42,7 +42,7 @@ public final class LocalHistoryDocument {
                     if(entry.isDirectory() || "candidate-manifest.json".equals(name)) {
                         zip.closeEntry(); continue;
                     }
-                    if(!name.matches("(60|300|900|3600|14400|86400)-[0-9]{4}\\\\.json\\\\.gz")
+                    if(!name.matches("(60|300|900|3600|14400|86400)-[0-9]{4}\\.json\\.gz")
                             || !names.add(name)) throw new IOException("Unexpected or duplicate ZIP entry: "+name);
                     int seconds=Integer.parseInt(name.substring(0,name.indexOf('-')));
                     // Buffer one compressed ZIP member (bounded) so GZIP read-ahead
