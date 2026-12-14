@@ -45,12 +45,16 @@ public final class LocalHistoryDocument {
                     if(!name.matches("(60|300|900|3600|14400|86400)-[0-9]{4}\\\\.json\\\\.gz")
                             || !names.add(name)) throw new IOException("Unexpected or duplicate ZIP entry: "+name);
                     int seconds=Integer.parseInt(name.substring(0,name.indexOf('-')));
-                    // LocalHistoryImport consumes the gzip member and validates every OHLC row.
-                    // Shield the ZIP stream from the nested GZIPInputStream close.
-                    InputStream member=new FilterInputStream(zip) {
-                        @Override public void close() {}
-                    };
-                    total+=LocalHistoryImport.importFile(db,member,source,seconds,closedBefore);
+                    // Buffer one compressed ZIP member (bounded) so GZIP read-ahead
+                    // cannot consume bytes belonging to the next ZIP entry.
+                    ByteArrayOutputStream buffer=new ByteArrayOutputStream();
+                    byte[] chunk=new byte[16384]; int read;
+                    while((read=zip.read(chunk))!=-1) {
+                        if(buffer.size()+read>16*1024*1024) throw new IOException("ZIP member too large");
+                        buffer.write(chunk,0,read);
+                    }
+                    total+=LocalHistoryImport.importFile(db,
+                        new ByteArrayInputStream(buffer.toByteArray()),source,seconds,closedBefore);
                     frames.add(seconds);
                     zip.closeEntry();
                 }
