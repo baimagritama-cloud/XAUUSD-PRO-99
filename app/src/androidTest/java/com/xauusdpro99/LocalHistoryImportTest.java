@@ -135,7 +135,9 @@ public class LocalHistoryImportTest {
         try(SQLiteDatabase db=SQLiteDatabase.create(null)) {
             LocalHistoryImport.importFile(db,gzip("["+bar(60)+"]"),"test",60,180);
             String json=series(360,n,60);
-            json=json.substring(0,json.length()-1)+","+bar(360L+n*60L).replace("\\\"ac\\\":13","\\\"ac\\\":0")+"]";
+            String bad=bar(360L+n*60L).replace("\"ac\":13","\"ac\":0");
+            assertTrue("Fixture must contain invalid ask close",bad.contains("\"ac\":0"));
+            json=json.substring(0,json.length()-1)+","+bad+"]";
             try {
                 LocalHistoryImport.importFile(db,gzip(json),"test",60,360L+(n+1L)*60);
                 fail("Invalid late record accepted");
