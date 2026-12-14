@@ -12,7 +12,13 @@ public final class LocalHistoryImport {
         for(int tf:new int[]{60,300,900,3600,14400,86400}) if(tf==seconds) supported=true;
         if(!supported) throw new IllegalArgumentException("Unsupported base timeframe");
         List<LocalHistoryCandidate.Bar> bars=LocalHistoryCandidate.read(input,seconds,closedBefore);
-        LocalHistoryStaging.store(db,source,seconds,bars);
+        db.beginTransaction();
+        try {
+            LocalHistoryStaging.store(db,source,seconds,bars);
+            if(seconds==60 || seconds==900 || seconds==14400)
+                LocalHistoryDerivation.stage(db,source,seconds,bars);
+            db.setTransactionSuccessful();
+        } finally {db.endTransaction();}
         return bars.size();
     }
 }
