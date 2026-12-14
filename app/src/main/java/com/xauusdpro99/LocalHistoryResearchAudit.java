@@ -60,6 +60,12 @@ public final class LocalHistoryResearchAudit {
                 String scope=tf.name();
                 String status=tf==CandleTimeframe.W1?"NOMINAL_SUNDAY_FRIDAY_UNVERIFIED":"CANDIDATE_BID_STALE";
                 metric(out,scope,"closed_capped",snap.closed.size(),status);
+                metric(out,scope,"missing_to_300",Math.max(0,300-snap.closed.size()),status);
+                metric(out,scope,"candidate_capacity_percent",100.0*snap.closed.size()/300,status);
+                metric(out,scope,"candidate_depth_status",snap.closed.size()==300?"DEPTH_MET":"DEPTH_NOT_MET",status);
+                metric(out,scope,"production_eligible","NO","LOCAL_RESEARCH_ONLY");
+                metric(out,scope,"first_closed_open_utc_ms",snap.closed.isEmpty()?"NOT_AVAILABLE":snap.closed.get(0).openTimeMs,status);
+                metric(out,scope,"last_closed_open_utc_ms",snap.closed.isEmpty()?"NOT_AVAILABLE":snap.closed.get(snap.closed.size()-1).openTimeMs,status);
                 nominalCapped+=snap.closed.size();if(tf!=CandleTimeframe.W1)capped+=snap.closed.size();
                 metric(out,scope,"trading_validity",trading.validity,"MUST_NOT_BE_LIVE");
                 if(trading.validity==IndicatorEngine.Validity.LIVE)throw new IllegalStateException("Candidate became LIVE");
@@ -75,6 +81,8 @@ public final class LocalHistoryResearchAudit {
                     metric(out,scope,labels[i],ok?values[i]:"NOT_AVAILABLE",status);
                 }
                 metric(out,scope,"finite_indicators",finite,status);
+                metric(out,scope,"unavailable_indicators",values.length-finite,status);
+                metric(out,scope,"indicator_numeric_coverage_percent",100.0*finite/values.length,status);
                 metric(out,scope,"swing_support_count",historical.swingSupports.size(),status);
                 metric(out,scope,"swing_resistance_count",historical.swingResistances.size(),status);
                 metric(out,scope,"production_pivots","WITHHELD","NO_LIVE_D1");

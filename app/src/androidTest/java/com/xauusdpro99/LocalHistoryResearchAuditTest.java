@@ -29,6 +29,10 @@ public class LocalHistoryResearchAuditTest {
             for(CandleTimeframe tf:CandleTimeframe.values()){
                 assertTrue(tf.name(),report.contains(tf.name()+"\ttrading_validity\tSTALE\t"));
                 assertTrue(tf.name(),report.contains(tf.name()+"\tfinite_indicators\t17\t"));
+                assertTrue(tf.name(),report.contains(tf.name()+"\tunavailable_indicators\t0\t"));
+                assertTrue(tf.name(),report.contains(tf.name()+"\tmissing_to_300\t0\t"));
+                assertTrue(tf.name(),report.contains(tf.name()+"\tcandidate_capacity_percent\t100.0\t"));
+                assertTrue(tf.name(),report.contains(tf.name()+"\tproduction_eligible\tNO\t"));
             }
             assertTrue(report.contains("production_pivots\tWITHHELD\tNO_LIVE_D1"));
             assertTrue(report.contains("W1\tnominal_complete_weeks\t305\tCALENDAR_UNVERIFIED"));

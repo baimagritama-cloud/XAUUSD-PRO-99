@@ -267,3 +267,6 @@ Added ordered closed-row scan for internal nominal gap counts, missing slots, la
 
 ### Isolated staging write validation (2026-12-14)
 Direct staging writes now reject null batches, invalid timestamps, nonpositive/nonfinite prices and invalid OHLC geometry before insertion. Existing transaction rollback is retained; affected fixture verifies valid prefix rollback on malformed timestamp and geometry. No production writes or provider approval. CI pending.
+
+### Candidate indicator/depth reporting (2026-12-14)
+Per-TF research report now exposes deficit to 300, capacity percentage, first/last closed timestamps, numeric indicator coverage and explicit production ineligibility. Full-depth fixture asserts these fields for all 12 TF. Numeric coverage is not numerical parity or trading readiness. CI pending; no production changes.
