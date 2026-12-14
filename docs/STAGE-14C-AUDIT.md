@@ -1479,3 +1479,7 @@ Source inspection: stop() expands pattern invalidation across every overlapping 
 
 ### BUY/SELL entry invalidation candidate
 Run 49148621213 SUCCESS; log STOP_ISOLATION shows entry-timeframe-only cap fits BUY 290/300 and SELL 269/300, all scoring WAIT; replay valid BUY=0 SELL=0. Adopt matched entry timeframe zone invalidation for EntryRiskEngine, retaining pattern extreme, local swing, buffer, original cap, scoring gates and all higher timeframe context/targets. This is a strategy-scope change, not proof of valid entries; regression and real candidate evidence pending. No fabricated levels or changes to scoring threshold. Calendar targeted run 49148156049 one test passed, none skipped. Capacity 2090/3600 deferred.
+
+
+### Local history readback and capacity — 2026-12-14
+Commit 21c83f1cfc9411b3aea25ddd9a65eb8b03b64be1 adds isolated instrumentation fixtures for all 12 timeframes, 301 rows each, bounded 300-row readback, chronological order, eight OHLC fields and source isolation. CI pending. Synthetic fixtures are test-only and do not establish actual production capacity. Actual history remains deferred, not passed. Latest prior HEAD 186134310c96a44cdb9864d2f53e64225dea70ef build 49192940916 and UI 49192940898 succeeded; artifact metadata 16712065261 and 16709361776 verified, ZIP contents not inspected in this cycle. UI import wiring, real indicator/risk evidence, visual review and process recovery remain open.
