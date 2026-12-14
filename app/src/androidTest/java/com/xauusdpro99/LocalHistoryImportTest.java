@@ -31,4 +31,22 @@ public class LocalHistoryImportTest {
             assertEquals(1,LocalHistoryCoverage.cappedTotal(LocalHistoryCoverage.counts(db,"test")));
         } finally {db.close();}
     }
+
+    @Test public void importAutomaticallyStagesCompleteDerivedBuckets() throws IOException {
+        SQLiteDatabase db=SQLiteDatabase.create(null);
+        try {
+            StringBuilder json=new StringBuilder("[");
+            for(int i=0;i<6;i++){
+                if(i>0)json.append(",");
+                json.append(bar(360L+i*60L));
+            }
+            json.append("]");
+            assertEquals(6,LocalHistoryImport.importFile(db,gzip(json.toString()),"test",60,720));
+            java.util.Map<Integer,Integer> counts=LocalHistoryCoverage.counts(db,"test");
+            assertEquals(Integer.valueOf(6),counts.get(60));
+            assertEquals(Integer.valueOf(3),counts.get(120));
+            assertEquals(Integer.valueOf(2),counts.get(180));
+            assertEquals(11,LocalHistoryCoverage.cappedTotal(counts));
+        } finally {db.close();}
+    }
 }
