@@ -1,0 +1,72 @@
+name: Actual Historical Candle Import
+on:
+  workflow_dispatch:
+    inputs:
+      archive_manifest_url:
+        description: 'Authorized HTTPS JSON manifest mapping seconds-year.json.gz to download URLs'
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  actual-import:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Download authorized archives
+        env:
+          MANIFEST_URL: ${{ inputs.archive_manifest_url }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, urllib.request, urllib.parse, pathlib, gzip, shutil
+          def https(url):
+              if urllib.parse.urlparse(url).scheme != 'https':
+                  raise ValueError('HTTPS required')
+              return url
+          with urllib.request.urlopen(https(os.environ['MANIFEST_URL']), timeout=60) as response:
+              manifest=json.load(response)
+          assert isinstance(manifest,dict) and 6 <= len(manifest) <= 200
+          dest=pathlib.Path('actual-archives')
+          dest.mkdir()
+          bases=set()
+          for name,url in manifest.items():
+              assert re.fullmatch(r'(60|300|900|3600|14400|86400)-[0-9]{4}\.json\.gz',name)
+              bases.add(int(name.split('-')[0]))
+              with urllib.request.urlopen(https(url),timeout=120) as response, (dest/name).open('wb') as out:
+                  shutil.copyfileobj(response,out)
+              with gzip.open(dest/name,'rb') as inp:
+                  while inp.read(1024*1024): pass
+          assert bases=={60,300,900,3600,14400,86400}
+          PY
+      - name: Build instrumentation APK
+        run: gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: sudo chmod a+rw /dev/kvm
+      - name: Import actual archives using Android ADB
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader -no-snapshot -no-audio -no-boot-anim
+          script: |
+            adb version
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            bash .github/scripts/import-actual-history.sh actual-archives
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: actual-history-import-report
+          path: artifacts/diagnostics/actual-history-*
+          if-no-files-found: warn
+          retention-days: 14
