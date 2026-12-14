@@ -15,6 +15,8 @@ public class LocalHistoryEmptyCoverageTest {
             for(int tf:LocalHistoryCoverage.TIMEFRAMES)
                 assertEquals(Integer.valueOf(0),counts.get(tf));
             assertEquals(0,LocalHistoryCoverage.cappedTotal(counts));
+            for(int tf:LocalHistoryCoverage.TIMEFRAMES)
+                assertTrue(LocalHistoryReadback.read(db,"candidate",tf,300).isEmpty());
         }
     }
 }
