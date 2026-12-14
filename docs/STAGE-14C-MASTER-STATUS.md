@@ -1,5 +1,22 @@
 # STAGE 14C — MASTER STATUS / HANDOFF
 
+## Owner-directed cumulative PASS lock — 2026-12-14
+Applies retroactively from project inception, stages 1–13 (owner-reported completed) and every subsequent verified PASS scope, including historical audit records. This is the mandatory resume rule for future work. Historical completion claims for stages 1–13 are preserved, not newly independently certified by this entry.
+| Scope | Locked evidence / boundary |
+|---|---|
+| 01–03 | Native SQLite reopen, revisions, retention, derived bucket fixtures, M1/D1 capacity snapshots, scoped provenance/quarantine and W1 aggregation/DST fixtures. Actual capacity, rights and W1 readiness remain deferred/open. |
+| 04 | Emulator network loss/recovery, single subscription, ownership handoff and stop retry (47330876975); physical transport remains open. |
+| 05 | Available-history numeric scope, 297 checks across 11 LIVE TF (148901684065); W1, missing warmup and external parity open. |
+| 06 | Thresholds 57/70/85, hard gates, dedup/cooldown, frequency fixtures; ledger reopen 47487897900, readback 47493256886, restart dedup 47497519137, WIB statistics 47506501256. Actual full-day frequency and positive publication open. |
+| 07 | Risk/Journey fixture geometry, invalidation, directional targets; positive actual BUY/SELL remains open. |
+| 08 | Calendar/session fixtures, primary/fallback probe 45887882969, targeted live calendar 49148156049; actual release/reaction and dated calendar open. |
+| 09 | Two bells/two TTS and delay, restart/selection (46761565992); physical female speaker open. |
+| 10 | 18 screenshot capture, navigation, drag/pinch/pan/reset, scoped compact/rotation and settings regression (47741598543, 48582451912); remaining pixel/action inventory open. |
+| 11 | Emulator 300s non-exempt Doze, reboot recovery, disabled reboot, SIGKILL recovery (47946452094), scoped later regression 48582451912; physical OEM and latest automatic startup evidence open. |
+| 12 | OPEN final acceptance; no final APK or stage advancement. |
+| Later CI | 186134310c96a44cdb9864d2f53e64225dea70ef build 49192940916 and UI 49192940898 workflow PASS; 462d5a3de1437d2ef46fc7f931eadab473aa52df build 49201969215 and 15008f9bca4885112f9d2796862375f84f3d4bee build 49202071102 build-only PASS. Pending instrumentation is not locked as PASS. |
+All additional historical scoped PASS records in this master and STAGE-14C-AUDIT.md are included by reference, not superseded by omissions in this summary. Never repeat a completed implementation or manually rerun an unchanged passed scope solely for progress. Before new work check both records; target only OPEN/PARTIAL/FAILED evidence gaps. If a change impacts a locked scope or a regression invalidates evidence, record reason and run necessary targeted regression. Keep automated CI intact. Record each newly verified PASS with commit, run, exact scope and limitations, then lock it. Do not promote skipped, pending, failed, deferred or synthetic-only evidence to actual-market acceptance. This is a documented work lock, not branch protection. Full historical Actions enumeration has not been independently performed in this update.
+
 ## 2026-12-10 WIB — User decision: defer historical capacity
 User explicitly accepts incomplete candle capacity for release and intends native data to accumulate after installation. Items 01–03 historical depth/source acquisition deferred, not PASS; W1 freshness and safe withholding remain required. Keep 300 target, all 12 TF, SQLite accumulation, real BiQuote, SignalR and background monitoring; never fabricate data or relax indicator/hard-gate readiness. Accumulation speed and eventual completeness are not guaranteed. Continue independent remaining 05–12 acceptance and approved backlog; no automatic authorization to skip other gates or build final APK now.
 
