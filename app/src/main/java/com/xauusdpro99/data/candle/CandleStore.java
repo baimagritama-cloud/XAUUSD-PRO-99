@@ -49,6 +49,29 @@ public final class CandleStore extends SQLiteOpenHelper {
             return c.moveToFirst();
         }
     }
+    /** Read-only, source-isolated coverage for planning real BiQuote history refill. */
+    public synchronized NativeCoverage nativeCoverage(CandleTimeframe tf, long now) {
+        if (tf == null || !tf.nativeSupported) throw new IllegalArgumentException("Native timeframe required");
+        List<Candle> valid = loadNative(tf, 10000, now);
+        long first = valid.isEmpty() ? 0L : valid.get(0).openTimeMs;
+        long last = valid.isEmpty() ? 0L : valid.get(valid.size() - 1).openTimeMs;
+        return new NativeCoverage(tf, valid.size(), Math.min(300, valid.size()),
+                Math.max(0, 300 - valid.size()), first, last);
+    }
+
+    public static final class NativeCoverage {
+        public final CandleTimeframe timeframe;
+        public final int validRows;
+        public final int cappedRows;
+        public final int deficit;
+        public final long oldestOpenMs;
+        public final long newestOpenMs;
+        private NativeCoverage(CandleTimeframe tf, int rows, int capped, int missing, long oldest, long newest) {
+            timeframe = tf; validRows = rows; cappedRows = capped; deficit = missing;
+            oldestOpenMs = oldest; newestOpenMs = newest;
+        }
+    }
+
     public synchronized List<Candle> loadNative(CandleTimeframe tf,int limit,long now) {
         if(!tf.nativeSupported || limit<1 || limit>10000) throw new IllegalArgumentException("Invalid history request");
         List<Candle> result=new ArrayList<>();
