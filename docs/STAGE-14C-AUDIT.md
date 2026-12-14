@@ -1528,3 +1528,14 @@ ActualHistoryImportTest launches MainActivity after archive import, polls persis
 
 ### Native BiQuote coverage implementation — 2026-12-14
 Commit 692715ffc77db3dfc1d199af0173d0b548702111 adds read-only CandleStore.nativeCoverage(tf, now) for native BiQuote timeframes. It derives valid closed row count, capped 300-row contribution, deficit, oldest and newest timestamps using existing validation and source-isolated native storage. This is prerequisite diagnostics for safe incremental backfill, **not** a network refill scheduler, external archive import promotion, 3600-candle acceptance or evidence of market-source parity. Native timeframe-only scope; derived M2/M3/H8/H12/W1 still require aggregation/calendar validation. Await CI and actual device/market data. Preserve SignalR, monitoring, score gates and all existing tests. No permission granted for external history production use.
+
+
+### Stage 14C follow-up — 2026-12-14 (verified workflow status; no production promotion)
+
+- Expected HEAD before this audit-only commit: `91b63cb0a7d0e30ed4c09a96a3c4a0cc99c2bae9`. No application code or production data changed in this audit update.
+- Android Build run [49297885081](https://github.com/baimagritama-cloud/XAUUSD-PRO-99/actions/runs/49297885081): GitHub workflow completed with conclusion `success`.
+- Android Emulator UI run [49297885027](https://github.com/baimagritama-cloud/XAUUSD-PRO-99/actions/runs/49297885027): both `main` and `candidate-history` jobs completed with conclusion `success`. Workflow success alone does not establish final Stage 14C acceptance or physical-device behavior.
+- Previous UI run [49296984264](https://github.com/baimagritama-cloud/XAUUSD-PRO-99/actions/runs/49296984264): candidate-history job succeeded, main job failed (exit code 2). Its instrumentation log reported Doze recovery tests and unit-test index of 144 tests, 0 failures, 0 errors, 1 skipped. Follow-up run success is evidence of recovery, not proof of a permanently eliminated root cause.
+- Priorities 5 (numeric indicators), 7 (Entry/Risk and Market Journey valid-entry evidence), 8 (calendar/session provider evidence), 10 (visual readability), and 11 (monitoring restart/Doze durability) require acceptance evidence beyond these two workflow conclusions. Priority 12 FINAL ACCEPTANCE remains **NOT PASSED**.
+- History 300 closed candles per each of 12 timeframes remains **CAPACITY_NOT_MET / USER-APPROVED DEFERRED**, explicitly **not PASSED**. Candidate EVTradeLabs staging is **not** production approval. W1 calendar, legal use and cross-feed parity remain unapproved. No ZIP inspection is claimed by this note.
+- Preserve BiQuote SignalR, Background Monitoring, 12 TF, indicator set, hard gates, score thresholds 57/70/85, real data only, no VPS/paid service. No final APK; do not enter Stages 15–16 without user approval.
