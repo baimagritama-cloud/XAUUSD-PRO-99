@@ -1,5 +1,6 @@
 package com.xauusdpro99;
 import android.content.Context;
+import androidx.test.core.app.ActivityScenario;
 import android.database.sqlite.SQLiteDatabase;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -34,9 +35,16 @@ public class ActualHistoryImportTest {
     }
    }
    Map<CandleTimeframe,List<Candle>> refs=new EnumMap<>(CandleTimeframe.class);
-   try(CandleStore nativeStore=new CandleStore(ctx)){
-    for(CandleTimeframe tf:CandleTimeframe.values())if(tf.nativeSupported)
-     refs.put(tf,nativeStore.loadNative(tf,10000,now));
+   try(ActivityScenario<MainActivity> activity=ActivityScenario.launch(MainActivity.class);
+       CandleStore nativeStore=new CandleStore(ctx)){
+    long deadline=android.os.SystemClock.elapsedRealtime()+180000;
+    do {
+     now=System.currentTimeMillis();
+     for(CandleTimeframe tf:CandleTimeframe.values())if(tf.nativeSupported)
+      refs.put(tf,nativeStore.loadNative(tf,10000,now));
+     if(!refs.isEmpty() && refs.values().stream().allMatch(rows->!rows.isEmpty()))break;
+     android.os.SystemClock.sleep(2000);
+    }while(android.os.SystemClock.elapsedRealtime()<deadline);
    }
    String report=LocalHistoryResearchAudit.report(db,refs,now);
    int nativeRows=0;
@@ -45,6 +53,8 @@ public class ActualHistoryImportTest {
    try(FileOutputStream out=new FileOutputStream(new File(dir,"actual-history-report.tsv"))){
     out.write(report.getBytes(java.nio.charset.StandardCharsets.UTF_8));
    }
+   assertTrue("BiQuote native references unavailable",nativeRows>0);
+   assertTrue("Missing native timeframe references",refs.values().stream().allMatch(rows->!rows.isEmpty()));
    assertEquals(new HashSet<>(Arrays.asList(60,300,900,3600,14400,86400)),bases);
    assertTrue(report.contains("TOTAL\tcapped_including_nominal_w1\t3600\t"));
    assertTrue(report.contains("TOTAL\tcapped_excluding_unverified_w1\t3300\t"));

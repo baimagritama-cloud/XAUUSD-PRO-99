@@ -1521,3 +1521,6 @@ All seven requested runs 49264146488, 49264286560, 49264629485, 49264805583, 492
 
 ### Actual archive comparison wiring
 ActualHistoryImportTest now reads real native CandleStore rows for every supported native timeframe instead of passing an empty map. Reports native reference row count and explicit unavailable status. Does not fetch missing quotes, approve cross-feed equivalence, or promote candidate data. Actual archive transfer and CI execution remain pending.
+
+### Actual import live-reference acquisition
+ActualHistoryImportTest launches MainActivity after archive import, polls persisted native BiQuote history for up to 180 seconds, records the audit and rejects empty native reference sets. This uses existing app startup acquisition; no external candidate promotion or fabricated references. Actual ADB transfer still requires authorized archive transport; no production acceptance claimed.
