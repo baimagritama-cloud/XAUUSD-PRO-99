@@ -26,6 +26,8 @@ public final class LocalHistoryStaging {
                             bar.price(i+1)<Math.max(bar.price(i),bar.price(i+3)))
                             throw new IllegalArgumentException("Invalid candidate OHLC");
                     }
+                    for(int i=0;i<4;i++) if(bar.price(i)>bar.price(i+4))
+                        throw new IllegalArgumentException("Crossed candidate BID/ASK");
                     insert.bindLong(3,bar.timestamp);
                     for(int i=0;i<8;i++) insert.bindDouble(4+i,bar.price(i));
                     insert.executeInsert();

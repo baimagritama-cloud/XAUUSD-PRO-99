@@ -282,3 +282,6 @@ Nominal diagnostics now include absent whole weeks between first and last observ
 
 ### Owner priority revision — 2026-12-14
 Owner requests that outstanding actual historical candle capacity be resolved first, superseding the earlier deferral as a work priority. Keep CAPACITY_NOT_MET until actual evidence establishes 300 closed candles per each of 12 timeframes. Prioritize existing downloaded candidate archives, authorized local import, provider permission and cross-feed compatibility, native BiQuote gap bridging and verified W1 calendar. Do not promote unapproved prices, fabricate candles, repeat already passed scope, or advance stages 15/16. Independent safe work may continue when external permission blocks progress; explicitly report blockers. This is a priority revision, not acceptance or permission to redistribute data.
+
+### Candidate price integrity gate — 2026-12-14
+Reject crossed BID/ASK corresponding OHLC fields in both streaming parser and direct staging writes. This is candidate integrity only, not proof of equivalence to BiQuote MID. CI pending. Production import and actual native gap bridge remain open.

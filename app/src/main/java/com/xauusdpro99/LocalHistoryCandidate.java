@@ -56,6 +56,7 @@ public final class LocalHistoryCandidate {
                 if(ts<=0 || ts<=previous || ts%seconds!=0 || ts>closedBefore-seconds) throw new IOException("Invalid or unclosed timestamp");
                 for(double v:p) if(!Double.isFinite(v)||v<=0) throw new IOException("Missing OHLC");
                 for(int i=0;i<8;i+=4) if(p[i+2]>Math.min(p[i],p[i+3]) || p[i+1]<Math.max(p[i],p[i+3])) throw new IOException("Invalid OHLC geometry");
+                for(int i=0;i<4;i++) if(p[i]>p[i+4]) throw new IOException("Crossed candidate BID/ASK");
                 sink.accept(new Bar(ts,p)); count++; previous=ts;
             }
             reader.endArray();
