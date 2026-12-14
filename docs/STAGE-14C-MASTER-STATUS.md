@@ -1,5 +1,8 @@
 # STAGE 14C — MASTER STATUS / HANDOFF
 
+## 2026-12-14 — latest verified CI and candidate-history gaps
+Lock workflow-level SUCCESS for builds 49209420571 and 49209679311, UI 49209420575 and 49209679354; jobs 151385355861, 151386199296, 151385355936, 151386199413. Both builds index 138 tests: 137 pass, 1 skipped LiveCalendarVerificationTest, zero failure/error. Latest UI log 42 one-test passes; candidate-history instrumentation classes absent from explicit runner allowlist, so no candidate fixture acceptance inferred. Latest UI artifact 16718760803 physically opened: 309 entries, CRC clean; actual-history-audit.tsv reports 2116/3600 deficit 1484 CAPACITY_NOT_MET, H8/H12/W1 STALE. Other artifact metadata checked, not all ZIPs/pixels. No final acceptance. Commit 7e6c9e1fdd512f2b2728adde83662c2714f0078a registers 17 named fixture tests; build 49218341054 / UI 49218341100 pending. Follow-up candidate change adds bounded same-source partial-bucket readback across file boundaries and tests repeat/overlap rejection, corrupt gzip isolation and source isolation; CI pending. Strict overlap rejection retained; no external production promotion or W1 calendar claim.
+
 ## Owner acceleration rule — 2026-12-14
 Target at least ten distinct substantive work items per session where safe independent work exists. Inspect existing implementations and locked evidence first; do not count repeated passed tests, artificial commit splitting or planning as completed work. Batch independent changes, preserve necessary CI and dependency ordering, record actual commits and evidence. If fewer than ten safe items are available or access/evidence blocks execution, report the exact shortfall rather than claiming completion. Do not advance stages without owner approval.
 

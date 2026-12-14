@@ -63,4 +63,43 @@ public class LocalHistoryImportTest {
             assertEquals(Integer.valueOf(0),LocalHistoryCoverage.counts(db,"test").get(180));
         }
     }
+
+    @Test public void splitFilesCompletePreviouslyPartialBuckets() throws IOException {
+        try(SQLiteDatabase db=SQLiteDatabase.create(null)) {
+            LocalHistoryImport.importFile(db,gzip("["+bar(360)+"]"),"test",60,540);
+            assertEquals(Integer.valueOf(0),LocalHistoryCoverage.counts(db,"test").get(120));
+            LocalHistoryImport.importFile(db,gzip("["+bar(420)+","+bar(480)+"]"),"test",60,540);
+            assertEquals(Integer.valueOf(1),LocalHistoryCoverage.counts(db,"test").get(120));
+            assertEquals(Integer.valueOf(1),LocalHistoryCoverage.counts(db,"test").get(180));
+            assertEquals(360L,LocalHistoryReadback.read(db,"test",180,300).get(0).timestamp);
+        }
+    }
+    @Test public void repeatedAndOverlappingFilesRejectAtomically() throws IOException {
+        try(SQLiteDatabase db=SQLiteDatabase.create(null)) {
+            LocalHistoryImport.importFile(db,gzip("["+bar(360)+","+bar(420)+"]"),"test",60,600);
+            for(String json:new String[]{"["+bar(360)+","+bar(420)+"]","["+bar(420)+","+bar(480)+"]"}) {
+                try {LocalHistoryImport.importFile(db,gzip(json),"test",60,600); fail("Expected overlap rejection");}
+                catch(android.database.sqlite.SQLiteConstraintException expected) {}
+                assertEquals(Integer.valueOf(2),LocalHistoryCoverage.counts(db,"test").get(60));
+                assertEquals(Integer.valueOf(1),LocalHistoryCoverage.counts(db,"test").get(120));
+                assertEquals(Integer.valueOf(0),LocalHistoryCoverage.counts(db,"test").get(180));
+            }
+        }
+    }
+    @Test public void corruptedGzipPreservesStaging() throws IOException {
+        try(SQLiteDatabase db=SQLiteDatabase.create(null)) {
+            LocalHistoryImport.importFile(db,gzip("["+bar(360)+"]"),"test",60,600);
+            try {LocalHistoryImport.importFile(db,new ByteArrayInputStream(new byte[]{1,2,3}),"test",60,600);fail("Expected corrupt gzip rejection");}
+            catch(IOException expected) {}
+            assertEquals(Integer.valueOf(1),LocalHistoryCoverage.counts(db,"test").get(60));
+        }
+    }
+    @Test public void differentSourcesNeverCompleteEachOthersBuckets() throws IOException {
+        try(SQLiteDatabase db=SQLiteDatabase.create(null)) {
+            LocalHistoryImport.importFile(db,gzip("["+bar(360)+"]"),"a",60,600);
+            LocalHistoryImport.importFile(db,gzip("["+bar(420)+","+bar(480)+"]"),"b",60,600);
+            assertEquals(Integer.valueOf(0),LocalHistoryCoverage.counts(db,"a").get(180));
+            assertEquals(Integer.valueOf(0),LocalHistoryCoverage.counts(db,"b").get(180));
+        }
+    }
 }
