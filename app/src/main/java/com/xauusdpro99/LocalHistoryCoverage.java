@@ -10,6 +10,9 @@ public final class LocalHistoryCoverage {
     public static Map<Integer,Integer> counts(SQLiteDatabase db,String source) {
         Map<Integer,Integer> result=new LinkedHashMap<>();
         for(int tf:TIMEFRAMES) result.put(tf,0);
+        try(Cursor schema=db.rawQuery("SELECT 1 FROM sqlite_master WHERE type=\'table\' AND name=\'local_history_candidate\'",null)) {
+            if(!schema.moveToFirst()) return Collections.unmodifiableMap(result);
+        }
         try(Cursor c=db.rawQuery("SELECT seconds, COUNT(*) FROM local_history_candidate WHERE source=? GROUP BY seconds",new String[]{source})) {
             while(c.moveToNext()) if(result.containsKey(c.getInt(0))) result.put(c.getInt(0),c.getInt(1));
         }
