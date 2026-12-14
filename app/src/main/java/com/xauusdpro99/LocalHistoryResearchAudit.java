@@ -156,6 +156,27 @@ public final class LocalHistoryResearchAudit {
             }
         }
         String gapStatus="NOMINAL_SLOTS_UNCLASSIFIED";
+        long candidateCount=0,internalMissing=0,internalGaps=0,largestGap=0;
+        Long previous=null,largestGapAfter=null;
+        if(table){
+            try(Cursor c=db.rawQuery("SELECT ts FROM local_history_candidate WHERE source=? AND seconds=? AND ts<=? ORDER BY ts",
+                new String[]{SOURCE,Long.toString(seconds),Long.toString(now/1000L-seconds)})){
+                while(c.moveToNext()){
+                    long ts=c.getLong(0);candidateCount++;
+                    if(previous!=null){
+                        long missing=Math.max(0L,Math.floorDiv(ts-previous,seconds)-1L);
+                        if(missing>0){internalGaps++;internalMissing+=missing;
+                            if(missing>largestGap){largestGap=missing;largestGapAfter=previous;}}
+                    }
+                    previous=ts;
+                }
+            }
+        }
+        metric(out,scope,"candidate_closed_rows",candidateCount,gapStatus);
+        metric(out,scope,"candidate_internal_gap_intervals",candidateCount<2?"NOT_AVAILABLE":internalGaps,gapStatus);
+        metric(out,scope,"candidate_internal_missing_slots",candidateCount<2?"NOT_AVAILABLE":internalMissing,gapStatus);
+        metric(out,scope,"candidate_largest_internal_gap_slots",candidateCount<2?"NOT_AVAILABLE":largestGap,gapStatus);
+        metric(out,scope,"candidate_largest_gap_after_utc_seconds",largestGapAfter==null?"NOT_AVAILABLE":largestGapAfter,gapStatus);
         metric(out,scope,"candidate_last_closed_open_utc_seconds",lastCandidate==null?"NOT_AVAILABLE":lastCandidate,gapStatus);
         metric(out,scope,"native_first_eligible_open_utc_seconds",eligible==0?"NOT_AVAILABLE":firstNative,gapStatus);
         metric(out,scope,"nominal_bridge_missing_slots",lastCandidate==null||eligible==0?"NOT_AVAILABLE":

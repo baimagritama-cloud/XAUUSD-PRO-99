@@ -261,3 +261,6 @@ Build 47991308359 and UI 47991308348 SUCCESS, stage13 UI handoff executed, 2116/
 
 ## 2026-12-10 WIB — Priority 05 current numeric evidence after capacity deferral
 Independently inspected latest job 148901684065 indicator TSV at 05:01:59 UTC. 11 source-LIVE TFs each 27 checks, total 297 including null warmup checks. M1/M5/D1 24 numeric values each; M2/M3/M15/M30/H1/H4 23 each; H8/H12 22 each. W1 79 STALE, zero numeric checks, all numeric fields null and empty swing lists. EMA200 absent where <200 bars, EMA100 absent H8/H12. Available-history numeric scope PASS, W1 numeric and external platform parity not verified; historical depth deferred by user, no readiness relaxation. Supply/demand and structure are separate coverage, not certified by this TSV. No production changes or redundant rerun. Next independent gap: external parity or scoring positive publication/outcomes.
+
+### Candidate internal continuity diagnostic (2026-12-14)
+Added ordered closed-row scan for internal nominal gap counts, missing slots, largest gap and timestamp, separate from bridge gap. No calendar classification or production approval inferred. Extended existing affected fixture with contiguous, gapped and absent cases. CI pending; prior cross-feed commit runs 49263258264 and 49263258287 were in progress when checked.

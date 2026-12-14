@@ -61,6 +61,14 @@ public class LocalHistoryResearchAuditTest {
             Candle ref=new Candle("XAUUSD",CandleTimeframe.M1,(START+300)*1000L,100,102,99,101,0,0,false,"BiQuote OHLC SQLite",NOW);
             String report=LocalHistoryResearchAudit.report(db,Collections.singletonMap(CandleTimeframe.M1,Collections.singletonList(ref)),NOW);
             assertTrue(report.contains("M1_CROSS_FEED\tnominal_bridge_missing_slots\t3\tNOMINAL_SLOTS_UNCLASSIFIED"));
+            assertTrue(report.contains("M1_CROSS_FEED\tcandidate_internal_missing_slots\t0\t"));
+            LocalHistoryStaging.store(db,"EVTradeLabs-local",60,Collections.singletonList(bar(START+240,100)));
+            String withGap=LocalHistoryResearchAudit.report(db,Collections.singletonMap(CandleTimeframe.M1,Collections.singletonList(ref)),NOW);
+            assertTrue(withGap.contains("M1_CROSS_FEED\tcandidate_internal_gap_intervals\t1\t"));
+            assertTrue(withGap.contains("M1_CROSS_FEED\tcandidate_internal_missing_slots\t2\t"));
+            assertTrue(withGap.contains("M1_CROSS_FEED\tcandidate_largest_gap_after_utc_seconds\t"+(START+60)+"\t"));
+            assertTrue(withGap.contains("M1_CROSS_FEED\tnominal_bridge_missing_slots\t0\t"));
+            assertTrue(withGap.contains("D1_CROSS_FEED\tcandidate_internal_missing_slots\tNOT_AVAILABLE\t"));
             assertTrue(report.contains("D1_CROSS_FEED\tnominal_bridge_missing_slots\tNOT_AVAILABLE\t"));
             assertTrue(report.contains("M1_CROSS_FEED\tequivalence\tNOT_ESTABLISHED\t"));
         }
