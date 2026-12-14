@@ -6,6 +6,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import java.io.*;
+import com.xauusdpro99.data.candle.Candle;
+import com.xauusdpro99.data.candle.CandleTimeframe;
+import com.xauusdpro99.data.candle.CandleStore;
 import java.util.*;
 import static org.junit.Assert.*;
 
@@ -30,7 +33,15 @@ public class ActualHistoryImportTest {
      bases.add(seconds);
     }
    }
-   String report=LocalHistoryResearchAudit.report(db,Collections.emptyMap(),now);
+   Map<CandleTimeframe,List<Candle>> refs=new EnumMap<>(CandleTimeframe.class);
+   try(CandleStore nativeStore=new CandleStore(ctx)){
+    for(CandleTimeframe tf:CandleTimeframe.values())if(tf.nativeSupported)
+     refs.put(tf,nativeStore.loadNative(tf,10000,now));
+   }
+   String report=LocalHistoryResearchAudit.report(db,refs,now);
+   int nativeRows=0;
+   for(List<Candle> rows:refs.values())nativeRows+=rows.size();
+   report+="ACTUAL_IMPORT\tnative_reference_rows\t"+nativeRows+"\t"+(nativeRows>0?"AVAILABLE_FOR_AUDIT":"NOT_AVAILABLE")+"\n";
    try(FileOutputStream out=new FileOutputStream(new File(dir,"actual-history-report.tsv"))){
     out.write(report.getBytes(java.nio.charset.StandardCharsets.UTF_8));
    }

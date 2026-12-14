@@ -1518,3 +1518,6 @@ Run 49266049673 main stack points to SixPageUiTest.landscapeAlertSettingsAudit l
 
 ### Seven-run root cause consolidation
 All seven requested runs 49264146488, 49264286560, 49264629485, 49264805583, 49266049673, 49267888333, 49268173282 have identical W1 staging failure in actual candidate logs; six main jobs succeeded, one EMA toggle failed. Successor candidate jobs 151587995637 and 151611925011 advanced to LocalHistoryQualityAuditTest line 24, where intentionally crossed legacy fixture conflicts with strict new import validation. Separate legacy corruption injection in test-only SQL from production staging; explicitly assert rejection of crossed, misaligned and invalid geometry rows before testing legacy audit detection. Preserve all audit assertions and strict production guards. CI pending.
+
+### Actual archive comparison wiring
+ActualHistoryImportTest now reads real native CandleStore rows for every supported native timeframe instead of passing an empty map. Reports native reference row count and explicit unavailable status. Does not fetch missing quotes, approve cross-feed equivalence, or promote candidate data. Actual archive transfer and CI execution remain pending.
