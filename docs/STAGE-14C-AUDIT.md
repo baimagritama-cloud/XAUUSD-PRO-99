@@ -1483,3 +1483,12 @@ Run 49148621213 SUCCESS; log STOP_ISOLATION shows entry-timeframe-only cap fits 
 
 ### Local history readback and capacity — 2026-12-14
 Commit 21c83f1cfc9411b3aea25ddd9a65eb8b03b64be1 adds isolated instrumentation fixtures for all 12 timeframes, 301 rows each, bounded 300-row readback, chronological order, eight OHLC fields and source isolation. CI pending. Synthetic fixtures are test-only and do not establish actual production capacity. Actual history remains deferred, not passed. Latest prior HEAD 186134310c96a44cdb9864d2f53e64225dea70ef build 49192940916 and UI 49192940898 succeeded; artifact metadata 16712065261 and 16709361776 verified, ZIP contents not inspected in this cycle. UI import wiring, real indicator/risk evidence, visual review and process recovery remain open.
+
+
+### Owner-approved evidence baseline lock — 2026-12-14
+Freeze verified evidence, not the development branch. Do not reopen passed scope or repeat manual tests unless a relevant change, regression, or invalid evidence requires it. Keep automated CI regression checks enabled. A successful build is not proof of instrumentation or feature acceptance.
+- Baseline 186134310c96a44cdb9864d2f53e64225dea70ef: Build 49192940916 and Emulator UI 49192940898 SUCCESS (workflow-level lock); artifact metadata previously verified, ZIP not inspected.
+- Build-only locks: 462d5a3de1437d2ef46fc7f931eadab473aa52df / 49201969215 SUCCESS; 15008f9bca4885112f9d2796862375f84f3d4bee / 49202071102 SUCCESS. Corresponding emulator runs 49201969250 and 49202071107 still in progress at inspection.
+- 76bc16a2818e8611db9c9280ea04b62895d0073c: Build 49202645739 and UI 49202645782 in progress; not locked as passed.
+- Preserve previously documented passed scopes and their evidence. No promotion of synthetic staging fixtures to production history acceptance. Actual capacity, source authorization, indicator/risk acceptance, visual review, physical audio and process recovery remain open where evidence is incomplete.
+- Any future change to locked scope must document reason, affected scope and new regression evidence. Preserve SignalR, Background Monitoring, all 12 timeframes, indicators and hard gates. This is an audit baseline, not repository access control or branch protection.
