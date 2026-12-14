@@ -270,3 +270,6 @@ Direct staging writes now reject null batches, invalid timestamps, nonpositive/n
 
 ### Candidate indicator/depth reporting (2026-12-14)
 Per-TF research report now exposes deficit to 300, capacity percentage, first/last closed timestamps, numeric indicator coverage and explicit production ineligibility. Full-depth fixture asserts these fields for all 12 TF. Numeric coverage is not numerical parity or trading readiness. CI pending; no production changes.
+
+### Closed-before-limit readback (2026-12-14)
+Candidate audit now applies closed cutoff in SQL before LIMIT for daily and per-TF reads, preventing open/future rows from displacing closed warmup bars or daily pivot selection. Existing general readback behavior retained. Fixture covers exact close boundary, open exclusion, chronological ordering and no closed rows. CI pending; no production promotion.

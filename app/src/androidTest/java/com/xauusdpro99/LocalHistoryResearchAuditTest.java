@@ -83,6 +83,12 @@ public class LocalHistoryResearchAuditTest {
                 fail("Invalid geometry accepted");
             } catch(IllegalArgumentException expected) {}
             assertEquals(3,LocalHistoryReadback.read(db,"EVTradeLabs-local",60,300).size());
+            LocalHistoryStaging.store(db,"EVTradeLabs-local",60,Collections.singletonList(bar(START+300,100)));
+            List<LocalHistoryCandidate.Bar> closed=LocalHistoryReadback.readClosed(db,"EVTradeLabs-local",60,2,START+300);
+            assertEquals(2,closed.size());
+            assertEquals(START+60,closed.get(0).timestamp);
+            assertEquals(START+240,closed.get(1).timestamp);
+            assertTrue(LocalHistoryReadback.readClosed(db,"EVTradeLabs-local",60,2,START).isEmpty());
             assertTrue(report.contains("D1_CROSS_FEED\tnominal_bridge_missing_slots\tNOT_AVAILABLE\t"));
             assertTrue(report.contains("M1_CROSS_FEED\tequivalence\tNOT_ESTABLISHED\t"));
         }

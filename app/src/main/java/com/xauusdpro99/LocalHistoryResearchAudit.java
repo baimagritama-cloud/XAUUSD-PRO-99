@@ -48,12 +48,12 @@ public final class LocalHistoryResearchAudit {
         metric(out,"SOURCE","production_promotion","BLOCKED","NO_APPROVED_EQUIVALENCE");
         db.beginTransactionNonExclusive();
         try{
-            List<LocalHistoryCandidate.Bar> daily=LocalHistoryReadback.read(db,SOURCE,86400,10000);
+            List<LocalHistoryCandidate.Bar> daily=LocalHistoryReadback.readClosed(db,SOURCE,86400,10000,now/1000L);
             List<LocalHistoryCandidate.Bar> weekly=nominalWeeks(daily,now/1000L);
             int capped=0,nominalCapped=0;
             for(CandleTimeframe tf:CandleTimeframe.values()){
                 List<LocalHistoryCandidate.Bar> bars=tf==CandleTimeframe.W1?weekly:
-                    LocalHistoryReadback.read(db,SOURCE,(int)(tf.durationMs/1000),300);
+                    LocalHistoryReadback.readClosed(db,SOURCE,(int)(tf.durationMs/1000),300,now/1000L);
                 CandleEngine.Snapshot snap=snapshot(tf,bars,now);
                 IndicatorEngine.Result historical=new IndicatorEngine().calculateForChart(snap,null,now);
                 IndicatorEngine.Result trading=new IndicatorEngine().calculate(snap,null,now);
