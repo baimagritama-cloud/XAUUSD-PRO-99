@@ -1524,3 +1524,7 @@ ActualHistoryImportTest now reads real native CandleStore rows for every support
 
 ### Actual import live-reference acquisition
 ActualHistoryImportTest launches MainActivity after archive import, polls persisted native BiQuote history for up to 180 seconds, records the audit and rejects empty native reference sets. This uses existing app startup acquisition; no external candidate promotion or fabricated references. Actual ADB transfer still requires authorized archive transport; no production acceptance claimed.
+
+
+### Native BiQuote coverage implementation — 2026-12-14
+Commit 692715ffc77db3dfc1d199af0173d0b548702111 adds read-only CandleStore.nativeCoverage(tf, now) for native BiQuote timeframes. It derives valid closed row count, capped 300-row contribution, deficit, oldest and newest timestamps using existing validation and source-isolated native storage. This is prerequisite diagnostics for safe incremental backfill, **not** a network refill scheduler, external archive import promotion, 3600-candle acceptance or evidence of market-source parity. Native timeframe-only scope; derived M2/M3/H8/H12/W1 still require aggregation/calendar validation. Await CI and actual device/market data. Preserve SignalR, monitoring, score gates and all existing tests. No permission granted for external history production use.
