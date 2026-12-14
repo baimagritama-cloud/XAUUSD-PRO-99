@@ -205,7 +205,10 @@ case "${UI_TEST_SCOPE:-main}" in
     run_orchestrated local-history-stagedWeeklyHasExactBidAskAndUnverifiedProvenance stagedWeeklyHasExactBidAskAndUnverifiedProvenance com.xauusdpro99.LocalHistoryWeeklyProvenanceTest
     run_orchestrated local-history-incompleteOpenAndDifferentSourceWeeksDoNotStage incompleteOpenAndDifferentSourceWeeksDoNotStage com.xauusdpro99.LocalHistoryWeeklyProvenanceTest
     run_orchestrated local-history-provenanceConflictRollsBackNewWeeklyCandle provenanceConflictRollsBackNewWeeklyCandle com.xauusdpro99.LocalHistoryWeeklyProvenanceTest
-    echo "LOCAL_HISTORY_FIXTURE_SUITE_PASSED 31 named methods; actual imported history acceptance separate"
+    run_orchestrated local-history-gapsStayUnclassifiedAndCrossedRowsAreReported gapsStayUnclassifiedAndCrossedRowsAreReported com.xauusdpro99.LocalHistoryQualityAuditTest
+    run_orchestrated local-history-comparesAllEightFieldsAndSeparatesPartialOrMissingTargets comparesAllEightFieldsAndSeparatesPartialOrMissingTargets com.xauusdpro99.LocalHistoryQualityAuditTest
+    run_orchestrated local-history-emptyOrOtherSourceNeverClaimsPriceParity emptyOrOtherSourceNeverClaimsPriceParity com.xauusdpro99.LocalHistoryQualityAuditTest
+    echo "LOCAL_HISTORY_FIXTURE_SUITE_PASSED 34 named methods; actual imported history acceptance separate"
 
     # New candidate UI actions; screenshots in debug subdirectory, not the standard 18.
     wait_for_stable_framework stage-local-history-picker
