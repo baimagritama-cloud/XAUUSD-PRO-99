@@ -1512,3 +1512,6 @@ Owner requests that outstanding actual historical candle capacity be resolved fi
 
 ### Run 49266049673 regression
 Actual job logs: candidate failure LocalHistoryWeeklyProvenanceTest line 26 via LocalHistoryWeeklyStaging line 45 and LocalHistoryStaging line 19. Weekly declared session starts are UTC day aligned, not Unix epoch week aligned. Preserve fixed timeframe alignment and validate W1 day alignment; weekly schedule validation remains in aggregator. Main job separately failed EMA_BULLISH_CROSSOVER toggle (true remained true); root cause not yet established. Artifacts 16740913205 and 16739483916 metadata checked, ZIP not opened. Unit index 144 tests, 1 skipped, zero failures/errors. Fix pending CI.
+
+### Alert toggle remediation
+Run 49266049673 main stack points to SixPageUiTest.landscapeAlertSettingsAudit line 356; coordinate injection succeeded but checked state never changed within 10 seconds. Native multi-choice row replaced with explicit full-width CheckBox controls in scrollable dialog, direct checked listener and diagnostic marker. Save/cancel semantics unchanged; existing UI assertion retained. Exact cause of native touch loss remains unproven without ZIP hierarchy inspection; remediation pending CI.
