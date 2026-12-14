@@ -1,5 +1,9 @@
 # STAGE 14C — MASTER STATUS / HANDOFF
 
+## 2026-12-14 — cross-feed diagnostic refinement
+- Verified run 49247140273 on 6d62424053aa07b1817d822e0496cfb363021388: main job 151507782169 42 OK markers, candidate job 151507782544 43 OK markers, bridge gap test passed, capacity 2119/3600 deficit 1481 CAPACITY_NOT_MET. Build 49247140255 SUCCESS. Artifact metadata 16735916654 and 16732527798 verified; ZIP contents not inspected.
+- Add overlap percentage, outside-envelope percentage, per-OHLC maximum/mean outside-envelope distance and worst opening timestamp to device-local research report. Missing observations remain NOT_AVAILABLE; zero distance does not establish equivalence. Extend affected existing fixture assertions; no redundant new invocation. CI pending. No production promotion, raw upload, or source change. Rights and actual device import remain open.
+
 ## 2026-12-14 — candidate/native bridge boundary diagnostic
 - Add device-local report of last closed candidate opening, first eligible native opening and nominal missing slots per native timeframe; missing evidence is NOT_AVAILABLE, not zero. No market-session classification or production promotion. New targeted instrumentation registered; CI pending. Rights, actual device import and production parity remain open. Prior UI 49233999841 both jobs SUCCESS, actual logs 42 candidate and 42 main OK markers, main capacity 2117/3600 CAPACITY_NOT_MET. Artifact metadata 16729576145 and 16727076572 verified; ZIP not reopened in this session.
 

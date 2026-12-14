@@ -100,6 +100,9 @@ public final class LocalHistoryResearchAudit {
     }
     private static void compare(SQLiteDatabase db,CandleTimeframe tf,List<Candle> refs,long now,StringBuilder out){
         long eligible=0,paired=0,outside=0,firstNative=Long.MAX_VALUE;double maxOutside=0;
+        double[] fieldMax=new double[4],fieldSum=new double[4];
+        long[] fieldWorst=new long[4];
+        long worstTimestamp=0;
         String scope=tf.name()+"_CROSS_FEED";
         List<Candle> list=refs==null?Collections.emptyList():refs;
         boolean table;
@@ -123,7 +126,9 @@ public final class LocalHistoryResearchAudit {
                     // A same-tick mid lies within corresponding bid/ask extrema.
                     // Distinct feeds and independent extrema mean no proof of equivalence.
                     double distance=Math.max(0,Math.max(c.getDouble(i)-mid[i],mid[i]-c.getDouble(i+4)));
-                    if(distance>0){mismatch=true;maxOutside=Math.max(maxOutside,distance);}
+                    fieldSum[i]+=distance;
+                    if(distance>fieldMax[i]){fieldMax[i]=distance;fieldWorst[i]=ref.openTimeMs/1000L;}
+                    if(distance>0){mismatch=true;if(distance>maxOutside){maxOutside=distance;worstTimestamp=ref.openTimeMs/1000L;}}
                 }
                 if(mismatch)outside++;
             }
@@ -132,6 +137,15 @@ public final class LocalHistoryResearchAudit {
         metric(out,scope,"native_eligible",eligible,status);metric(out,scope,"exact_utc_overlap",paired,status);
         metric(out,scope,"outside_bid_ask_envelope_bars",outside,status);
         metric(out,scope,"max_outside_envelope_delta",paired==0?"NOT_AVAILABLE":maxOutside,status);
+        metric(out,scope,"native_overlap_percent",eligible==0?"NOT_AVAILABLE":100.0*paired/eligible,status);
+        metric(out,scope,"outside_envelope_percent",paired==0?"NOT_AVAILABLE":100.0*outside/paired,status);
+        metric(out,scope,"worst_outside_open_utc_seconds",worstTimestamp==0?"NOT_AVAILABLE":worstTimestamp,status);
+        String[] fields={"open","high","low","close"};
+        for(int i=0;i<fields.length;i++){
+            metric(out,scope,fields[i]+"_max_outside_delta",paired==0?"NOT_AVAILABLE":fieldMax[i],status);
+            metric(out,scope,fields[i]+"_mean_outside_delta",paired==0?"NOT_AVAILABLE":fieldSum[i]/paired,status);
+            metric(out,scope,fields[i]+"_worst_open_utc_seconds",fieldWorst[i]==0?"NOT_AVAILABLE":fieldWorst[i],status);
+        }
         metric(out,scope,"equivalence","NOT_ESTABLISHED",status);
         long seconds=tf.durationMs/1000L;
         Long lastCandidate=null;

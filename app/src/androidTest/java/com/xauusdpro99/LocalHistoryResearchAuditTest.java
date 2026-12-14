@@ -46,6 +46,11 @@ public class LocalHistoryResearchAuditTest {
             assertTrue(report.contains("M1_CROSS_FEED\texact_utc_overlap\t2\t"));
             assertTrue(report.contains("M1_CROSS_FEED\toutside_bid_ask_envelope_bars\t1\t"));
             assertTrue(report.contains("M1_CROSS_FEED\tmax_outside_envelope_delta\t9.0\t"));
+            assertTrue(report.contains("M1_CROSS_FEED\toutside_envelope_percent\t50.0\t"));
+            assertTrue(report.contains("M1_CROSS_FEED\topen_max_outside_delta\t9.0\t"));
+            assertTrue(report.contains("M1_CROSS_FEED\topen_mean_outside_delta\t4.5\t"));
+            assertTrue(report.contains("M1_CROSS_FEED\tworst_outside_open_utc_seconds\t"+(START+60)+"\t"));
+            assertTrue(report.contains("D1_CROSS_FEED\tnative_overlap_percent\tNOT_AVAILABLE\t"));
             assertTrue(report.contains("M1_CROSS_FEED\tequivalence\tNOT_ESTABLISHED\t"));
             assertTrue(report.contains("D1_CROSS_FEED\tmax_outside_envelope_delta\tNOT_AVAILABLE\t"));
         }
