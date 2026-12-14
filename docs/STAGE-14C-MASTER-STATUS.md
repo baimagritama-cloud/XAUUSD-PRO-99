@@ -264,3 +264,6 @@ Independently inspected latest job 148901684065 indicator TSV at 05:01:59 UTC. 1
 
 ### Candidate internal continuity diagnostic (2026-12-14)
 Added ordered closed-row scan for internal nominal gap counts, missing slots, largest gap and timestamp, separate from bridge gap. No calendar classification or production approval inferred. Extended existing affected fixture with contiguous, gapped and absent cases. CI pending; prior cross-feed commit runs 49263258264 and 49263258287 were in progress when checked.
+
+### Isolated staging write validation (2026-12-14)
+Direct staging writes now reject null batches, invalid timestamps, nonpositive/nonfinite prices and invalid OHLC geometry before insertion. Existing transaction rollback is retained; affected fixture verifies valid prefix rollback on malformed timestamp and geometry. No production writes or provider approval. CI pending.

@@ -69,6 +69,16 @@ public class LocalHistoryResearchAuditTest {
             assertTrue(withGap.contains("M1_CROSS_FEED\tcandidate_largest_gap_after_utc_seconds\t"+(START+60)+"\t"));
             assertTrue(withGap.contains("M1_CROSS_FEED\tnominal_bridge_missing_slots\t0\t"));
             assertTrue(withGap.contains("D1_CROSS_FEED\tcandidate_internal_missing_slots\tNOT_AVAILABLE\t"));
+            try {
+                LocalHistoryStaging.store(db,"EVTradeLabs-local",60,Arrays.asList(bar(START+360,100),bar(START+421,100)));
+                fail("Invalid timestamp accepted");
+            } catch(IllegalArgumentException expected) {}
+            try {
+                LocalHistoryStaging.store(db,"EVTradeLabs-local",60,Arrays.asList(bar(START+360,100),
+                    new LocalHistoryCandidate.Bar(START+420,new double[]{100,99,98,101,101,103,99,102})));
+                fail("Invalid geometry accepted");
+            } catch(IllegalArgumentException expected) {}
+            assertEquals(3,LocalHistoryReadback.read(db,"EVTradeLabs-local",60,300).size());
             assertTrue(report.contains("D1_CROSS_FEED\tnominal_bridge_missing_slots\tNOT_AVAILABLE\t"));
             assertTrue(report.contains("M1_CROSS_FEED\tequivalence\tNOT_ESTABLISHED\t"));
         }

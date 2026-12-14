@@ -7,7 +7,7 @@ import java.util.List;
 public final class LocalHistoryStaging {
     private LocalHistoryStaging() {}
     public static void store(SQLiteDatabase db,String source,int seconds,List<LocalHistoryCandidate.Bar> bars) {
-        if(source==null || source.trim().isEmpty() || seconds<=0 || bars.isEmpty()) throw new IllegalArgumentException();
+        if(source==null || source.trim().isEmpty() || seconds<=0 || bars==null || bars.isEmpty()) throw new IllegalArgumentException();
         db.beginTransaction();
         try {
             db.execSQL("CREATE TABLE IF NOT EXISTS local_history_candidate (source TEXT NOT NULL, seconds INTEGER NOT NULL, ts INTEGER NOT NULL, o REAL NOT NULL,h REAL NOT NULL,l REAL NOT NULL,c REAL NOT NULL,ao REAL NOT NULL,ah REAL NOT NULL,al REAL NOT NULL,ac REAL NOT NULL, PRIMARY KEY(source,seconds,ts))");
@@ -16,6 +16,16 @@ public final class LocalHistoryStaging {
                 insert.bindString(1,source);
                 insert.bindLong(2,seconds);
                 for(LocalHistoryCandidate.Bar bar:bars) {
+                    if(bar==null || bar.timestamp<=0 || bar.timestamp%seconds!=0) throw new IllegalArgumentException("Invalid candidate timestamp");
+                    for(int i=0;i<8;i++){
+                        double v=bar.price(i);
+                        if(!Double.isFinite(v)||v<=0) throw new IllegalArgumentException("Invalid candidate price");
+                    }
+                    for(int i=0;i<8;i+=4){
+                        if(bar.price(i+2)>Math.min(bar.price(i),bar.price(i+3)) ||
+                            bar.price(i+1)<Math.max(bar.price(i),bar.price(i+3)))
+                            throw new IllegalArgumentException("Invalid candidate OHLC");
+                    }
                     insert.bindLong(3,bar.timestamp);
                     for(int i=0;i<8;i++) insert.bindDouble(4+i,bar.price(i));
                     insert.executeInsert();
