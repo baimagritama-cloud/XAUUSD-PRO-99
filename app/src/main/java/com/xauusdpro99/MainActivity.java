@@ -325,6 +325,11 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         Button refreshCalendar=new Button(this);refreshCalendar.setText("REFRESH ECONOMIC CALENDAR");refreshCalendar.setOnClickListener(v->fetchEconomicCalendar(true));newsPage.addView(refreshCalendar,matchWrap());
         newsPage.addView(economicNewsSummary,matchWrap());addScrollPage(newsPage);
         LinearLayout notificationPage=scrollPage();addNotificationControls(notificationPage);addMonitoringControls(notificationPage);
+        Button historyImport=new Button(this);
+        historyImport.setText("IMPOR HISTORI LOKAL (KANDIDAT)");
+        historyImport.setContentDescription("LOCAL_HISTORY_IMPORT");
+        historyImport.setOnClickListener(v->startActivityForResult(LocalHistoryDocument.picker(),9912));
+        notificationPage.addView(historyImport,matchWrap());
         notificationPage.addView(text("RIWAYAT ALERT PASAR",15,0xFFFFFFFF),matchWrap());notificationPage.addView(alertSummary,matchWrap());
         notificationPage.addView(text("LOG KONEKSI",15,0xFFFFFFFF),matchWrap());notificationPage.addView(log,matchWrap());addScrollPage(notificationPage);
         showPage(0);
@@ -1121,5 +1126,27 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if (notificationCenter != null) notificationCenter.close();
         if (signalDecisionStore != null) signalDecisionStore.close();
         super.onDestroy();
+    }
+
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode!=9912 || resultCode!=RESULT_OK || data==null || data.getData()==null)return;
+        final android.net.Uri uri=data.getData();
+        final String[] labels={"M1","M5","M15","H1","H4","D1"};
+        final int[] seconds={60,300,900,3600,14400,86400};
+        new AlertDialog.Builder(this).setTitle("Pilih timeframe file histori kandidat")
+            .setItems(labels,(dialog,index)->{
+                final android.content.Context context=getApplicationContext();
+                Toast.makeText(this,"Impor kandidat dimulai; data LIVE tidak berubah",Toast.LENGTH_SHORT).show();
+                new Thread(()->{
+                    String message;
+                    try(android.database.sqlite.SQLiteDatabase db=context.openOrCreateDatabase("local_history_staging.db",MODE_PRIVATE,null)){
+                        int count=LocalHistoryDocument.importSelected(context.getContentResolver(),uri,db,"EVTradeLabs-local",seconds[index],System.currentTimeMillis()/1000L);
+                        message="Kandidat tersimpan: "+count+" candle "+labels[index];
+                    }catch(Exception e){message="Impor ditolak: "+e.getClass().getSimpleName();}
+                    final String result=message;
+                    new Handler(Looper.getMainLooper()).post(()->Toast.makeText(context,result,Toast.LENGTH_LONG).show());
+                },"local-history-import").start();
+            }).setNegativeButton("Batal",null).show();
     }
 }
