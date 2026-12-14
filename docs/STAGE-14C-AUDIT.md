@@ -1515,3 +1515,6 @@ Actual job logs: candidate failure LocalHistoryWeeklyProvenanceTest line 26 via 
 
 ### Alert toggle remediation
 Run 49266049673 main stack points to SixPageUiTest.landscapeAlertSettingsAudit line 356; coordinate injection succeeded but checked state never changed within 10 seconds. Native multi-choice row replaced with explicit full-width CheckBox controls in scrollable dialog, direct checked listener and diagnostic marker. Save/cancel semantics unchanged; existing UI assertion retained. Exact cause of native touch loss remains unproven without ZIP hierarchy inspection; remediation pending CI.
+
+### Seven-run root cause consolidation
+All seven requested runs 49264146488, 49264286560, 49264629485, 49264805583, 49266049673, 49267888333, 49268173282 have identical W1 staging failure in actual candidate logs; six main jobs succeeded, one EMA toggle failed. Successor candidate jobs 151587995637 and 151611925011 advanced to LocalHistoryQualityAuditTest line 24, where intentionally crossed legacy fixture conflicts with strict new import validation. Separate legacy corruption injection in test-only SQL from production staging; explicitly assert rejection of crossed, misaligned and invalid geometry rows before testing legacy audit detection. Preserve all audit assertions and strict production guards. CI pending.

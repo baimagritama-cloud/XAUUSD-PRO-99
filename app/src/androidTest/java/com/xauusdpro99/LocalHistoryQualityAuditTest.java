@@ -10,6 +10,12 @@ public class LocalHistoryQualityAuditTest{
     private static LocalHistoryCandidate.Bar bar(long ts,double n){
         return new LocalHistoryCandidate.Bar(ts,new double[]{n,n+2,n-1,n+1,n+1,n+3,n,n+2});
     }
+    // Test-only simulation of legacy/corrupted persisted data, never an import path.
+    private static void insertLegacy(SQLiteDatabase db,int seconds,LocalHistoryCandidate.Bar bar){
+        Object[] args=new Object[11];args[0]="fixture";args[1]=seconds;args[2]=bar.timestamp;
+        for(int i=0;i<8;i++)args[i+3]=bar.price(i);
+        db.execSQL("INSERT INTO local_history_candidate(source,seconds,ts,o,h,l,c,ao,ah,al,ac) VALUES(?,?,?,?,?,?,?,?,?,?,?)",args);
+    }
     private static void metric(String report,String scope,String key,String value){
         for(String line:report.split("\n")){
             String[] p=line.split("\t",-1);
@@ -21,8 +27,10 @@ public class LocalHistoryQualityAuditTest{
     }
     @Test public void gapsStayUnclassifiedAndCrossedRowsAreReported(){
         try(SQLiteDatabase db=SQLiteDatabase.create(null)){
-            LocalHistoryStaging.store(db,"fixture",60,Arrays.asList(bar(360,10),bar(420,10),
-                new LocalHistoryCandidate.Bar(600,new double[]{11,13,10,12,10,12,9,11})));
+            LocalHistoryStaging.store(db,"fixture",60,Arrays.asList(bar(360,10),bar(420,10)));
+            LocalHistoryCandidate.Bar crossed=new LocalHistoryCandidate.Bar(600,new double[]{11,13,10,12,10,12,9,11});
+            assertThrows(IllegalArgumentException.class,()->LocalHistoryStaging.store(db,"fixture",60,Collections.singletonList(crossed)));
+            insertLegacy(db,60,crossed);
             LocalHistoryStaging.store(db,"other",60,Arrays.asList(bar(480,10),bar(540,10)));
             String report=LocalHistoryQualityAudit.report(db,"fixture");
             metric(report,"M1","stored_rows","3");metric(report,"M1","gap_intervals","1");
@@ -73,10 +81,15 @@ public class LocalHistoryQualityAuditTest{
         try(SQLiteDatabase db=SQLiteDatabase.create(null)){
             List<LocalHistoryCandidate.Bar> base=new ArrayList<>();
             for(int i=0;i<10;i++)base.add(bar(600+i*60L,10+i));
-            base.set(1,bar(661,11));
+            base.remove(1);
             LocalHistoryStaging.store(db,"fixture",60,base);
-            LocalHistoryStaging.store(db,"fixture",300,Arrays.asList(bar(600,10),
-                new LocalHistoryCandidate.Bar(900,new double[]{10,8,9,12,11,14,10,13})));
+            LocalHistoryCandidate.Bar misaligned=bar(661,11);
+            assertThrows(IllegalArgumentException.class,()->LocalHistoryStaging.store(db,"fixture",60,Collections.singletonList(misaligned)));
+            insertLegacy(db,60,misaligned);
+            LocalHistoryStaging.store(db,"fixture",300,Collections.singletonList(bar(600,10)));
+            LocalHistoryCandidate.Bar invalid=new LocalHistoryCandidate.Bar(900,new double[]{10,8,9,12,11,14,10,13});
+            assertThrows(IllegalArgumentException.class,()->LocalHistoryStaging.store(db,"fixture",300,Collections.singletonList(invalid)));
+            insertLegacy(db,300,invalid);
             String report=LocalHistoryQualityAudit.report(db,"fixture");
             metric(report,"M1","invalid_geometry_rows","1");
             metric(report,"M1","irregular_steps","2");
