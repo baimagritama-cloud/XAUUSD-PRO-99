@@ -56,6 +56,9 @@ import java.util.Date;
 import java.util.Map;
 
 public final class MainActivity extends Activity implements BiquoteConnectionEngine.Listener, MultiTimeframeEngine.Listener {
+    // Process-scoped guard survives Activity recreation; SQLite remains the durable authority.
+    private static final java.util.concurrent.atomic.AtomicBoolean LOCAL_HISTORY_IMPORT_RUNNING=new java.util.concurrent.atomic.AtomicBoolean();
+    private static volatile String localHistoryImportStatus="Belum ada hasil impor pada proses ini";
     private TextView price, bidAsk, timestamp, status, source, log, candleSummary, indicatorSummary, patternSummary, structureSummary, supplySummary, signalSummary, entryRiskSummary, marketJourneySummary, alertSummary;
     private LinearLayout pageHost;
     private final java.util.List<View> appPages=new java.util.ArrayList<>();
@@ -328,7 +331,18 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         Button historyImport=new Button(this);
         historyImport.setText("IMPOR HISTORI LOKAL (KANDIDAT)");
         historyImport.setContentDescription("LOCAL_HISTORY_IMPORT");
-        historyImport.setOnClickListener(v->startActivityForResult(LocalHistoryDocument.picker(),9912));
+        historyImport.setOnClickListener(v->{
+            if(LOCAL_HISTORY_IMPORT_RUNNING.get()){
+                Toast.makeText(this,"Impor kandidat masih berlangsung",Toast.LENGTH_LONG).show();
+                return;
+            }
+            try {startActivityForResult(LocalHistoryDocument.picker(),9912);}
+            catch(android.content.ActivityNotFoundException e){
+                Toast.makeText(this,"Pemilih dokumen Android tidak tersedia",Toast.LENGTH_LONG).show();
+            }catch(SecurityException e){
+                Toast.makeText(this,"Akses pemilih dokumen ditolak",Toast.LENGTH_LONG).show();
+            }
+        });
         notificationPage.addView(historyImport,matchWrap());
         Button historyCoverage=new Button(this);
         historyCoverage.setText("KAPASITAS HISTORI KANDIDAT");
@@ -1147,6 +1161,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                     report.append(labels[i]).append(": ").append(count).append(" candle; kurang ").append(Math.max(0,300-count)).append("\n");
                 }
                 report.append("Kapasitas kandidat: ").append(LocalHistoryCoverage.cappedTotal(counts)).append("/3600");
+                report.append("\nStatus impor (proses ini): ").append(localHistoryImportStatus);
                 message=report.toString();
             }catch(Exception e){message="Kapasitas tidak tersedia: "+e.getClass().getSimpleName();}
             final String result=message;
@@ -1160,22 +1175,45 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
         if(requestCode!=9912 || resultCode!=RESULT_OK || data==null || data.getData()==null)return;
+        if(isFinishing() || isDestroyed())return;
         final android.net.Uri uri=data.getData();
         final String[] labels={"M1","M5","M15","H1","H4","D1"};
         final int[] seconds={60,300,900,3600,14400,86400};
         new AlertDialog.Builder(this).setTitle("Pilih timeframe file histori kandidat")
             .setItems(labels,(dialog,index)->{
+                if(!LOCAL_HISTORY_IMPORT_RUNNING.compareAndSet(false,true)){
+                    Toast.makeText(this,"Impor kandidat masih berlangsung",Toast.LENGTH_LONG).show();
+                    return;
+                }
                 final android.content.Context context=getApplicationContext();
+                localHistoryImportStatus="Sedang mengimpor "+labels[index]+"; jumlah belum terverifikasi";
                 Toast.makeText(this,"Impor kandidat dimulai; data LIVE tidak berubah",Toast.LENGTH_SHORT).show();
-                new Thread(()->{
-                    String message;
-                    try(android.database.sqlite.SQLiteDatabase db=context.openOrCreateDatabase("local_history_staging.db",MODE_PRIVATE,null)){
-                        int count=LocalHistoryDocument.importSelected(context.getContentResolver(),uri,db,"EVTradeLabs-local",seconds[index],System.currentTimeMillis()/1000L);
-                        message="Kandidat tersimpan: "+count+" candle "+labels[index];
-                    }catch(Exception e){message="Impor ditolak: "+e.getClass().getSimpleName();}
-                    final String result=message;
-                    new Handler(Looper.getMainLooper()).post(()->Toast.makeText(context,result,Toast.LENGTH_LONG).show());
-                },"local-history-import").start();
+                try {
+                    new Thread(()->{
+                        String message="Impor terhenti; periksa kapasitas kandidat";
+                        try(android.database.sqlite.SQLiteDatabase db=context.openOrCreateDatabase("local_history_staging.db",MODE_PRIVATE,null)){
+                            int count=LocalHistoryDocument.importSelected(context.getContentResolver(),uri,db,"EVTradeLabs-local",seconds[index],System.currentTimeMillis()/1000L);
+                            message="Kandidat tersimpan: "+count+" candle "+labels[index];
+                        }catch(android.database.sqlite.SQLiteConstraintException e){
+                            message="Impor ditolak: duplikasi atau overlap; transaksi dibatalkan";
+                        }catch(java.io.IOException e){
+                            message="Impor ditolak: file rusak, tidak dapat dibaca, atau candle tidak valid";
+                        }catch(SecurityException e){
+                            message="Impor ditolak: akses file tidak diizinkan";
+                        }catch(Exception e){
+                            message="Impor ditolak: "+e.getClass().getSimpleName();
+                        }finally{
+                            localHistoryImportStatus=message;
+                            LOCAL_HISTORY_IMPORT_RUNNING.set(false);
+                        }
+                        final String result=message;
+                        new Handler(Looper.getMainLooper()).post(()->Toast.makeText(context,result,Toast.LENGTH_LONG).show());
+                    },"local-history-import").start();
+                }catch(RuntimeException e){
+                    localHistoryImportStatus="Impor tidak dapat dimulai";
+                    LOCAL_HISTORY_IMPORT_RUNNING.set(false);
+                    Toast.makeText(context,localHistoryImportStatus,Toast.LENGTH_LONG).show();
+                }
             }).setNegativeButton("Batal",null).show();
     }
 }
