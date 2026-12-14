@@ -33,6 +33,7 @@ public final class LocalHistoryDocument {
         Set<String> names=new HashSet<>();
         Set<Integer> frames=new HashSet<>();
         int total=0;
+        db.beginTransaction();
         try(InputStream raw=resolver.openInputStream(uri)) {
             if(raw==null) throw new IOException("Cannot open ZIP");
             try(ZipInputStream zip=new ZipInputStream(new BufferedInputStream(raw))) {
@@ -59,8 +60,11 @@ public final class LocalHistoryDocument {
                     zip.closeEntry();
                 }
             }
+            if(names.size()!=14 || frames.size()!=6) throw new IOException("Incomplete 14-archive bundle");
+            db.setTransactionSuccessful();
+            return total;
+        } finally {
+            db.endTransaction();
         }
-        if(names.size()!=14 || frames.size()!=6) throw new IOException("Incomplete 14-archive bundle");
-        return total;
     }
 }
