@@ -99,7 +99,7 @@ public final class LocalHistoryResearchAudit {
         }finally{db.endTransaction();}
     }
     private static void compare(SQLiteDatabase db,CandleTimeframe tf,List<Candle> refs,long now,StringBuilder out){
-        long eligible=0,paired=0,outside=0;double maxOutside=0;
+        long eligible=0,paired=0,outside=0,firstNative=Long.MAX_VALUE;double maxOutside=0;
         String scope=tf.name()+"_CROSS_FEED";
         List<Candle> list=refs==null?Collections.emptyList():refs;
         boolean table;
@@ -110,6 +110,7 @@ public final class LocalHistoryResearchAudit {
                 !CandleEngine.isValid(ref,now) || ref.receivedAtMs<ref.closeTimeMs() || ref.receivedAtMs>now ||
                 ref.openTimeMs%1000!=0 || !seen.add(ref.openTimeMs))continue;
             eligible++;
+            firstNative=Math.min(firstNative,ref.openTimeMs/1000L);
             if(!table)continue;
             try(Cursor c=db.rawQuery("SELECT o,h,l,c,ao,ah,al,ac FROM local_history_candidate WHERE source=? AND seconds=? AND ts=?",
                 new String[]{SOURCE,Long.toString(tf.durationMs/1000),Long.toString(ref.openTimeMs/1000)})){
@@ -132,5 +133,18 @@ public final class LocalHistoryResearchAudit {
         metric(out,scope,"outside_bid_ask_envelope_bars",outside,status);
         metric(out,scope,"max_outside_envelope_delta",paired==0?"NOT_AVAILABLE":maxOutside,status);
         metric(out,scope,"equivalence","NOT_ESTABLISHED",status);
+        long seconds=tf.durationMs/1000L;
+        Long lastCandidate=null;
+        if(table){
+            try(Cursor c=db.rawQuery("SELECT MAX(ts) FROM local_history_candidate WHERE source=? AND seconds=? AND ts<=?",
+                new String[]{SOURCE,Long.toString(seconds),Long.toString(now/1000L-seconds)})){
+                if(c.moveToFirst()&&!c.isNull(0))lastCandidate=c.getLong(0);
+            }
+        }
+        String gapStatus="NOMINAL_SLOTS_UNCLASSIFIED";
+        metric(out,scope,"candidate_last_closed_open_utc_seconds",lastCandidate==null?"NOT_AVAILABLE":lastCandidate,gapStatus);
+        metric(out,scope,"native_first_eligible_open_utc_seconds",eligible==0?"NOT_AVAILABLE":firstNative,gapStatus);
+        metric(out,scope,"nominal_bridge_missing_slots",lastCandidate==null||eligible==0?"NOT_AVAILABLE":
+            Math.max(0L,Math.floorDiv(firstNative-lastCandidate,seconds)-1L),gapStatus);
     }
 }

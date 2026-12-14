@@ -50,6 +50,16 @@ public class LocalHistoryResearchAuditTest {
             assertTrue(report.contains("D1_CROSS_FEED\tmax_outside_envelope_delta\tNOT_AVAILABLE\t"));
         }
     }
+    @Test public void bridgeGapIsNominalAndMissingEvidenceIsNotZero(){
+        try(SQLiteDatabase db=SQLiteDatabase.create(null)){
+            LocalHistoryStaging.store(db,"EVTradeLabs-local",60,Arrays.asList(bar(START,100),bar(START+60,100)));
+            Candle ref=new Candle("XAUUSD",CandleTimeframe.M1,(START+300)*1000L,100,102,99,101,0,0,false,"BiQuote OHLC SQLite",NOW);
+            String report=LocalHistoryResearchAudit.report(db,Collections.singletonMap(CandleTimeframe.M1,Collections.singletonList(ref)),NOW);
+            assertTrue(report.contains("M1_CROSS_FEED\tnominal_bridge_missing_slots\t3\tNOMINAL_SLOTS_UNCLASSIFIED"));
+            assertTrue(report.contains("D1_CROSS_FEED\tnominal_bridge_missing_slots\tNOT_AVAILABLE\t"));
+            assertTrue(report.contains("M1_CROSS_FEED\tequivalence\tNOT_ESTABLISHED\t"));
+        }
+    }
     @Test public void nominalWeeklyRefusesMissingOrExtraDaysAndOpenWeek(){
         List<LocalHistoryCandidate.Bar> daily=new ArrayList<>();
         for(int d=0;d<6;d++)daily.add(bar(START+d*DAY,100+d));
