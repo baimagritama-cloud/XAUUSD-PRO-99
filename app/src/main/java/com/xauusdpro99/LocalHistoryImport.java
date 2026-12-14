@@ -16,7 +16,8 @@ public final class LocalHistoryImport {
         // Keep one outer transaction through the final JSON/GZIP validation.
         // Never commit a parsed prefix, even when the last record or CRC is invalid.
         List<LocalHistoryCandidate.Bar> batch=new ArrayList<>(BATCH_SIZE);
-        db.beginTransaction();
+        boolean ownsTransaction=!db.inTransaction();
+        if(ownsTransaction) db.beginTransaction();
         try {
             int count=LocalHistoryCandidate.readEach(input,seconds,closedBefore,bar->{
                 batch.add(bar);
@@ -26,9 +27,9 @@ public final class LocalHistoryImport {
                 }
             });
             if(!batch.isEmpty()) stageBatch(db,source,seconds,batch);
-            db.setTransactionSuccessful();
+            if(ownsTransaction) db.setTransactionSuccessful();
             return count;
-        } finally {db.endTransaction();}
+        } finally {if(ownsTransaction) db.endTransaction();}
     }
     private static void stageBatch(SQLiteDatabase db,String source,int seconds,List<LocalHistoryCandidate.Bar> bars) {
         LocalHistoryStaging.store(db,source,seconds,bars);
