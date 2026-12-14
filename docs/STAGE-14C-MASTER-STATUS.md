@@ -1,5 +1,8 @@
 # STAGE 14C — MASTER STATUS / HANDOFF
 
+## Owner acceleration rule — 2026-12-14
+Target at least ten distinct substantive work items per session where safe independent work exists. Inspect existing implementations and locked evidence first; do not count repeated passed tests, artificial commit splitting or planning as completed work. Batch independent changes, preserve necessary CI and dependency ordering, record actual commits and evidence. If fewer than ten safe items are available or access/evidence blocks execution, report the exact shortfall rather than claiming completion. Do not advance stages without owner approval.
+
 ## 2026-12-14 11:00 WIB — cumulative workflow lock update
 All ten builds SUCCESS: 49200982695, 49201082280, 49201159686, 49201209454, 49201863363, 49201877229, 49201969215, 49202057911, 49202071102, 49202645739. Nine UI workflows SUCCESS: 49201082273, 49201159677, 49201209443, 49201863420, 49201877247, 49201969250, 49202057868, 49202071107, 49202645782. Lock these at workflow scope; latest job 151363547685 all steps SUCCESS including instrumentation and artifact upload. UI 49200982673 CANCELLED during post Gradle cleanup; job 151358252222 test and evidence upload steps SUCCESS, but overall run not PASS. No manual rerun solely for cleanup cancellation; later successful descendant workflows exist. Individual test logs and ZIP contents not inspected in this update; do not infer actual capacity or feature acceptance. No production changes.
 
