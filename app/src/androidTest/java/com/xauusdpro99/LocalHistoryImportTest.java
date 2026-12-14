@@ -49,4 +49,18 @@ public class LocalHistoryImportTest {
             assertEquals(11,LocalHistoryCoverage.cappedTotal(counts));
         } finally {db.close();}
     }
+    @Test public void derivedConflictRollsBackEntireImport() throws IOException {
+        try(SQLiteDatabase db=SQLiteDatabase.create(null)) {
+            double[] prices={10,13,9,12,11,14,10,13};
+            LocalHistoryStaging.store(db,"test",120,java.util.Collections.singletonList(
+                new LocalHistoryCandidate.Bar(360,prices)));
+            try {
+                LocalHistoryImport.importFile(db,gzip("["+bar(360)+","+bar(420)+","+bar(480)+"]"),"test",60,540);
+                fail("Conflicting derived candle must reject entire import");
+            } catch(android.database.sqlite.SQLiteConstraintException expected) {}
+            assertEquals(Integer.valueOf(0),LocalHistoryCoverage.counts(db,"test").get(60));
+            assertEquals(Integer.valueOf(1),LocalHistoryCoverage.counts(db,"test").get(120));
+            assertEquals(Integer.valueOf(0),LocalHistoryCoverage.counts(db,"test").get(180));
+        }
+    }
 }
