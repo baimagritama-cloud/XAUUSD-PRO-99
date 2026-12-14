@@ -202,7 +202,10 @@ case "${UI_TEST_SCOPE:-main}" in
     run_orchestrated local-history-realisticSizedM1FixtureImportsAndReopens realisticSizedM1FixtureImportsAndReopens com.xauusdpro99.LocalHistoryImportTest
     run_orchestrated local-history-m15-h4-cross-file m15AndH4SplitFilesCompleteOnlySameBucket com.xauusdpro99.LocalHistoryImportTest
     run_orchestrated local-history-audit-tsv auditTsvReportsBoundedCountsAndIsolatedTimestampRange com.xauusdpro99.LocalHistoryImportTest
-    echo "LOCAL_HISTORY_FIXTURE_SUITE_PASSED 28 named methods; actual imported history acceptance separate"
+    run_orchestrated local-history-stagedWeeklyHasExactBidAskAndUnverifiedProvenance stagedWeeklyHasExactBidAskAndUnverifiedProvenance com.xauusdpro99.LocalHistoryWeeklyProvenanceTest
+    run_orchestrated local-history-incompleteOpenAndDifferentSourceWeeksDoNotStage incompleteOpenAndDifferentSourceWeeksDoNotStage com.xauusdpro99.LocalHistoryWeeklyProvenanceTest
+    run_orchestrated local-history-provenanceConflictRollsBackNewWeeklyCandle provenanceConflictRollsBackNewWeeklyCandle com.xauusdpro99.LocalHistoryWeeklyProvenanceTest
+    echo "LOCAL_HISTORY_FIXTURE_SUITE_PASSED 31 named methods; actual imported history acceptance separate"
 
     # New candidate UI actions; screenshots in debug subdirectory, not the standard 18.
     wait_for_stable_framework stage-local-history-picker

@@ -15,7 +15,7 @@ public final class LocalHistoryWeekly {
         long priorEnd=Long.MIN_VALUE;
         for(Map.Entry<Long,List<Long>> week:expectedWeeks.entrySet()) {
             long start=week.getKey();
-            if(start<=0 || start<priorEnd || start>Long.MAX_VALUE-604800L) throw new IllegalArgumentException("Overlapping week");
+            if(start<=0 || start%86400L!=0 || start<priorEnd || start>Long.MAX_VALUE-604800L) throw new IllegalArgumentException("Overlapping week");
             long end=start+604800L; priorEnd=end;
             List<Long> days=week.getValue();
             if(days==null || days.isEmpty() || days.size()>7) throw new IllegalArgumentException("Invalid schedule");
@@ -33,6 +33,10 @@ public final class LocalHistoryWeekly {
                     p[i+3]=b.price(i+3);
                 }
             }
+            // A stored daily candle absent from the declared schedule is a mismatch,
+            // not a holiday that may be silently discarded.
+            for(long day=start;day<end;day+=86400L)
+                if(index.containsKey(day) && !days.contains(day)) complete=false;
             if(complete && !first) out.add(new LocalHistoryCandidate.Bar(start,p));
         }
         return Collections.unmodifiableList(out);
