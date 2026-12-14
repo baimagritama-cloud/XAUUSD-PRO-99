@@ -1,0 +1,26 @@
+name: Native XAUUSD continuity audit
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/scripts/native-bridge-audit.py'
+      - '.github/workflows/native-bridge-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-bridge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Audit native REST depth and continuity without raw export
+        run: python3 .github/scripts/native-bridge-audit.py
+      - name: Upload only aggregate evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xauusd-native-bridge-summary
+          path: artifacts/native-bridge/
+          if-no-files-found: error
+          retention-days: 14
