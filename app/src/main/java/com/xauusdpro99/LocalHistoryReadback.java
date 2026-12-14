@@ -8,6 +8,9 @@ public final class LocalHistoryReadback {
     private LocalHistoryReadback() {}
     public static List<LocalHistoryCandidate.Bar> read(SQLiteDatabase db,String source,int seconds,int limit) {
         if(source==null || seconds<=0 || limit<=0 || limit>600000) throw new IllegalArgumentException();
+        try(Cursor schema=db.rawQuery("SELECT 1 FROM sqlite_master WHERE type='table' AND name='local_history_candidate'",null)) {
+            if(!schema.moveToFirst()) return Collections.emptyList();
+        }
         List<LocalHistoryCandidate.Bar> out=new ArrayList<>();
         try(Cursor c=db.rawQuery("SELECT ts,o,h,l,c,ao,ah,al,ac FROM local_history_candidate WHERE source=? AND seconds=? ORDER BY ts DESC LIMIT ?",new String[]{source,Integer.toString(seconds),Integer.toString(limit)})) {
             while(c.moveToNext()) {
