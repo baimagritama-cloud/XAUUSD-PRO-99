@@ -363,6 +363,67 @@ public final class SixPageUiTest {
 
     }
 
+    @Test public void localHistoryPickerOpensAndCancels() throws Exception {
+        UiDevice device=device();
+        launchApp(device,false);
+        openNotificationPage(device);
+        BySelector button=By.desc("LOCAL_HISTORY_IMPORT");
+        findSettingsControl(device,button,"LOCAL_HISTORY_IMPORT");
+        File debug=new File(outputDirectory(),"debug");
+        assertTrue(debug.isDirectory()||debug.mkdirs());
+        assertTrue(device.takeScreenshot(new File(debug,"local-history-import-button.png")));
+        tapFreshSettingsControl(device,button,"LOCAL_HISTORY_IMPORT");
+        try {
+            long deadline=android.os.SystemClock.elapsedRealtime()+15000L;
+            String foreground="";
+            do {
+                foreground=device.getCurrentPackageName();
+                if(foreground!=null && foreground.toLowerCase(java.util.Locale.ROOT).contains("documentsui")) break;
+                android.os.SystemClock.sleep(200);
+            } while(android.os.SystemClock.elapsedRealtime()<deadline);
+            assertTrue("System document picker not opened: "+foreground,
+                    foreground!=null && foreground.toLowerCase(java.util.Locale.ROOT).contains("documentsui"));
+            assertTrue(device.takeScreenshot(new File(debug,"local-history-document-picker.png")));
+            device.dumpWindowHierarchy(new File(debug,"local-history-document-picker.xml"));
+        } finally {
+            if(!PACKAGE.equals(device.getCurrentPackageName())) device.pressBack();
+        }
+        assertTrue("Picker cancellation did not return to app",device.wait(Until.hasObject(By.pkg(PACKAGE)),15000L));
+        assertTrue("Canceled picker opened timeframe dialog",!device.hasObject(By.text("Pilih timeframe file histori kandidat")));
+        findSettingsControl(device,button,"LOCAL_HISTORY_IMPORT");
+        android.util.Log.i("LocalHistoryUi","LOCAL_HISTORY_PICKER_CANCEL_VERIFIED");
+    }
+
+    @Test public void localHistoryCoverageDialogListsAllTimeframes() throws Exception {
+        UiDevice device=device();
+        launchApp(device,true);
+        openNotificationPage(device);
+        BySelector button=By.desc("LOCAL_HISTORY_COVERAGE");
+        findSettingsControl(device,button,"LOCAL_HISTORY_COVERAGE");
+        File debug=new File(outputDirectory(),"debug");
+        assertTrue(debug.isDirectory()||debug.mkdirs());
+        assertTrue(device.takeScreenshot(new File(debug,"local-history-coverage-button.png")));
+        tapFreshSettingsControl(device,button,"LOCAL_HISTORY_COVERAGE");
+        BySelector title=By.text("Kapasitas histori kandidat");
+        try {
+            assertTrue("Coverage dialog missing",device.wait(Until.hasObject(title),20000L));
+            UiObject2 report=device.wait(Until.findObject(By.textContains("KANDIDAT LOKAL")),15000L);
+            assertNotNull("Coverage report missing",report);
+            String value=report.getText();
+            assertNotNull(value);
+            assertTrue("Candidate must not claim LIVE",value.contains("bukan data LIVE"));
+            for(String tf:new String[]{"M1","M2","M3","M5","M15","M30","H1","H4","H8","H12","D1","W1"})
+                assertTrue("Missing coverage row "+tf,java.util.regex.Pattern.compile("(?m)^"+tf+": \\d+ candle; kurang \\d+$").matcher(value).find());
+            assertTrue("Missing capped total",value.matches("(?s).*Kapasitas kandidat: \\d+/3600.*"));
+            assertTrue(device.takeScreenshot(new File(debug,"local-history-coverage-dialog.png")));
+            device.dumpWindowHierarchy(new File(debug,"local-history-coverage-dialog.xml"));
+        } finally {
+            if(device.hasObject(title))device.pressBack();
+        }
+        assertTrue("Coverage dialog did not dismiss",device.wait(Until.gone(title),10000L));
+        android.util.Log.i("LocalHistoryUi","LOCAL_HISTORY_COVERAGE_DIALOG_VERIFIED");
+    }
+
     @Test public void landscapeNotificationSettingsAudit() throws Exception {
         UiDevice device=device();
         launchApp(device,false);

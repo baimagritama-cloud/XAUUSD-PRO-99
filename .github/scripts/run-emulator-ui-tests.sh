@@ -201,6 +201,14 @@ run_orchestrated local-history-corruptedGzipPreservesStaging corruptedGzipPreser
 run_orchestrated local-history-differentSourcesNeverCompleteEachOthersBuckets differentSourcesNeverCompleteEachOthersBuckets com.xauusdpro99.LocalHistoryImportTest
 echo "LOCAL_HISTORY_FIXTURE_SUITE_PASSED 21 named methods; actual imported history acceptance separate"
 
+# New candidate UI actions; screenshots in debug subdirectory, not the standard 18.
+wait_for_stable_framework stage-local-history-picker
+run_orchestrated local-history-picker localHistoryPickerOpensAndCancels
+export_instrumentation_evidence
+wait_for_stable_framework stage-local-history-coverage
+run_orchestrated local-history-coverage localHistoryCoverageDialogListsAllTimeframes
+export_instrumentation_evidence
+
 # Stage 1: independently test both orientations.
 echo "STAGE 1/2: six-page landscape UI test"
 start_live_evidence_capture stage1
