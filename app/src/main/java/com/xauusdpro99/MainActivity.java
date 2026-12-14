@@ -349,6 +349,22 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         historyCoverage.setContentDescription("LOCAL_HISTORY_COVERAGE");
         historyCoverage.setOnClickListener(v->showLocalHistoryCoverage());
         notificationPage.addView(historyCoverage,matchWrap());
+        Button historyExport=new Button(this);
+        historyExport.setText("EKSPOR TSV HISTORI KANDIDAT");
+        historyExport.setContentDescription("LOCAL_HISTORY_EXPORT_TSV");
+        historyExport.setOnClickListener(v->{
+            if(LOCAL_HISTORY_IMPORT_RUNNING.get()){
+                Toast.makeText(this,"Impor masih berjalan; ekspor setelah selesai",Toast.LENGTH_LONG).show();
+                return;
+            }
+            Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("text/tab-separated-values").putExtra(Intent.EXTRA_TITLE,"xauusd-candidate-coverage.tsv");
+            try {startActivityForResult(intent,9913);}
+            catch(android.content.ActivityNotFoundException|SecurityException e){
+                Toast.makeText(this,"Pemilih lokasi ekspor tidak tersedia",Toast.LENGTH_LONG).show();
+            }
+        });
+        notificationPage.addView(historyExport,matchWrap());
         notificationPage.addView(text("RIWAYAT ALERT PASAR",15,0xFFFFFFFF),matchWrap());notificationPage.addView(alertSummary,matchWrap());
         notificationPage.addView(text("LOG KONEKSI",15,0xFFFFFFFF),matchWrap());notificationPage.addView(log,matchWrap());addScrollPage(notificationPage);
         showPage(0);
@@ -1174,6 +1190,26 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==9913){
+            if(resultCode!=RESULT_OK || data==null || data.getData()==null)return;
+            final android.net.Uri destination=data.getData();
+            final android.content.Context context=getApplicationContext();
+            new Thread(()->{
+                String message;
+                try(android.database.sqlite.SQLiteDatabase db=context.openOrCreateDatabase("local_history_staging.db",MODE_PRIVATE,null)){
+                    String report=LocalHistoryCoverage.auditTsv(db,"EVTradeLabs-local");
+                    try(java.io.OutputStream out=context.getContentResolver().openOutputStream(destination,"wt")){
+                        if(out==null)throw new java.io.IOException("No output stream");
+                        out.write(report.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        out.flush();
+                    }
+                    message="TSV kapasitas kandidat berhasil disimpan; bukan data LIVE";
+                }catch(Exception e){message="Ekspor TSV gagal: "+e.getClass().getSimpleName();}
+                final String result=message;
+                new Handler(Looper.getMainLooper()).post(()->Toast.makeText(context,result,Toast.LENGTH_LONG).show());
+            },"local-history-export").start();
+            return;
+        }
         if(requestCode!=9912 || resultCode!=RESULT_OK || data==null || data.getData()==null)return;
         if(isFinishing() || isDestroyed())return;
         final android.net.Uri uri=data.getData();

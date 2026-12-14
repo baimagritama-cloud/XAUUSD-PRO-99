@@ -394,6 +394,32 @@ public final class SixPageUiTest {
         android.util.Log.i("LocalHistoryUi","LOCAL_HISTORY_PICKER_CANCEL_VERIFIED");
     }
 
+    @Test public void localHistoryExportPickerCanCancel() throws Exception {
+        UiDevice device=device();
+        launchApp(device,true);
+        openNotificationPage(device);
+        BySelector button=By.desc("LOCAL_HISTORY_EXPORT_TSV");
+        findSettingsControl(device,button,"LOCAL_HISTORY_EXPORT_TSV");
+        tapFreshSettingsControl(device,button,"LOCAL_HISTORY_EXPORT_TSV");
+        try {
+            long deadline=android.os.SystemClock.elapsedRealtime()+15000L;
+            String foreground="";
+            do {
+                foreground=device.getCurrentPackageName();
+                if(foreground!=null && foreground.toLowerCase(java.util.Locale.ROOT).contains("documentsui"))break;
+                android.os.SystemClock.sleep(200);
+            }while(android.os.SystemClock.elapsedRealtime()<deadline);
+            assertTrue("Create document picker not opened: "+foreground,foreground!=null && foreground.toLowerCase(java.util.Locale.ROOT).contains("documentsui"));
+            File debug=new File(outputDirectory(),"debug");
+            assertTrue(debug.isDirectory()||debug.mkdirs());
+            assertTrue(device.takeScreenshot(new File(debug,"local-history-export-picker.png")));
+        }finally{
+            if(!PACKAGE.equals(device.getCurrentPackageName()))device.pressBack();
+        }
+        assertTrue("Export cancellation did not return to app",device.wait(Until.hasObject(By.pkg(PACKAGE)),15000L));
+        findSettingsControl(device,button,"LOCAL_HISTORY_EXPORT_TSV");
+    }
+
     @Test public void localHistoryCoverageDialogListsAllTimeframes() throws Exception {
         UiDevice device=device();
         launchApp(device,true);

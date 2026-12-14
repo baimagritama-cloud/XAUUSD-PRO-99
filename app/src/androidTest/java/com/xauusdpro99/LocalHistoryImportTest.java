@@ -219,4 +219,34 @@ public class LocalHistoryImportTest {
             android.util.Log.i("LocalHistoryFixture","LARGE_M1_FIXTURE_VERIFIED count="+n+" elapsedMs="+(android.os.SystemClock.elapsedRealtime()-started)+" compressedBytes="+data.length()+" dbBytes="+dbFile.length()+" NOT_ACTUAL_MARKET_DATA");
         } finally {data.delete();SQLiteDatabase.deleteDatabase(dbFile);}
     }
+
+    @Test public void m15AndH4SplitFilesCompleteOnlySameBucket() throws IOException {
+        try(SQLiteDatabase db=SQLiteDatabase.create(null)) {
+            LocalHistoryImport.importFile(db,gzip("["+bar(8100)+"]"),"test",900,10800);
+            LocalHistoryImport.importFile(db,gzip("["+bar(7200)+"]"),"test",900,10800);
+            assertEquals(7200L,LocalHistoryReadback.read(db,"test",1800,300).get(0).timestamp);
+            // Two separate H4 files, deliberately imported newest first.
+            LocalHistoryImport.importFile(db,gzip("["+bar(57600)+","+bar(72000)+"]"),"test",14400,86400);
+            LocalHistoryImport.importFile(db,gzip("["+bar(43200)+"]"),"test",14400,86400);
+            assertEquals(43200L,LocalHistoryReadback.read(db,"test",43200,300).get(0).timestamp);
+            assertEquals(57600L,LocalHistoryReadback.read(db,"test",28800,300).get(0).timestamp);
+        }
+    }
+    @Test public void auditTsvReportsBoundedCountsAndIsolatedTimestampRange() {
+        try(SQLiteDatabase db=SQLiteDatabase.create(null)) {
+            String empty=LocalHistoryCoverage.auditTsv(db,"candidate");
+            assertEquals(14,empty.split("\n").length);
+            assertTrue(empty.contains("candidate\tW1\t604800\t0\t0\t300\t\t\tCANDIDATE_ONLY"));
+            java.util.List<LocalHistoryCandidate.Bar> bars=new java.util.ArrayList<>();
+            for(int i=1;i<=301;i++) bars.add(new LocalHistoryCandidate.Bar(i*60L,new double[]{10,13,9,12,11,14,10,13}));
+            LocalHistoryStaging.store(db,"candidate",60,bars);
+            LocalHistoryStaging.store(db,"other",60,java.util.Collections.singletonList(new LocalHistoryCandidate.Bar(60000L,new double[]{10,13,9,12,11,14,10,13})));
+            String report=LocalHistoryCoverage.auditTsv(db,"candidate");
+            assertTrue(report.contains("candidate\tM1\t60\t301\t300\t0\t60\t18060\tCANDIDATE_ONLY"));
+            assertTrue(report.contains("candidate\tTOTAL\t\t301\t300\t3300\t\t\tCANDIDATE_COUNT_NOT_MET"));
+            assertFalse(report.contains("other"));
+            assertFalse(report.contains("60000\t"));
+            assertEquals(14,report.split("\n").length);
+        }
+    }
 }

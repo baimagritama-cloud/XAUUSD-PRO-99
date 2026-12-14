@@ -13,7 +13,11 @@ permissions:
 
 jobs:
   emulator-ui:
-    name: Isolated UI and live-monitoring integration tests
+    name: Isolated UI and live-monitoring integration tests (${{ matrix.scope }})
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [main, candidate-history]
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     steps:
@@ -120,6 +124,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
+          UI_TEST_SCOPE: ${{ matrix.scope }}
         with:
           api-level: 34
           target: google_apis
@@ -153,7 +158,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: XAUUSD-PRO-99-orchestrated-ui-integration-evidence
+          name: ${{ matrix.scope == 'main' && 'XAUUSD-PRO-99-orchestrated-ui-integration-evidence' || 'XAUUSD-PRO-99-candidate-history-evidence' }}
           path: |
             artifacts/ui-screenshots/**
             artifacts/diagnostics/**

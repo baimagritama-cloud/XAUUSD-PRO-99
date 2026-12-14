@@ -168,51 +168,66 @@ run_orchestrated() {
 } > artifacts/diagnostics/pre-ui-tts-and-display.txt 2>&1 || true
 cat artifacts/diagnostics/pre-ui-tts-and-display.txt
 
+# Independent matrix jobs: retain every legacy main gate; candidate tests get their own emulator.
+case "${UI_TEST_SCOPE:-main}" in
+  candidate-history)
+    # Candidate history tests are not covered by the explicit SixPageUiTest allowlist.
+    # Each named method must actually execute one passing test; no synthetic fixture is live acceptance.
+    wait_for_stable_framework stage-local-history
+    run_orchestrated local-history-rejectsDuplicateTimestampField rejectsDuplicateTimestampField com.xauusdpro99.LocalHistoryCandidateValidationTest
+    run_orchestrated local-history-rejectsDuplicatePriceField rejectsDuplicatePriceField com.xauusdpro99.LocalHistoryCandidateValidationTest
+    run_orchestrated local-history-rejectsMissingAskClose rejectsMissingAskClose com.xauusdpro99.LocalHistoryCandidateValidationTest
+    run_orchestrated local-history-rejectsNegativePrice rejectsNegativePrice com.xauusdpro99.LocalHistoryCandidateValidationTest
+    run_orchestrated local-history-rejectsInvalidBidGeometry rejectsInvalidBidGeometry com.xauusdpro99.LocalHistoryCandidateValidationTest
+    run_orchestrated local-history-rejectsInvalidAskGeometry rejectsInvalidAskGeometry com.xauusdpro99.LocalHistoryCandidateValidationTest
+    run_orchestrated local-history-rejectsMisalignedTimestamp rejectsMisalignedTimestamp com.xauusdpro99.LocalHistoryCandidateValidationTest
+    run_orchestrated local-history-rejectsRepeatedBar rejectsRepeatedBar com.xauusdpro99.LocalHistoryCandidateValidationTest
+    run_orchestrated local-history-rejectsEmptyArray rejectsEmptyArray com.xauusdpro99.LocalHistoryCandidateValidationTest
+    run_orchestrated local-history-rejectsTrailingDocument rejectsTrailingDocument com.xauusdpro99.LocalHistoryCandidateValidationTest
+    run_orchestrated local-history-duplicateRollsBackEntireBatch duplicateRollsBackEntireBatch com.xauusdpro99.LocalHistoryStagingTest
+    run_orchestrated local-history-validImportAndInvalidBatchIsolation validImportAndInvalidBatchIsolation com.xauusdpro99.LocalHistoryImportTest
+    run_orchestrated local-history-importAutomaticallyStagesCompleteDerivedBuckets importAutomaticallyStagesCompleteDerivedBuckets com.xauusdpro99.LocalHistoryImportTest
+    run_orchestrated local-history-derivedConflictRollsBackEntireImport derivedConflictRollsBackEntireImport com.xauusdpro99.LocalHistoryImportTest
+    run_orchestrated local-history-allTimeframesAndBoundedReadback allTimeframesAndBoundedReadback com.xauusdpro99.LocalHistoryReadbackCoverageTest
+    run_orchestrated local-history-emptyDatabaseReportsAllTwelveTimeframes emptyDatabaseReportsAllTwelveTimeframes com.xauusdpro99.LocalHistoryEmptyCoverageTest
+    run_orchestrated local-history-reopenPreservesAllTimeframesAndPrices reopenPreservesAllTimeframesAndPrices com.xauusdpro99.LocalHistoryPersistenceTest
+    run_orchestrated local-history-splitFilesCompletePreviouslyPartialBuckets splitFilesCompletePreviouslyPartialBuckets com.xauusdpro99.LocalHistoryImportTest
+    run_orchestrated local-history-repeatedAndOverlappingFilesRejectAtomically repeatedAndOverlappingFilesRejectAtomically com.xauusdpro99.LocalHistoryImportTest
+    run_orchestrated local-history-corruptedGzipPreservesStaging corruptedGzipPreservesStaging com.xauusdpro99.LocalHistoryImportTest
+    run_orchestrated local-history-differentSourcesNeverCompleteEachOthersBuckets differentSourcesNeverCompleteEachOthersBuckets com.xauusdpro99.LocalHistoryImportTest
+    run_orchestrated local-history-streamingBatchBoundaryRetainsAllDerivedCandles streamingBatchBoundaryRetainsAllDerivedCandles com.xauusdpro99.LocalHistoryImportTest
+    run_orchestrated local-history-malformedLateRecordRollsBackEarlierChunks malformedLateRecordRollsBackEarlierChunks com.xauusdpro99.LocalHistoryImportTest
+    run_orchestrated local-history-lateDatabaseConflictRollsBackEarlierChunks lateDatabaseConflictRollsBackEarlierChunks com.xauusdpro99.LocalHistoryImportTest
+    run_orchestrated local-history-damagedGzipTrailerRollsBackStagedChunks damagedGzipTrailerRollsBackStagedChunks com.xauusdpro99.LocalHistoryImportTest
+    run_orchestrated local-history-realisticSizedM1FixtureImportsAndReopens realisticSizedM1FixtureImportsAndReopens com.xauusdpro99.LocalHistoryImportTest
+    run_orchestrated local-history-m15-h4-cross-file m15AndH4SplitFilesCompleteOnlySameBucket com.xauusdpro99.LocalHistoryImportTest
+    run_orchestrated local-history-audit-tsv auditTsvReportsBoundedCountsAndIsolatedTimestampRange com.xauusdpro99.LocalHistoryImportTest
+    echo "LOCAL_HISTORY_FIXTURE_SUITE_PASSED 28 named methods; actual imported history acceptance separate"
+
+    # New candidate UI actions; screenshots in debug subdirectory, not the standard 18.
+    wait_for_stable_framework stage-local-history-picker
+    run_orchestrated local-history-picker localHistoryPickerOpensAndCancels
+    export_instrumentation_evidence
+    wait_for_stable_framework stage-local-history-coverage
+    run_orchestrated local-history-coverage localHistoryCoverageDialogListsAllTimeframes
+    export_instrumentation_evidence
+    wait_for_stable_framework stage-local-history-export
+    run_orchestrated local-history-export localHistoryExportPickerCanCancel
+    export_instrumentation_evidence
+    adb logcat -b all -d -v threadtime > artifacts/diagnostics/candidate-history-logcat.txt
+    printf '%s\n' 'CANDIDATE_HISTORY_INSTRUMENTATION_PASSED; actual market acceptance separate' | tee artifacts/diagnostics/candidate-history-status.txt
+    exit 0
+    ;;
+  main) ;;
+  *) echo "Unknown UI_TEST_SCOPE: $UI_TEST_SCOPE"; exit 1 ;;
+esac
+
 # Fresh-install empty history gate before other tests create notification records.
 start_live_evidence_capture stage0-empty-history
 run_orchestrated stage0-empty-history emptyNotificationHistoryOnFreshInstall
 stop_live_evidence_capture
 export_instrumentation_evidence
 echo "STAGE 0 PASSED: empty notification history open/close/reopen."
-
-# Candidate history tests are not covered by the explicit SixPageUiTest allowlist.
-# Each named method must actually execute one passing test; no synthetic fixture is live acceptance.
-wait_for_stable_framework stage-local-history
-run_orchestrated local-history-rejectsDuplicateTimestampField rejectsDuplicateTimestampField com.xauusdpro99.LocalHistoryCandidateValidationTest
-run_orchestrated local-history-rejectsDuplicatePriceField rejectsDuplicatePriceField com.xauusdpro99.LocalHistoryCandidateValidationTest
-run_orchestrated local-history-rejectsMissingAskClose rejectsMissingAskClose com.xauusdpro99.LocalHistoryCandidateValidationTest
-run_orchestrated local-history-rejectsNegativePrice rejectsNegativePrice com.xauusdpro99.LocalHistoryCandidateValidationTest
-run_orchestrated local-history-rejectsInvalidBidGeometry rejectsInvalidBidGeometry com.xauusdpro99.LocalHistoryCandidateValidationTest
-run_orchestrated local-history-rejectsInvalidAskGeometry rejectsInvalidAskGeometry com.xauusdpro99.LocalHistoryCandidateValidationTest
-run_orchestrated local-history-rejectsMisalignedTimestamp rejectsMisalignedTimestamp com.xauusdpro99.LocalHistoryCandidateValidationTest
-run_orchestrated local-history-rejectsRepeatedBar rejectsRepeatedBar com.xauusdpro99.LocalHistoryCandidateValidationTest
-run_orchestrated local-history-rejectsEmptyArray rejectsEmptyArray com.xauusdpro99.LocalHistoryCandidateValidationTest
-run_orchestrated local-history-rejectsTrailingDocument rejectsTrailingDocument com.xauusdpro99.LocalHistoryCandidateValidationTest
-run_orchestrated local-history-duplicateRollsBackEntireBatch duplicateRollsBackEntireBatch com.xauusdpro99.LocalHistoryStagingTest
-run_orchestrated local-history-validImportAndInvalidBatchIsolation validImportAndInvalidBatchIsolation com.xauusdpro99.LocalHistoryImportTest
-run_orchestrated local-history-importAutomaticallyStagesCompleteDerivedBuckets importAutomaticallyStagesCompleteDerivedBuckets com.xauusdpro99.LocalHistoryImportTest
-run_orchestrated local-history-derivedConflictRollsBackEntireImport derivedConflictRollsBackEntireImport com.xauusdpro99.LocalHistoryImportTest
-run_orchestrated local-history-allTimeframesAndBoundedReadback allTimeframesAndBoundedReadback com.xauusdpro99.LocalHistoryReadbackCoverageTest
-run_orchestrated local-history-emptyDatabaseReportsAllTwelveTimeframes emptyDatabaseReportsAllTwelveTimeframes com.xauusdpro99.LocalHistoryEmptyCoverageTest
-run_orchestrated local-history-reopenPreservesAllTimeframesAndPrices reopenPreservesAllTimeframesAndPrices com.xauusdpro99.LocalHistoryPersistenceTest
-run_orchestrated local-history-splitFilesCompletePreviouslyPartialBuckets splitFilesCompletePreviouslyPartialBuckets com.xauusdpro99.LocalHistoryImportTest
-run_orchestrated local-history-repeatedAndOverlappingFilesRejectAtomically repeatedAndOverlappingFilesRejectAtomically com.xauusdpro99.LocalHistoryImportTest
-run_orchestrated local-history-corruptedGzipPreservesStaging corruptedGzipPreservesStaging com.xauusdpro99.LocalHistoryImportTest
-run_orchestrated local-history-differentSourcesNeverCompleteEachOthersBuckets differentSourcesNeverCompleteEachOthersBuckets com.xauusdpro99.LocalHistoryImportTest
-run_orchestrated local-history-streamingBatchBoundaryRetainsAllDerivedCandles streamingBatchBoundaryRetainsAllDerivedCandles com.xauusdpro99.LocalHistoryImportTest
-run_orchestrated local-history-malformedLateRecordRollsBackEarlierChunks malformedLateRecordRollsBackEarlierChunks com.xauusdpro99.LocalHistoryImportTest
-run_orchestrated local-history-lateDatabaseConflictRollsBackEarlierChunks lateDatabaseConflictRollsBackEarlierChunks com.xauusdpro99.LocalHistoryImportTest
-run_orchestrated local-history-damagedGzipTrailerRollsBackStagedChunks damagedGzipTrailerRollsBackStagedChunks com.xauusdpro99.LocalHistoryImportTest
-run_orchestrated local-history-realisticSizedM1FixtureImportsAndReopens realisticSizedM1FixtureImportsAndReopens com.xauusdpro99.LocalHistoryImportTest
-echo "LOCAL_HISTORY_FIXTURE_SUITE_PASSED 26 named methods; actual imported history acceptance separate"
-
-# New candidate UI actions; screenshots in debug subdirectory, not the standard 18.
-wait_for_stable_framework stage-local-history-picker
-run_orchestrated local-history-picker localHistoryPickerOpensAndCancels
-export_instrumentation_evidence
-wait_for_stable_framework stage-local-history-coverage
-run_orchestrated local-history-coverage localHistoryCoverageDialogListsAllTimeframes
-export_instrumentation_evidence
 
 # Stage 1: independently test both orientations.
 echo "STAGE 1/2: six-page landscape UI test"
