@@ -26,6 +26,13 @@ public final class LocalHistoryQualityAudit {
         double[] p=new double[8];for(int i=0;i<8;i++)p[i]=c.getDouble(i+1);
         return new LocalHistoryCandidate.Bar(c.getLong(0),p);
     }
+    private static boolean validGeometry(LocalHistoryCandidate.Bar b,int tf){
+        if(b.timestamp<=0 || b.timestamp%(tf==604800?86400:tf)!=0)return false;
+        for(int i=0;i<8;i++)if(!Double.isFinite(b.price(i)) || b.price(i)<=0)return false;
+        for(int i=0;i<8;i+=4)if(b.price(i+2)>Math.min(b.price(i),b.price(i+3)) ||
+            b.price(i+1)<Math.max(b.price(i),b.price(i+3)))return false;
+        return true;
+    }
     public static String report(SQLiteDatabase db,String source){
         if(source==null || !source.matches("[A-Za-z0-9._-]{1,100}"))throw new IllegalArgumentException("Invalid source");
         StringBuilder out=new StringBuilder("source\tscope\tmetric\tvalue\tstatus\n");
@@ -39,15 +46,9 @@ public final class LocalHistoryQualityAudit {
                 if(table)try(Cursor c=rows(db,source,tf)){
                     while(c.moveToNext()){
                         LocalHistoryCandidate.Bar b=bar(c);count++;
-                        boolean bad=b.timestamp<=0 || (tf!=604800 && b.timestamp%tf!=0) ||
-                            (tf==604800 && b.timestamp%86400!=0);
+                        boolean bad=!validGeometry(b,tf);
                         boolean cross=false;
-                        for(int i=0;i<8;i++){
-                            if(!Double.isFinite(b.price(i)) || b.price(i)<=0)bad=true;
-                            if(i<4 && b.price(i)>b.price(i+4))cross=true;
-                        }
-                        for(int i=0;i<8;i+=4) if(b.price(i+2)>Math.min(b.price(i),b.price(i+3)) ||
-                            b.price(i+1)<Math.max(b.price(i),b.price(i+3)))bad=true;
+                        for(int i=0;i<4;i++)if(b.price(i)>b.price(i+4))cross=true;
                         if(bad)invalid++;
                         if(cross)crossed++;
                         if(prior>0 && b.timestamp>prior){
@@ -75,9 +76,10 @@ public final class LocalHistoryQualityAudit {
         }finally{db.endTransaction();}
     }
     private static final class Comparison{
-        long complete,paired,exact,mismatch,missingTarget,partial,targetWithoutCompleteBase;
+        long complete,paired,exact,mismatch,missingTarget,partial,targetWithoutCompleteBase,invalidBase,invalidTarget;
         double maxDelta;
         void compare(List<LocalHistoryCandidate.Bar> bucket,int base,int target,Cursor targetRows,boolean[] next){
+            for(LocalHistoryCandidate.Bar b:bucket)if(!validGeometry(b,base)){invalidBase++;return;}
             List<LocalHistoryCandidate.Bar> candidates=LocalHistoryAggregation.completeBuckets(bucket,base,target);
             if(candidates.isEmpty()){partial++;return;}
             LocalHistoryCandidate.Bar a=candidates.get(0);complete++;
@@ -85,6 +87,9 @@ public final class LocalHistoryQualityAudit {
                 targetWithoutCompleteBase++;next[0]=targetRows.moveToNext();
             }
             if(!next[0] || targetRows.getLong(0)!=a.timestamp){missingTarget++;return;}
+            if(!validGeometry(bar(targetRows),target)){
+                invalidTarget++;next[0]=targetRows.moveToNext();return;
+            }
             paired++;boolean same=true;
             for(int i=0;i<8;i++){
                 double b=targetRows.getDouble(i+1),delta=Math.abs(a.price(i)-b);
@@ -120,6 +125,8 @@ public final class LocalHistoryQualityAudit {
         row(out,source,scope,"mismatched_buckets",stats.mismatch,status);
         row(out,source,scope,"missing_target_buckets",stats.missingTarget,status);
         row(out,source,scope,"target_without_complete_base",stats.targetWithoutCompleteBase,status);
+        row(out,source,scope,"invalid_base_buckets",stats.invalidBase,"NOT_COMPARABLE");
+        row(out,source,scope,"invalid_target_buckets",stats.invalidTarget,"NOT_COMPARABLE");
         row(out,source,scope,"max_absolute_ohlc_delta",stats.paired==0?"NOT_AVAILABLE":Double.toString(stats.maxDelta),status);
     }
 }

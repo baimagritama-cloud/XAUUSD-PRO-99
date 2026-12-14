@@ -208,7 +208,8 @@ case "${UI_TEST_SCOPE:-main}" in
     run_orchestrated local-history-gapsStayUnclassifiedAndCrossedRowsAreReported gapsStayUnclassifiedAndCrossedRowsAreReported com.xauusdpro99.LocalHistoryQualityAuditTest
     run_orchestrated local-history-comparesAllEightFieldsAndSeparatesPartialOrMissingTargets comparesAllEightFieldsAndSeparatesPartialOrMissingTargets com.xauusdpro99.LocalHistoryQualityAuditTest
     run_orchestrated local-history-emptyOrOtherSourceNeverClaimsPriceParity emptyOrOtherSourceNeverClaimsPriceParity com.xauusdpro99.LocalHistoryQualityAuditTest
-    echo "LOCAL_HISTORY_FIXTURE_SUITE_PASSED 34 named methods; actual imported history acceptance separate"
+    run_orchestrated local-history-invalid-quality invalidGeometryOrMisalignmentDoesNotAbortAuditOrClaimParity com.xauusdpro99.LocalHistoryQualityAuditTest
+    echo "LOCAL_HISTORY_FIXTURE_SUITE_PASSED 35 named methods; actual imported history acceptance separate"
 
     # New candidate UI actions; screenshots in debug subdirectory, not the standard 18.
     wait_for_stable_framework stage-local-history-picker
@@ -219,6 +220,9 @@ case "${UI_TEST_SCOPE:-main}" in
     export_instrumentation_evidence
     wait_for_stable_framework stage-local-history-export
     run_orchestrated local-history-export localHistoryExportPickerCanCancel
+    export_instrumentation_evidence
+    wait_for_stable_framework stage-local-history-quality-export
+    run_orchestrated local-history-quality-export localHistoryQualityExportPickerCanCancel
     export_instrumentation_evidence
     adb logcat -b all -d -v threadtime > artifacts/diagnostics/candidate-history-logcat.txt
     printf '%s\n' 'CANDIDATE_HISTORY_INSTRUMENTATION_PASSED; actual market acceptance separate' | tee artifacts/diagnostics/candidate-history-status.txt

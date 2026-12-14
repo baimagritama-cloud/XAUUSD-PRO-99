@@ -68,4 +68,24 @@ public class LocalHistoryQualityAuditTest{
             metric(report,"M1_TO_M5","max_absolute_ohlc_delta","NOT_AVAILABLE");
         }
     }
+
+    @Test public void invalidGeometryOrMisalignmentDoesNotAbortAuditOrClaimParity(){
+        try(SQLiteDatabase db=SQLiteDatabase.create(null)){
+            List<LocalHistoryCandidate.Bar> base=new ArrayList<>();
+            for(int i=0;i<10;i++)base.add(bar(600+i*60L,10+i));
+            base.set(1,bar(661,11));
+            LocalHistoryStaging.store(db,"fixture",60,base);
+            LocalHistoryStaging.store(db,"fixture",300,Arrays.asList(bar(600,10),
+                new LocalHistoryCandidate.Bar(900,new double[]{10,8,9,12,11,14,10,13})));
+            String report=LocalHistoryQualityAudit.report(db,"fixture");
+            metric(report,"M1","invalid_geometry_rows","1");
+            metric(report,"M1","irregular_steps","2");
+            metric(report,"M5","invalid_geometry_rows","1");
+            metric(report,"M1_TO_M5","invalid_base_buckets","1");
+            metric(report,"M1_TO_M5","invalid_target_buckets","1");
+            metric(report,"M1_TO_M5","paired_buckets","0");
+            metric(report,"M1_TO_M5","exact_8_field_matches","0");
+            metric(report,"M1_TO_M5","max_absolute_ohlc_delta","NOT_AVAILABLE");
+        }
+    }
 }
