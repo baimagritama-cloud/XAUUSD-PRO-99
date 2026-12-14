@@ -276,3 +276,6 @@ Candidate audit now applies closed cutoff in SQL before LIMIT for daily and per-
 
 ### W1 nominal calendar diagnostics (2026-12-14)
 Report observed closed weekly groups, complete nominal groups, groups missing expected daily slots, groups with unexpected days and total missing nominal daily slots. Entirely absent weeks are not counted; missing slots are not verified market outages. Existing weekly fixture extended for missing and unexpected days. Provider holiday/DST calendar remains unverified. CI pending.
+
+### Entirely absent internal W1 groups (2026-12-14)
+Nominal diagnostics now include absent whole weeks between first and last observed closed groups, span slots and missing daily slots including absent groups. Empty input remains NOT_AVAILABLE; leading/trailing unobserved weeks and holiday/DST classification remain outside this diagnostic. Fixture extended. CI pending. Earlier workflow successes: 49263258264, 49263452741, 49264146541, 49264286546, 49264450862; corresponding emulator runs still in progress at check.

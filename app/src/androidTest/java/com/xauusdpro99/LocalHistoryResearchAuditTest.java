@@ -108,6 +108,15 @@ public class LocalHistoryResearchAuditTest {
         LocalHistoryResearchAudit.nominalWeekDiagnostics(daily,START+WEEK,missing);
         assertTrue(missing.toString().contains("groups_missing_expected_days\t1\t"));
         assertTrue(missing.toString().contains("missing_nominal_daily_slots\t1\t"));
+        List<LocalHistoryCandidate.Bar> separated=new ArrayList<>(daily);
+        for(int i=0;i<6;i++)separated.add(bar(START+2*WEEK+i*DAY,100+i));
+        StringBuilder absent=new StringBuilder();
+        LocalHistoryResearchAudit.nominalWeekDiagnostics(separated,START+3*WEEK,absent);
+        assertTrue(absent.toString().contains("entirely_absent_internal_weeks\t1\t"));
+        assertTrue(absent.toString().contains("missing_daily_slots_including_absent_weeks\t7\t"));
+        StringBuilder empty=new StringBuilder();
+        LocalHistoryResearchAudit.nominalWeekDiagnostics(Collections.emptyList(),START+3*WEEK,empty);
+        assertTrue(empty.toString().contains("entirely_absent_internal_weeks\tNOT_AVAILABLE\t"));
         assertTrue(LocalHistoryResearchAudit.nominalWeeks(daily,START+WEEK).isEmpty());
     }
 }

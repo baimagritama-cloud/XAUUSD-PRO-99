@@ -45,6 +45,11 @@ public final class LocalHistoryResearchAudit {
         }
         String status="NOMINAL_CALENDAR_UNVERIFIED";
         metric(out,"W1","observed_closed_week_groups",groups.size(),status);
+        long span=groups.isEmpty()?0:Math.floorDiv(groups.lastKey()-groups.firstKey(),WEEK)+1;
+        long absent=span-groups.size();
+        metric(out,"W1","observed_span_week_slots",groups.isEmpty()?"NOT_AVAILABLE":span,status);
+        metric(out,"W1","entirely_absent_internal_weeks",groups.isEmpty()?"NOT_AVAILABLE":absent,status);
+        metric(out,"W1","missing_daily_slots_including_absent_weeks",groups.isEmpty()?"NOT_AVAILABLE":missingDays+6L*absent,status);
         metric(out,"W1","nominal_complete_groups",complete,status);
         metric(out,"W1","groups_missing_expected_days",missingWeeks,status);
         metric(out,"W1","groups_with_unexpected_days",extraWeeks,status);
