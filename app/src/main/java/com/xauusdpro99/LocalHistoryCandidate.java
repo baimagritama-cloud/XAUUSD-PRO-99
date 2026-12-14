@@ -18,13 +18,22 @@ public final class LocalHistoryCandidate {
     }
     private static final String[] KEYS={"o","h","l","c","ao","ah","al","ac"};
     public static List<Bar> read(InputStream input, int seconds, long closedBefore) throws IOException {
-        if(seconds<=0 || closedBefore<=0) throw new IllegalArgumentException();
         ArrayList<Bar> bars=new ArrayList<>();
+        readEach(input,seconds,closedBefore,bars::add);
+        return Collections.unmodifiableList(bars);
+    }
+
+    interface BarSink { void accept(Bar bar); }
+
+    /** Bounded-memory parser; caller must roll back all sink writes on any failure. */
+    static int readEach(InputStream input,int seconds,long closedBefore,BarSink sink) throws IOException {
+        if(seconds<=0 || closedBefore<=0 || input==null || sink==null) throw new IllegalArgumentException();
+        int count=0;
         long previous=-1;
         try(JsonReader reader=new JsonReader(new InputStreamReader(new GZIPInputStream(input),StandardCharsets.UTF_8))) {
             reader.beginArray();
             while(reader.hasNext()) {
-                if(bars.size()>=600000) throw new IOException("Candidate size limit");
+                if(count>=600000) throw new IOException("Candidate size limit");
                 long ts=-1; boolean seenTs=false;
                 double[] p=new double[8]; Arrays.fill(p,Double.NaN);
                 reader.beginObject();
@@ -47,11 +56,11 @@ public final class LocalHistoryCandidate {
                 if(ts<=0 || ts<=previous || ts%seconds!=0 || ts>closedBefore-seconds) throw new IOException("Invalid or unclosed timestamp");
                 for(double v:p) if(!Double.isFinite(v)||v<=0) throw new IOException("Missing OHLC");
                 for(int i=0;i<8;i+=4) if(p[i+2]>Math.min(p[i],p[i+3]) || p[i+1]<Math.max(p[i],p[i+3])) throw new IOException("Invalid OHLC geometry");
-                bars.add(new Bar(ts,p)); previous=ts;
+                sink.accept(new Bar(ts,p)); count++; previous=ts;
             }
             reader.endArray();
-            if(reader.peek()!=JsonToken.END_DOCUMENT || bars.isEmpty()) throw new IOException("Invalid candidate document");
+            if(reader.peek()!=JsonToken.END_DOCUMENT || count==0) throw new IOException("Invalid candidate document");
         } catch(IllegalStateException|NumberFormatException e) { throw new IOException("Invalid candidate JSON",e); }
-        return Collections.unmodifiableList(bars);
+        return count;
     }
 }

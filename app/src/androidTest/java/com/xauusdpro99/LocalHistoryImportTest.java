@@ -102,4 +102,119 @@ public class LocalHistoryImportTest {
             assertEquals(Integer.valueOf(0),LocalHistoryCoverage.counts(db,"b").get(180));
         }
     }
+
+    private String series(long start,int count,int seconds) {
+        StringBuilder json=new StringBuilder("[");
+        for(int i=0;i<count;i++){
+            if(i>0) json.append(',');
+            json.append(bar(start+(long)i*seconds));
+        }
+        return json.append(']').toString();
+    }
+    @Test public void streamingBatchBoundaryRetainsAllDerivedCandles() throws IOException {
+        int n=LocalHistoryImport.BATCH_SIZE*2+5;
+        try(SQLiteDatabase db=SQLiteDatabase.create(null)) {
+            assertEquals(n,LocalHistoryImport.importFile(db,gzip(series(360,n,60)),"test",60,360L+n*60L));
+            java.util.Map<Integer,Integer> counts=LocalHistoryCoverage.counts(db,"test");
+            assertEquals(Integer.valueOf(n),counts.get(60));
+            assertEquals(Integer.valueOf(n/2),counts.get(120));
+            assertEquals(Integer.valueOf(n/3),counts.get(180));
+            for(int tf:new int[]{60,120,180}) {
+                java.util.List<LocalHistoryCandidate.Bar> read=LocalHistoryReadback.read(db,"test",tf,300);
+                assertEquals(300,read.size());
+                for(int i=1;i<read.size();i++) assertEquals((long)tf,read.get(i).timestamp-read.get(i-1).timestamp);
+                for(LocalHistoryCandidate.Bar b:read) {
+                    double[] expected={10,13,9,12,11,14,10,13};
+                    for(int i=0;i<8;i++) assertEquals(expected[i],b.price(i),0);
+                }
+            }
+        }
+    }
+    @Test public void malformedLateRecordRollsBackEarlierChunks() throws IOException {
+        int n=LocalHistoryImport.BATCH_SIZE+5;
+        try(SQLiteDatabase db=SQLiteDatabase.create(null)) {
+            LocalHistoryImport.importFile(db,gzip("["+bar(60)+"]"),"test",60,180);
+            String json=series(360,n,60);
+            json=json.substring(0,json.length()-1)+","+bar(360L+n*60L).replace("\\\"ac\\\":13","\\\"ac\\\":0")+"]";
+            try {
+                LocalHistoryImport.importFile(db,gzip(json),"test",60,360L+(n+1L)*60);
+                fail("Invalid late record accepted");
+            } catch(IOException expected) {}
+            assertEquals(Integer.valueOf(1),LocalHistoryCoverage.counts(db,"test").get(60));
+            assertEquals(Integer.valueOf(0),LocalHistoryCoverage.counts(db,"test").get(120));
+            assertEquals(Integer.valueOf(0),LocalHistoryCoverage.counts(db,"test").get(180));
+            assertEquals(60L,LocalHistoryReadback.read(db,"test",60,300).get(0).timestamp);
+        }
+    }
+    @Test public void lateDatabaseConflictRollsBackEarlierChunks() throws IOException {
+        int n=LocalHistoryImport.BATCH_SIZE+9;
+        long conflict=360L+(n-1L)*60;
+        try(SQLiteDatabase db=SQLiteDatabase.create(null)) {
+            LocalHistoryStaging.store(db,"test",60,java.util.Collections.singletonList(
+                new LocalHistoryCandidate.Bar(conflict,new double[]{10,13,9,12,11,14,10,13})));
+            try {
+                LocalHistoryImport.importFile(db,gzip(series(360,n,60)),"test",60,360L+n*60L);
+                fail("Late duplicate accepted");
+            } catch(android.database.sqlite.SQLiteConstraintException expected) {}
+            assertEquals(Integer.valueOf(1),LocalHistoryCoverage.counts(db,"test").get(60));
+            assertEquals(Integer.valueOf(0),LocalHistoryCoverage.counts(db,"test").get(120));
+            assertEquals(Integer.valueOf(0),LocalHistoryCoverage.counts(db,"test").get(180));
+            assertEquals(conflict,LocalHistoryReadback.read(db,"test",60,300).get(0).timestamp);
+        }
+    }
+    @Test public void damagedGzipTrailerRollsBackStagedChunks() throws IOException {
+        int n=LocalHistoryImport.BATCH_SIZE+13;
+        byte[] compressed;
+        try(InputStream input=gzip(series(360,n,60))) {
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            byte[] buffer=new byte[8192]; int k;
+            while((k=input.read(buffer))!=-1)out.write(buffer,0,k);
+            compressed=out.toByteArray();
+        }
+        compressed[compressed.length-8]^=1;
+        try(SQLiteDatabase db=SQLiteDatabase.create(null)) {
+            LocalHistoryImport.importFile(db,gzip("["+bar(60)+"]"),"test",60,180);
+            try {
+                LocalHistoryImport.importFile(db,new ByteArrayInputStream(compressed),"test",60,360L+n*60L);
+                fail("Corrupt CRC accepted");
+            } catch(IOException expected) {}
+            assertEquals(Integer.valueOf(1),LocalHistoryCoverage.counts(db,"test").get(60));
+            assertEquals(Integer.valueOf(0),LocalHistoryCoverage.counts(db,"test").get(120));
+            assertEquals(Integer.valueOf(0),LocalHistoryCoverage.counts(db,"test").get(180));
+        }
+    }
+    @Test public void realisticSizedM1FixtureImportsAndReopens() throws IOException {
+        int n=325659;
+        File dir=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext().getCacheDir();
+        File data=File.createTempFile("history-large-", ".json.gz",dir);
+        File dbFile=File.createTempFile("history-large-", ".db",dir);
+        long started=android.os.SystemClock.elapsedRealtime();
+        try {
+            try(Writer writer=new BufferedWriter(new OutputStreamWriter(new GZIPOutputStream(new FileOutputStream(data)),StandardCharsets.UTF_8))) {
+                writer.write("[");
+                for(int i=0;i<n;i++){
+                    if(i>0)writer.write(",");
+                    writer.write(bar(360L+i*60L));
+                }
+                writer.write("]");
+            }
+            try(SQLiteDatabase db=SQLiteDatabase.openOrCreateDatabase(dbFile,null);
+                InputStream input=new FileInputStream(data)) {
+                assertEquals(n,LocalHistoryImport.importFile(db,input,"large-fixture",60,360L+n*60L));
+            }
+            try(SQLiteDatabase db=SQLiteDatabase.openDatabase(dbFile.getPath(),null,SQLiteDatabase.OPEN_READONLY)){
+                java.util.Map<Integer,Integer> counts=LocalHistoryCoverage.counts(db,"large-fixture");
+                assertEquals(Integer.valueOf(n),counts.get(60));
+                assertEquals(Integer.valueOf(n/2),counts.get(120));
+                assertEquals(Integer.valueOf(n/3),counts.get(180));
+                assertEquals(900,LocalHistoryCoverage.cappedTotal(counts));
+                assertEquals(0,LocalHistoryCoverage.cappedTotal(LocalHistoryCoverage.counts(db,"other")));
+                java.util.List<LocalHistoryCandidate.Bar> tail=LocalHistoryReadback.read(db,"large-fixture",60,300);
+                assertEquals(300,tail.size());
+                assertEquals(360L+(n-1L)*60,tail.get(299).timestamp);
+                for(int i=0;i<8;i++)assertEquals(new double[]{10,13,9,12,11,14,10,13}[i],tail.get(299).price(i),0);
+            }
+            android.util.Log.i("LocalHistoryFixture","LARGE_M1_FIXTURE_VERIFIED count="+n+" elapsedMs="+(android.os.SystemClock.elapsedRealtime()-started)+" compressedBytes="+data.length()+" dbBytes="+dbFile.length()+" NOT_ACTUAL_MARKET_DATA");
+        } finally {data.delete();SQLiteDatabase.deleteDatabase(dbFile);}
+    }
 }

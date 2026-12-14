@@ -1,5 +1,5 @@
 package com.xauusdpro99;
-import android.content.ContentValues;
+import android.database.sqlite.SQLiteStatement;
 import android.database.sqlite.SQLiteDatabase;
 import java.util.List;
 
@@ -11,12 +11,15 @@ public final class LocalHistoryStaging {
         db.beginTransaction();
         try {
             db.execSQL("CREATE TABLE IF NOT EXISTS local_history_candidate (source TEXT NOT NULL, seconds INTEGER NOT NULL, ts INTEGER NOT NULL, o REAL NOT NULL,h REAL NOT NULL,l REAL NOT NULL,c REAL NOT NULL,ao REAL NOT NULL,ah REAL NOT NULL,al REAL NOT NULL,ac REAL NOT NULL, PRIMARY KEY(source,seconds,ts))");
-            String[] keys={"o","h","l","c","ao","ah","al","ac"};
-            for(LocalHistoryCandidate.Bar bar:bars) {
-                ContentValues v=new ContentValues();
-                v.put("source",source);v.put("seconds",seconds);v.put("ts",bar.timestamp);
-                for(int i=0;i<8;i++) v.put(keys[i],bar.price(i));
-                db.insertOrThrow("local_history_candidate",null,v);
+            // Reuse the prepared INSERT, preserving strict conflict rejection.
+            try(SQLiteStatement insert=db.compileStatement("INSERT INTO local_history_candidate(source,seconds,ts,o,h,l,c,ao,ah,al,ac) VALUES(?,?,?,?,?,?,?,?,?,?,?)")) {
+                insert.bindString(1,source);
+                insert.bindLong(2,seconds);
+                for(LocalHistoryCandidate.Bar bar:bars) {
+                    insert.bindLong(3,bar.timestamp);
+                    for(int i=0;i<8;i++) insert.bindDouble(4+i,bar.price(i));
+                    insert.executeInsert();
+                }
             }
             db.setTransactionSuccessful();
         } finally { db.endTransaction(); }
