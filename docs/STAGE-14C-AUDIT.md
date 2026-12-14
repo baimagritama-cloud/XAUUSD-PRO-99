@@ -1492,3 +1492,17 @@ Freeze verified evidence, not the development branch. Do not reopen passed scope
 - 76bc16a2818e8611db9c9280ea04b62895d0073c: Build 49202645739 and UI 49202645782 in progress; not locked as passed.
 - Preserve previously documented passed scopes and their evidence. No promotion of synthetic staging fixtures to production history acceptance. Actual capacity, source authorization, indicator/risk acceptance, visual review, physical audio and process recovery remain open where evidence is incomplete.
 - Any future change to locked scope must document reason, affected scope and new regression evidence. Preserve SignalR, Background Monitoring, all 12 timeframes, indicators and hard gates. This is an audit baseline, not repository access control or branch protection.
+
+### Consolidated candidate-history implementation checkpoint — 2026-12-14
+The master status document records the following seven related implementation packages, not seven independently accepted production features:
+| Commit | Scope |
+|---|---|
+| cac08c64c2ce5749893f7452c5645cf015f24291 | Cross-feed overlap and per-OHLC envelope diagnostics |
+| 1b724bfa6aae94fd7aaea723dac126a3c4e88e74 | Internal nominal history gaps |
+| e67c4d5e5d67db314cd402aea4c6863ec3b29457 | Direct staging validation and rollback fixture |
+| e750bafd7afa8b0d4e4931e3e7a0e36f95c9382a | Candidate depth and numeric coverage |
+| 4a26bda54d9669e1f4331911d4f6dcb027cbc106 | Closed cutoff before readback limit |
+| 457cccbc60b41e5126fde5f457d82e5f81bf8246 | Nominal W1 mismatch counts |
+| 625745ecfed945cdddcfd4bda78d905a4bf89a5f | Entirely absent internal weeks |
+Last verified actual instrumentation baseline: 49247140273, main 42 OK markers, candidate 43 OK markers, production capacity 2119/3600, deficit 1481, CAPACITY_NOT_MET. Artifact metadata 16735916654 and 16732527798 verified; ZIP contents not inspected. Later workflow successes 49263258264, 49263452741, 49264146541, 49264286546, 49264450862 do not establish full instrumentation acceptance. Latest commit runs 49264805413 and 49264805583 in progress at inspection.
+Priority 1–3: capacity deferred by owner, not passed; provider production permission, actual device import, actual cross-feed equivalence and dated holiday/DST calendar remain open. Priority 5: candidate numeric coverage is not production parity. Priorities 7, 8, 10, 11 and final acceptance retain prior scoped evidence and unresolved gates; no new acceptance inferred. Do not advance to stages 15/16 or final APK without owner approval. See docs/STAGE-14C-MASTER-STATUS.md for detailed evidence and limitations.
