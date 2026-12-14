@@ -330,6 +330,11 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         historyImport.setContentDescription("LOCAL_HISTORY_IMPORT");
         historyImport.setOnClickListener(v->startActivityForResult(LocalHistoryDocument.picker(),9912));
         notificationPage.addView(historyImport,matchWrap());
+        Button historyCoverage=new Button(this);
+        historyCoverage.setText("KAPASITAS HISTORI KANDIDAT");
+        historyCoverage.setContentDescription("LOCAL_HISTORY_COVERAGE");
+        historyCoverage.setOnClickListener(v->showLocalHistoryCoverage());
+        notificationPage.addView(historyCoverage,matchWrap());
         notificationPage.addView(text("RIWAYAT ALERT PASAR",15,0xFFFFFFFF),matchWrap());notificationPage.addView(alertSummary,matchWrap());
         notificationPage.addView(text("LOG KONEKSI",15,0xFFFFFFFF),matchWrap());notificationPage.addView(log,matchWrap());addScrollPage(notificationPage);
         showPage(0);
@@ -1126,6 +1131,30 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if (notificationCenter != null) notificationCenter.close();
         if (signalDecisionStore != null) signalDecisionStore.close();
         super.onDestroy();
+    }
+
+    private void showLocalHistoryCoverage(){
+        final android.content.Context context=getApplicationContext();
+        new Thread(()->{
+            String message;
+            try(android.database.sqlite.SQLiteDatabase db=context.openOrCreateDatabase("local_history_staging.db",MODE_PRIVATE,null)){
+                java.util.Map<Integer,Integer> counts=LocalHistoryCoverage.counts(db,"EVTradeLabs-local");
+                String[] labels={"M1","M2","M3","M5","M15","M30","H1","H4","H8","H12","D1","W1"};
+                int[] seconds={60,120,180,300,900,1800,3600,14400,28800,43200,86400,604800};
+                StringBuilder report=new StringBuilder("KANDIDAT LOKAL — bukan data LIVE\n");
+                for(int i=0;i<seconds.length;i++){
+                    int count=counts.get(seconds[i]);
+                    report.append(labels[i]).append(": ").append(count).append(" candle; kurang ").append(Math.max(0,300-count)).append("\n");
+                }
+                report.append("Kapasitas kandidat: ").append(LocalHistoryCoverage.cappedTotal(counts)).append("/3600");
+                message=report.toString();
+            }catch(Exception e){message="Kapasitas tidak tersedia: "+e.getClass().getSimpleName();}
+            final String result=message;
+            runOnUiThread(()->{
+                if(!isFinishing() && !isDestroyed())
+                    new AlertDialog.Builder(this).setTitle("Kapasitas histori kandidat").setMessage(result).setPositiveButton("Tutup",null).show();
+            });
+        },"local-history-coverage").start();
     }
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
