@@ -279,3 +279,6 @@ Report observed closed weekly groups, complete nominal groups, groups missing ex
 
 ### Entirely absent internal W1 groups (2026-12-14)
 Nominal diagnostics now include absent whole weeks between first and last observed closed groups, span slots and missing daily slots including absent groups. Empty input remains NOT_AVAILABLE; leading/trailing unobserved weeks and holiday/DST classification remain outside this diagnostic. Fixture extended. CI pending. Earlier workflow successes: 49263258264, 49263452741, 49264146541, 49264286546, 49264450862; corresponding emulator runs still in progress at check.
+
+### Owner priority revision — 2026-12-14
+Owner requests that outstanding actual historical candle capacity be resolved first, superseding the earlier deferral as a work priority. Keep CAPACITY_NOT_MET until actual evidence establishes 300 closed candles per each of 12 timeframes. Prioritize existing downloaded candidate archives, authorized local import, provider permission and cross-feed compatibility, native BiQuote gap bridging and verified W1 calendar. Do not promote unapproved prices, fabricate candles, repeat already passed scope, or advance stages 15/16. Independent safe work may continue when external permission blocks progress; explicitly report blockers. This is a priority revision, not acceptance or permission to redistribute data.
