@@ -485,7 +485,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                     marketJourneySummary.setText("MARKET JOURNEY — STALE HISTORIS"
                             + "\nClose M1 terakhir: " + fmt(last.close)
                             + "\nWaktu candle: " + DateFormat.getDateTimeInstance().format(new Date(last.closeTimeMs()))
-                            + "\nSkenario, arah dan target trading ditahan sampai data LIVE valid.");
+                            + "\nSinyal dan target trading LIVE ditahan." + historicalJourneyContext(cached));
                 }
                 android.util.Log.i("ChartCache", "Restored display-only native M1 closed="
                         + cached.get(CandleTimeframe.M1).closed.size());
@@ -497,6 +497,25 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private void addPage(View page){appPages.add(page);pageHost.addView(page,new LinearLayout.LayoutParams(-1,-1));}
     private void addScrollPage(LinearLayout content){ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.addView(content);LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.addView(scroll,new LinearLayout.LayoutParams(-1,-1));addPage(page);}
     private void showPage(int index){for(int i=0;i<appPages.size();i++)appPages.get(i).setVisibility(i==index?View.VISIBLE:View.GONE);if(index==0)revealSelectedTimeframe();}
+    // Display-only historical context. Never feed these results to scoring or alerts.
+    private String historicalJourneyContext(Map<CandleTimeframe,CandleEngine.Snapshot> snapshots){
+        StringBuilder out=new StringBuilder("\nKONTEKS HISTORIS — bukan sinyal LIVE\n");
+        long now=System.currentTimeMillis();
+        for(CandleTimeframe tf:CandleTimeframe.values()){
+            if(tf.durationMs<CandleTimeframe.M5.durationMs)continue;
+            CandleEngine.Snapshot snap=snapshots.get(tf);
+            if(snap==null||snap.closed.isEmpty())continue;
+            Candle last=snap.closed.get(snap.closed.size()-1);
+            IndicatorEngine.Result ir=new IndicatorEngine().calculateForChart(snap,snapshots.get(CandleTimeframe.D1),now);
+            SupplyDemandEngine.Result sd=new SupplyDemandEngine().analyzeForChart(snap,last.close,now);
+            out.append(tf).append(" | close=").append(fmt(last.close)).append(" | bias historis=").append(ir.bias)
+                .append(" | waktu=").append(DateFormat.getDateTimeInstance().format(new Date(last.closeTimeMs()))).append("\n");
+            out.append("Swing S=").append(ir.swingSupports).append(" R=").append(ir.swingResistances).append("\n");
+            for(SupplyDemandEngine.Zone z:sd.activeZones())out.append(z.label).append(" [").append(fmt(z.lower)).append("–").append(fmt(z.upper)).append("]\n");
+        }
+        return out.toString();
+    }
+
     private void updateChartFromSnapshots(){
         if(chartView==null)return;CandleEngine.Snapshot snap=latestSnapshots.get(selectedTimeframe);
         java.util.List<LiveCandleChartView.Zone> zones=new java.util.ArrayList<>();
@@ -836,7 +855,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                     .append("\nAlasan: ").append(a.reason).append("\nInvalidasi: ").append(a.invalidation).append("\n\n");
                 deliverAlert(a,freshForAudio);
             }
-            alertText.append("Timeframe: M1 M2 M3 M5 M15 M30 H1 H4 H8 H12 D1 W1 | cooldown ").append(cooldownMinutes).append(" menit.");
+            alertText.append("Timeframe: M5 M15 M30 H1 H4 H8 H12 D1 W1 | cooldown ").append(cooldownMinutes).append(" menit.");
             alertSummary.setText(alertText.toString());
 
             StringBuilder riskText = new StringBuilder("ENTRY / STOP LOSS / TAKE PROFIT — LEVEL TEKNIS AKTUAL\n");
@@ -881,7 +900,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 journeyText.append(l.type).append(" ").append(l.timeframe).append(" ").append(l.label)
                         .append(" [").append(fmt(l.lower)).append("–").append(fmt(l.upper))
                         .append("] distance=").append(fmt(l.distance)).append("\n");
-            if (!journey.dataValid) journeyText.append("DATA INVALID — skenario ditahan sampai quote LIVE valid.\n");
+            if (!journey.dataValid) journeyText.append("DATA INVALID — sinyal dan target trading LIVE ditahan.\n").append(historicalJourneyContext(snapshots));
             marketJourneySummary.setText(journeyText.toString());
         });
     }

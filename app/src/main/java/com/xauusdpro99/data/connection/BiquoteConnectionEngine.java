@@ -197,7 +197,7 @@ public final class BiquoteConnectionEngine {
         boolean stale = Boolean.TRUE.equals(tick.stale)
                 || "closed".equalsIgnoreCase(tick.marketState)
                 || (tick.quoteAgeSeconds != null && (tick.quoteAgeSeconds < 0 || tick.quoteAgeSeconds > 15))
-                || !QuoteTimestampFreshness.isFresh(sourceTime, received);
+                || !QuoteTimestampFreshness.isFresh(sourceTime, received, tick.quoteAgeSeconds);
         providerMarketClosed = "closed".equalsIgnoreCase(tick.marketState);
         if (!stale) recoveryIntervalMs = 30000L;
         if (stale) {

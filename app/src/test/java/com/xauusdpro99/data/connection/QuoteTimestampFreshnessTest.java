@@ -12,4 +12,13 @@ public class QuoteTimestampFreshnessTest {
         assertFalse(QuoteTimestampFreshness.isFresh(null,now));
         assertFalse(QuoteTimestampFreshness.isFresh(0L,now));
     }
+    @Test public void providerAgeCorroboratesForwardSkewOnly(){
+        long now=1800000000000L;
+        assertTrue(QuoteTimestampFreshness.isFresh(now+5000,now,0d));
+        assertFalse(QuoteTimestampFreshness.isFresh(now+5000,now,null));
+        assertFalse(QuoteTimestampFreshness.isFresh(now+5000,now,16d));
+        assertFalse(QuoteTimestampFreshness.isFresh(now+10001,now,0d));
+        assertFalse(QuoteTimestampFreshness.isFresh(now-15001,now,0d));
+        assertFalse(QuoteTimestampFreshness.isFresh(now,now,Double.NaN));
+    }
 }

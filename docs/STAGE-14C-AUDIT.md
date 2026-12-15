@@ -1610,3 +1610,6 @@ Run 49456545776 stage0 failed at real history button after both direct empty ren
 
 
 2026-12-15 15:25 WIB — Run 49487768511 passed stage13 UI handoff and stage14 Doze instrumentation, then failed stage16 shell gate waiting for obsolete disabled boot marker. Boot receiver now intentionally migrates false preference to true. Replace obsolete negative boot expectation with actual reboot migration verification: legacy false seed and stopped service before reboot retained, changed boot ID retained, restore marker, true preference, running service, new start after boot and six service-record samples required. Existing stage15 fresh live gate unchanged. Artifact 16857457111 uploaded per log, ZIP not inspected. CI pending.
+
+
+2026-12-15 — Physical screenshot shows source clock +5s versus reception. Preserve strict two-argument timestamp test and 15s past limit; permit forward discrepancy up to 10s only with finite provider age 0–15s, reject invalid provider age. Display-only historical Market Journey now shows closed-candle bias, swing levels and zones when live gate fails, including cache restore; never feeds scoring or alerts. Tests added for timestamp boundaries. This is bounded corroboration, not measured clock synchronization; physical validation and CI pending. No change to hard gate scores or live publication requirements.
