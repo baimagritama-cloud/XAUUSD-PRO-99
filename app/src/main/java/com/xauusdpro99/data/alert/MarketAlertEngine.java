@@ -99,9 +99,9 @@ public final class MarketAlertEngine {
     }
    }
    List<CandlePatternEngine.Pattern> ps=in.patterns==null?null:in.patterns.get(tf);
-   if(ps!=null)for(CandlePatternEngine.Pattern p:ps)if(p.timestampMs==c.closeTimeMs()&&p.status==CandlePatternEngine.Status.ENTRY_CONFIRMED){
-    if(p.direction==CandlePatternEngine.Direction.BULLISH)emit(out,key,Type.BULLISH_REVERSAL_CONFIRMED,tfName,p.formationPrice,p.timestampMs,"CONFIRMED",p.name+"; close konfirmasi di atas formation high",p.invalidationCondition,in.nowMs);
-    if(p.direction==CandlePatternEngine.Direction.BEARISH)emit(out,key,Type.BEARISH_REVERSAL_CONFIRMED,tfName,p.formationPrice,p.timestampMs,"CONFIRMED",p.name+"; close konfirmasi di bawah formation low",p.invalidationCondition,in.nowMs);
+   if(ps!=null)for(CandlePatternEngine.Pattern p:ps)if(p.confirmationTimestampMs==c.closeTimeMs()&&p.status==CandlePatternEngine.Status.ENTRY_CONFIRMED){
+    if(p.direction==CandlePatternEngine.Direction.BULLISH)emit(out,key,Type.BULLISH_REVERSAL_CONFIRMED,tfName,c.close,p.confirmationTimestampMs,"CONFIRMED","Pola candle "+p.name+"; close konfirmasi di atas formation high",p.invalidationCondition,in.nowMs);
+    if(p.direction==CandlePatternEngine.Direction.BEARISH)emit(out,key,Type.BEARISH_REVERSAL_CONFIRMED,tfName,c.close,p.confirmationTimestampMs,"CONFIRMED","Pola candle "+p.name+"; close konfirmasi di bawah formation low",p.invalidationCondition,in.nowMs);
    }
   }
   if(in.signals!=null)for(SignalScoringEngine.Result s:in.signals)if(s.status==SignalScoringEngine.Status.BUY||s.status==SignalScoringEngine.Status.SELL){

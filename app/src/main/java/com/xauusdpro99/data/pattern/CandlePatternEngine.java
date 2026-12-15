@@ -40,10 +40,14 @@ public final class CandlePatternEngine {
         public final Status status;
         public final double formationPrice,patternHigh,patternLow,body,upperWick,lowerWick,range,
                 bodyToRange,wickToBody,atrRelative,closePosition;
-        public final long timestampMs;
+        public final long timestampMs, confirmationTimestampMs;
         public final int strength;
         private Pattern(String name,Direction direction,String timeframe,double price,long time,String location,
                         int strength,Status status,String invalidation,double high,double low,Metrics m){
+            this(name,direction,timeframe,price,time,location,strength,status,invalidation,high,low,m,0L);
+        }
+        private Pattern(String name,Direction direction,String timeframe,double price,long time,String location,int strength,Status status,String invalidation,double high,double low,Metrics m,long confirmedAt){
+            confirmationTimestampMs=confirmedAt;
             this.name=name;this.direction=direction;this.timeframe=timeframe;formationPrice=price;timestampMs=time;
             this.location=location;this.strength=strength;this.status=status;invalidationCondition=invalidation;
             patternHigh=high;patternLow=low;body=m.body;upperWick=m.upper;lowerWick=m.lower;range=m.range;
@@ -184,13 +188,14 @@ public final class CandlePatternEngine {
         return new Pattern(NAMES[p.ordinal()],dir,c.timeframe.name(),c.close,c.closeTimeMs(),location,strength,status,invalidation,high,low,m);
     }
     private static Pattern resolveNext(Pattern p,Candle next){
-        if(p.direction==Direction.BULLISH){if(next.close<p.patternLow)return copy(p,Status.INVALIDATED);if(next.close>p.patternHigh)return copy(p,Status.ENTRY_CONFIRMED);}
-        else {if(next.close>p.patternHigh)return copy(p,Status.INVALIDATED);if(next.close<p.patternLow)return copy(p,Status.ENTRY_CONFIRMED);}
+        if(p.direction==Direction.BULLISH){if(next.close<p.patternLow)return copy(p,Status.INVALIDATED);if(next.close>p.patternHigh)return copy(p,Status.ENTRY_CONFIRMED,next.closeTimeMs());}
+        else {if(next.close>p.patternHigh)return copy(p,Status.INVALIDATED);if(next.close<p.patternLow)return copy(p,Status.ENTRY_CONFIRMED,next.closeTimeMs());}
         return p;
     }
-    private static Pattern copy(Pattern p,Status s){
+    private static Pattern copy(Pattern p,Status s){return copy(p,s,0L);}
+    private static Pattern copy(Pattern p,Status s,long confirmedAt){
         Metrics m=new Metrics(p.body,p.upperWick,p.lowerWick,p.range,p.bodyToRange,p.wickToBody,p.atrRelative,p.closePosition);
-        return new Pattern(p.name,p.direction,p.timeframe,p.formationPrice,p.timestampMs,p.location,p.strength,s,p.invalidationCondition,p.patternHigh,p.patternLow,m);
+        return new Pattern(p.name,p.direction,p.timeframe,p.formationPrice,p.timestampMs,p.location,p.strength,s,p.invalidationCondition,p.patternHigh,p.patternLow,m,confirmedAt);
     }
     private static int baseStrength(P p,Metrics m){
         int score=45+(int)Math.round(Math.min(25,m.bodyRatio*25));

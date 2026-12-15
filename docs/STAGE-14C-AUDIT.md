@@ -1625,3 +1625,6 @@ Run 49456545776 stage0 failed at real history button after both direct empty ren
 
 
 2026-12-15 — TrendContinuationEngine integrated into shared alert evaluation M5–W1. Two consecutive observed closed bars with matching regime; bullish/bearish structure plus ADX >=25, DI and EMA20/50 and close alignment; sideways consolidation plus ADX <20. Unknown suppressed. Existing live publication gates and cooldown retained. New alert types default enabled once for existing settings; user can disable. Classification unit tests added; CI and actual market coverage pending. No trading score change.
+
+
+2026-12-15 — Pattern notification defect: ENTRY_CONFIRMED preserved formation timestamp, while alert engine compared it with latest confirmation bar close. Add immutable confirmationTimestampMs from actual next closed candle, retain formation timestamp for existing consumers, publish using confirmation close price/time. Existing LIVE, directional structure, indicator and cooldown gates retained. CI and physical voice pending; no claim of actual market coverage.
