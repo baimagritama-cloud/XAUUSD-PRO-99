@@ -1592,3 +1592,6 @@ Automatic reconnect acceptance: extend existing actual network loss test to two 
 
 
 User-approved monitoring publication scope: MarketAlertEngine skips M1/M2/M3; foreground and service delivery reject unsupported timeframe labels. Confirmed trade alert uses M5 label (production candle pattern timing restricted to M5); internal 12-TF scoring and data retained. Calendar/session paths unchanged. Scope unit test added; CI pending. No new sideways/trend engine implied.
+
+
+Run 49456545776 stage0 failed at real history button after both direct empty renderer checks passed. Source shows real button wired to renderer; always-on live notifications can overlay coordinate tap (hypothesis, failure screenshot not available in listed files). Isolate emulator heads-up overlay only during this UI test, restore setting in finally, keep actual live notifications/database and all dialog assertions; capture screenshot/XML on missing dialog. CI pending; root cause not yet confirmed.

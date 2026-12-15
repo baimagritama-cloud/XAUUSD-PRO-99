@@ -251,7 +251,10 @@ public final class SixPageUiTest {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         com.xauusdpro99.notification.NotificationCenter history =
             new com.xauusdpro99.notification.NotificationCenter(context);
+        String headsUp=device.executeShellCommand("settings get global heads_up_notifications_enabled").trim();
         try {
+            device.executeShellCommand("settings put global heads_up_notifications_enabled 0");
+            assertTrue("Cannot isolate heads-up overlay", "0".equals(device.executeShellCommand("settings get global heads_up_notifications_enabled").trim()));
             assertTrue("Fresh emulator history must be empty before launch", history.recent(1).isEmpty());
             launchApp(device, false);
             openNotificationPage(device);
@@ -282,6 +285,10 @@ public final class SixPageUiTest {
                 BySelector populated=By.text("Pilih item untuk tandai dibaca");
                 long deadline=android.os.SystemClock.elapsedRealtime()+10000L;
                 while(!device.hasObject(empty)&&!device.hasObject(populated)&&android.os.SystemClock.elapsedRealtime()<deadline)android.os.SystemClock.sleep(200);
+                if(!device.hasObject(empty)&&!device.hasObject(populated)){
+                    device.takeScreenshot(new File(debug,"real-history-missing-"+i+".png"));
+                    device.dumpWindowHierarchy(new File(debug,"real-history-missing-"+i+".xml"));
+                }
                 if(device.hasObject(empty)){
                     assertTrue("Empty history has mark-all",!device.hasObject(By.text("TANDAI SEMUA DIBACA")));
                     click(device,"OK");
@@ -295,7 +302,10 @@ public final class SixPageUiTest {
             }
             android.util.Log.i("SettingsUiAudit","Empty renderer and real history open/close/reopen verified");
         } finally {
-            history.close();
+            try {
+                device.executeShellCommand("null".equals(headsUp)?"settings delete global heads_up_notifications_enabled":"settings put global heads_up_notifications_enabled "+headsUp);
+                assertTrue("Heads-up setting not restored",headsUp.equals(device.executeShellCommand("settings get global heads_up_notifications_enabled").trim()));
+            } finally {history.close();}
         }
     }
 
