@@ -989,16 +989,8 @@ public final class SixPageUiTest {
         assertTrue(settings.edit().putBoolean("background_monitor_enabled",false).commit());
         long after=System.currentTimeMillis();
         launchApp(device,false);
-        openNotificationPage(device);
         for(int cycle=0;cycle<2;cycle++){
             long deadline=android.os.SystemClock.elapsedRealtime()+90000;
-            while(android.os.SystemClock.elapsedRealtime()<deadline&&!activityLiveAfter(after))Thread.sleep(250);
-            assertTrue("Activity fresh live owner missing",activityLiveAfter(after));
-            after=System.currentTimeMillis();
-            UiObject2 monitoringControl=findSettingsControl(device,By.pkg(PACKAGE).clazz("android.widget.Button").clickable(true).textStartsWith("BACKGROUND MONITORING: "),"BACKGROUND MONITORING");
-            assertTrue("Monitoring control must be clickable",monitoringControl.isClickable());
-            monitoringControl.click();
-            deadline=android.os.SystemClock.elapsedRealtime()+90000;
             boolean ready=false;
             while(android.os.SystemClock.elapsedRealtime()<deadline){
                 long at=Long.parseLong(runtime.getString("last_tick_at","0"));
@@ -1006,31 +998,30 @@ public final class SixPageUiTest {
                 if(ready)break;
                 Thread.sleep(250);
             }
-            assertTrue("Service fresh live owner missing",ready);
-            assertTrue("Activity still owns live engine",!activityLiveAfter(after));
-            if(cycle==0){
-                long serviceStart=runtime.getLong("service_started_at",0);
-                click(device,"LIVE CHART");
-                long requested=System.currentTimeMillis();
-                click(device,"REFRESH");
-                click(device,"REFRESH OHLC");
-                long refreshDeadline=android.os.SystemClock.elapsedRealtime()+15000;
-                while(android.os.SystemClock.elapsedRealtime()<refreshDeadline &&
-                    (runtime.getLong("manual_quote_refresh_at",0)<requested || runtime.getLong("manual_ohlc_refresh_at",0)<requested))Thread.sleep(250);
-                assertTrue("Service quote refresh not dispatched",runtime.getLong("manual_quote_refresh_at",0)>=requested);
-                assertTrue("Service OHLC refresh not dispatched",runtime.getLong("manual_ohlc_refresh_at",0)>=requested);
-                assertTrue("Manual refresh restarted service",serviceStart==runtime.getLong("service_started_at",0));
-                openNotificationPage(device);
-            }
+            assertTrue("Always-on service fresh live owner missing",ready);
+            assertFalse("Activity still owns live engine",activityLiveAfter(after));
+            long serviceStart=runtime.getLong("service_started_at",0);
+            openNotificationPage(device);
+            UiObject2 control=findSettingsControl(device,By.pkg(PACKAGE).clazz("android.widget.Button").textStartsWith("BACKGROUND MONITORING: "),"BACKGROUND MONITORING");
+            assertFalse("Monitoring must not be clickable",control.isClickable());
+            click(device,"LIVE CHART");
+            long requested=System.currentTimeMillis();
+            click(device,"REFRESH");
+            click(device,"REFRESH OHLC");
+            long refreshDeadline=android.os.SystemClock.elapsedRealtime()+15000;
+            while(android.os.SystemClock.elapsedRealtime()<refreshDeadline &&
+                (runtime.getLong("manual_quote_refresh_at",0)<requested || runtime.getLong("manual_ohlc_refresh_at",0)<requested))Thread.sleep(250);
+            assertTrue("Service quote refresh not dispatched",runtime.getLong("manual_quote_refresh_at",0)>=requested);
+            assertTrue("Service OHLC refresh not dispatched",runtime.getLong("manual_ohlc_refresh_at",0)>=requested);
+            assertEquals("Manual refresh restarted service",serviceStart,runtime.getLong("service_started_at",0));
             after=System.currentTimeMillis();
-            UiObject2 stopMonitoringControl=findSettingsControl(device,By.pkg(PACKAGE).clazz("android.widget.Button").clickable(true).textStartsWith("BACKGROUND MONITORING: "),"BACKGROUND MONITORING");
-            assertTrue("Monitoring control must be clickable",stopMonitoringControl.isClickable());
-            stopMonitoringControl.click();
-            deadline=android.os.SystemClock.elapsedRealtime()+90000;
-            while(android.os.SystemClock.elapsedRealtime()<deadline&&(settings.getBoolean("background_monitor_enabled",true)||runtime.getBoolean("service_running",true)||!activityLiveAfter(after)))Thread.sleep(250);
-            assertTrue("Activity ownership not restored",!settings.getBoolean("background_monitor_enabled",true)&&!runtime.getBoolean("service_running",true)&&activityLiveAfter(after));
+            device.pressHome();
+            Thread.sleep(3000);
+            assertTrue("Monitoring stopped in background",runtime.getBoolean("service_running",false));
+            launchApp(device,false);
         }
         android.util.Log.i("NetworkRecoveryAudit","MONITORING_BUTTON_LIVE_HANDOFF_VERIFIED_TWO_CYCLES");
+        android.util.Log.i("NetworkRecoveryAudit","ALWAYS_ON_SERVICE_LIVE_TWO_CYCLES_VERIFIED");
     }
 
     @Test

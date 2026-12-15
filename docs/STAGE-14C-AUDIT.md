@@ -1568,3 +1568,6 @@ Restrict public pattern detection to M5/M15/M30/H1/H4/H8/H12/D1/W1. M1/M2/M3 rem
 
 
 Run 49454051251 failed: 158 tests, 2 failures, 1 skipped. Lower-TF exclusion fixture incorrectly used native REST ingestion for M2/M3; use aggregation API and assert populated snapshots. Matrix assertion line 48 failed; exact rule not exposed in console, adjust positive fixture margins and collect all failing rule labels without weakening assertions. XML artifact 16839626896 not inspected. CI pending; no production changes.
+
+
+Run 49448013116 main stage13 failed at SixPageUiTest:996 because legacy test expected OFF preference and Activity owner, incompatible with approved always-on service. Stage12 exclusive lease test passed. Replace legacy UI toggle scenario with two cycles of fresh service ticks, no Activity owner, non-clickable control, manual refresh dispatch without restart, home/resume. Keep legacy marker for workflow compatibility and add explicit always-on marker. CI pending; physical device not verified.
