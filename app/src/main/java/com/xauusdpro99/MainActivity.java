@@ -910,6 +910,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         monitoringButton=new Button(this);
         monitoringButton.setText("BACKGROUND MONITORING: "+(backgroundMonitoring?"AKTIF":"NONAKTIF"));
         monitoringButton.setEnabled(false);
+        monitoringButton.setClickable(false);
+        monitoringButton.setLongClickable(false);
         root.addView(monitoringButton,matchWrap());
         Button battery=new Button(this);battery.setText("PENGATURAN OPTIMASI BATERAI");
         battery.setOnClickListener(v->openBatterySettings());root.addView(battery,matchWrap());

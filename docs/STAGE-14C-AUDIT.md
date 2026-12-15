@@ -1598,3 +1598,6 @@ Run 49456545776 stage0 failed at real history button after both direct empty ren
 
 
 2026-12-15: Build 49461159322 SUCCESS; UI 49461159577 failed foreground dispatch guard. Source regression: M5 publication filter dereferenced alert before existing freshness guard; isolated stale/expired guard test deliberately passes null. Restore freshness-first ordering and reject null safely before timeframe filter. Existing test unchanged. CI pending; no gate relaxation.
+
+
+2026-12-15 13:44 WIB — Run 49468147296 Build SUCCESS; 49468147318 main FAILURE (Monitoring must not be clickable), candidate-history SUCCESS. MainActivity disabled the status Button but did not clear its clickable property; Android disabled buttons can retain clickable semantics. Explicitly clear clickable and long-clickable, retain disabled status and existing assertion. Historical runs 49132703959, 49132704101, 49132569584 jobs report success; no artifact bytes inspected in this pass. History deferred per latest user directive, not PASS. Runtime verification pending.
