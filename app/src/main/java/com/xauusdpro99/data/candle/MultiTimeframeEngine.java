@@ -36,9 +36,21 @@ public final class MultiTimeframeEngine {
         }
     }
 
-    public void refreshAll() { refreshAll(null); }
+    private final java.util.concurrent.atomic.AtomicBoolean automaticPending=new java.util.concurrent.atomic.AtomicBoolean();
+    private final java.util.concurrent.atomic.AtomicLong lastLiveMinute=new java.util.concurrent.atomic.AtomicLong(-1);
+    public void onLiveQuote(long receivedAtMs){
+        if(receivedAtMs<=0)return;
+        long minute=receivedAtMs/60000L, previous=lastLiveMinute.get();
+        if(minute>previous&&lastLiveMinute.compareAndSet(previous,minute))refreshAll();
+    }
+    public void refreshAll() {
+        if(!automaticPending.compareAndSet(false,true))return;
+        try{refreshAll(null);}catch(RuntimeException e){automaticPending.set(false);throw e;}
+    }
     public void refreshAll(java.util.function.Consumer<String> completion) {
         worker.execute(() -> {
+            long started=android.os.SystemClock.elapsedRealtime();
+            try {
             int responses=0, nonempty=0, failures=0;
             List<Candle> m1 = null;
             List<Candle> h4 = null;
@@ -160,6 +172,8 @@ public final class MultiTimeframeEngine {
             }
             listener.onUpdated(result);
             if(completion!=null)completion.accept("responses="+responses+";nonempty="+nonempty+";failures="+failures);
+            listener.onLog("OHLC_REFRESH_LATENCY_MS="+(android.os.SystemClock.elapsedRealtime()-started));
+            } finally {if(completion==null)automaticPending.set(false);}
         });
     }
 

@@ -294,7 +294,7 @@ public final class MarketMonitoringService extends Service
         updateNotification("BiQuote "+(valid?"LIVE":"STALE")+" | XAUUSD "+String.format(Locale.US,"%.2f",tick==null?0:tick.mid)
             +" | diterima "+DateFormat.getTimeInstance().format(new Date(received)));
         write("last_tick_at",Long.toString(received));
-        if(valid)pollCalendarIfDue();
+        if(valid){if(candleEngine!=null)candleEngine.onLiveQuote(received);pollCalendarIfDue();}
     }
     @Override public void onLog(String message){log(message);}
     @Override public void onUpdated(Map<CandleTimeframe,CandleEngine.Snapshot> data){

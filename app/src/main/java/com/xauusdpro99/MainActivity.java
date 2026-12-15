@@ -662,6 +662,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         dispatchEconomicAlerts(System.currentTimeMillis());
         latestTick = tick;
         latestQuoteReceivedAtMs = receivedAt;
+        if(!backgroundMonitoring&&candleEngine!=null&&voiceMarketFresh())candleEngine.onLiveQuote(receivedAt);
         price.setText(String.format(java.util.Locale.US, "%.2f", tick.mid));
         bidAsk.setText("Bid: " + fmt(tick.bid) + "    Ask: " + fmt(tick.ask)
                 + "    Spread: " + fmt(tick.spread != null ? tick.spread
