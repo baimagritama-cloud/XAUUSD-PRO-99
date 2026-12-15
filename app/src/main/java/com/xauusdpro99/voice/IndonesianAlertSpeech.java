@@ -17,6 +17,6 @@ public final class IndonesianAlertSpeech {
    .replaceAll("(?i)\\bsupply\\b","suplai");
   for(String word:new String[]{"demand","suplai","bullish","bearish","support","resistance","sideways","breakout","retest","rejection"})
    out=out.replaceAll("(?i)\\b"+word+"\\b",word.toLowerCase(Locale.ROOT));
-  return out;
+  return out.toLowerCase(Locale.ROOT).replaceAll("\\bfiled\\b","failed").replaceAll("\\bretest\\b","rites").replaceAll("\\brejection\\b","rijeksien");
  }
 }
