@@ -59,4 +59,20 @@ public class CandlePatternEngineTest {
         Candle c=bars.get(1);bars.set(1,new Candle("XAUUSD",CandleTimeframe.M1,c.openTimeMs,99,97,98,107,0,0,false,"BiQuote OHLC REST",NOW));
         assertTrue(new CandlePatternEngine().detect(snapshot(bars),null,NOW).isEmpty());
     }
+    @Test public void atrWarmupDoesNotBorrowFutureBars(){
+        double[][] v=flat15();
+        v[7]=new double[]{100,100.05,98,100};
+        List<Candle> bars=make(v);
+        long early=bars.get(7).closeTimeMs();
+        boolean observed=false;
+        for(CandlePatternEngine.Pattern p:new CandlePatternEngine().detect(snapshot(bars),null,NOW)){
+            if(p.timestampMs==early){
+                observed=true;
+                assertEquals(0d,p.atrRelative,0d);
+                assertNotEquals("Hammer",p.name);
+                assertNotEquals("Bullish Pin Bar",p.name);
+            }
+        }
+        assertTrue(observed);
+    }
 }

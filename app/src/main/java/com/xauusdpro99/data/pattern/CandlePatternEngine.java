@@ -208,7 +208,8 @@ public final class CandlePatternEngine {
         double sum=0;for(int i=1;i<=period;i++)sum+=tr(bars.get(i),bars.get(i-1).close);
         double value=sum/period;out[period]=value;
         for(int i=period+1;i<bars.size();i++){value=(value*(period-1)+tr(bars.get(i),bars.get(i-1).close))/period;out[i]=value;}
-        for(int i=0;i<period;i++)out[i]=out[period];return out;
+        // Earlier bars have no complete ATR window; never borrow future candles.
+        return out;
     }
     private static double tr(Candle c,double prev){return Math.max(c.high-c.low,Math.max(Math.abs(c.high-prev),Math.abs(c.low-prev)));}
     private static boolean bullish(Candle c){return c.close>c.open;}
