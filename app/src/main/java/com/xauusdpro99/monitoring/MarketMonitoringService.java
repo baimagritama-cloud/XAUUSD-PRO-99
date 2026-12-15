@@ -95,6 +95,10 @@ public final class MarketMonitoringService extends Service
     };
 
 
+    public static boolean isActive(){
+        MarketMonitoringService service=activeInstance;
+        return service!=null && !service.stopping;
+    }
     public static void start(Context c) {
         Intent i=new Intent(c,MarketMonitoringService.class).setAction(ACTION_START);
         if(Build.VERSION.SDK_INT>=26)c.startForegroundService(i);else c.startService(i);

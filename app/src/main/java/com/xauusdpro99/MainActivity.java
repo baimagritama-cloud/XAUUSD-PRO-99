@@ -155,7 +155,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         timeframeBlinkOn=true;
         renderTimeframeMarker();
         timeframeHandler.postDelayed(timeframeBlink,600L);
-        if(monitoringPrefs!=null && !backgroundMonitoring){
+        if(monitoringPrefs!=null && (!backgroundMonitoring || !MarketMonitoringService.isActive())){
             try {
                 MarketMonitoringService.start(this);
                 if(engine!=null){engine.disconnect();engine=null;}

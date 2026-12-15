@@ -1580,3 +1580,6 @@ Run 49454979788 failed AndroidTest Java compilation at lines 1002, 1006, 1016: m
 
 
 Actual market pattern audit: added BiQuote REST-only refresh without cache, all 12 snapshot diagnostics, supported/live eligibility, closed candle provenance, finite prices and excluded/stale rejection. Runs after always-on stage13; zero detected patterns inconclusive, no claim of 30-pattern market coverage or backtest. CI pending.
+
+
+Service recovery: Activity onResume previously checked only desired monitoring flag, not actual service instance. Check active instance and restart missing service on foreground resume, preserving single-owner handoff. Device outage root cause not confirmed; CI pending.
