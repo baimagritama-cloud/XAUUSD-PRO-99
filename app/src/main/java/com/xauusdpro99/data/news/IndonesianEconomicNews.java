@@ -39,7 +39,7 @@ public final class IndonesianEconomicNews {
   if(!v.matches("[+-]?[0-9]+(?:[.,][0-9]+)*(?:\\s*[%KkMmBbTt])?"))return "belum tersedia";
   return v.replaceAll("(?i)k$"," ribu").replaceAll("(?i)m$"," juta").replaceAll("(?i)b$"," miliar").replaceAll("(?i)t$"," triliun").replace("%"," persen");
  }
- public static String title(EconomicNewsEngine.Alert a){return "Berita ekonomi — "+name(a.event.name)+" — "+phase(a.kind);}
+ public static String title(EconomicNewsEngine.Alert a){return "Berita ekonomi — "+name(a.event.name)+" — "+phase(a.kind)+" — "+a.event.releaseAtMs;}
  private static String phase(EconomicNewsEngine.AlertKind k){
   switch(k){case MINUTES_120:return "dua jam sebelum rilis";case MINUTES_45:return "empat puluh lima menit sebelum rilis";case MINUTES_30:return "tiga puluh menit sebelum rilis";case RELEASE:return "waktu rilis";default:return "hasil aktual tersedia";}
  }

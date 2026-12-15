@@ -31,7 +31,7 @@ public final class NotificationCenter extends SQLiteOpenHelper{
   db.beginTransaction();
   try{
    String identity=calendarIdentity(title);
-   try(Cursor c=db.query("notifications",new String[]{"title"},"event_time=? AND title LIKE ?",new String[]{Long.toString(eventTs),"XAUUSD — ECONOMIC NEWS — %"},null,null,null)){
+   try(Cursor c=db.query("notifications",new String[]{"title"},"event_time=? AND (title LIKE ? OR title LIKE ?)",new String[]{Long.toString(eventTs),"XAUUSD — ECONOMIC NEWS — %","Berita ekonomi — %"},null,null,null)){
     while(c.moveToNext())if(identity.equals(calendarIdentity(c.getString(0))))return -1;
    }
    long id=recordAlert(title,message,eventTs,nowMs,cooldownMs);

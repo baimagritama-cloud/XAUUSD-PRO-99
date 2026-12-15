@@ -3452,12 +3452,12 @@ public final class SixPageUiTest {
                 MarketMonitoringService.deliverCalendarAlerts(c,production,center,null,now);
                 int matches=0;
                 for(com.xauusdpro99.notification.NotificationCenter.Item item:center.recent(200)){
-                    if(item.title.contains(unique)){matches++;nm.cancel((int)(item.id&0x7fffffff));}
+                    if((item.timestampMs==release && item.title.startsWith("Berita ekonomi — CPI — "))){assertTrue(item.message.contains("CPI Amerika Serikat"));assertFalse(item.message.contains("http"));matches++;nm.cancel((int)(item.id&0x7fffffff));}
                 }
                 org.junit.Assert.assertEquals("Production delivery history",1,matches);
                 MarketMonitoringService.deliverCalendarAlerts(c,production,center,null,now);
                 int repeated=0;
-                for(com.xauusdpro99.notification.NotificationCenter.Item item:center.recent(200))if(item.title.contains(unique))repeated++;
+                for(com.xauusdpro99.notification.NotificationCenter.Item item:center.recent(200))if((item.timestampMs==release && item.title.startsWith("Berita ekonomi — CPI — ")))repeated++;
                 org.junit.Assert.assertEquals(1,repeated);
                 // Independent engine represents a new owner with an empty in-memory alert ledger.
                 com.xauusdpro99.data.news.EconomicNewsEngine replacement=new com.xauusdpro99.data.news.EconomicNewsEngine();
@@ -3465,7 +3465,7 @@ public final class SixPageUiTest {
                 try(com.xauusdpro99.notification.NotificationCenter reopened=new com.xauusdpro99.notification.NotificationCenter(c)){
                     MarketMonitoringService.deliverCalendarAlerts(c,replacement,reopened,null,now);
                     int afterHandoff=0;
-                    for(com.xauusdpro99.notification.NotificationCenter.Item item:reopened.recent(200))if(item.title.contains(unique))afterHandoff++;
+                    for(com.xauusdpro99.notification.NotificationCenter.Item item:reopened.recent(200))if((item.timestampMs==release && item.title.startsWith("Berita ekonomi — CPI — ")))afterHandoff++;
                     org.junit.Assert.assertEquals("Independent calendar owner must not replay milestone",1,afterHandoff);
                     com.xauusdpro99.data.news.EconomicNewsEngine alternate=new com.xauusdpro99.data.news.EconomicNewsEngine();
                     String alternateName=unique.toUpperCase(java.util.Locale.ROOT).replace(" ","  ");
@@ -3474,7 +3474,7 @@ public final class SixPageUiTest {
                     MarketMonitoringService.deliverCalendarAlerts(c,alternate,reopened,null,now);
                     int normalizedCount=0;
                     for(com.xauusdpro99.notification.NotificationCenter.Item item:reopened.recent(200)){
-                        if(item.title.contains(unique)||item.title.contains(alternateName))normalizedCount++;
+                        if((item.timestampMs==release && item.title.startsWith("Berita ekonomi — CPI — ")))normalizedCount++;
                     }
                     org.junit.Assert.assertEquals("Provider formatting must not replay milestone",1,normalizedCount);
                     // Distinct releases sharing a timestamp must not collide with CPI.
@@ -3487,14 +3487,14 @@ public final class SixPageUiTest {
                             MarketMonitoringService.deliverCalendarAlerts(c,other,owner==0?center:reopened,null,now);
                             int cpiCount=0,ppiCount=0;
                             for(com.xauusdpro99.notification.NotificationCenter.Item item:reopened.recent(200)){
-                                if(item.title.contains(unique))cpiCount++;
-                                if(item.title.contains(otherName)){ppiCount++;nm.cancel((int)(item.id&0x7fffffff));}
+                                if((item.timestampMs==release && item.title.startsWith("Berita ekonomi — CPI — ")))cpiCount++;
+                                if((item.timestampMs==release && item.title.startsWith("Berita ekonomi — PPI — "))){ppiCount++;nm.cancel((int)(item.id&0x7fffffff));}
                             }
                             org.junit.Assert.assertEquals("Original CPI retained",1,cpiCount);
                             org.junit.Assert.assertEquals("Distinct PPI delivered once",1,ppiCount);
                         }
                     }finally{
-                        reopened.getWritableDatabase().delete("notifications","title LIKE ?",new String[]{"%"+otherName+"%"});
+                        reopened.getWritableDatabase().delete("notifications","event_time=? AND title LIKE ?",new String[]{Long.toString(release),"Berita ekonomi — PPI — %"});
                     }
 
 
@@ -3510,12 +3510,12 @@ public final class SixPageUiTest {
                             MarketMonitoringService.deliverCalendarAlerts(c,next,owner==0?center:reopened,null,phaseTime);
                             int count=0;
                             for(com.xauusdpro99.notification.NotificationCenter.Item item:reopened.recent(200)){
-                                if(item.title.contains(unique)){count++;nm.cancel((int)(item.id&0x7fffffff));}
+                                if((item.timestampMs==release && item.title.startsWith("Berita ekonomi — CPI — "))){count++;nm.cancel((int)(item.id&0x7fffffff));}
                             }
                             org.junit.Assert.assertEquals("Phase "+phase+" owner "+owner,phase+2,count);
                         }
                     }
-                    reopened.getWritableDatabase().delete("notifications","title LIKE ?",new String[]{"%"+unique+"%"});
+                    reopened.getWritableDatabase().delete("notifications","event_time=? AND title LIKE ?",new String[]{Long.toString(release),"Berita ekonomi — CPI — %"});
                 }
 
             }finally{
