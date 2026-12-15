@@ -388,6 +388,7 @@ public final class MarketMonitoringService extends Service
         int cooldown=Math.max(0,Math.min(1440,p.getInt("cooldown_minutes",5)));
         Set<String> types=p.getStringSet("alert_types",null);
         for(MarketAlertEngine.Alert a:events){
+            if(!MarketAlertEngine.supportsMonitoringTimeframe(a.timeframe))continue;
             boolean typeOn=types==null||types.contains(a.type.name());
             if(!fresh||!voiceMarketFresh())continue;
             if(!policy.accept(a.type.name(),a.timeframe,System.currentTimeMillis(),fresh,typeOn,cooldown))continue;

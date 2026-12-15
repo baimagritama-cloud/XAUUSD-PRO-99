@@ -9,6 +9,10 @@ import java.util.*;
 /** Detects market events exclusively from validated closed candles. */
 public final class MarketAlertEngine {
  public enum Type { EMA_BULLISH_CROSSOVER,EMA_BEARISH_CROSSOVER,BULLISH_ALIGNMENT,BEARISH_ALIGNMENT,EMA_RETEST_SUCCESS,EMA_RETEST_FAILED,EMA_CROSSOVER_FAILED,BREAK_SUPPORT,BREAK_RESISTANCE,BREAKOUT_SUPPLY,BREAKOUT_DEMAND,FALSE_BREAKOUT,BOS,CHOCH,BULLISH_REVERSAL_CONFIRMED,BEARISH_REVERSAL_CONFIRMED,BUY_CONFIRMED,SELL_CONFIRMED,SUPPLY_TOUCHED,DEMAND_TOUCHED,RETEST,REJECTION,NEWS_ALERT }
+ public static boolean supportsMonitoringTimeframe(String name){
+  if(name==null)return false;
+  try{return CandleTimeframe.valueOf(name).durationMs>=CandleTimeframe.M5.durationMs;}catch(IllegalArgumentException ex){return false;}
+ }
  public static final long COOLDOWN_MS=300000L;
  public static final class Alert { public final Type type; public final String timeframe,status,reason,invalidation; public final double price; public final long timestampMs;
   Alert(Type t,String f,double p,long ts,String s,String r,String v){type=t;timeframe=f;price=p;timestampMs=ts;status=s;reason=r;invalidation=v;} }
@@ -29,6 +33,7 @@ public final class MarketAlertEngine {
  public synchronized List<Alert> evaluate(Input in){
   if(in==null||in.candles==null)return Collections.emptyList(); List<Alert> out=new ArrayList<>();
   for(CandleTimeframe tf:CandleTimeframe.values()){
+   if(!supportsMonitoringTimeframe(tf.name()))continue;
    CandleEngine.Snapshot s=in.candles.get(tf); if(s==null||s.sourceStatus!=CandleEngine.SourceStatus.LIVE)continue;
    List<Candle>b=new ArrayList<>();for(Candle c:s.closed)if(c!=null&&!c.isOpen&&c.timeframe==tf&&c.isClosedAt(in.nowMs)&&CandleEngine.isValid(c,in.nowMs))b.add(c);
    b.sort(Comparator.comparingLong(c->c.openTimeMs));if(b.size()<51)continue;
@@ -83,7 +88,7 @@ public final class MarketAlertEngine {
   }
   if(in.signals!=null)for(SignalScoringEngine.Result s:in.signals)if(s.status==SignalScoringEngine.Status.BUY||s.status==SignalScoringEngine.Status.SELL){
    Type t=s.status==SignalScoringEngine.Status.BUY?Type.BUY_CONFIRMED:Type.SELL_CONFIRMED;
-   emit(out,"TRADE:"+s.setupKey+":"+s.evaluatedAtMs,t,"M1/M2/M3/M5",s.entry,s.evaluatedAtMs,"CONFIRMED","Seluruh hard gate signal terpenuhi; score "+s.totalScore+"/100","Setup dibatalkan oleh engine sinyal",in.nowMs);
+   emit(out,"TRADE:"+s.setupKey+":"+s.evaluatedAtMs,t,"M5",s.entry,s.evaluatedAtMs,"CONFIRMED","Seluruh hard gate signal terpenuhi; score "+s.totalScore+"/100","Setup dibatalkan oleh engine sinyal",in.nowMs);
   }
   return Collections.unmodifiableList(out);
  }

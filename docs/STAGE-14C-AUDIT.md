@@ -1589,3 +1589,6 @@ Stream watchdog: separate fresh ReceiveTick monotonic timestamp from snapshot re
 
 
 Automatic reconnect acceptance: extend existing actual network loss test to two cycles, require increased real Subscribe count and fresh ReceiveTick monotonic timestamp after restoration without manual refresh, same service instance. No synthetic market input. CI pending; physical screen-off endurance not proven.
+
+
+User-approved monitoring publication scope: MarketAlertEngine skips M1/M2/M3; foreground and service delivery reject unsupported timeframe labels. Confirmed trade alert uses M5 label (production candle pattern timing restricted to M5); internal 12-TF scoring and data retained. Calendar/session paths unchanged. Scope unit test added; CI pending. No new sideways/trend engine implied.
