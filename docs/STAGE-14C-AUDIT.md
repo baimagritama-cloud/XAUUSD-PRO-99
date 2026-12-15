@@ -1571,3 +1571,6 @@ Run 49454051251 failed: 158 tests, 2 failures, 1 skipped. Lower-TF exclusion fix
 
 
 Run 49448013116 main stage13 failed at SixPageUiTest:996 because legacy test expected OFF preference and Activity owner, incompatible with approved always-on service. Stage12 exclusive lease test passed. Replace legacy UI toggle scenario with two cycles of fresh service ticks, no Activity owner, non-clickable control, manual refresh dispatch without restart, home/resume. Keep legacy marker for workflow compatibility and add explicit always-on marker. CI pending; physical device not verified.
+
+
+Runs 49454668334/49454668336: 158 tests, one failure (matrix), one skipped. Lower timeframe exclusion passed. Source review identifies mirrored Hammer geometry corresponds to Shooting Star, mirrored Inverted Hammer to Hanging Man; correct fixture mapping, no production rule change. Exact XML assertion list not inspected; CI pending.
