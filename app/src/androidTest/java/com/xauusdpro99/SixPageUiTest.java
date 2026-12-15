@@ -1024,6 +1024,42 @@ public final class SixPageUiTest {
         }
         android.util.Log.i("NetworkRecoveryAudit","MONITORING_BUTTON_LIVE_HANDOFF_VERIFIED_TWO_CYCLES");
         android.util.Log.i("NetworkRecoveryAudit","ALWAYS_ON_SERVICE_LIVE_TWO_CYCLES_VERIFIED");
+        actualMarketPatternAudit();
+    }
+
+    private void actualMarketPatternAudit() throws Exception {
+        com.xauusdpro99.data.candle.MultiTimeframeEngine engine=new com.xauusdpro99.data.candle.MultiTimeframeEngine(new com.xauusdpro99.data.candle.MultiTimeframeEngine.Listener(){
+            public void onUpdated(java.util.Map<com.xauusdpro99.data.candle.CandleTimeframe,com.xauusdpro99.data.candle.CandleEngine.Snapshot> s){}
+            public void onLog(String message){android.util.Log.i("MarketPatternAudit",message);}
+        });
+        try {
+            java.util.concurrent.CountDownLatch done=new java.util.concurrent.CountDownLatch(1);
+            engine.refreshAll(result->{android.util.Log.i("MarketPatternAudit","REST_RESULT "+result);done.countDown();});
+            assertTrue("BiQuote REST refresh timeout",done.await(180,java.util.concurrent.TimeUnit.SECONDS));
+            long now=System.currentTimeMillis();
+            com.xauusdpro99.data.pattern.CandlePatternEngine detector=new com.xauusdpro99.data.pattern.CandlePatternEngine();
+            int eligible=0,observed=0;
+            for(com.xauusdpro99.data.candle.CandleEngine.Snapshot s:engine.snapshotAll(now).values()){
+                java.util.List<com.xauusdpro99.data.pattern.CandlePatternEngine.Pattern> patterns=detector.detect(s,com.xauusdpro99.data.pattern.CandlePatternEngine.Context.empty(),now);
+                boolean supported=com.xauusdpro99.data.pattern.CandlePatternEngine.supportsTimeframe(s.timeframe);
+                boolean live=s.sourceStatus==com.xauusdpro99.data.candle.CandleEngine.SourceStatus.LIVE;
+                if(supported&&live&&s.closed.size()>=15)eligible++;
+                if(!supported||!live)assertTrue("Excluded or stale timeframe published pattern "+s.timeframe,patterns.isEmpty());
+                android.util.Log.i("MarketPatternAudit","TF="+s.timeframe+" STATUS="+s.sourceStatus+" SOURCE="+s.source+" CLOSED="+s.closed.size()+" PATTERNS="+patterns.size());
+                for(com.xauusdpro99.data.pattern.CandlePatternEngine.Pattern p:patterns){
+                    assertTrue("Invalid pattern price",Double.isFinite(p.formationPrice)&&p.formationPrice>0);
+                    assertTrue("Invalid pattern bounds",p.patternHigh>=p.patternLow);
+                    assertTrue("Future pattern",p.timestampMs<=now);
+                    boolean closed=false;
+                    for(com.xauusdpro99.data.candle.Candle bar:s.closed)if(bar.closeTimeMs()==p.timestampMs&&bar.isClosedAt(now))closed=true;
+                    assertTrue("Pattern not backed by closed market candle",closed);
+                    observed++;
+                    android.util.Log.i("MarketPatternAudit","PATTERN "+s.timeframe+" "+p.name+" "+p.status+" "+p.timestampMs+" PRICE="+p.formationPrice);
+                }
+            }
+            assertTrue("No eligible live BiQuote timeframe",eligible>0);
+            android.util.Log.i("MarketPatternAudit","ACTUAL_MARKET_PATTERN_AUDIT eligible="+eligible+" observed="+observed+"; zero observations are inconclusive, not full pattern coverage");
+        } finally {engine.close();}
     }
 
     @Test

@@ -1577,3 +1577,6 @@ Runs 49454668334/49454668336: 158 tests, one failure (matrix), one skipped. Lowe
 
 
 Run 49454979788 failed AndroidTest Java compilation at lines 1002, 1006, 1016: missing static JUnit assertFalse/assertEquals imports. Add imports; preserve all assertions. Runtime acceptance pending.
+
+
+Actual market pattern audit: added BiQuote REST-only refresh without cache, all 12 snapshot diagnostics, supported/live eligibility, closed candle provenance, finite prices and excluded/stale rejection. Runs after always-on stage13; zero detected patterns inconclusive, no claim of 30-pattern market coverage or backtest. CI pending.
