@@ -23,9 +23,15 @@ public final class MarketAlertEngine {
    default:return true;
   }
  }
+ public static boolean alignsWithLive(Alert a,double mid,long now){
+  if(!supportsPublication(a)||!Double.isFinite(mid)||mid<=0||now<a.timestampMs)return false;
+  if(now-a.timestampMs>CandleTimeframe.valueOf(a.timeframe).durationMs)return false;
+  return Double.isFinite(a.liveLower)&&Double.isFinite(a.liveUpper)&&mid>a.liveLower&&mid<a.liveUpper;
+ }
  public static final long COOLDOWN_MS=300000L;
- public static final class Alert { public final Type type; public final String timeframe,status,reason,invalidation; public final double price; public final long timestampMs;
-  Alert(Type t,String f,double p,long ts,String s,String r,String v){type=t;timeframe=f;price=p;timestampMs=ts;status=s;reason=r;invalidation=v;} }
+ public static final class Alert { public final Type type; public final String timeframe,status,reason,invalidation; public final double price; public final long timestampMs; public final double liveLower,liveUpper;
+  Alert(Type t,String f,double p,long ts,String s,String r,String v){this(t,f,p,ts,s,r,v,Double.NaN,Double.NaN);}
+  Alert(Type t,String f,double p,long ts,String s,String r,String v,double lo,double hi){type=t;timeframe=f;price=p;timestampMs=ts;status=s;reason=r;invalidation=v;liveLower=lo;liveUpper=hi;} }
  public static final class Input {
   public final Map<CandleTimeframe,CandleEngine.Snapshot> candles; public final Map<CandleTimeframe,IndicatorEngine.Result> indicators;
   public final Map<CandleTimeframe,MarketStructureEngine.Result> structures; public final Map<CandleTimeframe,SupplyDemandEngine.Result> zones;
@@ -118,7 +124,23 @@ public final class MarketAlertEngine {
     boolean bull=reason.contains("Potensi bullish"),bear=reason.contains("Potensi bearish");
     if(bull==bear|| (bull&&structure.trend!=MarketStructureEngine.Trend.BULLISH)||(bear&&structure.trend!=MarketStructureEngine.Trend.BEARISH))continue;
    }
-   narrated.add(new Alert(a.type,a.timeframe,a.price,a.timestampMs,a.status,reason,a.invalidation));}
+   CandleEngine.Snapshot snap=in.candles.get(CandleTimeframe.valueOf(a.timeframe));
+   double lo=Double.NaN,hi=Double.NaN;
+   if(snap!=null&&!snap.closed.isEmpty()){
+    Candle last=snap.closed.get(snap.closed.size()-1);
+    if(last!=null&&!last.isOpen){
+     boolean bull=reason.contains("Potensi bullish"),bear=reason.contains("Potensi bearish");
+     if(a.type==Type.TREND_SIDEWAYS){lo=Double.POSITIVE_INFINITY;hi=Double.NEGATIVE_INFINITY;for(int j=Math.max(0,snap.closed.size()-20);j<snap.closed.size();j++){Candle bar=snap.closed.get(j);lo=Math.min(lo,bar.low);hi=Math.max(hi,bar.high);}}
+     else if(bull!=bear){lo=bull?last.low:0;hi=bear?last.high:Double.MAX_VALUE;
+      if(cross){double ref=ema(snap.closed,snap.closed.size(),50);if(bull)lo=Math.max(lo,ref);else hi=Math.min(hi,ref);}
+      java.util.regex.Matcher level=java.util.regex.Pattern.compile("([0-9]+\\\\.[0-9]+)$").matcher(a.invalidation);
+      if(level.find()){double v=Double.parseDouble(level.group(1));if(bull)lo=Math.max(lo,v);else hi=Math.min(hi,v);}
+      Double target=ir==null?null:bull?above(ir.swingResistances,a.price):below(ir.swingSupports,a.price);
+      if(target!=null){if(bull)hi=Math.min(hi,target);else lo=Math.max(lo,target);}
+     }
+    }
+   }
+   narrated.add(new Alert(a.type,a.timeframe,a.price,a.timestampMs,a.status,reason,a.invalidation,lo,hi));}
   return Collections.unmodifiableList(narrated);
  }
  static String approach(double previous,double lower,double upper){return previous>upper?"dari atas":previous<lower?"dari bawah":"arah datang belum terkonfirmasi (harga sebelumnya di dalam level)";}

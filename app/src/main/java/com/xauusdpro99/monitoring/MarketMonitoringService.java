@@ -381,6 +381,7 @@ public final class MarketMonitoringService extends Service
     }
     private synchronized boolean voiceMarketFresh(){BiquoteTick t=latestTick;long at=latestTickAt,now=System.currentTimeMillis();return connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable&&!stopping&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&(t.quoteAgeSeconds==null||(Double.isFinite(t.quoteAgeSeconds)&&t.quoteAgeSeconds>=0&&t.quoteAgeSeconds<=15))&&at>0&&now>=at&&now-at<=15000L;}
     private void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh){deliverMarketEvents(events,fresh,currentMarketEpoch());}
+    private synchronized boolean alertLive(MarketAlertEngine.Alert a){BiquoteTick t=latestTick;return voiceMarketFresh()&&t!=null&&MarketAlertEngine.alignsWithLive(a,t.mid,System.currentTimeMillis());}
     private synchronized void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh,long epoch){
         if(epoch!=marketEpoch)return;
         SharedPreferences p=getSharedPreferences("notification_settings",MODE_PRIVATE);
@@ -390,16 +391,16 @@ public final class MarketMonitoringService extends Service
         for(MarketAlertEngine.Alert a:events){
             if(!MarketAlertEngine.supportsPublication(a))continue;
             boolean typeOn=types==null||types.contains(a.type.name())||(!p.getBoolean("trend_alert_defaults_v1",false)&&a.type.name().startsWith("TREND_"));
-            if(!fresh||!voiceMarketFresh())continue;
+            if(!fresh||!alertLive(a))continue;
             if(!policy.accept(a.type.name(),a.timeframe,System.currentTimeMillis(),fresh,typeOn,cooldown))continue;
             String title="XAUUSD — "+a.type.name()+" ("+a.timeframe+")";
-            String msg="Harga "+String.format(Locale.US,"%.2f",a.price)+". "+a.reason;
+            String msg="Harga saat konfirmasi "+String.format(Locale.US,"%.2f",a.price)+". "+a.reason;
             long now=System.currentTimeMillis();
-            if(!voiceMarketFresh())continue;
+            if(!alertLive(a))continue;
             long id=notifications.recordAlert(title,msg,a.timestampMs,now,cooldown*60000L);
             if(id<=0)continue;
             if(enabled)notifications.show(this,id,title,msg);
-            if(voiceOn&&voice!=null)voice.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,this::voiceMarketFresh);
+            if(voiceOn&&voice!=null)voice.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a));
         }
     }
     private void pollCalendarIfDue(){if(System.currentTimeMillis()-lastCalendarPoll>15*60_000L)pollCalendar();}

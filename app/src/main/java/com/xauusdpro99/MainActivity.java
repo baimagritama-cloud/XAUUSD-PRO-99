@@ -1137,13 +1137,14 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     }
 
     private boolean voiceMarketFresh(){BiquoteTick t=latestTick;long at=latestQuoteReceivedAtMs,now=System.currentTimeMillis();return connectionStatus==BiquoteConnectionEngine.Status.LIVE&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&(t.quoteAgeSeconds==null||(Double.isFinite(t.quoteAgeSeconds)&&t.quoteAgeSeconds>=0&&t.quoteAgeSeconds<=15))&&at>0&&now>=at&&now-at<=15000L;}
-    private void deliverAlert(MarketAlertEngine.Alert a,boolean fresh){if(!fresh||!voiceMarketFresh())return;if(a==null||!MarketAlertEngine.supportsPublication(a))return;boolean typeOn=enabledAlertTypes.contains(a.type.name());if(!notificationPolicy.accept(a.type.name(),a.timeframe,System.currentTimeMillis(),fresh,typeOn,cooldownMinutes))return;
-        String title="XAUUSD — "+a.type.name()+" ("+a.timeframe+")",message="Harga "+fmt(a.price)+". "+a.reason;
-        if(!voiceMarketFresh())return;
+    private boolean alertLive(MarketAlertEngine.Alert a){BiquoteTick t=latestTick;return voiceMarketFresh()&&t!=null&&MarketAlertEngine.alignsWithLive(a,t.mid,System.currentTimeMillis());}
+    private void deliverAlert(MarketAlertEngine.Alert a,boolean fresh){if(!fresh||!alertLive(a))return;if(a==null||!MarketAlertEngine.supportsPublication(a))return;boolean typeOn=enabledAlertTypes.contains(a.type.name());if(!notificationPolicy.accept(a.type.name(),a.timeframe,System.currentTimeMillis(),fresh,typeOn,cooldownMinutes))return;
+        String title="XAUUSD — "+a.type.name()+" ("+a.timeframe+")",message="Harga saat konfirmasi "+fmt(a.price)+". "+a.reason;
+        if(!alertLive(a))return;
         long id=notificationCenter.recordAlert(title,message,a.timestampMs,System.currentTimeMillis(),cooldownMinutes*60000L);
         if(id<=0)return;
         if(notificationsEnabled)notificationCenter.show(this,id,title,message);
-        if(voiceEnabled&&voiceEngine!=null)voiceEngine.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,this::voiceMarketFresh);
+        if(voiceEnabled&&voiceEngine!=null)voiceEngine.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a));
     }
 
     /** Entry point for a future economic-news provider; never publishes stale-market voice alerts. */
