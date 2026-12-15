@@ -18,6 +18,7 @@ public final class MultiTimeframeEngine {
     private final EnumMap<CandleTimeframe, CandleEngine> engines = new EnumMap<>(CandleTimeframe.class);
     private final BiquoteOhlcClient client = new BiquoteOhlcClient();
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService network = Executors.newFixedThreadPool(2);
     private final Listener listener;
     private final CandleStore store;
 
@@ -62,10 +63,26 @@ public final class MultiTimeframeEngine {
                     catch (Exception error) { listener.onLog(tf + ": SQLite restore failed: " + error.getMessage()); }
                 }
             }
+            // Only network reads overlap; all engine and SQLite mutations stay on the owner worker.
+            EnumMap<CandleTimeframe, java.util.concurrent.Future<List<Candle>>> requests = new EnumMap<>(CandleTimeframe.class);
+            for (CandleTimeframe tf : CandleTimeframe.values()) {
+                if (!tf.nativeSupported) continue;
+                requests.put(tf, network.submit(() -> {
+                    long begin = android.os.SystemClock.elapsedRealtime();
+                    try {
+                        List<Candle> bars = client.fetch(tf);
+                        android.util.Log.i("OhlcTiming", "OHLC_FETCH_MS=" + (android.os.SystemClock.elapsedRealtime()-begin) + " tf=" + tf + " bars=" + bars.size() + " result=OK");
+                        return bars;
+                    } catch (Exception error) {
+                        android.util.Log.w("OhlcTiming", "OHLC_FETCH_MS=" + (android.os.SystemClock.elapsedRealtime()-begin) + " tf=" + tf + " result=ERROR");
+                        throw error;
+                    }
+                }));
+            }
             for (CandleTimeframe tf : CandleTimeframe.values()) {
                 if (!tf.nativeSupported) continue;
                 try {
-                    List<Candle> bars = client.fetch(tf);
+                    List<Candle> bars = requests.get(tf).get();
                     responses++;
                     if(!bars.isEmpty())nonempty++;
                     long received = System.currentTimeMillis();
@@ -172,7 +189,9 @@ public final class MultiTimeframeEngine {
             }
             listener.onUpdated(result);
             if(completion!=null)completion.accept("responses="+responses+";nonempty="+nonempty+";failures="+failures);
-            listener.onLog("OHLC_REFRESH_LATENCY_MS="+(android.os.SystemClock.elapsedRealtime()-started));
+            long elapsed = android.os.SystemClock.elapsedRealtime()-started;
+            android.util.Log.i("OhlcTiming", "OHLC_REFRESH_LATENCY_MS="+elapsed+" responses="+responses+" failures="+failures);
+            listener.onLog("OHLC_REFRESH_LATENCY_MS="+elapsed);
             } finally {if(completion==null)automaticPending.set(false);}
         });
     }
@@ -343,6 +362,7 @@ public final class MultiTimeframeEngine {
 
     public void close() {
         if (store != null && !worker.isShutdown()) worker.execute(store::close);
+        if (!worker.isShutdown()) worker.execute(network::shutdown);
         worker.shutdown();
     }
 }
