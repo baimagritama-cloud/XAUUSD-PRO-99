@@ -1595,3 +1595,6 @@ User-approved monitoring publication scope: MarketAlertEngine skips M1/M2/M3; fo
 
 
 Run 49456545776 stage0 failed at real history button after both direct empty renderer checks passed. Source shows real button wired to renderer; always-on live notifications can overlay coordinate tap (hypothesis, failure screenshot not available in listed files). Isolate emulator heads-up overlay only during this UI test, restore setting in finally, keep actual live notifications/database and all dialog assertions; capture screenshot/XML on missing dialog. CI pending; root cause not yet confirmed.
+
+
+2026-12-15: Build 49461159322 SUCCESS; UI 49461159577 failed foreground dispatch guard. Source regression: M5 publication filter dereferenced alert before existing freshness guard; isolated stale/expired guard test deliberately passes null. Restore freshness-first ordering and reject null safely before timeframe filter. Existing test unchanged. CI pending; no gate relaxation.
