@@ -51,12 +51,23 @@ public class SignalPublicationIntegrationTest {
   }
   Class<?> metrics=Class.forName(CandlePatternEngine.class.getName()+"$Metrics");
   Object m=make(metrics,1d,.5d,.5d,2d,.5d,1d,2d,fault.equals("entryRisk")?(buy?.8d:.2d):.5d);
-  if(!fault.equals("pattern"))patterns.put(CandleTimeframe.M1,Collections.singletonList(make(CandlePatternEngine.Pattern.class,"fixture",buy?CandlePatternEngine.Direction.BULLISH:CandlePatternEngine.Direction.BEARISH,"M1",2000d,timestamp,"zone",100,fault.equals("entry")?CandlePatternEngine.Status.LOCATION_CONFIRMED:CandlePatternEngine.Status.ENTRY_CONFIRMED,"fixture",2001d,1999d,m)));
+  if(!fault.equals("pattern"))patterns.put(CandleTimeframe.M5,Collections.singletonList(make(CandlePatternEngine.Pattern.class,"fixture",buy?CandlePatternEngine.Direction.BULLISH:CandlePatternEngine.Direction.BEARISH,"M5",2000d,timestamp,"zone",100,fault.equals("entry")?CandlePatternEngine.Status.LOCATION_CONFIRMED:CandlePatternEngine.Status.ENTRY_CONFIRMED,"fixture",2001d,1999d,m)));
   if(fault.equals("candle"))candles.remove(CandleTimeframe.W1);
   if(fault.equals("indicator"))indicators.remove(CandleTimeframe.W1);
   if(fault.equals("structureMissing"))structures.remove(CandleTimeframe.H8);
   if(fault.equals("zoneMissing"))zones.remove(CandleTimeframe.H8);
   return new SignalScoringEngine.Input(candles,indicators,structures,zones,patterns,!fault.equals("connection"),!fault.equals("quote"),NOW-(fault.equals("age")?15001:0),NOW,2000d, fault.equals("spread")?2001d:2000.2,.2,.8);
+ }
+ @Test public void excludedEntryTimeframesCannotPublish() throws Exception {
+  for(boolean buy:new boolean[]{true,false}) for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.M1,CandleTimeframe.M2,CandleTimeframe.M3}){
+   SignalScoringEngine.Input in=input(buy,"entryRisk",NOW-120000);
+   in.patterns.clear();
+   Object m=make(Class.forName(CandlePatternEngine.class.getName()+"$Metrics"),1d,.5d,.5d,2d,.5d,1d,2d,buy?.8d:.2d);
+   in.patterns.put(tf,Collections.singletonList(make(CandlePatternEngine.Pattern.class,"fixture",buy?CandlePatternEngine.Direction.BULLISH:CandlePatternEngine.Direction.BEARISH,tf.name(),2000d,NOW-120000,"zone",100,CandlePatternEngine.Status.ENTRY_CONFIRMED,"fixture",2001d,1999d,m)));
+   SignalScoringEngine.Result score=new SignalScoringEngine().evaluateDirection(in,buy?BUY:SELL);
+   assertTrue(score.status==WAIT||score.status==NO_TRADE);
+   assertFalse(plan(score,in,NOW).valid);
+  }
  }
  @Test public void positivePublicationDuplicateAndNewSetup() throws Exception {
   for(boolean buy:new boolean[]{true,false}){
@@ -126,7 +137,7 @@ public class SignalPublicationIntegrationTest {
    assertEquals(buy?SignalScoringEngine.Status.BUY:SignalScoringEngine.Status.SELL,score.status);
    // Replace pattern metadata only to exercise the structural-location fallback.
    Object metrics=make(Class.forName(CandlePatternEngine.class.getName()+"$Metrics"),1d,.5d,.5d,2d,.5d,1d,2d,buy?.8d:.2d);
-   in.patterns.put(CandleTimeframe.M1,Collections.singletonList(make(CandlePatternEngine.Pattern.class,"fixture",buy?CandlePatternEngine.Direction.BULLISH:CandlePatternEngine.Direction.BEARISH,"M1",2000d,NOW-120000,"NO STRUCTURAL LOCATION",100,CandlePatternEngine.Status.ENTRY_CONFIRMED,"fixture",2001d,1999d,metrics)));
+   in.patterns.put(CandleTimeframe.M5,Collections.singletonList(make(CandlePatternEngine.Pattern.class,"fixture",buy?CandlePatternEngine.Direction.BULLISH:CandlePatternEngine.Direction.BEARISH,"M5",2000d,NOW-120000,"NO STRUCTURAL LOCATION",100,CandlePatternEngine.Status.ENTRY_CONFIRMED,"fixture",2001d,1999d,metrics)));
    SupplyDemandEngine.ZoneType loc=buy?SupplyDemandEngine.ZoneType.DEMAND:SupplyDemandEngine.ZoneType.SUPPLY;
    SupplyDemandEngine.ZoneType opp=buy?SupplyDemandEngine.ZoneType.SUPPLY:SupplyDemandEngine.ZoneType.DEMAND;
    in.zones.clear();
@@ -136,14 +147,15 @@ public class SignalPublicationIntegrationTest {
     valid.add(make(SupplyDemandEngine.Zone.class,"tp"+distance,"M5",opp,buy?price+1:price,buy?price:price-1,NOW,0,SupplyDemandEngine.ZoneStatus.FRESH,distance,NOW,"fixture"));
    }
    in.zones.put(CandleTimeframe.M5,make(SupplyDemandEngine.Result.class,"M5",valid,Collections.emptyList(),NOW,"VALID fixture"));
-   SupplyDemandEngine.Zone wide=make(SupplyDemandEngine.Zone.class,"wide","M1",loc,buy?2001d:2004d,buy?1996d:1999d,NOW,0,SupplyDemandEngine.ZoneStatus.FRESH,0d,NOW,"fixture");
-   in.zones.put(CandleTimeframe.M1,make(SupplyDemandEngine.Result.class,"M1",Collections.singletonList(wide),Collections.emptyList(),NOW,"STALE HISTORICAL CHART ONLY"));
+   SupplyDemandEngine.Zone wide=make(SupplyDemandEngine.Zone.class,"wide","M5",loc,buy?2001d:2004d,buy?1996d:1999d,NOW,0,SupplyDemandEngine.ZoneStatus.FRESH,0d,NOW,"fixture");
+   in.zones.put(CandleTimeframe.M5,make(SupplyDemandEngine.Result.class,"M5",Collections.singletonList(wide),Collections.emptyList(),NOW,"STALE HISTORICAL CHART ONLY"));
    MarketStructureEngine.Swing swing=make(MarketStructureEngine.Swing.class,buy?MarketStructureEngine.SwingType.SWING_LOW:MarketStructureEngine.SwingType.SWING_HIGH,buy?MarketStructureEngine.Label.HL:MarketStructureEngine.Label.LH,buy?1998.8d:2001.4d,NOW-600000,NOW-300000,1,3);
-   in.structures.put(CandleTimeframe.M1,make(MarketStructureEngine.Result.class,"M1",Collections.singletonList(swing),Collections.emptyList(),buy?MarketStructureEngine.Trend.BULLISH:MarketStructureEngine.Trend.BEARISH,buy?null:swing,buy?swing:null,220,NOW,"DATA NOT LIVE"));
+   in.structures.put(CandleTimeframe.M5,make(MarketStructureEngine.Result.class,"M5",Collections.singletonList(swing),Collections.emptyList(),buy?MarketStructureEngine.Trend.BULLISH:MarketStructureEngine.Trend.BEARISH,buy?null:swing,buy?swing:null,220,NOW,"DATA NOT LIVE"));
    EntryRiskEngine.Result blocked=plan(score,in,NOW);
    assertFalse(blocked.valid);
    assertTrue(blocked.rejected.stream().anyMatch(x->x.startsWith("Lokasi entry tidak valid")));
    assertEquals(buy?1998.7:2001.3,blocked.sl,1e-8);
+   in.zones.put(CandleTimeframe.M5,make(SupplyDemandEngine.Result.class,"M5",valid,Collections.emptyList(),NOW,"VALID fixture"));
    SupplyDemandEngine.Zone narrow=make(SupplyDemandEngine.Zone.class,"loc","H4",loc,2001d,1999d,NOW,0,SupplyDemandEngine.ZoneStatus.FRESH,0d,NOW,"fixture");
    in.zones.put(CandleTimeframe.H4,make(SupplyDemandEngine.Result.class,"H4",Collections.singletonList(narrow),Collections.emptyList(),NOW,"VALID fixture"));
    EntryRiskEngine.Result accepted=plan(score,in,NOW);
