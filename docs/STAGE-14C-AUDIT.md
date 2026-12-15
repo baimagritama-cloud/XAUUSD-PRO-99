@@ -1574,3 +1574,6 @@ Run 49448013116 main stage13 failed at SixPageUiTest:996 because legacy test exp
 
 
 Runs 49454668334/49454668336: 158 tests, one failure (matrix), one skipped. Lower timeframe exclusion passed. Source review identifies mirrored Hammer geometry corresponds to Shooting Star, mirrored Inverted Hammer to Hanging Man; correct fixture mapping, no production rule change. Exact XML assertion list not inspected; CI pending.
+
+
+Run 49454979788 failed AndroidTest Java compilation at lines 1002, 1006, 1016: missing static JUnit assertFalse/assertEquals imports. Add imports; preserve all assertions. Runtime acceptance pending.
