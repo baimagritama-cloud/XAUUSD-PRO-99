@@ -1604,3 +1604,6 @@ Run 49456545776 stage0 failed at real history button after both direct empty ren
 
 
 2026-12-15 14:24 WIB — 49468147318 failed clickable assertion; 49481884015 failed Settings control not reachable: BACKGROUND MONITORING. Source confirms findSettingsControl scroll reveal skipped non-clickable views, conflicting with corrected read-only status. Permit only matching read-only monitoring Button in reveal helper; actual tap helper unchanged. Preserve non-clickable assertion and add disabled and visible bounds assertions. Candidate-history jobs both SUCCESS. New CI pending; no ZIP inspected.
+
+
+2026-12-15: User-approved directional Indonesian alert narrative. Shared MarketAlertEngine reason now includes observed prior-close approach where level is known, potential direction, nearest valid swing target or explicit unknown, invalidation; existing UI and service consume reason. Corrected swing break lookup relative to previous close rather than current close (previous predicates were unreachable). No score/hard gate/cooldown changes. Unit narrative coverage added; CI and physical TTS pending. No invented target. Trend continuation/sideways dedicated engine not added.

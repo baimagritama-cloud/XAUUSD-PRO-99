@@ -22,4 +22,13 @@ public class MarketAlertEngineTest {
   org.junit.Assert.assertFalse(MarketAlertEngine.supportsMonitoringTimeframe(null));
   assertFalse(MarketAlertEngine.supportsMonitoringTimeframe("M1/M2/M3/M5"));
  }
+ @Test public void narrativeDoesNotInventApproachOrTarget(){
+  assertEquals("dari atas",MarketAlertEngine.approach(12,10,11));
+  assertEquals("dari bawah",MarketAlertEngine.approach(9,10,11));
+  assertTrue(MarketAlertEngine.approach(10.5,10,11).contains("belum terkonfirmasi"));
+  for(MarketAlertEngine.Type type:MarketAlertEngine.Type.values()){
+   String r=MarketAlertEngine.narrate(new MarketAlertEngine.Alert(type,"M5",100,1,"INFO","kejadian","level invalidasi"),null);
+   assertTrue(r.contains("arah datang belum terkonfirmasi"));assertTrue(r.contains("Potensi "));assertTrue(r.contains("Target berikutnya: belum terkonfirmasi"));assertTrue(r.contains("Invalidasi: level invalidasi"));
+  }
+ }
 }

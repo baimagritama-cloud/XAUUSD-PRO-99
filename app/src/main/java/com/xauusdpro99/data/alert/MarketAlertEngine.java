@@ -49,35 +49,35 @@ public final class MarketAlertEngine {
     if(age>0&&age<=3*tf.durationMs&&((x.bull&&e20<e50)||(!x.bull&&e20>e50))){emit(out,key,Type.EMA_CROSSOVER_FAILED,tfName,c.close,c.closeTimeMs(),"FAILED","Urutan EMA berbalik dalam tiga candle tertutup","EMA ordering kembali searah crossover awal",in.nowMs);pending.remove(tfName);}
     else if(age>3*tf.durationMs)pending.remove(tfName);}
    double atr=atr(b),tol=Math.max(atr*.05,c.close*.000001);boolean t20=c.low<=e20+tol&&c.high>=e20-tol,t50=c.low<=e50+tol&&c.high>=e50-tol;
-   if(t20||t50){double ref=t20?e20:e50;boolean bullish=e20>e50;
+   if(t20||t50){double ref=t20?e20:e50;boolean bullish=e20>e50; String approach=approach(b.get(b.size()-2).close,t20?p20:p50,t20?p20:p50);
     boolean reject=bullish?c.close>ref+tol&&lower(c)>=body(c)*.8:c.close<ref-tol&&upper(c)>=body(c)*.8;
     boolean fail=bullish?c.close<ref-tol:c.close>ref+tol;
-    if(reject)emit(out,key,Type.EMA_RETEST_SUCCESS,tfName,c.close,c.closeTimeMs(),"CONFIRMED","Sentuh EMA"+(t20?"20":"50")+", wick rejection dan close kembali searah alignment",bullish?"Close di bawah EMA50":"Close di atas EMA50",in.nowMs);
-    else if(fail)emit(out,key,Type.EMA_RETEST_FAILED,tfName,c.close,c.closeTimeMs(),"CONFIRMED","Close candle menembus EMA retest ke sisi berlawanan",bullish?"Close di bawah EMA50":"Close di atas EMA50",in.nowMs);
+    if(reject)emit(out,key,Type.EMA_RETEST_SUCCESS,tfName,c.close,c.closeTimeMs(),"CONFIRMED","Sentuh EMA"+(t20?"20":"50")+", "+approach+", wick rejection dan close kembali searah alignment; Potensi "+(bullish?"bullish":"bearish"),bullish?"Close di bawah EMA50":"Close di atas EMA50",in.nowMs);
+    else if(fail)emit(out,key,Type.EMA_RETEST_FAILED,tfName,c.close,c.closeTimeMs(),"CONFIRMED","Close candle menembus EMA retest ke sisi berlawanan; "+approach+"; Potensi arah belum terkonfirmasi",bullish?"Close di bawah EMA50":"Close di atas EMA50",in.nowMs);
    }
    IndicatorEngine.Result ind=in.indicators==null?null:in.indicators.get(tf);
-   if(ind!=null&&ind.validity==IndicatorEngine.Validity.LIVE){Double sup=below(ind.swingSupports,c.close),res=above(ind.swingResistances,c.close);
+   if(ind!=null&&ind.validity==IndicatorEngine.Validity.LIVE){Double sup=below(ind.swingSupports,b.get(b.size()-2).close+tol),res=above(ind.swingResistances,b.get(b.size()-2).close-tol);
     if(sup!=null&&b.get(b.size()-2).close>=sup-tol&&c.close<sup-tol)emit(out,key,Type.BREAK_SUPPORT,tfName,c.close,c.closeTimeMs(),"CONFIRMED","Close menembus swing support terdekat","Close kembali di atas "+fmt(sup),in.nowMs);
     if(res!=null&&b.get(b.size()-2).close<=res+tol&&c.close>res+tol)emit(out,key,Type.BREAK_RESISTANCE,tfName,c.close,c.closeTimeMs(),"CONFIRMED","Close menembus swing resistance terdekat","Close kembali di bawah "+fmt(res),in.nowMs);
    }
    MarketStructureEngine.Result ms=in.structures==null?null:in.structures.get(tf);
    if(ms!=null)for(MarketStructureEngine.Event e:ms.events)if(e.timestampMs==c.closeTimeMs()){
-    if(e.type==MarketStructureEngine.EventType.BOS_BULLISH||e.type==MarketStructureEngine.EventType.BOS_BEARISH)emit(out,key,Type.BOS,tfName,e.close,e.timestampMs,"CONFIRMED",e.detail,"Close kembali melewati "+fmt(e.level),in.nowMs);
-    if(e.type==MarketStructureEngine.EventType.CHOCH_BULLISH||e.type==MarketStructureEngine.EventType.CHOCH_BEARISH)emit(out,key,Type.CHOCH,tfName,e.close,e.timestampMs,"CONFIRMED",e.detail,"Close kembali melewati "+fmt(e.level),in.nowMs);
-    if(e.type==MarketStructureEngine.EventType.FALSE_BREAKOUT_UP||e.type==MarketStructureEngine.EventType.FALSE_BREAKOUT_DOWN)emit(out,key,Type.FALSE_BREAKOUT,tfName,e.close,e.timestampMs,"CONFIRMED",e.detail,"Close valid di luar "+fmt(e.level),in.nowMs);
+    if(e.type==MarketStructureEngine.EventType.BOS_BULLISH||e.type==MarketStructureEngine.EventType.BOS_BEARISH)emit(out,key,Type.BOS,tfName,e.close,e.timestampMs,"CONFIRMED",e.detail+"; "+approach(b.get(b.size()-2).close,e.level,e.level)+"; Potensi "+(e.type==MarketStructureEngine.EventType.BOS_BULLISH?"bullish":"bearish"),"Close kembali melewati "+fmt(e.level),in.nowMs);
+    if(e.type==MarketStructureEngine.EventType.CHOCH_BULLISH||e.type==MarketStructureEngine.EventType.CHOCH_BEARISH)emit(out,key,Type.CHOCH,tfName,e.close,e.timestampMs,"CONFIRMED",e.detail+"; "+approach(b.get(b.size()-2).close,e.level,e.level)+"; Potensi "+(e.type==MarketStructureEngine.EventType.CHOCH_BULLISH?"bullish":"bearish"),"Close kembali melewati "+fmt(e.level),in.nowMs);
+    if(e.type==MarketStructureEngine.EventType.FALSE_BREAKOUT_UP||e.type==MarketStructureEngine.EventType.FALSE_BREAKOUT_DOWN)emit(out,key,Type.FALSE_BREAKOUT,tfName,e.close,e.timestampMs,"CONFIRMED",e.detail+"; "+approach(b.get(b.size()-2).close,e.level,e.level)+"; Potensi "+(e.type==MarketStructureEngine.EventType.FALSE_BREAKOUT_UP?"bearish":"bullish"),"Close valid di luar "+fmt(e.level),in.nowMs);
    }
    SupplyDemandEngine.Result sd=in.zones==null?null:in.zones.get(tf);
    if(sd!=null){
     for(SupplyDemandEngine.Zone z:sd.activeZones())if(c.high>=z.lower&&c.low<=z.upper){
      Type touch=z.type==SupplyDemandEngine.ZoneType.SUPPLY?Type.SUPPLY_TOUCHED:Type.DEMAND_TOUCHED;
-     emit(out,key,touch,tfName,c.close,c.closeTimeMs(),"INFO","Harga menyentuh "+z.type+" "+z.label+" ["+fmt(z.lower)+"-"+fmt(z.upper)+"]","Close keluar zona atau zona invalidated",in.nowMs);
+     emit(out,key,touch,tfName,c.close,c.closeTimeMs(),"INFO","Harga menyentuh "+approach(b.get(b.size()-2).close,z.lower,z.upper)+" "+z.type+" "+z.label+" ["+fmt(z.lower)+"-"+fmt(z.upper)+"]","Close keluar zona atau zona invalidated",in.nowMs);
      boolean reject=z.type==SupplyDemandEngine.ZoneType.SUPPLY?upper(c)>=Math.max(body(c)*1.5,0.00001)&&c.close<z.upper:lower(c)>=Math.max(body(c)*1.5,0.00001)&&c.close>z.lower;
-     if(reject)emit(out,key,Type.REJECTION,tfName,c.close,c.closeTimeMs(),"CONFIRMED","Wick rejection pada "+z.type+" "+z.label,"Close menembus invalidasi zona",in.nowMs);
+     if(reject)emit(out,key,Type.REJECTION,tfName,c.close,c.closeTimeMs(),"CONFIRMED","Wick rejection pada "+z.type+" "+z.label+"; "+approach(b.get(b.size()-2).close,z.lower,z.upper)+"; Potensi "+(z.type==SupplyDemandEngine.ZoneType.SUPPLY?"bearish":"bullish"),"Close "+(z.type==SupplyDemandEngine.ZoneType.SUPPLY?"di atas "+fmt(z.upper):"di bawah "+fmt(z.lower)),in.nowMs);
     }
     for(SupplyDemandEngine.Breakout e:sd.breakouts)if(e.timestampMs==c.closeTimeMs()){
      Type t=e.type==SupplyDemandEngine.BreakoutType.VALID_UP?Type.BREAKOUT_SUPPLY:e.type==SupplyDemandEngine.BreakoutType.VALID_DOWN?Type.BREAKOUT_DEMAND:(e.type==SupplyDemandEngine.BreakoutType.FALSE_UP||e.type==SupplyDemandEngine.BreakoutType.FALSE_DOWN)?Type.FALSE_BREAKOUT:(e.type==SupplyDemandEngine.BreakoutType.RETEST_UP||e.type==SupplyDemandEngine.BreakoutType.RETEST_DOWN)?Type.RETEST:null;
-     if(t!=null)emit(out,key,t,tfName,e.close,e.timestampMs,"CONFIRMED",e.note,"Close kembali ke dalam level "+fmt(e.level),in.nowMs);
-     if(e.retest==SupplyDemandEngine.RetestStatus.RETESTED_REJECTED)emit(out,key,Type.REJECTION,tfName,e.close,e.timestampMs,"CONFIRMED",e.note,"Close melewati level retest",in.nowMs);
+     if(t!=null)emit(out,key,t,tfName,e.close,e.timestampMs,"CONFIRMED",e.note+"; "+approach(b.get(b.size()-2).close,e.level,e.level)+"; Potensi "+(e.close>e.level?"bullish":e.close<e.level?"bearish":"arah belum terkonfirmasi"),"Close kembali ke dalam level "+fmt(e.level),in.nowMs);
+     if(e.retest==SupplyDemandEngine.RetestStatus.RETESTED_REJECTED)emit(out,key,Type.REJECTION,tfName,e.close,e.timestampMs,"CONFIRMED",e.note+"; "+approach(b.get(b.size()-2).close,e.level,e.level)+"; Potensi "+(e.close>e.level?"bullish":e.close<e.level?"bearish":"arah belum terkonfirmasi"),"Close melewati level retest "+fmt(e.level),in.nowMs);
     }
    }
    List<CandlePatternEngine.Pattern> ps=in.patterns==null?null:in.patterns.get(tf);
@@ -90,7 +90,23 @@ public final class MarketAlertEngine {
    Type t=s.status==SignalScoringEngine.Status.BUY?Type.BUY_CONFIRMED:Type.SELL_CONFIRMED;
    emit(out,"TRADE:"+s.setupKey+":"+s.evaluatedAtMs,t,"M5",s.entry,s.evaluatedAtMs,"CONFIRMED","Seluruh hard gate signal terpenuhi; score "+s.totalScore+"/100","Setup dibatalkan oleh engine sinyal",in.nowMs);
   }
-  return Collections.unmodifiableList(out);
+  List<Alert> narrated=new ArrayList<>();
+  for(Alert a:out){IndicatorEngine.Result ir=in.indicators==null?null:in.indicators.get(CandleTimeframe.valueOf(a.timeframe));narrated.add(new Alert(a.type,a.timeframe,a.price,a.timestampMs,a.status,narrate(a,ir),a.invalidation));}
+  return Collections.unmodifiableList(narrated);
+ }
+ static String approach(double previous,double lower,double upper){return previous>upper?"dari atas":previous<lower?"dari bawah":"arah datang belum terkonfirmasi (harga sebelumnya di dalam level)";}
+ static String narrate(Alert a,IndicatorEngine.Result ir){
+  String r=a.reason;String direction="";
+  switch(a.type){
+   case EMA_BULLISH_CROSSOVER:case BULLISH_ALIGNMENT:case BREAK_RESISTANCE:case BREAKOUT_SUPPLY:case BULLISH_REVERSAL_CONFIRMED:case BUY_CONFIRMED:direction="bullish";break;
+   case EMA_BEARISH_CROSSOVER:case BEARISH_ALIGNMENT:case BREAK_SUPPORT:case BREAKOUT_DEMAND:case BEARISH_REVERSAL_CONFIRMED:case SELL_CONFIRMED:direction="bearish";break;
+   default:if(r.contains("Potensi bullish"))direction="bullish";else if(r.contains("Potensi bearish"))direction="bearish";
+  }
+  if(!r.contains("dari atas")&&!r.contains("dari bawah")&&!r.contains("arah datang"))r+="; arah datang belum terkonfirmasi";
+  if(!r.contains("Potensi "))r+="; Potensi "+(direction.isEmpty()?"arah belum terkonfirmasi":direction);
+  Double target=null;
+  if(ir!=null&&ir.validity==IndicatorEngine.Validity.LIVE){if("bullish".equals(direction))target=above(ir.swingResistances,a.price);else if("bearish".equals(direction))target=below(ir.swingSupports,a.price);}
+  return r+"; Target berikutnya: "+(target==null?"belum terkonfirmasi":fmt(target))+". Invalidasi: "+a.invalidation;
  }
  private void emit(List<Alert>o,String k,Type t,String tf,double p,long ts,String st,String r,String v,long now){String id=t+":"+tf;Long last=emitted.get(id);if(last!=null&&(now<last||now-last<cooldownMs))return;emitted.put(id,now);o.add(new Alert(t,tf,p,ts,st,r,v));}
  private static double ema(List<Candle>b,int end,int n){if(end<n)return Double.NaN;double v=0;for(int i=0;i<n;i++)v+=b.get(i).close;v/=n;double a=2d/(n+1);for(int i=n;i<end;i++)v=a*b.get(i).close+(1-a)*v;return v;}
