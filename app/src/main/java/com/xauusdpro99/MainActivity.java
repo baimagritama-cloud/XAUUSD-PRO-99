@@ -694,36 +694,37 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             CandleEngine.Snapshot daily = snapshots.get(CandleTimeframe.D1);
             IndicatorEngine indicatorEngine = new IndicatorEngine();
             java.util.Map<CandleTimeframe, IndicatorEngine.Result> indicatorResults = new java.util.EnumMap<>(CandleTimeframe.class);
-            StringBuilder indicators = new StringBuilder("INDICATORS (closed candles only)\n");
+            long indicatorNow = System.currentTimeMillis();
+            StringBuilder indicators = new StringBuilder("INDIKATOR — candle tertutup\nNilai tersedia ditampilkan per indikator; data historis bukan sinyal LIVE.\n");
             for (CandleTimeframe tf : CandleTimeframe.values()) {
-                IndicatorEngine.Result r = indicatorEngine.calculate(snapshots.get(tf), daily, System.currentTimeMillis());
+                IndicatorEngine.Result r = indicatorEngine.calculate(snapshots.get(tf), daily, indicatorNow);
                 indicatorResults.put(tf, r); // Trading consumers retain strict freshness validation.
                 if (r.validity == IndicatorEngine.Validity.STALE) {
                     r = indicatorEngine.calculateForChart(snapshots.get(tf), daily, System.currentTimeMillis());
                 }
-                indicators.append("\n").append(tf).append(" | ").append(r.validity)
-                        .append(" | bias=").append(r.bias)
-                        .append(" | momentum=").append(r.momentumDirection)
-                        .append(" | trend=").append(r.trendStrength)
-                        .append(" | volatility=").append(r.volatility)
-                        .append(" | bars=").append(r.closedBars)
-                        .append(" | updated=").append(DateFormat.getDateTimeInstance().format(new Date(r.updatedAtMs))).append("\n")
-                        .append("RSI14=").append(fmt(r.rsi14)).append(" MOM14=").append(fmt(r.momentum14))
-                        .append(" ADX14=").append(fmt(r.adx14)).append(" +DI=").append(fmt(r.plusDi14))
-                        .append(" -DI=").append(fmt(r.minusDi14)).append("\n")
-                        .append("EMA10/20/50/100/200=").append(fmt(r.ema10)).append("/")
-                        .append(fmt(r.ema20)).append("/").append(fmt(r.ema50)).append("/")
-                        .append(fmt(r.ema100)).append("/").append(fmt(r.ema200)).append("\n")
-                        .append("Tenkan/Kijun/SpanA/SpanB=").append(fmt(r.tenkan9)).append("/")
-                        .append(fmt(r.kijun26)).append("/").append(fmt(r.senkouA)).append("/")
-                        .append(fmt(r.senkouB52)).append(" ATR14=").append(fmt(r.atr14))
-                        .append(" ATR%=").append(fmt(r.atrPercent)).append("\n")
-                        .append("Pivot/R1/R2/R3/S1/S2/S3=").append(fmt(r.pivot)).append("/")
-                        .append(fmt(r.r1)).append("/").append(fmt(r.r2)).append("/").append(fmt(r.r3)).append("/")
-                        .append(fmt(r.s1)).append("/").append(fmt(r.s2)).append("/").append(fmt(r.s3)).append("\n")
+                indicators.append("\n").append(tf).append(" | ").append(indicatorValidityId(r.validity))
+                        .append(" | arah=").append(indicatorDirectionId(r.bias.name()))
+                        .append(" | momentum=").append(indicatorDirectionId(r.momentumDirection.name()))
+                        .append(" | kekuatan tren=").append(indicatorDirectionId(r.trendStrength.name()))
+                        .append(" | volatilitas=").append(indicatorDirectionId(r.volatility.name()))
+                        .append(" | candle=").append(r.closedBars)
+                        .append(" | dihitung=").append(DateFormat.getDateTimeInstance().format(new Date(r.updatedAtMs))).append("\n")
+                        .append("RSI14=").append(indicatorValue(r.rsi14)).append(" MOM14=").append(indicatorValue(r.momentum14))
+                        .append(" ADX14=").append(indicatorValue(r.adx14)).append(" +DI=").append(indicatorValue(r.plusDi14))
+                        .append(" -DI=").append(indicatorValue(r.minusDi14)).append("\n")
+                        .append("EMA10/20/50/100/200=").append(indicatorValue(r.ema10)).append("/")
+                        .append(indicatorValue(r.ema20)).append("/").append(indicatorValue(r.ema50)).append("/")
+                        .append(indicatorValue(r.ema100)).append("/").append(indicatorValue(r.ema200)).append("\n")
+                        .append("Tenkan/Kijun/SpanA/SpanB=").append(indicatorValue(r.tenkan9)).append("/")
+                        .append(indicatorValue(r.kijun26)).append("/").append(indicatorValue(r.senkouA)).append("/")
+                        .append(indicatorValue(r.senkouB52)).append(" ATR14=").append(indicatorValue(r.atr14))
+                        .append(" ATR%=").append(indicatorValue(r.atrPercent)).append("\n")
+                        .append("Pivot/R1/R2/R3/S1/S2/S3=").append(indicatorValue(r.pivot)).append("/")
+                        .append(indicatorValue(r.r1)).append("/").append(indicatorValue(r.r2)).append("/").append(indicatorValue(r.r3)).append("/")
+                        .append(indicatorValue(r.s1)).append("/").append(indicatorValue(r.s2)).append("/").append(indicatorValue(r.s3)).append("\n")
                         .append("Swing S=").append(r.swingSupports.toString())
                         .append(" R=").append(r.swingResistances.toString()).append("\n")
-                        .append(r.validityDetail).append("\n");
+                        .append(indicatorValidityId(r.validity)).append("\n");
             }
             indicatorSummary.setText(indicators.toString());
 
@@ -766,9 +767,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             for (CandleTimeframe tf : CandleTimeframe.values()) {
                 CandleEngine.Snapshot snap = snapshots.get(tf);
                 CandleTimeframe higherTf = higherTimeframe(tf);
-                IndicatorEngine.Result same = indicatorEngine.calculate(snap, daily, System.currentTimeMillis());
+                IndicatorEngine.Result same = indicatorResults.get(tf);
                 IndicatorEngine.Result higher = higherTf == null ? null
-                        : indicatorEngine.calculate(snapshots.get(higherTf), daily, System.currentTimeMillis());
+                        : indicatorResults.get(higherTf);
                 CandlePatternEngine.Context context = new CandlePatternEngine.Context(same, higher, zonesByTf.get(tf));
                 java.util.List<CandlePatternEngine.Pattern> detected = patternEngine.detect(snap, context, System.currentTimeMillis());
                 patternResults.put(tf, detected);
@@ -920,6 +921,32 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         }
     }
 
+    private String indicatorValue(Double value) {
+        return value == null || Double.isNaN(value) || Double.isInfinite(value)
+                ? "DATA BELUM CUKUP" : fmt(value);
+    }
+    private String indicatorValidityId(IndicatorEngine.Validity validity) {
+        switch (validity) {
+            case LIVE: return "LIVE — lengkap";
+            case STALE: return "HISTORIS — bukan sinyal LIVE";
+            case NOT_ENOUGH_DATA: return "DATA BELUM LENGKAP";
+            default: return "SUMBER TIDAK TERSEDIA";
+        }
+    }
+    private String indicatorDirectionId(String value) {
+        switch (value) {
+            case "BULLISH": return "BULLISH";
+            case "BEARISH": return "BEARISH";
+            case "NEUTRAL": return "NETRAL";
+            case "STRONG": return "KUAT";
+            case "MODERATE": return "SEDANG";
+            case "WEAK": return "LEMAH";
+            case "LOW": return "RENDAH";
+            case "NORMAL": return "NORMAL";
+            case "HIGH": return "TINGGI";
+            default: return "DATA BELUM CUKUP";
+        }
+    }
     private String fmt(Double value) { return value == null || Double.isNaN(value) || Double.isInfinite(value) ? "NOT ENOUGH DATA" : String.format(java.util.Locale.US, "%.2f", value); }
 
 
