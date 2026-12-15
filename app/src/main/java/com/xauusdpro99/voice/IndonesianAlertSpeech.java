@@ -17,6 +17,19 @@ public final class IndonesianAlertSpeech {
    .replaceAll("(?i)\\bsupply\\b","suplai");
   for(String word:new String[]{"demand","suplai","bullish","bearish","support","resistance","sideways","breakout","retest","rejection"})
    out=out.replaceAll("(?i)\\b"+word+"\\b",word.toLowerCase(Locale.ROOT));
-  return out.toLowerCase(Locale.ROOT).replaceAll("\\bfiled\\b","failed").replaceAll("\\bretest\\b","rites").replaceAll("\\brejection\\b","rijeksien");
+  out=out.toLowerCase(Locale.ROOT).replaceAll("\\bfiled\\b","failed").replaceAll("\\bretest\\b","rites").replaceAll("\\brejection\\b","rijeksien");
+  out=out.replaceAll("\\bm1\\b","M satu");
+  out=out.replaceAll("\\bm2\\b","M dua");
+  out=out.replaceAll("\\bm3\\b","M tiga");
+  out=out.replaceAll("\\bm5\\b","M lima");
+  out=out.replaceAll("\\bm15\\b","M limabelas");
+  out=out.replaceAll("\\bm30\\b","M tigapuluh");
+  out=out.replaceAll("\\bh1\\b","H satu");
+  out=out.replaceAll("\\bh4\\b","H empat");
+  out=out.replaceAll("\\bh8\\b","H delapan");
+  out=out.replaceAll("\\bh12\\b","H duabelas");
+  out=out.replaceAll("\\bd1\\b","D satu");
+  out=out.replaceAll("\\bw1\\b","W satu");
+  return out;
  }
 }

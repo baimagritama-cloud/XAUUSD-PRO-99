@@ -1631,3 +1631,6 @@ Run 49456545776 stage0 failed at real history button after both direct empty ren
 
 
 2026-12-15 — Indonesian TTS-only normalization: technical alerts begin Peringatan untuk taimfrem [TF]; EMA20/50 spoken as ema dua puluh/lima puluh; supply becomes suplai, technical vocabulary lowercase. News retains separate introduction. No UI, signal, freshness, bell or repeat changes. Unit test added; CI and physical pronunciation pending.
+
+
+2026-12-15 — TTS timeframe aliases for all 12 supported timeframes, applied after lowercase normalization: M satu/dua/tiga/lima/limabelas/tigapuluh, H satu/empat/delapan/duabelas, D satu, W satu. Whole-token matching preserves prices and unrelated numbers. Regression assertions added. CI and physical pronunciation pending.
