@@ -5,8 +5,18 @@ import org.junit.Test;
 public class MarketAlertEngineTest {
  @Test public void alertCatalogContainsEveryRequiredEvent(){
   Set<MarketAlertEngine.Type> all=EnumSet.allOf(MarketAlertEngine.Type.class);
-  assertEquals(23,all.size());
+  assertEquals(new HashSet<>(Arrays.asList("EMA_BULLISH_CROSSOVER","EMA_BEARISH_CROSSOVER","BULLISH_ALIGNMENT","BEARISH_ALIGNMENT","EMA_RETEST_SUCCESS","EMA_RETEST_FAILED","EMA_CROSSOVER_FAILED","BREAK_SUPPORT","BREAK_RESISTANCE","BREAKOUT_SUPPLY","BREAKOUT_DEMAND","FALSE_BREAKOUT","BOS","CHOCH","BULLISH_REVERSAL_CONFIRMED","BEARISH_REVERSAL_CONFIRMED","BUY_CONFIRMED","SELL_CONFIRMED","SUPPLY_TOUCHED","DEMAND_TOUCHED","RETEST","REJECTION","TREND_BULLISH_CONTINUATION","TREND_BEARISH_CONTINUATION","TREND_SIDEWAYS","NEWS_ALERT")), new HashSet<String>() {{ for(MarketAlertEngine.Type t:all)add(t.name()); }});
   for(MarketAlertEngine.Type t:MarketAlertEngine.Type.values())assertNotNull(t.name());
+ }
+ @Test public void publicationScopeAndConfirmationMatrix(){
+  Set<String> blocked=new HashSet<>(Arrays.asList("BULLISH_ALIGNMENT","BEARISH_ALIGNMENT","EMA_RETEST_SUCCESS","EMA_RETEST_FAILED","EMA_CROSSOVER_FAILED","SUPPLY_TOUCHED","DEMAND_TOUCHED"));
+  for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values())
+   for(MarketAlertEngine.Type type:MarketAlertEngine.Type.values())
+    for(String status:Arrays.asList("CONFIRMED","ACTIVE","INFO","FAILED")){
+     boolean cross=type.name().equals("EMA_BULLISH_CROSSOVER")||type.name().equals("EMA_BEARISH_CROSSOVER");
+     boolean expected=status.equals("CONFIRMED")&&!blocked.contains(type.name())&&(!Arrays.asList("M1","M2","M3").contains(tf.name())||(cross&&tf.name().equals("M3")));
+     assertEquals(tf+" "+type+" "+status,expected,MarketAlertEngine.supportsPublication(new MarketAlertEngine.Alert(type,tf.name(),100,1,status,"reason","invalid")));
+    }
  }
  @Test public void staleInputCannotProduceAlerts(){
   MarketAlertEngine e=new MarketAlertEngine();

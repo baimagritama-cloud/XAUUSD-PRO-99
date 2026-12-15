@@ -1637,3 +1637,6 @@ Run 49456545776 stage0 failed at real history button after both direct empty ren
 
 
 2026-12-15 — Indonesian economic calendar notification formatter: official acronyms, Indonesian phase/impact/value labels, WIB, no provider URLs, structured service path and conservative legacy foreground fallback. Unknown names/unsupported value formats use generic labels, raw provider data unchanged. CI and device speech pending; post-news direction engine not changed.
+
+
+2026-12-15 18:49 WIB — HEAD 7ab49d72 Build 49531227792 and both UI jobs 49531227901 failed same unit assertion MarketAlertEngineTest:8 (166 tests, 1 failure, 1 skipped in UI logs). Root cause obsolete 23-count assertion after three trend types added; replace with explicit exact 26-name catalog and add 12×26×4 publication scope/status matrix (1248 cases), preserving M3 cross exception and confirmed-only policy. No production gate changes. Calendar probe 49531227935 success, two HTTP 200 observed in log; payload semantics not established. Historical three requested runs and 49499537750 job success rechecked; ZIPs not opened this session. History deferred NOT PASS. CI pending.
