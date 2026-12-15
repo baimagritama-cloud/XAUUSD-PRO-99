@@ -1628,3 +1628,6 @@ Run 49456545776 stage0 failed at real history button after both direct empty ren
 
 
 2026-12-15 — Pattern notification defect: ENTRY_CONFIRMED preserved formation timestamp, while alert engine compared it with latest confirmation bar close. Add immutable confirmationTimestampMs from actual next closed candle, retain formation timestamp for existing consumers, publish using confirmation close price/time. Existing LIVE, directional structure, indicator and cooldown gates retained. CI and physical voice pending; no claim of actual market coverage.
+
+
+2026-12-15 — Indonesian TTS-only normalization: technical alerts begin Peringatan untuk taimfrem [TF]; EMA20/50 spoken as ema dua puluh/lima puluh; supply becomes suplai, technical vocabulary lowercase. News retains separate introduction. No UI, signal, freshness, bell or repeat changes. Unit test added; CI and physical pronunciation pending.
