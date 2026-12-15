@@ -133,7 +133,7 @@ public final class MarketAlertEngine {
      if(a.type==Type.TREND_SIDEWAYS){lo=Double.POSITIVE_INFINITY;hi=Double.NEGATIVE_INFINITY;for(int j=Math.max(0,snap.closed.size()-20);j<snap.closed.size();j++){Candle bar=snap.closed.get(j);lo=Math.min(lo,bar.low);hi=Math.max(hi,bar.high);}}
      else if(bull!=bear){lo=bull?last.low:0;hi=bear?last.high:Double.MAX_VALUE;
       if(cross){double ref=ema(snap.closed,snap.closed.size(),50);if(bull)lo=Math.max(lo,ref);else hi=Math.min(hi,ref);}
-      java.util.regex.Matcher level=java.util.regex.Pattern.compile("([0-9]+\\\\.[0-9]+)$").matcher(a.invalidation);
+      java.util.regex.Matcher level=java.util.regex.Pattern.compile("([0-9]+[.][0-9]+)$").matcher(a.invalidation);
       if(level.find()){double v=Double.parseDouble(level.group(1));if(bull)lo=Math.max(lo,v);else hi=Math.min(hi,v);}
       Double target=ir==null?null:bull?above(ir.swingResistances,a.price):below(ir.swingSupports,a.price);
       if(target!=null){if(bull)hi=Math.min(hi,target);else lo=Math.max(lo,target);}
