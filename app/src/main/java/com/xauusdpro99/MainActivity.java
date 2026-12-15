@@ -108,7 +108,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private volatile BiquoteConnectionEngine.Status connectionStatus = BiquoteConnectionEngine.Status.DISCONNECTED;
     private TextView zoneCompact, zoneDetail, zoneDialogDetail;
     private final java.util.Map<CandleTimeframe, SupplyDemandEngine.Result> positionZones = new java.util.EnumMap<>(CandleTimeframe.class);
-    private final Runnable zoneTicker = new Runnable(){public void run(){renderZonePosition();timeframeHandler.postDelayed(this,1000L);}};
+    private final Runnable zoneTicker = new Runnable(){public void run(){if(backgroundMonitoring)MarketMonitoringService.renderQuoteTo(MainActivity.this);renderZonePosition();timeframeHandler.postDelayed(this,1000L);}};
     private volatile BiquoteTick latestTick;
     private volatile long latestQuoteReceivedAtMs;
     private final SignalScoringEngine signalEngine = new SignalScoringEngine();
@@ -508,7 +508,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if(snap==null){chartIndicatorLabel.setText(selectedChartIndicator+": DATA UNAVAILABLE");return;}
         IndicatorEngine.Result r=new IndicatorEngine().calculateForChart(snap,latestSnapshots.get(CandleTimeframe.D1),System.currentTimeMillis());
         Double v="MOM14".equals(selectedChartIndicator)?r.momentum14:"ADX14".equals(selectedChartIndicator)?r.adx14:"ATR14".equals(selectedChartIndicator)?r.atr14:r.rsi14;
-        chartIndicatorLabel.setText(selectedChartIndicator+" • "+fmt(v)+" • "+r.validity+" • "+snap.sourceStatus);
+        chartIndicatorLabel.setText(selectedChartIndicator+" • "+fmt(v)+" • "+(connectionStatus==BiquoteConnectionEngine.Status.LIVE?r.validity:"STALE")+" • "+(connectionStatus==BiquoteConnectionEngine.Status.LIVE?snap.sourceStatus:"NOT LIVE"));
     }
 
     private int dp(int value) {
@@ -607,7 +607,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     }
 
     @Override public void onStatus(BiquoteConnectionEngine.Status value, String detail) {
+        boolean changed=connectionStatus!=value;
         connectionStatus = value;
+        if(changed)updateChartIndicatorLabel();
         status.setText(value.name() + " — " + detail);
         status.setTextColor(value==BiquoteConnectionEngine.Status.LIVE?0xFF20C997:value==BiquoteConnectionEngine.Status.STALE?0xFFFF6677:0xFFFFC857);
     }
@@ -628,6 +630,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     }
 
     @Override public void onTick(BiquoteTick tick, long receivedAt, Long sourceAt) {
+        if(backgroundMonitoring && latestQuoteReceivedAtMs==receivedAt)return;
         dispatchEconomicAlerts(System.currentTimeMillis());
         latestTick = tick;
         latestQuoteReceivedAtMs = receivedAt;

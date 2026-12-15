@@ -98,11 +98,11 @@ public final class BiquoteConnectionEngine {
                     if (!closed.get()) scheduleReconnect("Hub ditutup: " + messageOf(error));
                 });
                 HubConnection previous = hub;
-                if (previous != null) previous.stop().blockingAwait();
+                if (previous != null) previous.stop().timeout(15, TimeUnit.SECONDS).blockingAwait();
                 hub = null;
                 lastReceiveAtMs = 0;
                 hub = connection;
-                connection.start().blockingAwait();
+                connection.start().timeout(20, TimeUnit.SECONDS).blockingAwait();
                 connection.send("Subscribe", (Object) new String[]{SYMBOL});
                 subscriptionCount.incrementAndGet();
                 android.util.Log.i("BiquoteProtocol", "Subscribe sent; owner="+System.identityHashCode(this));
@@ -124,6 +124,8 @@ public final class BiquoteConnectionEngine {
     /** REFRESH invokes the documented GetLatestTick hub method; REST is a fallback only. */
     public void refresh() { refresh(null); }
     public void refresh(java.util.function.Consumer<String> completion) {
+        if (closed.get()) { if(completion!=null)completion.accept("CLOSED"); return; }
+        if (!started.get()) connect();
         io.execute(() -> {
             HubConnection current = hub;
             if (current != null && started.get()) {
@@ -135,6 +137,7 @@ public final class BiquoteConnectionEngine {
                     return;
                 } catch (Throwable error) {
                     log("GetLatestTick gagal: " + messageOf(error) + "; mencoba REST snapshot.");
+                    reconnectNow("GetLatestTick failed");
                 }
             }
             fetchRestSnapshot(completion);
@@ -270,7 +273,7 @@ public final class BiquoteConnectionEngine {
             started.set(false);
             lastReceiveAtMs=0;
             setStatus(Status.RECONNECTING, "Memulihkan koneksi BiQuote.");
-            try { if(current!=null)current.stop().blockingAwait(); } catch(Throwable error) {
+            try { if(current!=null)current.stop().timeout(15, TimeUnit.SECONDS).blockingAwait(); } catch(Throwable error) {
                 connecting.set(false);
                 scheduleReconnect("Stop sebelum reconnect gagal: "+messageOf(error));
                 return;

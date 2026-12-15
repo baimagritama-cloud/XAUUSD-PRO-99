@@ -49,6 +49,19 @@ public final class MarketMonitoringService extends Service
     private EconomicNewsEngine news;
     private ConnectivityManager connectivity;
     private ConnectivityManager.NetworkCallback networkCallback;
+    private static volatile MarketMonitoringService activeInstance;
+    public static void renderQuoteTo(BiquoteConnectionEngine.Listener listener) {
+        MarketMonitoringService service=activeInstance;
+        if(service==null || service.stopping){listener.onStatus(BiquoteConnectionEngine.Status.RECONNECTING,"Menunggu Background Monitoring");return;}
+        synchronized(service){
+            BiquoteConnectionEngine.Status state=service.connection;
+            long age=System.currentTimeMillis()-service.latestTickAt;
+            if(state==BiquoteConnectionEngine.Status.LIVE && (service.latestTick==null || age<0 || age>15000L)) state=BiquoteConnectionEngine.Status.STALE;
+            listener.onStatus(state,"Background Monitoring — BiQuote");
+            if(service.latestTick!=null) listener.onTick(service.latestTick,service.latestTickAt,service.latestSourceAt);
+        }
+    }
+    private volatile Long latestSourceAt;
     private volatile BiquoteTick latestTick;
     private volatile long latestTickAt;
     private volatile MarketObservation marketObservation;
@@ -98,6 +111,7 @@ public final class MarketMonitoringService extends Service
     }
     @Override public void onCreate(){
         super.onCreate();
+        activeInstance=this;
         createChannel();
         notifications=new NotificationCenter(this);
         signalDecisionStore=new com.xauusdpro99.data.signal.SignalDecisionStore(this);
@@ -165,6 +179,7 @@ public final class MarketMonitoringService extends Service
     @Override public void onDestroy(){
         synchronized(this){
             stopping=true;marketEpoch++;
+            if(activeInstance==this)activeInstance=null;
             if(signalDecisionStore!=null){signalDecisionStore.close();signalDecisionStore=null;}
         }
         scheduler.shutdownNow();calendarExecutor.shutdownNow();
@@ -260,7 +275,7 @@ public final class MarketMonitoringService extends Service
     }
     @Override public synchronized void onTick(BiquoteTick tick,long received,Long sourceTime){
         if(!networkAvailable)return;
-        latestTick=tick;latestTickAt=received;
+        latestTick=tick;latestTickAt=received;latestSourceAt=sourceTime;
         marketObservation=tick!=null&&tick.isValidFor("XAUUSD")?new MarketObservation(tick,received):null;
         boolean valid=tick!=null&&tick.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(tick.stale)
             &&!"closed".equalsIgnoreCase(tick.marketState)&&(tick.quoteAgeSeconds==null||tick.quoteAgeSeconds<=300);
