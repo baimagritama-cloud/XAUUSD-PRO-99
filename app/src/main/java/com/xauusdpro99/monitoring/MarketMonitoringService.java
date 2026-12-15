@@ -389,7 +389,7 @@ public final class MarketMonitoringService extends Service
         Set<String> types=p.getStringSet("alert_types",null);
         for(MarketAlertEngine.Alert a:events){
             if(!MarketAlertEngine.supportsPublication(a))continue;
-            boolean typeOn=types==null||types.contains(a.type.name());
+            boolean typeOn=types==null||types.contains(a.type.name())||(!p.getBoolean("trend_alert_defaults_v1",false)&&a.type.name().startsWith("TREND_"));
             if(!fresh||!voiceMarketFresh())continue;
             if(!policy.accept(a.type.name(),a.timeframe,System.currentTimeMillis(),fresh,typeOn,cooldown))continue;
             String title="XAUUSD — "+a.type.name()+" ("+a.timeframe+")";

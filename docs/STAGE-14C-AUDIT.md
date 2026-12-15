@@ -1622,3 +1622,6 @@ Run 49456545776 stage0 failed at real history button after both direct empty ren
 
 
 2026-12-15 — User requested confirmed live technical alerts only and EMA20/50 crossover exception M3–W1. Shared publication policy excludes alignment, EMA retest/failure and zone touches; M3 only closed-candle cross; other directional events require LIVE indicator and matching structure trend, confirmed trade retains existing hard gates. Foreground/service quote-age rechecks bounded 0–15 seconds. Calendar/session unchanged. Dedicated continuation/sideways engine not included in this change; CI and physical verification pending.
+
+
+2026-12-15 — TrendContinuationEngine integrated into shared alert evaluation M5–W1. Two consecutive observed closed bars with matching regime; bullish/bearish structure plus ADX >=25, DI and EMA20/50 and close alignment; sideways consolidation plus ADX <20. Unknown suppressed. Existing live publication gates and cooldown retained. New alert types default enabled once for existing settings; user can disable. Classification unit tests added; CI and actual market coverage pending. No trading score change.

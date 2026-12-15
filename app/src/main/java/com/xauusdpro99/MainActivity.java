@@ -959,7 +959,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private void loadNotificationSettings(){
         notificationsEnabled=notificationPrefs.getBoolean("notifications_enabled",true);voiceEnabled=notificationPrefs.getBoolean("voice_enabled",true);
         cooldownMinutes=notificationPrefs.getInt("cooldown_minutes",5);
-        Set<String> saved=notificationPrefs.getStringSet("alert_types",null);if(saved==null)for(MarketAlertEngine.Type t:MarketAlertEngine.Type.values())enabledAlertTypes.add(t.name());else enabledAlertTypes.addAll(saved);
+        Set<String> saved=notificationPrefs.getStringSet("alert_types",null);if(saved==null)for(MarketAlertEngine.Type t:MarketAlertEngine.Type.values())enabledAlertTypes.add(t.name());else enabledAlertTypes.addAll(saved);if(!notificationPrefs.getBoolean("trend_alert_defaults_v1",false)){for(MarketAlertEngine.Type t:MarketAlertEngine.Type.values())if(t.name().startsWith("TREND_"))enabledAlertTypes.add(t.name());notificationPrefs.edit().putBoolean("trend_alert_defaults_v1",true).putStringSet("alert_types",new HashSet<>(enabledAlertTypes)).apply();}
         marketAlertEngine.setCooldownMinutes(cooldownMinutes);
     }
     private void saveNotificationSettings(){
