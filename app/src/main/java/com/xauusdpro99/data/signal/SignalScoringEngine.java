@@ -55,7 +55,7 @@ public final class SignalScoringEngine {
   if(!spreadOk)bad.add("Spread tidak layak: "+f(actualSpread)+"; batas "+f(limit));
   CandlePatternEngine.Pattern p=selectPattern(in,d);
   int patternPts=p==null?0:(int)Math.round(p.strength/100d*20);
-  if(p==null)bad.add("Pola candle searah tidak ditemukan pada M1/M2/M3/M5");else ok.add(p.name+" "+p.timeframe+" "+p.status);
+  if(p==null)bad.add("Pola candle searah tidak ditemukan pada M5");else ok.add(p.name+" "+p.timeframe+" "+p.status);
   int locationPts=locationScore(in,d,p);boolean locationOk=locationPts>=18&&p!=null&&!"NO STRUCTURAL LOCATION".equals(p.location);
   if(locationOk)ok.add("Lokasi valid: "+p.location);else bad.add("Lokasi Supply/Demand atau S/R belum valid");
   int indicatorPts=indicatorScore(in,d),structurePts=structureScore(in,d,conflicts),alignPts=alignmentScore(in,d,conflicts);
@@ -104,7 +104,7 @@ public final class SignalScoringEngine {
  }
  private static CandlePatternEngine.Pattern selectPattern(Input x,Direction d){
   if(x.patterns==null)return null;CandlePatternEngine.Pattern best=null;
-  for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.M1,CandleTimeframe.M2,CandleTimeframe.M3,CandleTimeframe.M5}){
+  for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.M5}){
    List<CandlePatternEngine.Pattern> list=x.patterns.get(tf);if(list==null)continue;
    for(CandlePatternEngine.Pattern p:list){boolean match=d==Direction.BUY?p.direction==CandlePatternEngine.Direction.BULLISH:p.direction==CandlePatternEngine.Direction.BEARISH;
     if(match&&p.status!=CandlePatternEngine.Status.INVALIDATED&&(best==null||p.timestampMs>best.timestampMs||(p.timestampMs==best.timestampMs&&p.strength>best.strength)))best=p;
