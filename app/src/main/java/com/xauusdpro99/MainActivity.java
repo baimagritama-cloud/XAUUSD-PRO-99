@@ -155,6 +155,14 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         timeframeBlinkOn=true;
         renderTimeframeMarker();
         timeframeHandler.postDelayed(timeframeBlink,600L);
+        if(monitoringPrefs!=null && !backgroundMonitoring){
+            try {
+                MarketMonitoringService.start(this);
+                if(engine!=null){engine.disconnect();engine=null;}
+                if(candleEngine!=null){candleEngine.close();candleEngine=null;}
+                backgroundMonitoring=true;
+            } catch(RuntimeException ex){android.util.Log.w("Monitoring","Automatic recovery deferred",ex);}
+        }
         refreshMonitoringStatus();
     }
     @Override protected void onPause(){
@@ -176,7 +184,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         super.onCreate(state);
         signalDecisionStore = new com.xauusdpro99.data.signal.SignalDecisionStore(this);
         monitoringPrefs=getSharedPreferences("monitoring_settings",MODE_PRIVATE);
-        backgroundMonitoring=monitoringPrefs.getBoolean("background_monitor_enabled",false);
+        backgroundMonitoring=true;
+        monitoringPrefs.edit().putBoolean("background_monitor_enabled",true).apply();
         if(!backgroundMonitoring){
             engine = new BiquoteConnectionEngine(this);
             candleEngine = new MultiTimeframeEngine(this, this);
@@ -423,7 +432,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 monitoringButton.setText("BACKGROUND MONITORING: STARTING");
             }catch(RuntimeException ex){
                 backgroundMonitoring=false;
-                monitoringPrefs.edit().putBoolean("background_monitor_enabled",false).apply();
+                monitoringPrefs.edit().putBoolean("background_monitor_enabled",true).apply();
                 engine=new BiquoteConnectionEngine(this);candleEngine=new MultiTimeframeEngine(this, this);engine.connect();
                 monitoringStatus.setText("SERVICE GAGAL DIMULAI: "+ex.getClass().getSimpleName());
                 monitoringButton.setText("BACKGROUND MONITORING: NONAKTIF");
@@ -900,41 +909,13 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         root.addView(monitoringStatus,matchWrap());
         monitoringButton=new Button(this);
         monitoringButton.setText("BACKGROUND MONITORING: "+(backgroundMonitoring?"AKTIF":"NONAKTIF"));
-        monitoringButton.setOnClickListener(v->toggleBackgroundMonitoring());
+        monitoringButton.setEnabled(false);
         root.addView(monitoringButton,matchWrap());
         Button battery=new Button(this);battery.setText("PENGATURAN OPTIMASI BATERAI");
         battery.setOnClickListener(v->openBatterySettings());root.addView(battery,matchWrap());
         Button logButton=new Button(this);logButton.setText("STATUS & LOG RECONNECT BACKGROUND");
         logButton.setOnClickListener(v->showMonitoringLog());root.addView(logButton,matchWrap());
-        root.addView(text("Catatan: Force Stop menghentikan service. Setelah restart perangkat, monitoring yang aktif akan mencoba pulih otomatis sesuai kebijakan Android; jika gagal, buka aplikasi. Monitoring yang dinonaktifkan tetap nonaktif.",11,0xFFFFCC80),matchWrap());
-    }
-    private void toggleBackgroundMonitoring(){
-        if(!backgroundMonitoring){
-            monitoringPrefs.edit().putBoolean("background_monitor_enabled",true).apply();
-            if(engine!=null){engine.disconnect();engine=null;}
-            if(candleEngine!=null){candleEngine.close();candleEngine=null;}
-            backgroundMonitoring=true;
-            try{
-                MarketMonitoringService.start(this);
-                monitoringStatus.setText("FOREGROUND SERVICE: START REQUESTED — periksa notifikasi persisten");
-                monitoringButton.setText("BACKGROUND MONITORING: STARTING");
-            }catch(RuntimeException ex){
-                backgroundMonitoring=false;
-                monitoringPrefs.edit().putBoolean("background_monitor_enabled",false).apply();
-                engine=new BiquoteConnectionEngine(this);candleEngine=new MultiTimeframeEngine(this, this);engine.connect();
-                monitoringStatus.setText("SERVICE GAGAL DIMULAI: "+ex.getClass().getSimpleName());
-                monitoringButton.setText("BACKGROUND MONITORING: NONAKTIF");
-            }
-        }else{
-            MarketMonitoringService.stop(this);
-            monitoringPrefs.edit().putBoolean("background_monitor_enabled",false).apply();
-            backgroundMonitoring=false;
-            engine=new BiquoteConnectionEngine(this);
-            candleEngine=new MultiTimeframeEngine(this, this);
-            engine.connect();
-            monitoringStatus.setText("BACKGROUND MONITORING: NONAKTIF — koneksi aplikasi aktif");
-            monitoringButton.setText("BACKGROUND MONITORING: NONAKTIF");
-        }
+        root.addView(text("Catatan: Force Stop menghentikan service. Setelah restart perangkat, monitoring yang aktif akan mencoba pulih otomatis sesuai kebijakan Android; jika gagal, buka aplikasi. Monitoring aktif otomatis.",11,0xFFFFCC80),matchWrap());
     }
     private void openBatterySettings(){
         PowerManager pm=(PowerManager)getSystemService(POWER_SERVICE);

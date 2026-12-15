@@ -11,8 +11,8 @@ public final class MonitoringBootReceiver extends BroadcastReceiver {
   String action=intent.getAction();
   if(!Intent.ACTION_BOOT_COMPLETED.equals(action)&&!Intent.ACTION_MY_PACKAGE_REPLACED.equals(action))return;
   SharedPreferences runtime=context.getSharedPreferences("monitoring_runtime",Context.MODE_PRIVATE);
-  boolean enabled=context.getSharedPreferences("monitoring_settings",Context.MODE_PRIVATE)
-    .getBoolean("background_monitor_enabled",false);
+  boolean enabled=true;
+  context.getSharedPreferences("monitoring_settings",Context.MODE_PRIVATE).edit().putBoolean("background_monitor_enabled",true).apply();
   runtime.edit().putString("boot_status","DEVICE RESTARTED — "+(enabled?"restore requested":"monitoring disabled"))
     .putLong("boot_received_at",System.currentTimeMillis()).commit();
   if(!enabled){
