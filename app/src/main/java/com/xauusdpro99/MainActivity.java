@@ -1152,7 +1152,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 &&latestQuoteReceivedAtMs>0&&System.currentTimeMillis()-latestQuoteReceivedAtMs<=15000L
                 &&!Boolean.TRUE.equals(latestTick.stale)&&(latestTick.quoteAgeSeconds==null||(Double.isFinite(latestTick.quoteAgeSeconds)&&latestTick.quoteAgeSeconds>=0&&latestTick.quoteAgeSeconds<=15));
         if(!notificationPolicy.accept("NEWS_ALERT","NEWS",System.currentTimeMillis(),fresh,enabledAlertTypes.contains("NEWS_ALERT"),cooldownMinutes))return;
-        String title="XAUUSD — NEWS ALERT",message=String.valueOf(headline)+". "+String.valueOf(summary);
+        String title="Berita ekonomi",message=com.xauusdpro99.data.news.IndonesianEconomicNews.name(headline)+". rincian tersedia pada kalender ekonomi.";
         long id=notificationCenter.recordAlert(title,message,timestampMs,System.currentTimeMillis(),cooldownMinutes*60000L);
         if(id<=0)return;
         if(notificationsEnabled)notificationCenter.show(this,id,title,message);

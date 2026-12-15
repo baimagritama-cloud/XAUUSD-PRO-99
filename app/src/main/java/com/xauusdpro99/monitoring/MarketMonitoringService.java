@@ -429,18 +429,14 @@ public final class MarketMonitoringService extends Service
             SharedPreferences np=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
             Set<String> types=np.getStringSet("alert_types",null);
             if(types!=null&&!types.contains("NEWS_ALERT"))continue;
-            String title="XAUUSD — ECONOMIC NEWS — "+a.title()+" — "+a.event.name+" — "+java.time.Instant.ofEpochMilli(a.event.releaseAtMs);
-            String msg=a.event.name+" | "+a.event.country+" | "+a.event.impact+" | "+a.event.status
-                +" | Previous="+(a.event.previous==null?"DATA UNAVAILABLE":a.event.previous)
-                +" | Forecast="+(a.event.forecast==null?"DATA UNAVAILABLE":a.event.forecast)
-                +" | Actual="+(a.event.actual==null?"DATA UNAVAILABLE":a.event.actual)
-                +" | Sumber rilis="+a.event.source+" | Kalender="+news.getSource();
+            String title=com.xauusdpro99.data.news.IndonesianEconomicNews.title(a);
+            String msg=com.xauusdpro99.data.news.IndonesianEconomicNews.message(a);
             long now=System.currentTimeMillis();
             int cooldown=Math.max(0,Math.min(1440,np.getInt("cooldown_minutes",5)));
             long id=notifications.recordCalendarAlert(title,msg,a.event.releaseAtMs,now,cooldown*60000L);
             if(id>0&&np.getBoolean("notifications_enabled",true))notifications.show(context,id,title,msg);
             if(id>0&&np.getBoolean("voice_enabled",true)&&voice!=null)
-                voice.speakAlert("NEWS_ALERT","NEWS",Double.NaN,a.title()+". "+msg,"INFO",news.getDataStatus()==EconomicNewsEngine.DataStatus.LIVE,()->{news.markStale(System.currentTimeMillis());return news.getDataStatus()==EconomicNewsEngine.DataStatus.LIVE;});
+                voice.speakAlert("NEWS_ALERT","NEWS",Double.NaN,msg,"INFO",news.getDataStatus()==EconomicNewsEngine.DataStatus.LIVE,()->{news.markStale(System.currentTimeMillis());return news.getDataStatus()==EconomicNewsEngine.DataStatus.LIVE;});
         }
     }
     private static double lastClose(CandleEngine.Snapshot s){return s==null||s.closed.isEmpty()?Double.NaN:s.closed.get(s.closed.size()-1).close;}

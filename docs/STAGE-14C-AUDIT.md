@@ -1634,3 +1634,6 @@ Run 49456545776 stage0 failed at real history button after both direct empty ren
 
 
 2026-12-15 — TTS timeframe aliases for all 12 supported timeframes, applied after lowercase normalization: M satu/dua/tiga/lima/limabelas/tigapuluh, H satu/empat/delapan/duabelas, D satu, W satu. Whole-token matching preserves prices and unrelated numbers. Regression assertions added. CI and physical pronunciation pending.
+
+
+2026-12-15 — Indonesian economic calendar notification formatter: official acronyms, Indonesian phase/impact/value labels, WIB, no provider URLs, structured service path and conservative legacy foreground fallback. Unknown names/unsupported value formats use generic labels, raw provider data unchanged. CI and device speech pending; post-news direction engine not changed.
