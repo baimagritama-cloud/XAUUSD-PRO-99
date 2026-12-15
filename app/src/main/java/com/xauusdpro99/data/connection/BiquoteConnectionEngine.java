@@ -54,6 +54,7 @@ public final class BiquoteConnectionEngine {
 
     private final java.util.concurrent.atomic.AtomicInteger subscriptionCount = new java.util.concurrent.atomic.AtomicInteger();
     public int getSubscriptionCount() { return subscriptionCount.get(); }
+    public long getLastFreshStreamAtElapsedMs(){return lastFreshStreamAtMs;}
     private volatile HubConnection hub;
     private volatile Status status = Status.DISCONNECTED;
     private volatile long lastReceiveAtMs;

@@ -1586,3 +1586,6 @@ Service recovery: Activity onResume previously checked only desired monitoring f
 
 
 Stream watchdog: separate fresh ReceiveTick monotonic timestamp from snapshot refresh; reconnect existing owner after 30 seconds without fresh stream when provider has not reported closed. Preserve 15-second quote gate and existing stop-before-start lease. Android Build 49456545835 success before change; UI 49456545776 pending. New watchdog runtime and device endurance unverified; quiet market without provider closure may cause reconnects.
+
+
+Automatic reconnect acceptance: extend existing actual network loss test to two cycles, require increased real Subscribe count and fresh ReceiveTick monotonic timestamp after restoration without manual refresh, same service instance. No synthetic market input. CI pending; physical screen-off endurance not proven.

@@ -95,6 +95,14 @@ public final class MarketMonitoringService extends Service
     };
 
 
+    public static int activeSubscriptionCount(){
+        MarketMonitoringService service=activeInstance;
+        return service==null||service.quoteEngine==null?0:service.quoteEngine.getSubscriptionCount();
+    }
+    public static long activeFreshStreamAtElapsedMs(){
+        MarketMonitoringService service=activeInstance;
+        return service==null||service.quoteEngine==null?0:service.quoteEngine.getLastFreshStreamAtElapsedMs();
+    }
     public static boolean isActive(){
         MarketMonitoringService service=activeInstance;
         return service!=null && !service.stopping;

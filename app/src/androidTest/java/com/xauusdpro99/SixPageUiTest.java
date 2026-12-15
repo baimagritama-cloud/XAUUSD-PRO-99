@@ -1190,6 +1190,9 @@ public final class SixPageUiTest {
         assertTrue("Actual live baseline unavailable", "LIVE".equals(runtime.getString("connection_status","")) && System.currentTimeMillis()-Long.parseLong(runtime.getString("last_tick_at","0"))<=15000);
         long serviceStart=runtime.getLong("service_started_at",0);
         assertTrue("Service not running",serviceStart>0&&runtime.getBoolean("service_running",false));
+        int initialSubscriptions=MarketMonitoringService.activeSubscriptionCount();
+        assertTrue("No initial SignalR subscription",initialSubscriptions>0);
+        for(int cycle=0;cycle<2;cycle++){
         try {
             device.executeShellCommand("svc wifi disable");
             device.executeShellCommand("svc data disable");
@@ -1206,10 +1209,16 @@ public final class SixPageUiTest {
             device.executeShellCommand("svc data enable");
         }
         long restored=System.currentTimeMillis();
+        long restoredElapsed=android.os.SystemClock.elapsedRealtime();
         deadline=android.os.SystemClock.elapsedRealtime()+120000;
-        while(android.os.SystemClock.elapsedRealtime()<deadline && (cm.getActiveNetwork()==null||!"LIVE".equals(runtime.getString("connection_status",""))||Long.parseLong(runtime.getString("last_tick_at","0"))<restored)) Thread.sleep(500);
+        while(android.os.SystemClock.elapsedRealtime()<deadline && (cm.getActiveNetwork()==null||!"LIVE".equals(runtime.getString("connection_status",""))||Long.parseLong(runtime.getString("last_tick_at","0"))<restored||MarketMonitoringService.activeSubscriptionCount()<=initialSubscriptions||MarketMonitoringService.activeFreshStreamAtElapsedMs()<restoredElapsed)) Thread.sleep(500);
         assertTrue("Network recovery or fresh tick unavailable",cm.getActiveNetwork()!=null&&"LIVE".equals(runtime.getString("connection_status",""))&&Long.parseLong(runtime.getString("last_tick_at","0"))>=restored);
         assertTrue("Service restarted during recovery",runtime.getBoolean("service_running",false)&&serviceStart==runtime.getLong("service_started_at",0));
+        assertTrue("Automatic Subscribe not observed",MarketMonitoringService.activeSubscriptionCount()>initialSubscriptions);
+        assertTrue("Fresh ReceiveTick not observed after network restoration",MarketMonitoringService.activeFreshStreamAtElapsedMs()>=restoredElapsed);
+        initialSubscriptions=MarketMonitoringService.activeSubscriptionCount();
+        android.util.Log.i("NetworkRecoveryAudit","AUTOMATIC_RESUBSCRIBE_VERIFIED cycle="+cycle+" subscriptions="+initialSubscriptions);
+        }
         android.util.Log.i("NetworkRecoveryAudit","ACTUAL_NETWORK_RECOVERY_VERIFIED");
     }
 
