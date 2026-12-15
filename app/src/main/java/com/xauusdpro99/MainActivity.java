@@ -450,6 +450,45 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
 
 
     // Read-only cached display, independent of the foreground service's network ownership.
+    private String buildIndicatorSummary(Map<CandleTimeframe, CandleEngine.Snapshot> snapshots, Map<CandleTimeframe, IndicatorEngine.Result> indicatorResults) {
+        CandleEngine.Snapshot daily = snapshots.get(CandleTimeframe.D1);
+        IndicatorEngine indicatorEngine = new IndicatorEngine();
+            long indicatorNow = System.currentTimeMillis();
+            StringBuilder indicators = new StringBuilder("INDIKATOR — candle tertutup\nNilai tersedia ditampilkan per indikator; data historis bukan sinyal LIVE.\n");
+            for (CandleTimeframe tf : CandleTimeframe.values()) {
+                IndicatorEngine.Result r = indicatorEngine.calculate(snapshots.get(tf), daily, indicatorNow);
+                if (indicatorResults != null) indicatorResults.put(tf, r); // Trading consumers retain strict freshness validation.
+                if (r.validity == IndicatorEngine.Validity.STALE) {
+                    r = indicatorEngine.calculateForChart(snapshots.get(tf), daily, indicatorNow);
+                }
+                indicators.append("\n").append(tf).append(" | ").append(indicatorValidityId(r.validity))
+                        .append(" | arah=").append(indicatorDirectionId(r.bias.name()))
+                        .append(" | momentum=").append(indicatorDirectionId(r.momentumDirection.name()))
+                        .append(" | kekuatan tren=").append(indicatorDirectionId(r.trendStrength.name()))
+                        .append(" | volatilitas=").append(indicatorDirectionId(r.volatility.name()))
+                        .append(" | candle=").append(r.closedBars)
+                        .append(" | dihitung=").append(DateFormat.getDateTimeInstance().format(new Date(r.updatedAtMs))).append("\n")
+                        .append("RSI14=").append(indicatorValue(r.rsi14)).append(" MOM14=").append(indicatorValue(r.momentum14))
+                        .append(" ADX14=").append(indicatorValue(r.adx14)).append(" +DI=").append(indicatorValue(r.plusDi14))
+                        .append(" -DI=").append(indicatorValue(r.minusDi14)).append("\n")
+                        .append("EMA10/20/50/100/200=").append(indicatorValue(r.ema10)).append("/")
+                        .append(indicatorValue(r.ema20)).append("/").append(indicatorValue(r.ema50)).append("/")
+                        .append(indicatorValue(r.ema100)).append("/").append(indicatorValue(r.ema200)).append("\n")
+                        .append("Tenkan/Kijun/SpanA/SpanB=").append(indicatorValue(r.tenkan9)).append("/")
+                        .append(indicatorValue(r.kijun26)).append("/").append(indicatorValue(r.senkouA)).append("/")
+                        .append(indicatorValue(r.senkouB52)).append(" ATR14=").append(indicatorValue(r.atr14))
+                        .append(" ATR%=").append(indicatorValue(r.atrPercent)).append("\n")
+                        .append("Pivot/R1/R2/R3/S1/S2/S3=").append(indicatorValue(r.pivot)).append("/")
+                        .append(indicatorValue(r.r1)).append("/").append(indicatorValue(r.r2)).append("/").append(indicatorValue(r.r3)).append("/")
+                        .append(indicatorValue(r.s1)).append("/").append(indicatorValue(r.s2)).append("/").append(indicatorValue(r.s3)).append("\n")
+                        .append("Swing S=").append(r.swingSupports.toString())
+                        .append(" R=").append(r.swingResistances.toString()).append("\n")
+                        .append(indicatorValidityId(r.validity)).append("\n");
+            }
+
+        return indicators.toString();
+    }
+
     private void restoreChartHistoryOnCreate() {
         new Thread(() -> {
             long now = System.currentTimeMillis();
@@ -467,8 +506,10 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 android.util.Log.w("ChartCache", "SQLite display restore failed", error);
                 return;
             }
+            final String cachedIndicators = buildIndicatorSummary(cached, null);
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed() || !latestSnapshots.isEmpty()) return;
+                indicatorSummary.setText(cachedIndicators);
                 latestSnapshots = java.util.Collections.unmodifiableMap(cached);
                 updateChartFromSnapshots();
                 CandleEngine.Snapshot historicalM1 = cached.get(CandleTimeframe.M1);
@@ -694,39 +735,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             CandleEngine.Snapshot daily = snapshots.get(CandleTimeframe.D1);
             IndicatorEngine indicatorEngine = new IndicatorEngine();
             java.util.Map<CandleTimeframe, IndicatorEngine.Result> indicatorResults = new java.util.EnumMap<>(CandleTimeframe.class);
-            long indicatorNow = System.currentTimeMillis();
-            StringBuilder indicators = new StringBuilder("INDIKATOR — candle tertutup\nNilai tersedia ditampilkan per indikator; data historis bukan sinyal LIVE.\n");
-            for (CandleTimeframe tf : CandleTimeframe.values()) {
-                IndicatorEngine.Result r = indicatorEngine.calculate(snapshots.get(tf), daily, indicatorNow);
-                indicatorResults.put(tf, r); // Trading consumers retain strict freshness validation.
-                if (r.validity == IndicatorEngine.Validity.STALE) {
-                    r = indicatorEngine.calculateForChart(snapshots.get(tf), daily, System.currentTimeMillis());
-                }
-                indicators.append("\n").append(tf).append(" | ").append(indicatorValidityId(r.validity))
-                        .append(" | arah=").append(indicatorDirectionId(r.bias.name()))
-                        .append(" | momentum=").append(indicatorDirectionId(r.momentumDirection.name()))
-                        .append(" | kekuatan tren=").append(indicatorDirectionId(r.trendStrength.name()))
-                        .append(" | volatilitas=").append(indicatorDirectionId(r.volatility.name()))
-                        .append(" | candle=").append(r.closedBars)
-                        .append(" | dihitung=").append(DateFormat.getDateTimeInstance().format(new Date(r.updatedAtMs))).append("\n")
-                        .append("RSI14=").append(indicatorValue(r.rsi14)).append(" MOM14=").append(indicatorValue(r.momentum14))
-                        .append(" ADX14=").append(indicatorValue(r.adx14)).append(" +DI=").append(indicatorValue(r.plusDi14))
-                        .append(" -DI=").append(indicatorValue(r.minusDi14)).append("\n")
-                        .append("EMA10/20/50/100/200=").append(indicatorValue(r.ema10)).append("/")
-                        .append(indicatorValue(r.ema20)).append("/").append(indicatorValue(r.ema50)).append("/")
-                        .append(indicatorValue(r.ema100)).append("/").append(indicatorValue(r.ema200)).append("\n")
-                        .append("Tenkan/Kijun/SpanA/SpanB=").append(indicatorValue(r.tenkan9)).append("/")
-                        .append(indicatorValue(r.kijun26)).append("/").append(indicatorValue(r.senkouA)).append("/")
-                        .append(indicatorValue(r.senkouB52)).append(" ATR14=").append(indicatorValue(r.atr14))
-                        .append(" ATR%=").append(indicatorValue(r.atrPercent)).append("\n")
-                        .append("Pivot/R1/R2/R3/S1/S2/S3=").append(indicatorValue(r.pivot)).append("/")
-                        .append(indicatorValue(r.r1)).append("/").append(indicatorValue(r.r2)).append("/").append(indicatorValue(r.r3)).append("/")
-                        .append(indicatorValue(r.s1)).append("/").append(indicatorValue(r.s2)).append("/").append(indicatorValue(r.s3)).append("\n")
-                        .append("Swing S=").append(r.swingSupports.toString())
-                        .append(" R=").append(r.swingResistances.toString()).append("\n")
-                        .append(indicatorValidityId(r.validity)).append("\n");
-            }
-            indicatorSummary.setText(indicators.toString());
+            indicatorSummary.setText(buildIndicatorSummary(snapshots, indicatorResults));
 
             MarketStructureEngine structureEngine = new MarketStructureEngine();
             SupplyDemandEngine supplyEngine = new SupplyDemandEngine();
