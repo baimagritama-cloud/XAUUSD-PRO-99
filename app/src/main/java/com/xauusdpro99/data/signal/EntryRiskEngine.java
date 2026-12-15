@@ -53,7 +53,7 @@ public final class EntryRiskEngine {
     ||x.receivedAt<=0||x.now<x.receivedAt||x.now-x.receivedAt>15000)bad.add("Quote tidak LIVE/valid atau lebih tua 15 detik");
   if(!spreadMatches(x.bid,x.ask,x.spread))bad.add("Spread tidak layak atau tidak cocok dengan ask-bid");
   CandlePatternEngine.Pattern p=findPattern(x,s);
-  if(p==null)bad.add("Pola entry tidak ditemukan pada M1/M2/M3/M5");
+  if(p==null)bad.add("Pola entry tidak ditemukan pada M5");
   else if(p.status!=CandlePatternEngine.Status.ENTRY_CONFIRMED)bad.add("Pola belum ENTRY_CONFIRMED");
   else ok.add("Pola "+p.name+" terkonfirmasi pada "+p.timeframe);
   boolean main=mainTrend(x,d),reversal=hasChoch(x,d);
@@ -83,7 +83,7 @@ public final class EntryRiskEngine {
  }
  private static CandlePatternEngine.Pattern findPattern(Input x,SignalScoringEngine.Result s){
   if(x.patterns==null)return null;CandlePatternEngine.Pattern best=null;
-  for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.M1,CandleTimeframe.M2,CandleTimeframe.M3,CandleTimeframe.M5}){
+  for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.M5}){
    List<CandlePatternEngine.Pattern> ps=x.patterns.get(tf);if(ps==null)continue;
    for(CandlePatternEngine.Pattern p:ps)if(p!=null&&p.name.equals(s.patternName)&&tf.name().equals(p.timeframe)&&
     (s.direction+"|"+p.timeframe+"|"+p.name+"|"+p.timestampMs).equals(s.setupKey)&&
