@@ -1646,3 +1646,6 @@ Run 49456545776 stage0 failed at real history button after both direct empty ren
 
 
 2026-12-15 — Latency audit: service OHLC polling previously every two minutes, serial REST fetch across native intervals. Added live quote minute-boundary automatic refresh trigger in both owners, coalescing automatic refresh while outstanding, OHLC duration and bell queue latency logs. Technical first-pass queue expiry 15 seconds; repeats preserve existing delay and live alignment. No fabricated candles. Provider REST latency and actual 500ms/1s goals remain unverified; long serial refresh and busy audio remain constraints. CI pending.
+
+
+2026-12-15 22:22 WIB — HEAD 4c3e3a16b10fa29c016637847a5c51a11710cac1 Build #782 (49564051213) SUCCESS; UI #713 (49564051133) main job 152611276983 and candidate job 152611277498 SUCCESS. Main log checked: 18 standard screenshots captured (6 each landscape, portrait, compact); LIVE_GATES_VERIFIED; ALL INSTRUMENTATION STAGES PASSED; voice bells=2 accepted=2 completed=2 delayMs=3001, acoustic output not asserted. Capacity 2113/3600, deficit 1487 CAPACITY_NOT_MET (deferred, not PASS). Artifacts 16896572511 and 16891914145 listed, ZIP bytes not inspected. No measured OHLC/bell latency markers found in fetched job logs; 500ms/1s goals remain open. Evidence-only update, no redundant rerun.
