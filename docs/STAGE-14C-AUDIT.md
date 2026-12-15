@@ -1607,3 +1607,6 @@ Run 49456545776 stage0 failed at real history button after both direct empty ren
 
 
 2026-12-15: User-approved directional Indonesian alert narrative. Shared MarketAlertEngine reason now includes observed prior-close approach where level is known, potential direction, nearest valid swing target or explicit unknown, invalidation; existing UI and service consume reason. Corrected swing break lookup relative to previous close rather than current close (previous predicates were unreachable). No score/hard gate/cooldown changes. Unit narrative coverage added; CI and physical TTS pending. No invented target. Trend continuation/sideways dedicated engine not added.
+
+
+2026-12-15 15:25 WIB — Run 49487768511 passed stage13 UI handoff and stage14 Doze instrumentation, then failed stage16 shell gate waiting for obsolete disabled boot marker. Boot receiver now intentionally migrates false preference to true. Replace obsolete negative boot expectation with actual reboot migration verification: legacy false seed and stopped service before reboot retained, changed boot ID retained, restore marker, true preference, running service, new start after boot and six service-record samples required. Existing stage15 fresh live gate unchanged. Artifact 16857457111 uploaded per log, ZIP not inspected. CI pending.
