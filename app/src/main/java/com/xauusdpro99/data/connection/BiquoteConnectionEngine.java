@@ -57,6 +57,8 @@ public final class BiquoteConnectionEngine {
     private volatile HubConnection hub;
     private volatile Status status = Status.DISCONNECTED;
     private volatile long lastReceiveAtMs;
+    private volatile long lastFreshStreamAtMs;
+    private volatile long subscribedAtMs;
     private volatile long nextBackoffMs = INITIAL_BACKOFF_MS;
     private final AtomicBoolean staleRecoveryQueued = new AtomicBoolean(false);
     private volatile long lastStaleRecoveryAtMs;
@@ -90,7 +92,7 @@ public final class BiquoteConnectionEngine {
                     }
                 }, com.google.gson.JsonElement.class);
                 connection.on("ReceiveTick", (BiquoteTick tick) -> {
-                    if (!closed.get() && hub == connection) acceptTick(tick);
+                    if (!closed.get() && hub == connection && "LIVE".equals(acceptTick(tick))) lastFreshStreamAtMs=android.os.SystemClock.elapsedRealtime();
                 }, BiquoteTick.class);
                 connection.onClosed(error -> {
                     if (closed.get() || hub != connection) return;
@@ -101,9 +103,12 @@ public final class BiquoteConnectionEngine {
                 if (previous != null) previous.stop().timeout(15, TimeUnit.SECONDS).blockingAwait();
                 hub = null;
                 lastReceiveAtMs = 0;
+                lastFreshStreamAtMs=0;
+                subscribedAtMs=0;
                 hub = connection;
                 connection.start().timeout(20, TimeUnit.SECONDS).blockingAwait();
                 connection.send("Subscribe", (Object) new String[]{SYMBOL});
+                subscribedAtMs=android.os.SystemClock.elapsedRealtime();
                 subscriptionCount.incrementAndGet();
                 android.util.Log.i("BiquoteProtocol", "Subscribe sent; owner="+System.identityHashCode(this));
                 started.set(true);
@@ -221,6 +226,12 @@ public final class BiquoteConnectionEngine {
         // A connected and acknowledged subscription can still stop delivering fresh quotes.
         // Probe the existing hub, not a second subscription. Bound the probe and rate-limit it.
         long now=System.currentTimeMillis();
+        long streamBase=Math.max(subscribedAtMs,lastFreshStreamAtMs);
+        if(started.get() && !providerMarketClosed && streamBase>0 && android.os.SystemClock.elapsedRealtime()-streamBase>=30000L && !connecting.get()){
+            android.util.Log.w("BiquoteProtocol","STREAM_SILENCE_RECONNECT");
+            reconnectNow("ReceiveTick silence despite subscription");
+            return;
+        }
         if(started.get() && (status==Status.STALE || status==Status.ERROR)
                 && now-lastStaleRecoveryAtMs>= (providerMarketClosed ? 300000L : recoveryIntervalMs)
                 && staleRecoveryQueued.compareAndSet(false,true)){

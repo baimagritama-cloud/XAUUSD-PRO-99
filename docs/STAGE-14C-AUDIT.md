@@ -1583,3 +1583,6 @@ Actual market pattern audit: added BiQuote REST-only refresh without cache, all 
 
 
 Service recovery: Activity onResume previously checked only desired monitoring flag, not actual service instance. Check active instance and restart missing service on foreground resume, preserving single-owner handoff. Device outage root cause not confirmed; CI pending.
+
+
+Stream watchdog: separate fresh ReceiveTick monotonic timestamp from snapshot refresh; reconnect existing owner after 30 seconds without fresh stream when provider has not reported closed. Preserve 15-second quote gate and existing stop-before-start lease. Android Build 49456545835 success before change; UI 49456545776 pending. New watchdog runtime and device endurance unverified; quiet market without provider closure may cause reconnects.
