@@ -1561,3 +1561,7 @@ The actual Library archive `HISTORI-XAUUSD-14-FILE-ANDROID(1).zip` (14,605,615 b
 
 ### Candle pattern matrix — 2026-12-15
 Add 30 rule positive and neutral negative fixtures across 12 timeframe labels (360 pairs). Reflection tests rule geometry only, not snapshot freshness, W1 availability, publication, audio or screen-off acceptance. ATR warmup correction in parent. CI pending. Tasks 4–11 remain open until appropriate evidence; historical capacity deferred, not passed. No production gate changes.
+
+
+### User-approved pattern scope — 2026-12-15
+Restrict public pattern detection to M5/M15/M30/H1/H4/H8/H12/D1/W1. M1/M2/M3 remain available for all other analysis. Move existing positive pattern fixtures to M5, add lower-TF exclusion and reduce rule matrix to 270 positive/270 negative cases. CI pending; scoring/entry compatibility and voice acceptance remain open. No score or hard gate relaxation. Historical capacity deferred, not passed.

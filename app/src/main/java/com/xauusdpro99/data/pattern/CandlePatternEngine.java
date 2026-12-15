@@ -2,6 +2,7 @@ package com.xauusdpro99.data.pattern;
 
 import com.xauusdpro99.data.candle.Candle;
 import com.xauusdpro99.data.candle.CandleEngine;
+import com.xauusdpro99.data.candle.CandleTimeframe;
 import com.xauusdpro99.data.indicator.IndicatorEngine;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -64,8 +65,12 @@ public final class CandlePatternEngine {
         "Bearish Pin Bar","Bearish Rejection Candle"
     };
 
+    public static boolean supportsTimeframe(CandleTimeframe tf){
+        return tf!=null && tf.durationMs>=CandleTimeframe.M5.durationMs;
+    }
+
     public List<Pattern> detect(CandleEngine.Snapshot snapshot,Context context,long nowMs){
-        if(snapshot==null||snapshot.sourceStatus!=CandleEngine.SourceStatus.LIVE||snapshot.closed==null||snapshot.closed.isEmpty())
+        if(snapshot==null||!supportsTimeframe(snapshot.timeframe)||snapshot.sourceStatus!=CandleEngine.SourceStatus.LIVE||snapshot.closed==null||snapshot.closed.isEmpty())
             return Collections.emptyList();
         List<Candle> bars=new ArrayList<>();
         for(Candle c:snapshot.closed) if(c!=null&&!c.isOpen&&c.timeframe==snapshot.timeframe&&c.isClosedAt(nowMs)&&CandleEngine.isValid(c,nowMs))bars.add(c);

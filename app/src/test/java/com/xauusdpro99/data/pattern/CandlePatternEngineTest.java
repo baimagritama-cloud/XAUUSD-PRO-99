@@ -11,11 +11,11 @@ import static org.junit.Assert.*;
 public class CandlePatternEngineTest {
     private static final long NOW=1_800_000_000_000L;
     private List<Candle> make(double[][] v){
-        List<Candle> out=new ArrayList<>();long end=Math.floorDiv(NOW,60_000L)*60_000L,start=end-v.length*60_000L;
-        for(int i=0;i<v.length;i++)out.add(new Candle("XAUUSD",CandleTimeframe.M1,start+i*60_000L,v[i][0],v[i][1],v[i][2],v[i][3],0,0,false,"BiQuote OHLC REST",NOW));
+        List<Candle> out=new ArrayList<>();long end=Math.floorDiv(NOW,300_000L)*300_000L,start=end-v.length*300_000L;
+        for(int i=0;i<v.length;i++)out.add(new Candle("XAUUSD",CandleTimeframe.M5,start+i*300_000L,v[i][0],v[i][1],v[i][2],v[i][3],0,0,false,"BiQuote OHLC REST",NOW));
         return out;
     }
-    private CandleEngine.Snapshot snapshot(List<Candle> bars){CandleEngine e=new CandleEngine(CandleTimeframe.M1);e.replaceFromServer(bars,NOW,"UNIT TEST");return e.snapshot(NOW);}
+    private CandleEngine.Snapshot snapshot(List<Candle> bars){CandleEngine e=new CandleEngine(CandleTimeframe.M5);e.replaceFromServer(bars,NOW,"UNIT TEST");return e.snapshot(NOW);}
     private CandlePatternEngine.Pattern find(List<CandlePatternEngine.Pattern> ps,String name){for(CandlePatternEngine.Pattern p:ps)if(p.name.equals(name))return p;return null;}
     private double[][] flat15(){double[][] v=new double[15][4];for(int i=0;i<15;i++){double close=101-i*0.10;v[i]=new double[]{close-0.1,close+0.8,close-0.8,close};}return v;}
 
@@ -49,14 +49,14 @@ public class CandlePatternEngineTest {
     }
     @Test public void runningAndUnavailableCandlesAreNotUsed(){
         List<Candle> bars=make(new double[][]{{105,106,99,100},{99,108,98,107}});
-        bars.add(new Candle("XAUUSD",CandleTimeframe.M1,bars.get(1).openTimeMs+60_000L,107,111,106,110,0,0,true,"BiQuote OHLC REST",NOW));
+        bars.add(new Candle("XAUUSD",CandleTimeframe.M5,bars.get(1).openTimeMs+300_000L,107,111,106,110,0,0,true,"BiQuote OHLC REST",NOW));
         assertNotNull(find(new CandlePatternEngine().detect(snapshot(bars),null,NOW),"Bullish Engulfing"));
-        CandleEngine empty=new CandleEngine(CandleTimeframe.M1);
+        CandleEngine empty=new CandleEngine(CandleTimeframe.M5);
         assertTrue(new CandlePatternEngine().detect(empty.snapshot(NOW),null,NOW).isEmpty());
     }
     @Test public void malformedOhlcIsRejected(){
         List<Candle> bars=make(new double[][]{{105,106,99,100},{99,108,98,107}});
-        Candle c=bars.get(1);bars.set(1,new Candle("XAUUSD",CandleTimeframe.M1,c.openTimeMs,99,97,98,107,0,0,false,"BiQuote OHLC REST",NOW));
+        Candle c=bars.get(1);bars.set(1,new Candle("XAUUSD",CandleTimeframe.M5,c.openTimeMs,99,97,98,107,0,0,false,"BiQuote OHLC REST",NOW));
         assertTrue(new CandlePatternEngine().detect(snapshot(bars),null,NOW).isEmpty());
     }
     @Test public void atrWarmupDoesNotBorrowFutureBars(){
@@ -74,5 +74,16 @@ public class CandlePatternEngineTest {
             }
         }
         assertTrue(observed);
+    }
+    @Test public void lowerTimeframesNeverPublishPatterns(){
+        for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.M1,CandleTimeframe.M2,CandleTimeframe.M3}){
+            long end=Math.floorDiv(NOW,tf.durationMs)*tf.durationMs;
+            List<Candle> bars=new ArrayList<>();
+            bars.add(new Candle("XAUUSD",tf,end-2*tf.durationMs,105,106,99,100,0,0,false,"BiQuote OHLC REST",NOW));
+            bars.add(new Candle("XAUUSD",tf,end-tf.durationMs,99,108,98,107,0,0,false,"BiQuote OHLC REST",NOW));
+            CandleEngine e=new CandleEngine(tf);e.replaceFromServer(bars,NOW,"UNIT TEST");
+            assertFalse(CandlePatternEngine.supportsTimeframe(tf));
+            assertTrue(new CandlePatternEngine().detect(e.snapshot(NOW),null,NOW).isEmpty());
+        }
     }
 }

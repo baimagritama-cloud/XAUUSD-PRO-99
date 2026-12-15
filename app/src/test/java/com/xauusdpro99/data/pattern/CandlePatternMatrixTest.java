@@ -29,12 +29,12 @@ public class CandlePatternMatrixTest {
         {{102,103,100,101},{100,100.85,97.5,100.7}},
         {{102,103,100,101},{100,100.9,97.5,100.7}}
     };
-    @Test public void allThirtyRulesAcrossTwelveTimeframes() throws Exception {
+    @Test public void allThirtyRulesAcrossNineSupportedTimeframes() throws Exception {
         Class<?> rule=Class.forName(CandlePatternEngine.class.getName()+"$P");
         Method matches=CandlePatternEngine.class.getDeclaredMethod("matches",rule,List.class,int.class,double.class);
         matches.setAccessible(true);
         int count=0;
-        for(CandleTimeframe tf:CandleTimeframe.values())for(int j=0;j<BULL.length;j++)for(int side=0;side<2;side++){
+        for(CandleTimeframe tf:CandleTimeframe.values())if(CandlePatternEngine.supportsTimeframe(tf))for(int j=0;j<BULL.length;j++)for(int side=0;side<2;side++){
             String name=side==0?BULL[j]:BEAR[j];
             Object selected=null;
             for(Object e:rule.getEnumConstants())if(((Enum<?>)e).name().equals(name))selected=e;
@@ -51,6 +51,6 @@ public class CandlePatternMatrixTest {
             assertFalse(tf+" neutral "+name,(Boolean)matches.invoke(null,selected,neutral,3,2.0));
             count++;
         }
-        assertEquals(360,count);
+        assertEquals(270,count);
     }
 }
