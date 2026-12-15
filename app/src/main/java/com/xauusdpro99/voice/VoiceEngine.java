@@ -5,7 +5,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  public interface Listener{void onVoiceStatus(String status);}
  private final Context context;private final Listener listener;private final Handler handler=new Handler(Looper.getMainLooper());private final Queue<VoiceRequest> queue=new ArrayDeque<>();private final ToneGenerator bell;private final List<Voice> available=new ArrayList<>();
  private TextToSpeech tts;private volatile boolean ready,closed;private boolean speaking;private String activeId;private static final long REPEAT_DELAY_MS=3000L;private VoiceRequest activeRequest;private int pass;private long firstDoneElapsed;private String status="TextToSpeech sedang diinisialisasi";
- public VoiceEngine(Context c,Listener l){context=c.getApplicationContext();listener=l;ToneGenerator tone=null;try{tone=new ToneGenerator(AudioManager.STREAM_NOTIFICATION,85);}catch(RuntimeException ignored){}bell=tone;tts=new TextToSpeech(context,this);}
+ public VoiceEngine(Context c,Listener l){context=c.getApplicationContext();listener=l;ToneGenerator tone=null;try{tone=new ToneGenerator(AudioManager.STREAM_MUSIC,100);}catch(RuntimeException e){android.util.Log.e("VoiceEngine","Bell initialization failed",e);}bell=tone;tts=new TextToSpeech(context,this);}
  @Override public void onInit(int result){if(closed)return;if(result!=TextToSpeech.SUCCESS||tts==null){update("TextToSpeech gagal diinisialisasi; periksa mesin TTS perangkat.");return;}
   Set<Voice> voices=tts.getVoices();if(voices!=null)available.addAll(voices);android.util.Log.i("VoiceEngine","TTS inventory default="+tts.getDefaultEngine()+"; engines="+tts.getEngines()+"; voices="+available.size());for(Voice v:available)android.util.Log.i("VoiceEngine","TTS inventory voice="+v.getName()+"; language="+v.getLocale().getLanguage()+"; locale="+v.getLocale().toLanguageTag());available.sort(Comparator.comparingInt((Voice v)->isIndonesian(v.getLocale())?0:1).thenComparingInt(v->isFemale(v)?0:1).thenComparing(v->v.getName().toLowerCase(Locale.ROOT)));
   Voice female=null,idVoice=null;for(Voice v:available)if(isIndonesian(v.getLocale())){if(idVoice==null)idVoice=v;if(isFemale(v)){female=v;break;}}
@@ -69,7 +69,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   refreshSavedVoice();
   final String id="xauusd-"+System.nanoTime();activeId=id;
   if(pass==2&&firstDoneElapsed>0){lastRepeatDelayMs=android.os.SystemClock.elapsedRealtime()-firstDoneElapsed;android.util.Log.i("VoiceEngine","Repeat delay before bell ms="+lastRepeatDelayMs+"; required="+REPEAT_DELAY_MS);}
-  if(bell!=null)try{boolean started=bell.startTone(ToneGenerator.TONE_PROP_BEEP,380);if(started)acceptedBellCount++;android.util.Log.i("VoiceEngine","Bell requested; accepted="+started);}catch(RuntimeException ignored){}
+  if(bell!=null)try{boolean started=bell.startTone(ToneGenerator.TONE_PROP_BEEP,700);if(started)acceptedBellCount++;android.util.Log.i("VoiceEngine","Bell requested; stream=MUSIC; accepted="+started);if(!started)android.util.Log.w("VoiceEngine","Bell playback rejected");}catch(RuntimeException e){android.util.Log.e("VoiceEngine","Bell playback failed",e);}else android.util.Log.w("VoiceEngine","Bell generator unavailable");
   handler.postDelayed(()->{
    if(closed||tts==null||!Objects.equals(activeId,id))return;
    if(!allowed(activeRequest)){finishSession();return;}
@@ -81,7 +81,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
      if(pass==1)recordHistory(activeRequest.message);
      acceptedPassCount++;
     }
-  },480L);
+  },850L);
  }
  private void recordHistory(String message){
   SharedPreferences prefs=context.getSharedPreferences("voice_history",Context.MODE_PRIVATE);
