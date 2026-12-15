@@ -81,7 +81,10 @@ public class CandlePatternEngineTest {
             List<Candle> bars=new ArrayList<>();
             bars.add(new Candle("XAUUSD",tf,end-2*tf.durationMs,105,106,99,100,0,0,false,"BiQuote OHLC REST",NOW));
             bars.add(new Candle("XAUUSD",tf,end-tf.durationMs,99,108,98,107,0,0,false,"BiQuote OHLC REST",NOW));
-            CandleEngine e=new CandleEngine(tf);e.replaceFromServer(bars,NOW,"UNIT TEST");
+            CandleEngine e=new CandleEngine(tf);
+            if(tf.nativeSupported)e.replaceFromServer(bars,NOW,"UNIT TEST");
+            else e.replaceAggregated(bars,NOW,"UNIT TEST");
+            assertEquals(2,e.snapshot(NOW).closed.size());
             assertFalse(CandlePatternEngine.supportsTimeframe(tf));
             assertTrue(new CandlePatternEngine().detect(e.snapshot(NOW),null,NOW).isEmpty());
         }

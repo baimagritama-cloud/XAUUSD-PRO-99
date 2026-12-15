@@ -1565,3 +1565,6 @@ Add 30 rule positive and neutral negative fixtures across 12 timeframe labels (3
 
 ### User-approved pattern scope — 2026-12-15
 Restrict public pattern detection to M5/M15/M30/H1/H4/H8/H12/D1/W1. M1/M2/M3 remain available for all other analysis. Move existing positive pattern fixtures to M5, add lower-TF exclusion and reduce rule matrix to 270 positive/270 negative cases. CI pending; scoring/entry compatibility and voice acceptance remain open. No score or hard gate relaxation. Historical capacity deferred, not passed.
+
+
+Run 49454051251 failed: 158 tests, 2 failures, 1 skipped. Lower-TF exclusion fixture incorrectly used native REST ingestion for M2/M3; use aggregation API and assert populated snapshots. Matrix assertion line 48 failed; exact rule not exposed in console, adjust positive fixture margins and collect all failing rule labels without weakening assertions. XML artifact 16839626896 not inspected. CI pending; no production changes.
