@@ -797,7 +797,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             boolean quoteValid = tick != null && tick.isValidFor("XAUUSD")
                     && !Boolean.TRUE.equals(tick.stale)
                     && !"closed".equalsIgnoreCase(tick.marketState)
-                    && (tick.quoteAgeSeconds == null || tick.quoteAgeSeconds <= 300);
+                    && (tick.quoteAgeSeconds == null || (Double.isFinite(tick.quoteAgeSeconds)&&tick.quoteAgeSeconds>=0&&tick.quoteAgeSeconds<=15));
             double bidValue = tick == null || tick.bid == null ? Double.NaN : tick.bid;
             double askValue = tick == null || tick.ask == null ? Double.NaN : tick.ask;
             double spreadValue = tick == null ? Double.NaN : (tick.spread != null ? tick.spread
@@ -855,7 +855,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                     .append("\nAlasan: ").append(a.reason).append("\nInvalidasi: ").append(a.invalidation).append("\n\n");
                 deliverAlert(a,freshForAudio);
             }
-            alertText.append("Timeframe: M5 M15 M30 H1 H4 H8 H12 D1 W1 | cooldown ").append(cooldownMinutes).append(" menit.");
+            alertText.append("EMA cross: M3–W1 | arah: M5–W1 | cooldown ").append(cooldownMinutes).append(" menit.");
             alertSummary.setText(alertText.toString());
 
             StringBuilder riskText = new StringBuilder("ENTRY / STOP LOSS / TAKE PROFIT — LEVEL TEKNIS AKTUAL\n");
@@ -1136,8 +1136,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             sec/86400,(sec%86400)/3600,(sec%3600)/60,sec%60);
     }
 
-    private boolean voiceMarketFresh(){BiquoteTick t=latestTick;long at=latestQuoteReceivedAtMs,now=System.currentTimeMillis();return connectionStatus==BiquoteConnectionEngine.Status.LIVE&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&(t.quoteAgeSeconds==null||t.quoteAgeSeconds<=300)&&at>0&&now>=at&&now-at<=15000L;}
-    private void deliverAlert(MarketAlertEngine.Alert a,boolean fresh){if(!fresh||!voiceMarketFresh())return;if(a==null||!MarketAlertEngine.supportsMonitoringTimeframe(a.timeframe))return;boolean typeOn=enabledAlertTypes.contains(a.type.name());if(!notificationPolicy.accept(a.type.name(),a.timeframe,System.currentTimeMillis(),fresh,typeOn,cooldownMinutes))return;
+    private boolean voiceMarketFresh(){BiquoteTick t=latestTick;long at=latestQuoteReceivedAtMs,now=System.currentTimeMillis();return connectionStatus==BiquoteConnectionEngine.Status.LIVE&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&(t.quoteAgeSeconds==null||(Double.isFinite(t.quoteAgeSeconds)&&t.quoteAgeSeconds>=0&&t.quoteAgeSeconds<=15))&&at>0&&now>=at&&now-at<=15000L;}
+    private void deliverAlert(MarketAlertEngine.Alert a,boolean fresh){if(!fresh||!voiceMarketFresh())return;if(a==null||!MarketAlertEngine.supportsPublication(a))return;boolean typeOn=enabledAlertTypes.contains(a.type.name());if(!notificationPolicy.accept(a.type.name(),a.timeframe,System.currentTimeMillis(),fresh,typeOn,cooldownMinutes))return;
         String title="XAUUSD — "+a.type.name()+" ("+a.timeframe+")",message="Harga "+fmt(a.price)+". "+a.reason;
         if(!voiceMarketFresh())return;
         long id=notificationCenter.recordAlert(title,message,a.timestampMs,System.currentTimeMillis(),cooldownMinutes*60000L);
@@ -1150,7 +1150,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     public void onNewsAlert(String headline,String summary,long timestampMs){
         boolean fresh=latestTick!=null&&connectionStatus==BiquoteConnectionEngine.Status.LIVE
                 &&latestQuoteReceivedAtMs>0&&System.currentTimeMillis()-latestQuoteReceivedAtMs<=15000L
-                &&!Boolean.TRUE.equals(latestTick.stale)&&(latestTick.quoteAgeSeconds==null||latestTick.quoteAgeSeconds<=300);
+                &&!Boolean.TRUE.equals(latestTick.stale)&&(latestTick.quoteAgeSeconds==null||(Double.isFinite(latestTick.quoteAgeSeconds)&&latestTick.quoteAgeSeconds>=0&&latestTick.quoteAgeSeconds<=15));
         if(!notificationPolicy.accept("NEWS_ALERT","NEWS",System.currentTimeMillis(),fresh,enabledAlertTypes.contains("NEWS_ALERT"),cooldownMinutes))return;
         String title="XAUUSD — NEWS ALERT",message=String.valueOf(headline)+". "+String.valueOf(summary);
         long id=notificationCenter.recordAlert(title,message,timestampMs,System.currentTimeMillis(),cooldownMinutes*60000L);

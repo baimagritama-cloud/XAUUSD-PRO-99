@@ -290,7 +290,7 @@ public final class MarketMonitoringService extends Service
         latestTick=tick;latestTickAt=received;latestSourceAt=sourceTime;
         marketObservation=tick!=null&&tick.isValidFor("XAUUSD")?new MarketObservation(tick,received):null;
         boolean valid=tick!=null&&tick.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(tick.stale)
-            &&!"closed".equalsIgnoreCase(tick.marketState)&&(tick.quoteAgeSeconds==null||tick.quoteAgeSeconds<=300);
+            &&!"closed".equalsIgnoreCase(tick.marketState)&&(tick.quoteAgeSeconds==null||(Double.isFinite(tick.quoteAgeSeconds)&&tick.quoteAgeSeconds>=0&&tick.quoteAgeSeconds<=15));
         updateNotification("BiQuote "+(valid?"LIVE":"STALE")+" | XAUUSD "+String.format(Locale.US,"%.2f",tick==null?0:tick.mid)
             +" | diterima "+DateFormat.getTimeInstance().format(new Date(received)));
         write("last_tick_at",Long.toString(received));
@@ -327,7 +327,7 @@ public final class MarketMonitoringService extends Service
             }
             BiquoteTick t=latestTick;
             boolean quoteValid=t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)
-                &&!"closed".equalsIgnoreCase(t.marketState)&&(t.quoteAgeSeconds==null||t.quoteAgeSeconds<=300);
+                &&!"closed".equalsIgnoreCase(t.marketState)&&(t.quoteAgeSeconds==null||(Double.isFinite(t.quoteAgeSeconds)&&t.quoteAgeSeconds>=0&&t.quoteAgeSeconds<=15));
             double bid=t==null||t.bid==null?Double.NaN:t.bid,ask=t==null||t.ask==null?Double.NaN:t.ask;
             double spread=t==null?Double.NaN:(t.spread!=null?t.spread:(t.ask!=null&&t.bid!=null?t.ask-t.bid:Double.NaN));
             List<SignalScoringEngine.Result> signals=signalEngine.evaluate(new SignalScoringEngine.Input(
@@ -379,7 +379,7 @@ public final class MarketMonitoringService extends Service
         if(visual)notifications.show(this,id,title,message);
         if(audio)voice.speakAlert("INSTITUTIONAL_ACTIVITY","M5",bar.close,message,"INFO",fresh,this::voiceMarketFresh);
     }
-    private synchronized boolean voiceMarketFresh(){BiquoteTick t=latestTick;long at=latestTickAt,now=System.currentTimeMillis();return connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable&&!stopping&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&(t.quoteAgeSeconds==null||t.quoteAgeSeconds<=300)&&at>0&&now>=at&&now-at<=15000L;}
+    private synchronized boolean voiceMarketFresh(){BiquoteTick t=latestTick;long at=latestTickAt,now=System.currentTimeMillis();return connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable&&!stopping&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&(t.quoteAgeSeconds==null||(Double.isFinite(t.quoteAgeSeconds)&&t.quoteAgeSeconds>=0&&t.quoteAgeSeconds<=15))&&at>0&&now>=at&&now-at<=15000L;}
     private void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh){deliverMarketEvents(events,fresh,currentMarketEpoch());}
     private synchronized void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh,long epoch){
         if(epoch!=marketEpoch)return;
@@ -388,7 +388,7 @@ public final class MarketMonitoringService extends Service
         int cooldown=Math.max(0,Math.min(1440,p.getInt("cooldown_minutes",5)));
         Set<String> types=p.getStringSet("alert_types",null);
         for(MarketAlertEngine.Alert a:events){
-            if(!MarketAlertEngine.supportsMonitoringTimeframe(a.timeframe))continue;
+            if(!MarketAlertEngine.supportsPublication(a))continue;
             boolean typeOn=types==null||types.contains(a.type.name());
             if(!fresh||!voiceMarketFresh())continue;
             if(!policy.accept(a.type.name(),a.timeframe,System.currentTimeMillis(),fresh,typeOn,cooldown))continue;
