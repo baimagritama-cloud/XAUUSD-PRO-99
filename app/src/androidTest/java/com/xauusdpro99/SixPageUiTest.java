@@ -1016,6 +1016,8 @@ public final class SixPageUiTest {
             openNotificationPage(device);
             UiObject2 control=findSettingsControl(device,By.pkg(PACKAGE).clazz("android.widget.Button").textStartsWith("BACKGROUND MONITORING: "),"BACKGROUND MONITORING");
             assertFalse("Monitoring must not be clickable",control.isClickable());
+            assertFalse("Monitoring must not be enabled as a toggle",control.isEnabled());
+            assertTrue("Monitoring status must have visible bounds",!control.getVisibleBounds().isEmpty());
             click(device,"LIVE CHART");
             long requested=System.currentTimeMillis();
             click(device,"REFRESH");
@@ -3133,7 +3135,9 @@ public final class SixPageUiTest {
                 activity.getWindow().getDecorView().findViewsWithText(matches,label,
                         View.FIND_VIEWS_WITH_TEXT | View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
                 for(View target:matches){
-                    if(!target.isShown() || !target.isClickable())continue;
+                    // Visibility and clickability are independent: read-only monitoring status must also scroll into view.
+                    if(!target.isShown())continue;
+                    if(!target.isClickable() && !("BACKGROUND MONITORING".equals(label) && target instanceof android.widget.Button && ((android.widget.Button)target).getText().toString().startsWith("BACKGROUND MONITORING: ")))continue;
                     android.graphics.Rect bounds=new android.graphics.Rect(0,0,target.getWidth(),target.getHeight());
                     target.requestRectangleOnScreen(bounds,true);
                     return;

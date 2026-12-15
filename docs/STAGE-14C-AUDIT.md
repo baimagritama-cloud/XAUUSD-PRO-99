@@ -1601,3 +1601,6 @@ Run 49456545776 stage0 failed at real history button after both direct empty ren
 
 
 2026-12-15 13:44 WIB — Run 49468147296 Build SUCCESS; 49468147318 main FAILURE (Monitoring must not be clickable), candidate-history SUCCESS. MainActivity disabled the status Button but did not clear its clickable property; Android disabled buttons can retain clickable semantics. Explicitly clear clickable and long-clickable, retain disabled status and existing assertion. Historical runs 49132703959, 49132704101, 49132569584 jobs report success; no artifact bytes inspected in this pass. History deferred per latest user directive, not PASS. Runtime verification pending.
+
+
+2026-12-15 14:24 WIB — 49468147318 failed clickable assertion; 49481884015 failed Settings control not reachable: BACKGROUND MONITORING. Source confirms findSettingsControl scroll reveal skipped non-clickable views, conflicting with corrected read-only status. Permit only matching read-only monitoring Button in reveal helper; actual tap helper unchanged. Preserve non-clickable assertion and add disabled and visible bounds assertions. Candidate-history jobs both SUCCESS. New CI pending; no ZIP inspected.
