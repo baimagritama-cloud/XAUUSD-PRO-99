@@ -59,7 +59,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
    if(expiredBeforeStart(request)||!allowed(request))return;
    VoiceRequest tail=null;for(VoiceRequest q:queue)tail=q;
    if(tail==null&&speaking&&pass==1&&!firstSpeechRequested&&activeRequest!=null)tail=activeRequest;
-   if(tail!=null&&group.equals(tail.group)&&!tail.frames.contains(tf)&&request.queuedAt-tail.queuedAt<=1000L){
+   if(tail!=null&&DirectionalVoiceGroup.canMerge(tail.group,group,tail.frames,tf,request.queuedAt-tail.queuedAt)){
     tail.frames.add(tf);tail.members.add(request);
     android.util.Log.i("VoiceEngine","VOICE_DIRECTION_GROUP frames="+tail.frames+" type="+group);
    }else queue.offer(request);

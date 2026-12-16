@@ -1,6 +1,9 @@
 package com.xauusdpro99.voice;
 import com.xauusdpro99.data.alert.MarketAlertEngine;
 final class DirectionalVoiceGroup {
+ static boolean canMerge(String existing,String incoming,java.util.Set<String> frames,String tf,long elapsed){
+  return existing!=null&&existing.equals(incoming)&&!frames.contains(tf)&&elapsed>=0&&elapsed<=1000L;
+ }
  static double target(String reason){
   if(reason==null)return Double.NaN;
   java.util.regex.Matcher m=java.util.regex.Pattern.compile("Target berikutnya: ([0-9]+(?:[.][0-9]+)?)").matcher(reason);

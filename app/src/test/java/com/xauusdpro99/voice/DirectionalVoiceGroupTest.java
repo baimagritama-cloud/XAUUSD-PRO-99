@@ -23,4 +23,30 @@ public class DirectionalVoiceGroupTest {
    assertNull(DirectionalVoiceGroup.key("EMA_BULLISH_CROSSOVER",tf,"ACTIVE"));
   }
  }
+ @Test public void twelveFrameBurstAndOppositeDirectionBoundary(){
+  java.util.Set<String> frames=new java.util.LinkedHashSet<>();
+  String[] all={"M1","M2","M3","M5","M15","M30","H1","H4","H8","H12","D1","W1"};
+  frames.add(all[0]);
+  for(int i=1;i<all.length;i++){
+   assertTrue(DirectionalVoiceGroup.canMerge("BULLISH","BULLISH",frames,all[i],i*80));
+   assertFalse(DirectionalVoiceGroup.canMerge("BULLISH","BEARISH",frames,all[i],i*80));
+   frames.add(all[i]);
+  }
+  assertEquals(12,frames.size());
+  assertFalse(DirectionalVoiceGroup.canMerge("BULLISH","BULLISH",frames,"M1",900));
+  assertFalse(DirectionalVoiceGroup.canMerge("BULLISH","BULLISH",java.util.Collections.emptySet(),"M1",1001));
+  assertFalse(DirectionalVoiceGroup.canMerge("BULLISH","BULLISH",java.util.Collections.emptySet(),"M1",-1));
+  assertTrue(DirectionalVoiceGroup.canMerge("BULLISH","BULLISH",java.util.Collections.emptySet(),"M1",1000));
+  String message=DirectionalVoiceGroup.message(frames,true,2650,2658);
+  assertTrue(message.contains("M1, M2, M3, M5, M15, M30, H1, H4, H8, H12, D1 dan W1"));
+ }
+ @Test public void reachedTargetsAndRemainingFrames(){
+  assertTrue(Double.isNaN(DirectionalVoiceGroup.nearest(Double.NaN,2658,2658,true)));
+  assertTrue(Double.isNaN(DirectionalVoiceGroup.nearest(Double.NaN,2642,2641,false)));
+  assertTrue(Double.isNaN(DirectionalVoiceGroup.nearest(Double.NaN,2658,2659,true)));
+  String single=DirectionalVoiceGroup.message(java.util.Collections.singleton("M5"),true,2659,Double.NaN);
+  assertTrue(single.contains("timeframe M5 mengonfirmasi"));
+  assertFalse(single.contains("hampir bersamaan"));
+  assertTrue(single.contains("target belum terkonfirmasi"));
+ }
 }
