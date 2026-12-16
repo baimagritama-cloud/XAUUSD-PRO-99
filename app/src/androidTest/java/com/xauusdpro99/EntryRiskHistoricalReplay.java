@@ -22,6 +22,14 @@ final class EntryRiskHistoricalReplay {
   EnumMap<SignalScoringEngine.Direction,Integer> counts=new EnumMap<>(SignalScoringEngine.Direction.class);
   for(SignalScoringEngine.Direction d:SignalScoringEngine.Direction.values())counts.put(d,0);
   int attempts=0;
+  Map<String,Integer> directionOutcomes=new TreeMap<>();
+  EnumMap<CandleTimeframe,Map<Long,Candle>> outcomeBars=new EnumMap<>(CandleTimeframe.class);
+  for(CandleEngine.Snapshot original:originals.values()){
+   Map<Long,Candle> byOpen=new HashMap<>();
+   for(Candle bar:original.closed)if(!bar.isOpen&&CandleEngine.isValid(bar,bar.closeTimeMs()))byOpen.put(bar.openTimeMs,bar);
+   outcomeBars.put(original.timeframe,byOpen);
+  }
+  Set<String> evaluatedDirectionBars=new HashSet<>();
   int blockedGeometryChecked=0, provenanceChecked=0;
   Map<String,Integer> stopCapRejected=new TreeMap<>();
   Map<String,Integer> stopIsolation=new TreeMap<>();
@@ -165,6 +173,24 @@ final class EntryRiskHistoricalReplay {
     coverage.merge(tf.name()+" bars="+bars+" indicator="+(indicator==null?"MISSING":indicator.validity),1,Integer::sum);
     if(snap!=null)for(Candle bar:snap.closed)assertTrue("Replay lookahead "+tf,bar.closeTimeMs()<=now);
    }
+   // Diagnostic only: predict using the closed prefix, then inspect exactly the next contiguous bar.
+   for(CandleTimeframe tf:CandleTimeframe.values()){
+    IndicatorEngine.Result ir=i.get(tf);
+    MarketStructureEngine.Result sr=m.get(tf);
+    CandleEngine.Snapshot prefix=c.get(tf);
+    if(prefix==null||prefix.closed.isEmpty()||ir==null||sr==null||ir.validity!=IndicatorEngine.Validity.LIVE)continue;
+    Candle last=prefix.closed.get(prefix.closed.size()-1);
+    if(last.closeTimeMs()!=now)continue;
+    if(!evaluatedDirectionBars.add(tf.name()+":"+last.openTimeMs))continue;
+    boolean bull=ir.bias==IndicatorEngine.Bias.BULLISH&&sr.trend==MarketStructureEngine.Trend.BULLISH;
+    boolean bear=ir.bias==IndicatorEngine.Bias.BEARISH&&sr.trend==MarketStructureEngine.Trend.BEARISH;
+    if(!bull&&!bear){directionOutcomes.merge(tf.name()+":ABSTAIN",1,Integer::sum);continue;}
+    Candle next=outcomeBars.get(tf).get(last.closeTimeMs());
+    if(next==null){directionOutcomes.merge(tf.name()+":NO_CONTIGUOUS_OUTCOME",1,Integer::sum);continue;}
+    int move=Double.compare(next.close,last.close);
+    String outcome=move==0?"FLAT":(bull?move>0:move<0)?"CORRECT":"WRONG";
+    directionOutcomes.merge(tf.name()+":"+(bull?"BULLISH":"BEARISH")+":"+outcome,1,Integer::sum);
+   }
    List<CandlePatternEngine.PriceZone> zones=new ArrayList<>();
    for(SupplyDemandEngine.Result result:z.values())for(SupplyDemandEngine.Zone zone:result.activeZones())
     zones.add(new CandlePatternEngine.PriceZone(zone.type==SupplyDemandEngine.ZoneType.DEMAND?CandlePatternEngine.ZoneType.DEMAND:CandlePatternEngine.ZoneType.SUPPLY,zone.lower,zone.upper,zone.label));
@@ -286,6 +312,7 @@ final class EntryRiskHistoricalReplay {
   android.util.Log.i("RiskReplay","RISK_REPLAY_WARMUP_COUNTS insufficient="+warmupChecked+" live="+liveChecked);
   android.util.Log.i("RiskReplay","RISK_REPLAY_TARGET_PROVENANCE checked="+provenanceChecked);
   android.util.Log.i("RiskReplay","RISK_REPLAY_BLOCKED_GEOMETRY checked="+blockedGeometryChecked+" NOT_ENTRY_ACCEPTANCE");
+  android.util.Log.i("RiskReplay","DIRECTION_REPLAY_NEXT_BAR_PROXY "+directionOutcomes+" scope=indicator_bias_and_structure_only; not trade winrate");
   android.util.Log.i("RiskReplay","RISK_REPLAY_SUMMARY CLOSE_PROXY_ONLY attempts="+attempts+" BUY="+counts.get(SignalScoringEngine.Direction.BUY)+" SELL="+counts.get(SignalScoringEngine.Direction.SELL)+" status="+(counts.values().contains(0)?"EVIDENCE_INCOMPLETE":"NUMERIC_PASS"));
   android.util.Log.i("RiskReplay","RISK_REPLAY_STOP_CAP_COUNTS "+stopCapRejected);
   android.util.Log.i("RiskReplay","RISK_REPLAY_STOP_ISOLATION DIAGNOSTIC_ONLY "+stopIsolation);
