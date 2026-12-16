@@ -1529,6 +1529,7 @@ public final class SixPageUiTest {
         for(int i=0;i<periods.length;i++){
             final String expected=periods[i];
             if(i>0)click(device,"EMA: "+periods[i-1]);
+            assertTrue("EMA button did not settle to "+expected, device.wait(Until.hasObject(By.text("EMA: "+expected)),10000L));
             InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
                 for(android.app.Activity a:androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)){
                     android.view.View view=findChart(a.getWindow().getDecorView());
