@@ -7,6 +7,7 @@ patterns = re.compile(r"(?:ALERT_DIRECTION_REPLAY_CLOSE_PROXY|TARGET_REPLAY_30M_
 records = {}
 ohlc_records = {}
 alert_records = {}
+withheld_records = {}
 for path in sorted((root / "diagnostics").rglob("*.txt")):
     if "logcat" not in path.name.lower():
         continue
@@ -16,6 +17,8 @@ for path in sorted((root / "diagnostics").rglob("*.txt")):
                 ohlc_records.setdefault(line.strip(), []).append(str(path))
             if re.search(r"\bALERT_(?:QUOTE_TO_DISPATCH_MS|EVALUATION_NS|ANALYSIS_PIPELINE_NS|CONFIRM_TO_NOTIFY_RETURN_NS)=\d+\b", line):
                 alert_records.setdefault(line.strip(), []).append(str(path))
+            if re.search(r"\bALERT_CLAIM_WITHHELD owner=(activity|service) id=\d+\b", line):
+                withheld_records.setdefault(line.strip(), []).append(str(path))
             if patterns.search(line):
                 records.setdefault(line.strip(), []).append(str(path))
 screens = sorted(str(p) for p in root.rglob("*.png"))
@@ -71,3 +74,16 @@ alert_report["status"] = "RAW_EVIDENCE_ONLY" if alert_records else "NOT_MEASURED
 alert_report["summary"] = timing_summary
 alert_report["scope"] = "Analysis pipeline includes indicator, structure, zone, pattern, scoring, decision persistence and alert evaluation; activity also includes UI formatting. Notification API return is not physical delivery."
 (root / "diagnostics" / "alert-timing-evidence.json").write_text(json.dumps(alert_report, indent=2), encoding="utf-8")
+
+# A withheld claim is not a delivered alert or proof of a recoverable event.
+withheld_summary = []
+for owner in ("activity", "service"):
+    ids = set()
+    for line in withheld_records:
+        match = re.search(r"\bALERT_CLAIM_WITHHELD owner=" + owner + r" id=(\d+)\b", line)
+        if match:
+            ids.add(match.group(1))
+    row = {"owner": owner, "unique_claim_ids": len(ids), "status": "WITHHELD_OBSERVED" if ids else "NO_WITHHELD_MARKER_OBSERVED"}
+    withheld_summary.append(row)
+    print("ALERT_CLAIM_SCOPE", json.dumps(row, sort_keys=True))
+(root / "diagnostics" / "alert-withheld-evidence.json").write_text(json.dumps({"summary": withheld_summary, "records": [{"line": k, "files": sorted(set(v))} for k,v in withheld_records.items()], "scope": "Post-claim live gate only; absence is not proof of loss-free handoff."}, indent=2), encoding="utf-8")
