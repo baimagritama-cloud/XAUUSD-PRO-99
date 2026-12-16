@@ -6,6 +6,7 @@ root = pathlib.Path("artifacts")
 patterns = re.compile(r"RISK_REPLAY_(?:SUMMARY|TARGET_PROVENANCE|BLOCKED_GEOMETRY|WARMUP_COUNTS|INDICATOR_NUMERIC|ADX_SWING|STOP_CAP_COUNTS|STOP_ISOLATION|REJECTION)|VALID_THREE_TARGET_UI_COUNT|RISK_VIEWPORT|RISK_SCROLL_END_CAPTURED|STALE_WITHHELD|NOT_VERIFIED: actual risk plan not visible|PAGE_END_SWIPE_VERIFIED|PAGE_END_FITS_VIEWPORT|NEWS_SETTLED_CAPTURE|NEWS_REFRESH_SETTLED_BEFORE_SCROLL|CAPACITY_NOT_MET|LIVE GATES DEFERRED|STAGE [0-9]+ PASSED")
 records = {}
 ohlc_records = {}
+alert_records = {}
 for path in sorted((root / "diagnostics").rglob("*.txt")):
     if "logcat" not in path.name.lower():
         continue
@@ -13,6 +14,8 @@ for path in sorted((root / "diagnostics").rglob("*.txt")):
         for line in stream:
             if re.search(r"\bOHLC_(?:FETCH_MS|REFRESH_LATENCY_MS)=\d+\b", line):
                 ohlc_records.setdefault(line.strip(), []).append(str(path))
+            if re.search(r"\bALERT_QUOTE_TO_DISPATCH_MS=\d+\b", line):
+                alert_records.setdefault(line.strip(), []).append(str(path))
             if patterns.search(line):
                 records.setdefault(line.strip(), []).append(str(path))
 screens = sorted(str(p) for p in root.rglob("*.png"))
@@ -40,3 +43,9 @@ for metric in ("FETCH_MS", "REFRESH_LATENCY_MS"):
             samples.append(int(match.group(1)))
     samples.sort()
     print("OHLC_MEASURED", metric, "count=", len(samples), "min_ms=", min(samples) if samples else None, "max_ms=", max(samples) if samples else None)
+
+alert_report = {"status": "DISPATCH_ONLY" if alert_records else "NOT_MEASURED", "records": [{"line": k, "files": sorted(set(v))} for k,v in alert_records.items()]}
+(root / "diagnostics" / "alert-timing-evidence.json").write_text(json.dumps(alert_report, indent=2), encoding="utf-8")
+print("ALERT_TIMING_EVIDENCE", alert_report["status"], len(alert_records))
+for line in alert_records:
+    print(line)
