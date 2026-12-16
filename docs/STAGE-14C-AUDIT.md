@@ -1700,3 +1700,7 @@ Run 49456545776 stage0 failed at real history button after both direct empty ren
 
 ### Foreground dispatch regression — 16 Dec 2026
 Nine main emulator runs (49748754033, 49748898766, 49749050082, 49749220127, 49749351294, 49749482571, 49749632317, 49749821286, 49750005926) failed with NoSuchMethodException for MainActivity.deliverAlert(Alert, boolean). Timing instrumentation added a long confirmation timestamp; update the reflective guard test to invoke the actual three-argument method, preserving all assertions. No production gate change. CI verification pending.
+
+
+### UI #752 verified; directional context follow-up
+Run 49755007748 main job 153275530898 and candidate-history job 153275531548 succeeded; all instrumentation stages passed, 185 unit tests indexed (184 passed, 1 skipped). Capacity 2115/3600 not met. Service evaluation 54 samples max 403.676233 ms; dispatch API return 9 samples max 24.842856 ms; activity not measured. Direction replay 9 correct, 8 wrong, one unaligned outcome; 600 risk attempts, zero accepted plans. Artifact 16982645186 not visually audited. Add context-stratified diagnostic counts using production alert narrative, without changing trading or publication policy. No accuracy acceptance claim.

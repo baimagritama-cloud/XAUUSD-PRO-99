@@ -259,6 +259,15 @@ final class EntryRiskHistoricalReplay {
     if(future==null){alertOutcomes.merge(key+"NO_ALIGNED_OUTCOME",1,Integer::sum);continue;}
     double delta=(bull?1d:-1d)*(future.close-price);
     alertOutcomes.merge(key+(delta>0?"CORRECT":delta<0?"WRONG":"FLAT"),1,Integer::sum);
+    // Stratify by the production narrative at emission, not by future context.
+    String outcome=delta>0?"CORRECT":delta<0?"WRONG":"FLAT";
+    for(String label:new String[]{"tren utama","tren jangka panjang"}){
+     String reason=alert.reason;
+     String context=reason.contains("searah "+label)?"ALIGNED":
+       reason.contains("terhadap "+label)?"CORRECTION":
+       reason.contains("arah "+label+" belum terkonfirmasi")?"UNCONFIRMED":"NOT_REPORTED";
+     alertOutcomes.merge(key+"CONTEXT:"+label+":"+context+":"+outcome,1,Integer::sum);
+    }
    }
    for(SignalScoringEngine.Direction d:SignalScoringEngine.Direction.values()){
     SignalScoringEngine.Result score=new SignalScoringEngine().evaluateDirection(input,d);
