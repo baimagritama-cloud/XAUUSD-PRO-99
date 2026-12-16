@@ -39,6 +39,20 @@ public class MarketAlertEngineTest {
   assertEquals(expected.length,frames.length);
   for(int i=0;i<frames.length;i++)assertEquals(frames[i].name(),expected[i],MarketAlertEngine.monitoringRole(frames[i]).name());
  }
+ @Test public void trendConsensusNeverTreatsOneOrConflictingFramesAsConfirmed(){
+  com.xauusdpro99.data.structure.MarketStructureEngine.Trend up=com.xauusdpro99.data.structure.MarketStructureEngine.Trend.BULLISH,down=com.xauusdpro99.data.structure.MarketStructureEngine.Trend.BEARISH,unknown=com.xauusdpro99.data.structure.MarketStructureEngine.Trend.UNKNOWN;
+  assertEquals(up,MarketAlertEngine.trendConsensus(2,0));
+  assertEquals(down,MarketAlertEngine.trendConsensus(0,2));
+  assertEquals(unknown,MarketAlertEngine.trendConsensus(1,0));
+  assertEquals(unknown,MarketAlertEngine.trendConsensus(0,1));
+  assertEquals(unknown,MarketAlertEngine.trendConsensus(0,0));
+  assertEquals(unknown,MarketAlertEngine.trendConsensus(2,1));
+  assertEquals(unknown,MarketAlertEngine.trendConsensus(1,2));
+  assertTrue(MarketAlertEngine.relativeTrendContext(true,down,"tren utama").contains("koreksi bullish"));
+  assertTrue(MarketAlertEngine.relativeTrendContext(false,up,"tren utama").contains("koreksi bearish"));
+  assertTrue(MarketAlertEngine.relativeTrendContext(true,unknown,"tren jangka panjang").contains("belum terkonfirmasi"));
+  assertTrue(MarketAlertEngine.relativeTrendContext(false,down,"tren jangka panjang").contains("searah"));
+ }
  @Test public void crossConfirmationWindowIsBoundedForAllTimeframes(){
   for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values()){
    long o=1800000000000L,d=tf.durationMs;

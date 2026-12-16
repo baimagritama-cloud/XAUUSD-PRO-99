@@ -210,12 +210,13 @@ public final class MarketAlertEngine {
     if(a.type!=Type.TREND_SIDEWAYS){
      boolean bull=reason.contains("Potensi bullish");
      reason+="; Arah "+(bull?"bullish":"bearish")+" didukung indikator dan struktur";
-     MarketStructureEngine.Trend main=mainTrend(in);
-     if(CandleTimeframe.valueOf(a.timeframe).durationMs<CandleTimeframe.H4.durationMs){
-      if(bull&&main==MarketStructureEngine.Trend.BEARISH)reason+="; Potensi koreksi bullish terhadap tren utama bearish";
-      else if(!bull&&main==MarketStructureEngine.Trend.BULLISH)reason+="; Potensi koreksi bearish terhadap tren utama bullish";
-      else if(main==MarketStructureEngine.Trend.UNKNOWN)reason+="; arah tren utama belum terkonfirmasi";
-      else reason+="; searah tren utama";
+     MonitoringRole role=monitoringRole(CandleTimeframe.valueOf(a.timeframe));
+     if(role==MonitoringRole.STRENGTH)reason+="; "+(ir.adx14>=25?"Kekuatan tren didukung ADX kuat":"Arah terkonfirmasi, kekuatan tren belum kuat");
+     if(role==MonitoringRole.EARLY||role==MonitoringRole.DIRECTION||role==MonitoringRole.STRENGTH){
+      reason+="; "+relativeTrendContext(bull,groupTrend(in,MonitoringRole.MAIN_TREND),"tren utama");
+     }
+     if(role!=MonitoringRole.LONG_TERM){
+      reason+="; "+relativeTrendContext(bull,groupTrend(in,MonitoringRole.LONG_TERM),"tren jangka panjang");
      }
     }
    }
@@ -245,9 +246,18 @@ public final class MarketAlertEngine {
   return i!=null&&m!=null&&i.validity==IndicatorEngine.Validity.LIVE&&i.timeframe.equals(m.timeframe)&&i.closedBars==m.closedBars&&
    directionEvidence(bull,m.trend,i.ema20,i.ema50,i.adx14,i.plusDi14,i.minusDi14,i.rsi14,i.momentum14,i.atr14,close);
  }
- private static MarketStructureEngine.Trend mainTrend(Input in){
+ static MarketStructureEngine.Trend trendConsensus(int bull,int bear){
+  return bull>=2&&bear==0?MarketStructureEngine.Trend.BULLISH:bear>=2&&bull==0?MarketStructureEngine.Trend.BEARISH:MarketStructureEngine.Trend.UNKNOWN;
+ }
+ static String relativeTrendContext(boolean bullish,MarketStructureEngine.Trend trend,String label){
+  if(trend==MarketStructureEngine.Trend.BULLISH)return bullish?"searah "+label+" bullish":"Potensi koreksi bearish terhadap "+label+" bullish";
+  if(trend==MarketStructureEngine.Trend.BEARISH)return bullish?"Potensi koreksi bullish terhadap "+label+" bearish":"searah "+label+" bearish";
+  return "arah "+label+" belum terkonfirmasi";
+ }
+ private static MarketStructureEngine.Trend groupTrend(Input in,MonitoringRole role){
   int bull=0,bear=0;
-  for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.W1,CandleTimeframe.D1,CandleTimeframe.H4}){
+  for(CandleTimeframe tf:CandleTimeframe.values()){
+   if(monitoringRole(tf)!=role)continue;
    CandleEngine.Snapshot snap=in.candles.get(tf);
    IndicatorEngine.Result ir=in.indicators==null?null:in.indicators.get(tf);
    MarketStructureEngine.Result ms=in.structures==null?null:in.structures.get(tf);
@@ -258,7 +268,7 @@ public final class MarketAlertEngine {
    if(confirmsDirection(ir,ms,true,last.close))bull++;
    if(confirmsDirection(ir,ms,false,last.close))bear++;
   }
-  return bull>=2&&bear==0?MarketStructureEngine.Trend.BULLISH:bear>=2&&bull==0?MarketStructureEngine.Trend.BEARISH:MarketStructureEngine.Trend.UNKNOWN;
+  return trendConsensus(bull,bear);
  }
  static String approach(double previous,double lower,double upper){return previous>upper?"dari atas":previous<lower?"dari bawah":"arah datang belum terkonfirmasi (harga sebelumnya di dalam level)";}
  static String narrate(Alert a,IndicatorEngine.Result ir){
