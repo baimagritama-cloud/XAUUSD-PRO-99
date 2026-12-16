@@ -175,10 +175,11 @@ public final class MarketAlertEngine {
    DirectionContext.Evidence evidence=null;
    String reason=a.type==Type.TREND_SIDEWAYS?a.reason:narrate(a,ir);
    Double monitoringTarget=null;
+   if(frame==CandleTimeframe.M1&&(a.type==Type.TREND_SIDEWAYS||a.type==Type.FALSE_BREAKOUT))continue;
    if(!trade&&a.type!=Type.TREND_SIDEWAYS){
     boolean bull=reason.contains("Potensi bullish"),bear=reason.contains("Potensi bearish");
     if(bull==bear||!confirmsDirection(ir,structure,bull,a.price))continue;
-    if(frame==CandleTimeframe.M1&&!m1Quality(ir.adx14,earlyFrameDirection(in,CandleTimeframe.M2,bull),earlyFrameDirection(in,CandleTimeframe.M3,bull)))continue;
+    if(frame==CandleTimeframe.M1&&!m1Quality(ir.adx14,earlyFrameDirection(in,CandleTimeframe.M2,bull),earlyFrameDirection(in,CandleTimeframe.M3,bull),earlyFrameDirection(in,CandleTimeframe.M5,bull),ir.rsi14,bull))continue;
     evidence=DirectionContext.evaluate(monitoringRole(frame),bull,ir,a.price,a.timestampMs,in.zones==null?null:in.zones.get(frame),in.patterns==null?null:in.patterns.get(frame));
     if(!evidence.accepted())continue;
     monitoringTarget=evidence.target;
@@ -193,6 +194,7 @@ public final class MarketAlertEngine {
     for(Candle bar:snap.closed)if(bar!=null&&!bar.isOpen&&bar.timeframe==CandleTimeframe.valueOf(a.timeframe)&&bar.isClosedAt(in.nowMs)&&CandleEngine.isValid(bar,in.nowMs))valid.add(bar);
     valid.sort(Comparator.comparingLong(bar->bar.openTimeMs));
     Candle last=valid.isEmpty()?null:valid.get(valid.size()-1);
+    if(frame==CandleTimeframe.M1&&!trade&&!m1Persistence(valid,reason.contains("Potensi bullish")))continue;
     if(last!=null&&(trade||last.closeTimeMs()==a.timestampMs)){
      boolean bull=reason.contains("Potensi bullish"),bear=reason.contains("Potensi bearish");
      if(a.type==Type.TREND_SIDEWAYS){lo=Double.POSITIVE_INFINITY;hi=Double.NEGATIVE_INFINITY;for(int j=Math.max(0,valid.size()-20);j<valid.size();j++){Candle bar=valid.get(j);lo=Math.min(lo,bar.low);hi=Math.max(hi,bar.high);}}
@@ -258,8 +260,16 @@ public final class MarketAlertEngine {
    directionEvidence(bull,m.trend,i.ema20,i.ema50,i.adx14,i.plusDi14,i.minusDi14,i.rsi14,i.momentum14,i.atr14,close);
  }
  // M1 publication only: missing higher-frame evidence is not confirmation.
- static boolean m1Quality(Double adx,int m2,int m3){
-  return adx!=null&&Double.isFinite(adx)&&adx>=25&&adx<=100&&m2>=0&&m3>=0&&(m2==1||m3==1);
+ static boolean m1Quality(Double adx,int m2,int m3,int m5,Double rsi,boolean bull){
+  return adx!=null&&Double.isFinite(adx)&&adx>=25&&adx<=100&&m2==1&&m3==1&&m5==1&&rsi!=null&&Double.isFinite(rsi)&&rsi>=0&&rsi<=100&&(bull?rsi>=55:rsi<=45);
+ }
+ static boolean m1Persistence(List<Candle> bars,boolean bull){
+  int n=bars.size();if(n<52)return false;
+  Candle a=bars.get(n-2),b=bars.get(n-1);
+  if(b.openTimeMs-a.openTimeMs!=CandleTimeframe.M1.durationMs)return false;
+  double e20=ema(bars,n,20),p20=ema(bars,n-1,20),e50=ema(bars,n,50),p50=ema(bars,n-1,50);
+  return bull?e20>p20&&e50>p50&&e20>e50&&p20>p50&&a.close>p20&&b.close>e20&&a.close>a.open&&b.close>b.open:
+   e20<p20&&e50<p50&&e20<e50&&p20<p50&&a.close<p20&&b.close<e20&&a.close<a.open&&b.close<b.open;
  }
  private static int earlyFrameDirection(Input in,CandleTimeframe tf,boolean bull){
   CandleEngine.Snapshot snap=in.candles.get(tf);
