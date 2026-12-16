@@ -8,6 +8,7 @@ records = {}
 ohlc_records = {}
 alert_records = {}
 withheld_records = {}
+voice_records = {}
 for path in sorted((root / "diagnostics").rglob("*.txt")):
     if "logcat" not in path.name.lower():
         continue
@@ -19,6 +20,8 @@ for path in sorted((root / "diagnostics").rglob("*.txt")):
                 alert_records.setdefault(line.strip(), []).append(str(path))
             if re.search(r"\bALERT_CLAIM_WITHHELD owner=(activity|service) id=\d+\b", line):
                 withheld_records.setdefault(line.strip(), []).append(str(path))
+            if re.search(r'\b(?:VOICE_GROUP_QUEUE_TO_SPEECH_MS=|VOICE_GROUP_VALID_FRAMES=|VOICE_DIRECTION_GROUP |VOICE_QUEUE_PRUNED=|TTS_REQUEST_TO_START_MS=)', line):
+                voice_records.setdefault(line.strip(), []).append(str(path))
             if patterns.search(line):
                 records.setdefault(line.strip(), []).append(str(path))
 screens = sorted(str(p) for p in root.rglob("*.png"))
@@ -87,3 +90,35 @@ for owner in ("activity", "service"):
     withheld_summary.append(row)
     print("ALERT_CLAIM_SCOPE", json.dumps(row, sort_keys=True))
 (root / "diagnostics" / "alert-withheld-evidence.json").write_text(json.dumps({"summary": withheld_summary, "records": [{"line": k, "files": sorted(set(v))} for k,v in withheld_records.items()], "scope": "Post-claim live gate only; absence is not proof of loss-free handoff."}, indent=2), encoding="utf-8")
+
+# Grouping diagnostics are observed samples, not proof of loss-free delivery.
+groups = []
+validity = []
+tts_samples = []
+for line in voice_records:
+    m = re.search(r"VOICE_GROUP_QUEUE_TO_SPEECH_MS=(\d+) members=(\d+) queue=(\d+)", line)
+    if m:
+        groups.append(dict(zip(("queue_to_request_ms", "members", "remaining_queue"), map(int, m.groups()))))
+    m = re.search(r"VOICE_GROUP_VALID_FRAMES=\[([^\]]*)\] original=\[([^\]]*)\]", line)
+    if m:
+        valid, original = [set(x.strip() for x in part.split(",") if x.strip()) for part in m.groups()]
+        validity.append({"valid": sorted(valid), "original": sorted(original), "excluded": sorted(original-valid)})
+    m = re.search(r"TTS_REQUEST_TO_START_MS=(\d+)", line)
+    if m:
+        tts_samples.append(int(m.group(1)))
+merged = [g for g in groups if g["members"] > 1]
+summary = {"status": "GROUPING_OBSERVED" if merged else "NOT_MEASURED_GROUPING",
+           "group_requests": len(groups), "merged_requests": len(merged),
+           "members_in_merged_requests": sum(g["members"] for g in merged),
+           "potential_separate_requests_avoided": sum(g["members"]-1 for g in merged),
+           "max_queue_to_request_ms": max((g["queue_to_request_ms"] for g in groups), default=None),
+           "max_remaining_queue": max((g["remaining_queue"] for g in groups), default=None),
+           "tts_start_samples": len(tts_samples), "max_tts_request_to_start_ms": max(tts_samples, default=None),
+           "observed_valid_frames": sorted(set(f for v in validity for f in v["valid"])),
+           "validity_samples": len(validity)}
+print("VOICE_GROUP_SCOPE", json.dumps(summary, sort_keys=True))
+(root / "diagnostics" / "voice-group-evidence.json").write_text(json.dumps({
+    "summary": summary, "groups": groups, "validity": validity,
+    "records": [{"line": k, "files": sorted(set(v))} for k,v in voice_records.items()],
+    "scope": "First-pass request timing includes bell and queue; TTS callback is not physical audio. Avoided requests are potential, not measured baseline savings. No loss-free or all-timeframe acceptance inferred."
+}, indent=2), encoding="utf-8")
