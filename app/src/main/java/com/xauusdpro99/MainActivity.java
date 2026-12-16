@@ -699,6 +699,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         return ready;
     }
 
+    private Runnable refreshJourneyFromQuote;
+    private long lastJourneyQuoteRenderMs;
     @Override public void onTick(BiquoteTick tick, long receivedAt, Long sourceAt) {
         if(backgroundMonitoring && latestQuoteReceivedAtMs==receivedAt)return;
         dispatchEconomicAlerts(System.currentTimeMillis());
@@ -713,6 +715,12 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         timestamp.setText("Diterima: " + DateFormat.getDateTimeInstance().format(new Date(receivedAt))
                 + " | Sumber: " + sourceTime);
         source.setText("Sumber data: " + (tick.source == null ? "BiQuote (source tidak disertakan)" : tick.source));
+        // Reuse closed-candle analysis; only re-evaluate the quote-dependent journey.
+        long elapsed = android.os.SystemClock.elapsedRealtime();
+        if (refreshJourneyFromQuote != null && elapsed - lastJourneyQuoteRenderMs >= 250L) {
+            lastJourneyQuoteRenderMs = elapsed;
+            refreshJourneyFromQuote.run();
+        }
     }
 
     @Override public void onUpdated(Map<CandleTimeframe, CandleEngine.Snapshot> snapshots) {
@@ -889,9 +897,19 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }
             entryRiskSummary.setText(riskText.toString());
 
+            refreshJourneyFromQuote = () -> {
+            BiquoteTick journeyTick = latestTick;
+            boolean journeyQuoteValid = journeyTick != null && journeyTick.isValidFor("XAUUSD")
+                    && !Boolean.TRUE.equals(journeyTick.stale)
+                    && !"closed".equalsIgnoreCase(journeyTick.marketState)
+                    && (journeyTick.quoteAgeSeconds == null || (Double.isFinite(journeyTick.quoteAgeSeconds)&&journeyTick.quoteAgeSeconds>=0&&journeyTick.quoteAgeSeconds<=15));
+            double journeyBidValue = journeyTick == null || journeyTick.bid == null ? Double.NaN : journeyTick.bid;
+            double journeyAskValue = journeyTick == null || journeyTick.ask == null ? Double.NaN : journeyTick.ask;
+            double journeySpreadValue = journeyTick == null ? Double.NaN : (journeyTick.spread != null ? journeyTick.spread
+                    : (journeyTick.ask != null && journeyTick.bid != null ? journeyTick.ask - journeyTick.bid : Double.NaN));
             MarketJourneyEngine.Result journey = marketJourneyEngine.analyze(new MarketJourneyEngine.Input(
-                    tick == null ? Double.NaN : tick.mid, bidValue, askValue, spreadValue,
-                    connectionStatus == BiquoteConnectionEngine.Status.LIVE, quoteValid,
+                    journeyTick == null ? Double.NaN : journeyTick.mid, journeyBidValue, journeyAskValue, journeySpreadValue,
+                    connectionStatus == BiquoteConnectionEngine.Status.LIVE, journeyQuoteValid,
                     latestQuoteReceivedAtMs, System.currentTimeMillis(), snapshots,
                     indicatorResults, structureResults, supplyResults, patternResults));
             StringBuilder journeyText = new StringBuilder("MARKET JOURNEY — ")
@@ -914,6 +932,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                         .append("] distance=").append(fmt(l.distance)).append("\n");
             if (!journey.dataValid) journeyText.append("DATA INVALID — sinyal dan target trading LIVE ditahan.\n").append(historicalJourneyContext(snapshots));
             marketJourneySummary.setText(journeyText.toString());
+            };
+            refreshJourneyFromQuote.run();
         });
     }
 
