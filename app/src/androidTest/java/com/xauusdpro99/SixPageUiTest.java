@@ -72,6 +72,32 @@ public final class SixPageUiTest {
     }
 
     @Test
+    public void notificationHandoffClaimsAcrossAllTimeframes() {
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String prefix="TEST ONLY — handoff "+java.util.UUID.randomUUID();
+        long now=System.currentTimeMillis();
+        String[] frames={"M1","M2","M3","M5","M15","M30","H1","H4","H8","H12","D1","W1"};
+        try(com.xauusdpro99.notification.NotificationCenter foreground=new com.xauusdpro99.notification.NotificationCenter(c);
+            com.xauusdpro99.notification.NotificationCenter background=new com.xauusdpro99.notification.NotificationCenter(c)){
+            for(String tf:frames){
+                String key=prefix+" ("+tf+")";
+                assertTrue(tf+" initial foreground claim",foreground.recordAlert(key,"TEST ONLY",now-2,now-2,0)>0);
+                assertTrue(tf+" duplicate background claim",background.recordAlert(key,"TEST ONLY",now-2,now-1,0)<0);
+                assertTrue(tf+" new background event",background.recordAlert(key,"TEST ONLY",now-1,now-1,0)>0);
+                assertTrue(tf+" duplicate foreground claim",foreground.recordAlert(key,"TEST ONLY",now-1,now,0)<0);
+                assertTrue(tf+" new foreground event",foreground.recordAlert(key,"TEST ONLY",now,now,0)>0);
+                try(android.database.Cursor rows=foreground.getReadableDatabase().query("notifications",new String[]{"_id"},"title=?",new String[]{key},null,null,null)){
+                    org.junit.Assert.assertEquals(tf,3,rows.getCount());
+                }
+            }
+        } finally {
+            try(com.xauusdpro99.notification.NotificationCenter cleanup=new com.xauusdpro99.notification.NotificationCenter(c)){
+                cleanup.getWritableDatabase().delete("notifications","title LIKE ?",new String[]{prefix+"%"});
+            }
+        }
+    }
+
+    @Test
     public void notificationReplayAfterNewerEventAndReopen() {
         Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
         String key="TEST ONLY — replay "+java.util.UUID.randomUUID();
