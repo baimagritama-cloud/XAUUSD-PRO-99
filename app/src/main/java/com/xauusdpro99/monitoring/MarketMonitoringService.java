@@ -71,8 +71,8 @@ public final class MarketMonitoringService extends Service
     private volatile long latestTickAt;
     private volatile MarketObservation marketObservation;
     private static final class MarketObservation {
-        final String state; final Boolean stale; final Double age; final long received;
-        MarketObservation(BiquoteTick t,long received){this.state=t.marketState;this.stale=t.stale;this.age=t.quoteAgeSeconds;this.received=received;}
+        final String state; final Boolean stale; final Double age; final long received; final BiquoteTick tick;
+        MarketObservation(BiquoteTick t,long received){this.tick=t;this.state=t.marketState;this.stale=t.stale;this.age=t.quoteAgeSeconds;this.received=received;}
     }
     private MarketAvailabilityPolicy.State marketAvailability(long now){
         MarketObservation o=marketObservation;
@@ -332,14 +332,17 @@ public final class MarketMonitoringService extends Service
                 IndicatorEngine.Result hi=higher==null?null:inds.get(higher);
                 patterns.put(tf,patternEngine.detect(snap,new CandlePatternEngine.Context(ir,hi,pz),now));
             }
-            BiquoteTick t=latestTick;
+            MarketObservation observation=marketObservation;
+            BiquoteTick t=observation==null?null:observation.tick;
+            long quoteAt=observation==null?0:observation.received;
+            long quoteNow=System.currentTimeMillis();
             boolean quoteValid=t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)
                 &&!"closed".equalsIgnoreCase(t.marketState)&&(t.quoteAgeSeconds==null||(Double.isFinite(t.quoteAgeSeconds)&&t.quoteAgeSeconds>=0&&t.quoteAgeSeconds<=15));
             double bid=t==null||t.bid==null?Double.NaN:t.bid,ask=t==null||t.ask==null?Double.NaN:t.ask;
             double spread=t==null?Double.NaN:(t.spread!=null?t.spread:(t.ask!=null&&t.bid!=null?t.ask-t.bid:Double.NaN));
             List<SignalScoringEngine.Result> signals=signalEngine.evaluate(new SignalScoringEngine.Input(
                 data,inds,structs,zones,patterns,connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable,
-                quoteValid,latestTickAt,now,bid,ask,spread,SignalScoringEngine.DEFAULT_MAX_SPREAD));
+                quoteValid,quoteAt,quoteNow,bid,ask,spread,SignalScoringEngine.DEFAULT_MAX_SPREAD));
             recordSignalDecisions(signals,epoch);
             long alertEvalStart=SystemClock.elapsedRealtimeNanos();
             List<MarketAlertEngine.Alert> events=alertEngine.evaluate(new MarketAlertEngine.Input(data,inds,structs,zones,patterns,signals,now));
@@ -347,7 +350,7 @@ public final class MarketMonitoringService extends Service
             android.util.Log.i("AlertTiming","ALERT_ANALYSIS_PIPELINE_NS="+(alertConfirmedAt-analysisPipelineStart)+" owner=service events="+events.size());
             android.util.Log.i("AlertTiming","ALERT_EVALUATION_NS="+(alertConfirmedAt-alertEvalStart)+" owner=service events="+events.size());
             boolean fresh=quoteValid&&connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable
-                &&latestTickAt>0&&now>=latestTickAt&&now-latestTickAt<=15000L;
+                &&quoteAt>0&&quoteNow>=quoteAt&&quoteNow-quoteAt<=15000L;
             deliverMarketEvents(events,fresh,epoch,alertConfirmedAt);
             deliverInstitutionalActivity(data.get(CandleTimeframe.M5),fresh,now,epoch);
             write("monitoring_status","CANDLES_UPDATED "+data.size()+" TF | alerts="+events.size());
