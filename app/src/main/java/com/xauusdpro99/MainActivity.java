@@ -119,6 +119,11 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     }renderZonePosition();timeframeHandler.postDelayed(this,1000L);}};
     private volatile BiquoteTick latestTick;
     private volatile long latestQuoteReceivedAtMs;
+    private static final class QuoteObservation {
+        final BiquoteTick tick; final long receivedAt;
+        QuoteObservation(BiquoteTick tick,long receivedAt){this.tick=tick;this.receivedAt=receivedAt;}
+    }
+    private volatile QuoteObservation quoteObservation;
     private final SignalScoringEngine signalEngine = new SignalScoringEngine();
     private com.xauusdpro99.data.signal.SignalDecisionStore signalDecisionStore;
     private final SignalFrequencyController frequencyController = new SignalFrequencyController();
@@ -714,6 +719,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         dispatchEconomicAlerts(System.currentTimeMillis());
         latestTick = tick;
         latestQuoteReceivedAtMs = receivedAt;
+        quoteObservation = new QuoteObservation(tick,receivedAt);
         if(!backgroundMonitoring&&candleEngine!=null&&voiceMarketFresh())candleEngine.onLiveQuote(receivedAt);
         price.setText(String.format(java.util.Locale.US, "%.2f", tick.mid));
         bidAsk.setText("Bid: " + fmt(tick.bid) + "    Ask: " + fmt(tick.ask)
@@ -824,8 +830,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             positionZones.clear();
             positionZones.putAll(supplyResults);
             renderZonePosition();
-            BiquoteTick tick = latestTick;
-            final long signalQuoteAt=latestQuoteReceivedAtMs;
+            QuoteObservation signalObservation=quoteObservation;
+            BiquoteTick tick=signalObservation==null?null:signalObservation.tick;
+            final long signalQuoteAt=signalObservation==null?0:signalObservation.receivedAt;
             boolean quoteValid = tick != null && tick.isValidFor("XAUUSD")
                     && !Boolean.TRUE.equals(tick.stale)
                     && !"closed".equalsIgnoreCase(tick.marketState)
@@ -914,8 +921,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             entryRiskSummary.setText(analysisStamp+"Waktu quote evaluasi: "+signalQuoteAt+" (epoch ms)\n"+riskText.toString());
 
             refreshJourneyFromQuote = () -> {
-            BiquoteTick journeyTick = latestTick;
-            final long journeyQuoteAt=latestQuoteReceivedAtMs;
+            QuoteObservation journeyObservation=quoteObservation;
+            BiquoteTick journeyTick=journeyObservation==null?null:journeyObservation.tick;
+            final long journeyQuoteAt=journeyObservation==null?0:journeyObservation.receivedAt;
             boolean journeyQuoteValid = journeyTick != null && journeyTick.isValidFor("XAUUSD")
                     && !Boolean.TRUE.equals(journeyTick.stale)
                     && !"closed".equalsIgnoreCase(journeyTick.marketState)
@@ -1211,7 +1219,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             sec/86400,(sec%86400)/3600,(sec%3600)/60,sec%60);
     }
 
-    private boolean voiceMarketFresh(){BiquoteTick t=latestTick;long at=latestQuoteReceivedAtMs,now=System.currentTimeMillis();return connectionStatus==BiquoteConnectionEngine.Status.LIVE&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&(t.quoteAgeSeconds==null||(Double.isFinite(t.quoteAgeSeconds)&&t.quoteAgeSeconds>=0&&t.quoteAgeSeconds<=15))&&at>0&&now>=at&&now-at<=15000L;}
+    private boolean voiceMarketFresh(){QuoteObservation o=quoteObservation;BiquoteTick t=o==null?null:o.tick;long at=o==null?0:o.receivedAt,now=System.currentTimeMillis();return connectionStatus==BiquoteConnectionEngine.Status.LIVE&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&(t.quoteAgeSeconds==null||(Double.isFinite(t.quoteAgeSeconds)&&t.quoteAgeSeconds>=0&&t.quoteAgeSeconds<=15))&&at>0&&now>=at&&now-at<=15000L;}
     private boolean alertLive(MarketAlertEngine.Alert a){BiquoteTick t=latestTick;return voiceMarketFresh()&&t!=null&&MarketAlertEngine.alignsWithLive(a,t.mid,System.currentTimeMillis());}
     private void deliverAlert(MarketAlertEngine.Alert a,boolean fresh,long confirmedAtNs){if(!fresh||!alertLive(a))return;if(a==null||!MarketAlertEngine.supportsPublication(a))return;boolean typeOn=enabledAlertTypes.contains(a.type.name());if(!notificationPolicy.accept(a.type.name(),a.timeframe,System.currentTimeMillis(),fresh,typeOn,cooldownMinutes))return;
         String title="XAUUSD — "+a.type.name()+" ("+a.timeframe+")",message="Harga saat konfirmasi "+fmt(a.price)+". "+a.reason;
