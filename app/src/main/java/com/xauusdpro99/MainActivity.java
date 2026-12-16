@@ -752,7 +752,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             CandleEngine.Snapshot daily = snapshots.get(CandleTimeframe.D1);
             IndicatorEngine indicatorEngine = new IndicatorEngine();
             java.util.Map<CandleTimeframe, IndicatorEngine.Result> indicatorResults = new java.util.EnumMap<>(CandleTimeframe.class);
-            indicatorSummary.setText(buildIndicatorSummary(snapshots, indicatorResults));
+            final long analysisSnapshotAt=System.currentTimeMillis();
+            final String analysisStamp="Snapshot candle: "+analysisSnapshotAt+" (epoch ms)\n";
+            indicatorSummary.setText(analysisStamp+buildIndicatorSummary(snapshots, indicatorResults));
 
             MarketStructureEngine structureEngine = new MarketStructureEngine();
             SupplyDemandEngine supplyEngine = new SupplyDemandEngine();
@@ -822,6 +824,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             positionZones.putAll(supplyResults);
             renderZonePosition();
             BiquoteTick tick = latestTick;
+            final long signalQuoteAt=latestQuoteReceivedAtMs;
             boolean quoteValid = tick != null && tick.isValidFor("XAUUSD")
                     && !Boolean.TRUE.equals(tick.stale)
                     && !"closed".equalsIgnoreCase(tick.marketState)
@@ -833,7 +836,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             SignalScoringEngine.Input scoringInput = new SignalScoringEngine.Input(
                     snapshots, indicatorResults, structureResults, supplyResults, patternResults,
                     connectionStatus == BiquoteConnectionEngine.Status.LIVE, quoteValid,
-                    latestQuoteReceivedAtMs, System.currentTimeMillis(), bidValue, askValue,
+                    signalQuoteAt, System.currentTimeMillis(), bidValue, askValue,
                     spreadValue, SignalScoringEngine.DEFAULT_MAX_SPREAD);
             StringBuilder signals = new StringBuilder("SIGNAL QUALITY — SKOR BUKAN PROBABILITAS WINRATE\n");
             java.util.List<SignalScoringEngine.Result> scoredResults = signalEngine.evaluate(scoringInput);
@@ -872,7 +875,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }
             signals.append("\n").append(frequencyController.report(System.currentTimeMillis()));
             signals.append("\nCatatan: 12 kandidat/hari adalah target evaluasi, bukan kuota. Batas skor 57 dan seluruh hard gate tetap wajib. Statistik performa belum tersedia tanpa hasil historis/outcome tervalidasi.");
-            signalSummary.setText(signals.toString());
+            signalSummary.setText(analysisStamp+"Harga evaluasi sinyal: "+fmt(tick==null?Double.NaN:tick.mid)+" | waktu quote: "+signalQuoteAt+" (epoch ms)\n"+signals.toString());
             long alertEvalStart=android.os.SystemClock.elapsedRealtimeNanos();
             java.util.List<MarketAlertEngine.Alert> alerts = marketAlertEngine.evaluate(new MarketAlertEngine.Input(
                     snapshots, indicatorResults, structureResults, supplyResults, patternResults, scoredResults, System.currentTimeMillis()));
@@ -894,7 +897,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 EntryRiskEngine.Result plan = entryRiskEngine.calculate(new EntryRiskEngine.Input(scored,
                         snapshots, indicatorResults, structureResults, supplyResults, patternResults,
                         bidValue, askValue, spreadValue, tick == null ? Double.NaN : tick.mid,
-                        latestQuoteReceivedAtMs, System.currentTimeMillis(),
+                        signalQuoteAt, System.currentTimeMillis(),
                         connectionStatus == BiquoteConnectionEngine.Status.LIVE, quoteValid));
                 riskText.append("\n").append(scored.direction).append(" | SCORE ").append(scored.totalScore)
                         .append(" | ").append(plan.summary).append("\nEntry=").append(fmt(plan.entry))
@@ -906,10 +909,11 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 for (String reason : plan.accepted) riskText.append("OK: ").append(reason).append("\n");
                 for (String reason : plan.rejected) riskText.append("BLOCK: ").append(reason).append("\n");
             }
-            entryRiskSummary.setText(riskText.toString());
+            entryRiskSummary.setText(analysisStamp+"Waktu quote evaluasi: "+signalQuoteAt+" (epoch ms)\n"+riskText.toString());
 
             refreshJourneyFromQuote = () -> {
             BiquoteTick journeyTick = latestTick;
+            final long journeyQuoteAt=latestQuoteReceivedAtMs;
             boolean journeyQuoteValid = journeyTick != null && journeyTick.isValidFor("XAUUSD")
                     && !Boolean.TRUE.equals(journeyTick.stale)
                     && !"closed".equalsIgnoreCase(journeyTick.marketState)
@@ -921,9 +925,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             MarketJourneyEngine.Result journey = marketJourneyEngine.analyze(new MarketJourneyEngine.Input(
                     journeyTick == null ? Double.NaN : journeyTick.mid, journeyBidValue, journeyAskValue, journeySpreadValue,
                     connectionStatus == BiquoteConnectionEngine.Status.LIVE, journeyQuoteValid,
-                    latestQuoteReceivedAtMs, System.currentTimeMillis(), snapshots,
+                    journeyQuoteAt, System.currentTimeMillis(), snapshots,
                     indicatorResults, structureResults, supplyResults, patternResults));
-            StringBuilder journeyText = new StringBuilder("MARKET JOURNEY — ")
+            StringBuilder journeyText = new StringBuilder(analysisStamp).append("Waktu quote Journey: ").append(journeyQuoteAt).append(" (epoch ms)\n").append("MARKET JOURNEY — ")
                     .append(journey.dataValid ? "DATA AKTUAL" : "DATA TIDAK VALID / BUKAN LIVE")
                     .append("\n");
             journeyText.append("Harga analisis (snapshot)=").append(fmt(journey.currentPrice)).append(" | Arah=").append(journey.mainDirection)
