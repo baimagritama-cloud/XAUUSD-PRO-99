@@ -65,16 +65,41 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
    scheduleQueuePrune();playNext();
   });
  }
+ private List<VoiceRequest> validMembers(VoiceRequest request){
+  List<VoiceRequest> valid=new ArrayList<>();
+  if(memberFresh(request))valid.add(request);
+  for(VoiceRequest member:request.members)if(memberFresh(member))valid.add(member);
+  return valid;
+ }
+ private boolean memberFresh(VoiceRequest request){
+  try{return request.freshness.getAsBoolean();}catch(RuntimeException e){return false;}
+ }
  private String speechMessage(VoiceRequest request){
   if(request.members.isEmpty())return request.message;
-  double price=request.livePrice==null?Double.NaN:request.livePrice.getAsDouble();
+  List<VoiceRequest> valid=validMembers(request);
+  if(valid.isEmpty())return null;
+  double price=Double.NaN;
+  for(VoiceRequest member:valid){
+   try{double candidate=member.livePrice==null?Double.NaN:member.livePrice.getAsDouble();if(Double.isFinite(candidate)&&candidate>0){price=candidate;break;}}catch(RuntimeException ignored){}
+  }
   if(!Double.isFinite(price)||price<=0)return null;
   boolean bull=request.group.contains("BULLISH");
-  double target=DirectionalVoiceGroup.nearest(Double.NaN,request.target,price,bull);
-  for(VoiceRequest member:request.members)target=DirectionalVoiceGroup.nearest(target,member.target,price,bull);
-  return DirectionalVoiceGroup.message(request.frames,bull,price,target);
+  Set<String> frames=new LinkedHashSet<>();
+  double target=Double.NaN;
+  for(VoiceRequest member:valid){
+   if(member==request){for(String frame:request.frames){boolean child=false;for(VoiceRequest other:request.members)if(other.frames.contains(frame))child=true;if(!child)frames.add(frame);}}
+   else frames.addAll(member.frames);
+   target=DirectionalVoiceGroup.nearest(target,member.target,price,bull);
+  }
+  if(frames.isEmpty())return null;
+  android.util.Log.i("VoiceEngine","VOICE_GROUP_VALID_FRAMES="+frames+" original="+request.frames);
+  return DirectionalVoiceGroup.message(frames,bull,price,target);
  }
- private boolean allowed(VoiceRequest request){if(request==null)return false;if(request.manual)return true;try{if(!request.freshness.getAsBoolean())return false;for(VoiceRequest member:request.members)if(!member.freshness.getAsBoolean())return false;}catch(RuntimeException e){return false;} SharedPreferences p=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE); return p.getBoolean("voice_enabled",true);}
+ private boolean allowed(VoiceRequest request){
+  if(request==null)return false;if(request.manual)return true;
+  if(validMembers(request).isEmpty())return false;
+  return context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE).getBoolean("voice_enabled",true);
+ }
  private void enqueue(String s,boolean manual){enqueue(s,manual,()->true);}
  private void enqueue(String s,boolean manual,java.util.function.BooleanSupplier freshness){enqueue(s,manual,freshness,false);}
  private void enqueue(String s,boolean manual,java.util.function.BooleanSupplier freshness,boolean technical){VoiceRequest request=new VoiceRequest(s,manual,freshness,technical);handler.post(()->{if(!closed){pruneQueue();if(!expiredBeforeStart(request)&&allowed(request)){queue.offer(request);android.util.Log.i("VoiceEngine","VOICE_QUEUE_DEPTH="+queue.size()+" technical="+request.technical);scheduleQueuePrune();playNext();}}});}
