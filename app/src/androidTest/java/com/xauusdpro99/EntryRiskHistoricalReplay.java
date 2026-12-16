@@ -22,6 +22,8 @@ final class EntryRiskHistoricalReplay {
   EnumMap<SignalScoringEngine.Direction,Integer> counts=new EnumMap<>(SignalScoringEngine.Direction.class);
   for(SignalScoringEngine.Direction d:SignalScoringEngine.Direction.values())counts.put(d,0);
   int attempts=0;
+  Map<String,Integer> breakoutOutcomes=new TreeMap<>();
+  Set<String> evaluatedBreakouts=new HashSet<>();
   Map<String,Integer> directionOutcomes=new TreeMap<>();
   Map<String,Integer> trendPathOutcomes=new TreeMap<>();
   EnumMap<CandleTimeframe,Map<Long,Candle>> outcomeBars=new EnumMap<>(CandleTimeframe.class);
@@ -174,6 +176,32 @@ final class EntryRiskHistoricalReplay {
     coverage.merge(tf.name()+" bars="+bars+" indicator="+(indicator==null?"MISSING":indicator.validity),1,Integer::sum);
     if(snap!=null)for(Candle bar:snap.closed)assertTrue("Replay lookahead "+tf,bar.closeTimeMs()<=now);
    }
+   // Evaluate only events known at the anchor close. Future bars are outcome labels.
+   for(Map.Entry<CandleTimeframe,MarketStructureEngine.Result> item:m.entrySet()){
+    CandleTimeframe tf=item.getKey();
+    for(MarketStructureEngine.Event event:item.getValue().events){
+     if(event.timestampMs!=now||!Double.isFinite(event.level)||event.level<=0)continue;
+     String type=event.type.name();
+     if(!evaluatedBreakouts.add(tf.name()+":"+type+":"+event.timestampMs+":"+event.level))continue;
+     boolean falseBreak=type.startsWith("FALSE_BREAKOUT");
+     boolean up=type.endsWith("BULLISH")||type.endsWith("_UP");
+     double sign=up?1d:-1d;
+     String key=tf.name()+":"+type+":";
+     long at=now;boolean complete=true,returned=false,retest=false;
+     double finalSide=0;
+     for(int j=0;j<3;j++){
+      Candle future=outcomeBars.get(tf).get(at);
+      if(future==null){complete=false;break;}
+      finalSide=sign*(future.close-event.level);
+      returned|=finalSide<0;
+      retest|=future.low<=event.level&&future.high>=event.level&&finalSide>0;
+      at=future.closeTimeMs();
+     }
+     String result=!complete?"INCOMPLETE":falseBreak?(finalSide<0?"REJECTION_HELD":finalSide>0?"REJECTION_FAILED":"AT_LEVEL"):
+       returned?"CLOSED_BACK_INSIDE":finalSide>0?(retest?"RETEST_HELD":"BREAK_HELD"):"AT_LEVEL";
+     breakoutOutcomes.merge(key+result,1,Integer::sum);
+    }
+   }
    // Diagnostic only: predict using the closed prefix, then inspect exactly the next contiguous bar.
    for(CandleTimeframe tf:CandleTimeframe.values()){
     IndicatorEngine.Result ir=i.get(tf);
@@ -323,6 +351,7 @@ final class EntryRiskHistoricalReplay {
   android.util.Log.i("RiskReplay","RISK_REPLAY_WARMUP_COUNTS insufficient="+warmupChecked+" live="+liveChecked);
   android.util.Log.i("RiskReplay","RISK_REPLAY_TARGET_PROVENANCE checked="+provenanceChecked);
   android.util.Log.i("RiskReplay","RISK_REPLAY_BLOCKED_GEOMETRY checked="+blockedGeometryChecked+" NOT_ENTRY_ACCEPTANCE");
+  android.util.Log.i("RiskReplay","BREAKOUT_REPLAY_THREE_BAR_PROXY "+breakoutOutcomes+" diagnostic_only");
   android.util.Log.i("RiskReplay","TREND_REPLAY_THREE_BAR_PROXY "+trendPathOutcomes+" diagnostic_only; not confirmed reversal or trade winrate");
   android.util.Log.i("RiskReplay","DIRECTION_REPLAY_NEXT_BAR_PROXY "+directionOutcomes+" scope=indicator_bias_and_structure_only; not trade winrate");
   android.util.Log.i("RiskReplay","RISK_REPLAY_SUMMARY CLOSE_PROXY_ONLY attempts="+attempts+" BUY="+counts.get(SignalScoringEngine.Direction.BUY)+" SELL="+counts.get(SignalScoringEngine.Direction.SELL)+" status="+(counts.values().contains(0)?"EVIDENCE_INCOMPLETE":"NUMERIC_PASS"));
