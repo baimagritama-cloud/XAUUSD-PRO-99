@@ -502,6 +502,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                     local.restoreNativeHistory(store.loadNative(tf, CandleEngine.RETAIN_CLOSED, now), now);
                     cached.put(tf, local.snapshot(now));
                 }
+                cached.putAll(MultiTimeframeEngine.restoreDerivedCache(store, now));
             } catch (Exception error) {
                 android.util.Log.w("ChartCache", "SQLite display restore failed", error);
                 return;
