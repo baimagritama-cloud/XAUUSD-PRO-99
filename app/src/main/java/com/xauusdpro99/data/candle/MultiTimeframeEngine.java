@@ -196,6 +196,22 @@ public final class MultiTimeframeEngine {
         });
     }
 
+    /** SQLite-only derived snapshots. Never promote cached candles to LIVE. */
+    public static Map<CandleTimeframe, CandleEngine.Snapshot> restoreDerivedCache(CandleStore store, long now) {
+        EnumMap<CandleTimeframe, CandleEngine.Snapshot> result = new EnumMap<>(CandleTimeframe.class);
+        List<Candle> m1 = mergeM1History(store.loadNative(CandleTimeframe.M1, 10000, now), now);
+        List<Candle> h4 = store.loadNative(CandleTimeframe.H4, 10000, now);
+        List<Candle> d1 = store.loadNative(CandleTimeframe.D1, 10000, now);
+        for (CandleTimeframe tf : new CandleTimeframe[]{CandleTimeframe.M2, CandleTimeframe.M3, CandleTimeframe.H8, CandleTimeframe.H12, CandleTimeframe.W1}) {
+            List<Candle> bars = tf.isAggregatedFromM1() ? aggregateClosedM1(m1, tf, now)
+                    : tf.isAggregatedFromH4() ? aggregateClosedH4(h4, tf, now) : aggregateClosedD1(d1, now);
+            CandleEngine local = new CandleEngine(tf);
+            local.replaceAggregated(bars, now, "SQLite historis — bukan LIVE", 0);
+            result.put(tf, local.snapshot(now));
+        }
+        return Collections.unmodifiableMap(result);
+    }
+
     private void logAggregationDepth(CandleTimeframe tf, List<Candle> bars, int minimum) {
         long first = bars.isEmpty() ? 0 : bars.get(0).openTimeMs;
         long last = bars.isEmpty() ? 0 : bars.get(bars.size()-1).openTimeMs;
