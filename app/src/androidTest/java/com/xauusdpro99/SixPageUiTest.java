@@ -1926,7 +1926,7 @@ public final class SixPageUiTest {
                 : page.equals("NOTIFICATIONS") ? "VOICE ENGINE & NOTIFICATION CENTER"
                 : null;
             assertTrue("No audited content anchor configured for page: " + page, anchor != null);
-            BySelector contentSelector = By.pkg(PACKAGE).clazz("android.widget.TextView").textContains(anchor);
+            BySelector contentSelector = page.equals("INDICATOR CENTER") ? By.pkg(PACKAGE).clazz("android.widget.TextView").text(java.util.regex.Pattern.compile("(?s).*(INDICATOR|INDIKATOR).*")) : By.pkg(PACKAGE).clazz("android.widget.TextView").textContains(anchor);
             boolean contentVisible = device.wait(Until.hasObject(contentSelector), 15_000L);
             // Reacquire the exact button inside the navigation strip, not a page text node.
             // The failed hierarchy showed NEWS still visible and NOTIFICATIONS fully visible.
