@@ -3,7 +3,7 @@ import re
 import json
 
 root = pathlib.Path("artifacts")
-patterns = re.compile(r"RISK_REPLAY_(?:SUMMARY|TARGET_PROVENANCE|BLOCKED_GEOMETRY|WARMUP_COUNTS|INDICATOR_NUMERIC|ADX_SWING|STOP_CAP_COUNTS|STOP_ISOLATION|REJECTION)|VALID_THREE_TARGET_UI_COUNT|RISK_VIEWPORT|RISK_SCROLL_END_CAPTURED|STALE_WITHHELD|NOT_VERIFIED: actual risk plan not visible|PAGE_END_SWIPE_VERIFIED|PAGE_END_FITS_VIEWPORT|NEWS_SETTLED_CAPTURE|NEWS_REFRESH_SETTLED_BEFORE_SCROLL|CAPACITY_NOT_MET|LIVE GATES DEFERRED|STAGE [0-9]+ PASSED")
+patterns = re.compile(r"(?:ALERT_DIRECTION_REPLAY_CLOSE_PROXY|TARGET_REPLAY_30M_CLOSE_PROXY|BREAKOUT_REPLAY_THREE_BAR_PROXY|TREND_REPLAY_THREE_BAR_PROXY|DIRECTION_REPLAY_NEXT_BAR_PROXY)|RISK_REPLAY_(?:SUMMARY|TARGET_PROVENANCE|BLOCKED_GEOMETRY|WARMUP_COUNTS|INDICATOR_NUMERIC|ADX_SWING|STOP_CAP_COUNTS|STOP_ISOLATION|REJECTION)|VALID_THREE_TARGET_UI_COUNT|RISK_VIEWPORT|RISK_SCROLL_END_CAPTURED|STALE_WITHHELD|NOT_VERIFIED: actual risk plan not visible|PAGE_END_SWIPE_VERIFIED|PAGE_END_FITS_VIEWPORT|NEWS_SETTLED_CAPTURE|NEWS_REFRESH_SETTLED_BEFORE_SCROLL|CAPACITY_NOT_MET|LIVE GATES DEFERRED|STAGE [0-9]+ PASSED")
 records = {}
 ohlc_records = {}
 alert_records = {}
@@ -14,7 +14,7 @@ for path in sorted((root / "diagnostics").rglob("*.txt")):
         for line in stream:
             if re.search(r"\bOHLC_(?:FETCH_MS|REFRESH_LATENCY_MS)=\d+\b", line):
                 ohlc_records.setdefault(line.strip(), []).append(str(path))
-            if re.search(r"\bALERT_QUOTE_TO_DISPATCH_MS=\d+\b", line):
+            if re.search(r"\bALERT_(?:QUOTE_TO_DISPATCH_MS|EVALUATION_NS|CONFIRM_TO_NOTIFY_RETURN_NS)=\d+\b", line):
                 alert_records.setdefault(line.strip(), []).append(str(path))
             if patterns.search(line):
                 records.setdefault(line.strip(), []).append(str(path))
@@ -49,3 +49,25 @@ alert_report = {"status": "DISPATCH_ONLY" if alert_records else "NOT_MEASURED", 
 print("ALERT_TIMING_EVIDENCE", alert_report["status"], len(alert_records))
 for line in alert_records:
     print(line)
+
+# Separate owner and metric; no samples must never become PASS.
+timing_summary = []
+for metric, limit in (("EVALUATION_NS", 500_000_000), ("CONFIRM_TO_NOTIFY_RETURN_NS", 1_000_000_000)):
+    for owner in ("activity", "service"):
+        samples = []
+        for line in alert_records:
+            match = re.search(r"\bALERT_" + metric + r"=(\d+)\s+owner=" + owner + r"\b", line)
+            if match:
+                samples.append(int(match.group(1)))
+        samples.sort()
+        exceeded = sum(n > limit for n in samples)
+        row = {"metric": metric, "owner": owner, "count": len(samples),
+               "limit_ms": limit / 1e6, "max_ms": max(samples) / 1e6 if samples else None,
+               "exceeded": exceeded,
+               "status": "NOT_MEASURED" if not samples else "LIMIT_EXCEEDED" if exceeded else "OBSERVED_WITHIN_LIMIT"}
+        timing_summary.append(row)
+        print("ALERT_LATENCY_SCOPE", json.dumps(row, sort_keys=True))
+alert_report["status"] = "RAW_EVIDENCE_ONLY" if alert_records else "NOT_MEASURED"
+alert_report["summary"] = timing_summary
+alert_report["scope"] = "Engine evaluation and notification API return only; not indicator pipeline or physical delivery."
+(root / "diagnostics" / "alert-timing-evidence.json").write_text(json.dumps(alert_report, indent=2), encoding="utf-8")
