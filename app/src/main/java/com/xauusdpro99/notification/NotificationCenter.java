@@ -18,7 +18,7 @@ public final class NotificationCenter extends SQLiteOpenHelper{
     if(duplicate.moveToFirst())return -1;
    }
    try(Cursor c=db.query("notifications",new String[]{"event_time"},"title=?",new String[]{key},null,null,"event_time DESC","1")){
-    if(c.moveToFirst()){long previous=c.getLong(0);if(previous==eventTs||nowMs<previous||(cooldownMs>0&&nowMs-previous<cooldownMs))return -1;}
+    if(c.moveToFirst()){long previous=c.getLong(0);if(eventTs<=previous||nowMs<previous||(cooldownMs>0&&nowMs-previous<cooldownMs))return -1;}
    }
    long id=record(key,message,eventTs);
    if(id>0)db.setTransactionSuccessful();

@@ -84,6 +84,7 @@ public final class SixPageUiTest {
             try(com.xauusdpro99.notification.NotificationCenter reopened=new com.xauusdpro99.notification.NotificationCenter(c)){
                 assertTrue("Older event replay accepted",reopened.recordAlert(key,"TEST ONLY",first,now,0)<0);
                 assertTrue("Latest event replay accepted",reopened.recordAlert(key,"TEST ONLY",second,now,0)<0);
+                assertTrue("Previously unseen older event accepted",reopened.recordAlert(key,"TEST ONLY",second-1,now,0)<0);
                 assertTrue("New event suppressed",reopened.recordAlert(key,"TEST ONLY",now,now,0)>0);
                 try(android.database.Cursor rows=reopened.getReadableDatabase().query("notifications",new String[]{"_id"},"title=?",new String[]{key},null,null,null)){
                     org.junit.Assert.assertEquals(3,rows.getCount());
