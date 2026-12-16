@@ -464,9 +464,11 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
 
     // Read-only cached display, independent of the foreground service's network ownership.
     private String buildIndicatorSummary(Map<CandleTimeframe, CandleEngine.Snapshot> snapshots, Map<CandleTimeframe, IndicatorEngine.Result> indicatorResults) {
+        return buildIndicatorSummary(snapshots,indicatorResults,System.currentTimeMillis());
+    }
+    private String buildIndicatorSummary(Map<CandleTimeframe, CandleEngine.Snapshot> snapshots, Map<CandleTimeframe, IndicatorEngine.Result> indicatorResults,long indicatorNow) {
         CandleEngine.Snapshot daily = snapshots.get(CandleTimeframe.D1);
         IndicatorEngine indicatorEngine = new IndicatorEngine();
-            long indicatorNow = System.currentTimeMillis();
             StringBuilder indicators = new StringBuilder("INDIKATOR — candle tertutup\nNilai tersedia ditampilkan per indikator; data historis bukan sinyal LIVE.\n");
             for (CandleTimeframe tf : CandleTimeframe.values()) {
                 IndicatorEngine.Result r = indicatorEngine.calculate(snapshots.get(tf), daily, indicatorNow);
@@ -761,7 +763,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             java.util.Map<CandleTimeframe, IndicatorEngine.Result> indicatorResults = new java.util.EnumMap<>(CandleTimeframe.class);
             final long analysisSnapshotAt=System.currentTimeMillis();
             final String analysisStamp="Snapshot candle: "+analysisSnapshotAt+" (epoch ms)\n";
-            indicatorSummary.setText(analysisStamp+buildIndicatorSummary(snapshots, indicatorResults));
+            indicatorSummary.setText(analysisStamp+buildIndicatorSummary(snapshots, indicatorResults,analysisSnapshotAt));
 
             MarketStructureEngine structureEngine = new MarketStructureEngine();
             SupplyDemandEngine supplyEngine = new SupplyDemandEngine();
@@ -772,7 +774,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             java.util.Map<CandleTimeframe, java.util.List<CandlePatternEngine.PriceZone>> zonesByTf = new java.util.EnumMap<>(CandleTimeframe.class);
             for (CandleTimeframe tf : CandleTimeframe.values()) {
                 CandleEngine.Snapshot snap = snapshots.get(tf);
-                MarketStructureEngine.Result ms = structureEngine.analyze(snap, System.currentTimeMillis());
+                MarketStructureEngine.Result ms = structureEngine.analyze(snap, analysisSnapshotAt);
                 structureResults.put(tf, ms);
                 structures.append("\n").append(tf).append(" | trend=").append(ms.trend).append(" | ").append(ms.validity).append("\n");
                 structures.append("Last swing high=").append(ms.lastSwingHigh == null ? "--" : ms.lastSwingHigh.label + " " + fmt(ms.lastSwingHigh.price) + " confirmed " + DateFormat.getDateTimeInstance().format(new Date(ms.lastSwingHigh.confirmedAtMs)))
@@ -780,7 +782,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 for (MarketStructureEngine.Event e : ms.events) structures.append(e.type).append(" level=").append(fmt(e.level)).append(" close=").append(fmt(e.close)).append(" at=").append(DateFormat.getDateTimeInstance().format(new Date(e.timestampMs))).append("\n");
                 Candle latest = snap == null || snap.closed.isEmpty() ? null : snap.closed.get(snap.closed.size()-1);
                 double current = latest == null ? 0d : latest.close;
-                SupplyDemandEngine.Result sd = supplyEngine.analyze(snap, current, System.currentTimeMillis());
+                SupplyDemandEngine.Result sd = supplyEngine.analyze(snap, current, analysisSnapshotAt);
                 supplyResults.put(tf, sd);
                 java.util.List<CandlePatternEngine.PriceZone> patternZones = new java.util.ArrayList<>();
                 supplies.append("\n").append(tf).append(" | ").append(sd.validity).append("\n");
@@ -806,7 +808,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 IndicatorEngine.Result higher = higherTf == null ? null
                         : indicatorResults.get(higherTf);
                 CandlePatternEngine.Context context = new CandlePatternEngine.Context(same, higher, zonesByTf.get(tf));
-                java.util.List<CandlePatternEngine.Pattern> detected = patternEngine.detect(snap, context, System.currentTimeMillis());
+                java.util.List<CandlePatternEngine.Pattern> detected = patternEngine.detect(snap, context, analysisSnapshotAt);
                 patternResults.put(tf, detected);
                 patterns.append("\n").append(tf).append(" | ");
                 if (detected.isEmpty()) {
