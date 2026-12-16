@@ -27,8 +27,10 @@ final class DirectionContext {
   return price>Math.max(a,b)?1:price<Math.min(a,b)?-1:0;
  }
  static Double nearest(Double current,Double candidate,double price,boolean bullish){
-  if(!valid(price)||!valid(candidate)||(bullish?candidate<=price:candidate>=price))return current;
-  if(!valid(current))return candidate;
+  if(!valid(price))return null;
+  if(!valid(current)||(bullish?current<=price:current>=price))current=null;
+  if(!valid(candidate)||(bullish?candidate<=price:candidate>=price))return current;
+  if(current==null)return candidate;
   return bullish?Math.min(current,candidate):Math.max(current,candidate);
  }
  static int zoneVote(double price,double atr,double lower,double upper,boolean supply){

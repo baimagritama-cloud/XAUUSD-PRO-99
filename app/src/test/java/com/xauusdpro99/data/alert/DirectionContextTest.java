@@ -37,4 +37,16 @@ public class DirectionContextTest {
   assertEquals(0,DirectionContext.zoneVote(106,2,100,101,false));
   assertEquals(0,DirectionContext.zoneVote(100,Double.NaN,100,101,true));
  }
+
+ @Test public void nearestNeverRetainsInvalidOrAlreadyReachedTarget(){
+  for(boolean bullish:new boolean[]{true,false}){
+   double ahead=bullish?105d:95d,behind=bullish?95d:105d;
+   assertEquals(ahead,DirectionContext.nearest(behind,ahead,100,bullish),0d);
+   assertEquals(ahead,DirectionContext.nearest(100d,ahead,100,bullish),0d);
+   assertNull(DirectionContext.nearest(behind,null,100,bullish));
+   assertNull(DirectionContext.nearest(Double.NaN,behind,100,bullish));
+   assertNull(DirectionContext.nearest(ahead,ahead,Double.NaN,bullish));
+   assertEquals(ahead,DirectionContext.nearest(ahead,behind,100,bullish),0d);
+  }
+ }
 }
