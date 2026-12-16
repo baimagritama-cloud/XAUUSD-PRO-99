@@ -409,10 +409,10 @@ public final class MarketMonitoringService extends Service
             long id=notifications.recordAlert(title,msg,a.timestampMs,now,cooldown*60000L);
             if(id<=0)continue;
             if(!alertLive(a))continue;
-            if(enabled){notifications.show(this,id,title,msg);
+            if(enabled&&alertLive(a)){notifications.show(this,id,title,msg);
                 if(confirmedAtNs>0)android.util.Log.i("AlertTiming","ALERT_CONFIRM_TO_NOTIFY_RETURN_NS="+(SystemClock.elapsedRealtimeNanos()-confirmedAtNs)+" owner=service tf="+a.timeframe+" type="+a.type.name());
             }
-            if(voiceOn&&voice!=null)voice.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a));
+            if(voiceOn&&voice!=null&&alertLive(a))voice.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a));
         }
     }
     private void pollCalendarIfDue(){if(System.currentTimeMillis()-lastCalendarPoll>15*60_000L)pollCalendar();}

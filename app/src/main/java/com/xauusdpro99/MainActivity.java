@@ -1220,12 +1220,12 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         long dispatchAt=System.currentTimeMillis();
         long quoteAge=dispatchAt-latestQuoteReceivedAtMs;
         if(quoteAge<0 || quoteAge>15000L)return;
-        if(notificationsEnabled){
+        if(notificationsEnabled&&alertLive(a)){
             notificationCenter.show(this,id,title,message);
             android.util.Log.i("AlertTiming","ALERT_CONFIRM_TO_NOTIFY_RETURN_NS="+(android.os.SystemClock.elapsedRealtimeNanos()-confirmedAtNs)+" owner=activity tf="+a.timeframe+" type="+a.type.name());
             android.util.Log.i("AlertTiming","ALERT_QUOTE_TO_DISPATCH_MS="+quoteAge+" tf="+a.timeframe+" type="+a.type.name()+" channel=notification");
         }
-        if(voiceEnabled&&voiceEngine!=null){
+        if(voiceEnabled&&voiceEngine!=null&&alertLive(a)){
             android.util.Log.i("AlertTiming","ALERT_QUOTE_TO_DISPATCH_MS="+quoteAge+" tf="+a.timeframe+" type="+a.type.name()+" channel=voice_request");
             voiceEngine.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a));
         }
