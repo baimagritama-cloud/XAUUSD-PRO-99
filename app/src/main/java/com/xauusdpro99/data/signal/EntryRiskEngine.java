@@ -166,7 +166,7 @@ public final class EntryRiskEngine {
   return selectTargets(ls,d,e,risk,x.spread);
  }
  static List<Target> selectTargets(List<Level> ls,SignalScoringEngine.Direction d,double e,double risk,double spread){
-  if(!pos(e)||!pos(risk)||!Double.isFinite(spread)||spread<0)return Collections.emptyList();
+  if(ls==null||d==null||!pos(e)||!pos(risk)||!Double.isFinite(spread)||spread<0||spread>SignalScoringEngine.DEFAULT_MAX_SPREAD)return Collections.emptyList();
   ls=new ArrayList<>(ls);
   ls.removeIf(l->l==null||!pos(l.price)||(d==SignalScoringEngine.Direction.BUY?l.price<=e:l.price>=e));
   ls.sort((a,b)->d==SignalScoringEngine.Direction.BUY?Double.compare(a.price,b.price):Double.compare(b.price,a.price));

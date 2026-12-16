@@ -92,4 +92,15 @@ public class EntryRiskEngineTest {
    assertTrue(Double.isNaN(EntryRiskEngine.directionalStop(d,Double.NaN,1998)));
   }
  }
+
+ @Test public void targetSelectionFailsClosedForMissingDirectionOrInvalidSpread(){
+  List<EntryRiskEngine.Level> levels=Arrays.asList(new EntryRiskEngine.Level(2003,"M5","fixture"),new EntryRiskEngine.Level(1997,"M5","fixture"));
+  assertTrue(EntryRiskEngine.selectTargets(levels,null,2000,2,.2).isEmpty());
+  for(SignalScoringEngine.Direction d:SignalScoringEngine.Direction.values()){
+   assertTrue(EntryRiskEngine.selectTargets(null,d,2000,2,.2).isEmpty());
+   for(double spread:new double[]{-1,Double.NaN,Double.POSITIVE_INFINITY,SignalScoringEngine.DEFAULT_MAX_SPREAD+1})
+    assertTrue(EntryRiskEngine.selectTargets(levels,d,2000,2,spread).isEmpty());
+   assertEquals(1,EntryRiskEngine.selectTargets(levels,d,2000,2,.2).size());
+  }
+ }
 }
