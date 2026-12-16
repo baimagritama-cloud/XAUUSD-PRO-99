@@ -711,7 +711,7 @@ public final class SixPageUiTest {
                 tick.setAccessible(true);at.setAccessible(true);status.setAccessible(true);
                 java.lang.reflect.Method fresh=MainActivity.class.getDeclaredMethod("voiceMarketFresh");
                 fresh.setAccessible(true);
-                java.lang.reflect.Method deliver=MainActivity.class.getDeclaredMethod("deliverAlert",com.xauusdpro99.data.alert.MarketAlertEngine.Alert.class,boolean.class);
+                java.lang.reflect.Method deliver=MainActivity.class.getDeclaredMethod("deliverAlert",com.xauusdpro99.data.alert.MarketAlertEngine.Alert.class,boolean.class,long.class);
                 deliver.setAccessible(true);
                 com.xauusdpro99.data.connection.BiquoteTick fixture=new com.xauusdpro99.data.connection.BiquoteTick();
                 fixture.symbol="XAUUSD";fixture.mid=2000.0;fixture.bid=1999.9;fixture.ask=2000.1;fixture.stale=false;fixture.marketState="open";fixture.quoteAgeSeconds=0.0;
@@ -720,17 +720,17 @@ public final class SixPageUiTest {
                 status.set(activity,com.xauusdpro99.data.connection.BiquoteConnectionEngine.Status.LIVE);
                 assertTrue("Fixture must pass freshness",(Boolean)fresh.invoke(activity));
                 // Null alert is deliberate: any fall-through past the guard fails immediately.
-                deliver.invoke(activity,null,false);
+                deliver.invoke(activity,null,false,android.os.SystemClock.elapsedRealtimeNanos());
                 status.set(activity,com.xauusdpro99.data.connection.BiquoteConnectionEngine.Status.STALE);
                 assertTrue("STALE status must fail freshness",!(Boolean)fresh.invoke(activity));
-                deliver.invoke(activity,null,true);
+                deliver.invoke(activity,null,true,android.os.SystemClock.elapsedRealtimeNanos());
                 status.set(activity,com.xauusdpro99.data.connection.BiquoteConnectionEngine.Status.LIVE);
                 at.setLong(activity,System.currentTimeMillis()-16000L);
                 assertTrue("Expired tick must fail freshness",!(Boolean)fresh.invoke(activity));
-                deliver.invoke(activity,null,true);
+                deliver.invoke(activity,null,true,android.os.SystemClock.elapsedRealtimeNanos());
                 at.setLong(activity,System.currentTimeMillis()+60000L);
                 assertTrue("Future receipt must fail freshness",!(Boolean)fresh.invoke(activity));
-                deliver.invoke(activity,null,true);
+                deliver.invoke(activity,null,true,android.os.SystemClock.elapsedRealtimeNanos());
             } catch(Throwable t){failure.set(t);}
         });
         if(failure.get()!=null)throw new AssertionError("Foreground dispatch guard failed",failure.get());
