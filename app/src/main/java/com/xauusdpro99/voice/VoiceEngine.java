@@ -4,7 +4,7 @@ import android.content.Context;import android.content.SharedPreferences;import a
 public final class VoiceEngine implements TextToSpeech.OnInitListener {
  public interface Listener{void onVoiceStatus(String status);}
  private final Context context;private final Listener listener;private final Handler handler=new Handler(Looper.getMainLooper());private final Queue<VoiceRequest> queue=new ArrayDeque<>();private final ToneGenerator bell;private final List<Voice> available=new ArrayList<>();
- private TextToSpeech tts;private volatile boolean ready,closed;private boolean speaking;private String activeId;private static final long REPEAT_DELAY_MS=3000L;private VoiceRequest activeRequest;private int pass;private long firstDoneElapsed;private String status="TextToSpeech sedang diinisialisasi";
+ private TextToSpeech tts;private volatile boolean ready,closed;private boolean speaking;private String activeId;private static final long REPEAT_DELAY_MS=3000L; private static final int BELL_DURATION_MS=700;private VoiceRequest activeRequest;private int pass;private long firstDoneElapsed;private String status="TextToSpeech sedang diinisialisasi";
  public VoiceEngine(Context c,Listener l){context=c.getApplicationContext();listener=l;ToneGenerator tone=null;try{tone=new ToneGenerator(AudioManager.STREAM_MUSIC,100);}catch(RuntimeException e){android.util.Log.e("VoiceEngine","Bell initialization failed",e);}bell=tone;tts=new TextToSpeech(context,this);}
  @Override public void onInit(int result){if(closed)return;if(result!=TextToSpeech.SUCCESS||tts==null){update("TextToSpeech gagal diinisialisasi; periksa mesin TTS perangkat.");return;}
   Set<Voice> voices=tts.getVoices();if(voices!=null)available.addAll(voices);android.util.Log.i("VoiceEngine","TTS inventory default="+tts.getDefaultEngine()+"; engines="+tts.getEngines()+"; voices="+available.size());for(Voice v:available)android.util.Log.i("VoiceEngine","TTS inventory voice="+v.getName()+"; language="+v.getLocale().getLanguage()+"; locale="+v.getLocale().toLanguageTag());available.sort(Comparator.comparingInt((Voice v)->isIndonesian(v.getLocale())?0:1).thenComparingInt(v->isFemale(v)?0:1).thenComparing(v->v.getName().toLowerCase(Locale.ROOT)));
@@ -14,7 +14,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   if(chosen!=null){int r=tts.setVoice(chosen);note=isFemale(chosen)?"Suara perempuan Bahasa Indonesia terindikasi metadata: "+chosen.getName():"Suara perempuan tidak teridentifikasi; memakai suara Bahasa Indonesia tersedia: "+chosen.getName();if(r==TextToSpeech.ERROR){int fallback=tts.setLanguage(new Locale("id","ID"));note=fallback>=TextToSpeech.LANG_AVAILABLE?"Gagal memilih Voice Indonesia; bahasa Indonesia dipilih, gender belum terverifikasi.":"Gagal memilih bahasa Indonesia; memakai suara default, bahasa dan gender belum terverifikasi.";}}
   else{int r=tts.setLanguage(new Locale("id","ID"));note=(r==TextToSpeech.LANG_MISSING_DATA||r==TextToSpeech.LANG_NOT_SUPPORTED)?"Suara Bahasa Indonesia tidak tersedia; memakai suara default perangkat.":"Bahasa Indonesia dipilih melalui setLanguage; Voice dan gender belum terverifikasi.";}
   tts.setSpeechRate(.94f);ready=true;update(note);logVoiceSelection();
-  tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){public void onStart(String id){}public void onDone(String id){handler.post(()->complete(id,true));}public void onError(String id){handler.post(()->complete(id,false));}});
+  tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){public void onStart(String id){android.util.Log.i("VoiceEngine","TTS_START_CALLBACK id="+id+" elapsedMs="+android.os.SystemClock.elapsedRealtime());}public void onDone(String id){handler.post(()->complete(id,true));}public void onError(String id){handler.post(()->complete(id,false));}});
   playNext();
  }
  private static boolean isIndonesian(Locale locale){String lang=locale.getLanguage();return "id".equalsIgnoreCase(lang)||"in".equalsIgnoreCase(lang)||"ind".equalsIgnoreCase(lang);}
@@ -73,11 +73,12 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   refreshSavedVoice();
   final String id="xauusd-"+System.nanoTime();activeId=id;
   if(pass==2&&firstDoneElapsed>0){lastRepeatDelayMs=android.os.SystemClock.elapsedRealtime()-firstDoneElapsed;android.util.Log.i("VoiceEngine","Repeat delay before bell ms="+lastRepeatDelayMs+"; required="+REPEAT_DELAY_MS);}
-  if(bell!=null)try{boolean started=bell.startTone(ToneGenerator.TONE_PROP_BEEP,700);if(started)acceptedBellCount++;android.util.Log.i("VoiceEngine","Bell requested; stream=MUSIC; accepted="+started);if(!started)android.util.Log.w("VoiceEngine","Bell playback rejected");}catch(RuntimeException e){android.util.Log.e("VoiceEngine","Bell playback failed",e);}else android.util.Log.w("VoiceEngine","Bell generator unavailable");
+  boolean bellAccepted=false;
+  if(bell!=null)try{boolean started=bell.startTone(ToneGenerator.TONE_PROP_BEEP,BELL_DURATION_MS);if(started){acceptedBellCount++;bellAccepted=true;}android.util.Log.i("VoiceEngine","Bell requested; stream=MUSIC; accepted="+started);if(!started)android.util.Log.w("VoiceEngine","Bell playback rejected");}catch(RuntimeException e){android.util.Log.e("VoiceEngine","Bell playback failed",e);}else android.util.Log.w("VoiceEngine","Bell generator unavailable");
   handler.postDelayed(()->{
    if(closed||tts==null||!Objects.equals(activeId,id))return;
    if(!allowed(activeRequest)||(pass==1&&expiredBeforeStart(activeRequest))){finishSession();return;}
-   android.util.Log.i("VoiceEngine","TTS requested after bell delay; session pass="+pass+"/2");
+   android.util.Log.i("VoiceEngine","TTS requested at bell duration boundary; id="+id+" elapsedMs="+android.os.SystemClock.elapsedRealtime()+"; session pass="+pass+"/2");
    if(tts.speak(activeRequest.message,TextToSpeech.QUEUE_FLUSH,null,id)==TextToSpeech.ERROR){update("TTS menolak pesan; periksa mesin dan data suara.");finishSession();}
    else {
      // Publish the volatile acceptance count only after first-pass history is visible.
@@ -85,7 +86,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
      if(pass==1)recordHistory(activeRequest.message);
      acceptedPassCount++;
     }
-  },850L);
+  },bellAccepted?BELL_DURATION_MS:0L);
  }
  private void recordHistory(String message){
   SharedPreferences prefs=context.getSharedPreferences("voice_history",Context.MODE_PRIVATE);
