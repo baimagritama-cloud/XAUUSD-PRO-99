@@ -63,13 +63,16 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   long completedAt=android.os.SystemClock.elapsedRealtime();
   android.util.Log.i("VoiceEngine","TTS callback; pass="+pass+"/2; success="+success+"; elapsedMs="+completedAt);
   if(success)completedPassCount++;
-  if(success&&pass==1){firstDoneElapsed=completedAt;pass=2;handler.postDelayed(()->{
-   if(closed||!speaking)return;
-   if(!allowed(activeRequest)){finishSession();return;}
-   playPass();
-  },REPEAT_DELAY_MS);return;}
+  if(success&&pass==1){firstDoneElapsed=completedAt;pass=2;awaitRepeat(activeRequest,completedAt);return;}
   if(!success)update("TTS gagal membaca alert; antrean dilanjutkan.");
   finishSession();
+ }
+ private void awaitRepeat(VoiceRequest request,long completedAt){
+  if(closed||!speaking||activeRequest!=request||pass!=2||activeId!=null)return;
+  if(!allowed(request)){android.util.Log.i("VoiceEngine","VOICE_REPEAT_CANCELLED_INVALID");finishSession();return;}
+  long remaining=REPEAT_DELAY_MS-(android.os.SystemClock.elapsedRealtime()-completedAt);
+  if(remaining<=0){playPass();return;}
+  handler.postDelayed(()->awaitRepeat(request,completedAt),Math.min(250L,remaining));
  }
  private void finishSession(){if(activeId!=null)ttsRequestedAt.remove(activeId);activeId=null;activeRequest=null;speaking=false;playNext();}
  private void playPass(){
