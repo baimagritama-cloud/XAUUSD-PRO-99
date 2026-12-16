@@ -61,6 +61,11 @@ public final class MarketMonitoringService extends Service
             if(service.latestTick!=null) listener.onTick(service.latestTick,service.latestTickAt,service.latestSourceAt);
         }
     }
+    /** Immutable engine snapshots; UI reads only, service retains ownership. */
+    public static Map<CandleTimeframe,CandleEngine.Snapshot> currentCandleSnapshots() {
+        MarketMonitoringService service=activeInstance;
+        return service==null || service.stopping ? Collections.emptyMap() : service.snapshots;
+    }
     private volatile Long latestSourceAt;
     private volatile BiquoteTick latestTick;
     private volatile long latestTickAt;
