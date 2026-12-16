@@ -1229,7 +1229,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if(!alertLive(a))return;
         long id=notificationCenter.recordAlert(title,message,a.timestampMs,System.currentTimeMillis(),cooldownMinutes*60000L);
         if(id<=0)return;
-        if(!alertLive(a))return;
+        if(!alertLive(a)){android.util.Log.w("AlertTiming","ALERT_CLAIM_WITHHELD owner=activity id="+id+" tf="+a.timeframe+" type="+a.type.name());return;}
         long dispatchAt=System.currentTimeMillis();
         long quoteAge=dispatchAt-latestQuoteReceivedAtMs;
         if(quoteAge<0 || quoteAge>15000L)return;
