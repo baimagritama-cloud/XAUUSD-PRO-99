@@ -100,4 +100,14 @@ public class MarketAlertEngineTest {
    assertTrue(r.contains("arah datang belum terkonfirmasi"));assertTrue(r.contains("Potensi "));assertTrue(r.contains("Target berikutnya: belum terkonfirmasi"));assertTrue(r.contains("Invalidasi: level invalidasi"));
   }
  }
+ @org.junit.Test public void m1QualityRequiresStrongAdxAndNonConflictingEarlyConfirmation(){
+  org.junit.Assert.assertFalse(MarketAlertEngine.m1Quality(24.99,1,1));
+  org.junit.Assert.assertTrue(MarketAlertEngine.m1Quality(25.0,1,0));
+  org.junit.Assert.assertTrue(MarketAlertEngine.m1Quality(30.0,0,1));
+  org.junit.Assert.assertFalse(MarketAlertEngine.m1Quality(30.0,0,0));
+  org.junit.Assert.assertFalse(MarketAlertEngine.m1Quality(30.0,1,-1));
+  org.junit.Assert.assertFalse(MarketAlertEngine.m1Quality(30.0,-1,1));
+  org.junit.Assert.assertFalse(MarketAlertEngine.m1Quality(Double.NaN,1,1));
+  org.junit.Assert.assertFalse(MarketAlertEngine.m1Quality(null,1,1));
+ }
 }

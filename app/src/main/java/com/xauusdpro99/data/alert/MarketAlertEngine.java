@@ -178,6 +178,7 @@ public final class MarketAlertEngine {
    if(!trade&&a.type!=Type.TREND_SIDEWAYS){
     boolean bull=reason.contains("Potensi bullish"),bear=reason.contains("Potensi bearish");
     if(bull==bear||!confirmsDirection(ir,structure,bull,a.price))continue;
+    if(frame==CandleTimeframe.M1&&!m1Quality(ir.adx14,earlyFrameDirection(in,CandleTimeframe.M2,bull),earlyFrameDirection(in,CandleTimeframe.M3,bull)))continue;
     evidence=DirectionContext.evaluate(monitoringRole(frame),bull,ir,a.price,a.timestampMs,in.zones==null?null:in.zones.get(frame),in.patterns==null?null:in.patterns.get(frame));
     if(!evidence.accepted())continue;
     monitoringTarget=evidence.target;
@@ -255,6 +256,21 @@ public final class MarketAlertEngine {
  private static boolean confirmsDirection(IndicatorEngine.Result i,MarketStructureEngine.Result m,boolean bull,double close){
   return i!=null&&m!=null&&i.validity==IndicatorEngine.Validity.LIVE&&i.timeframe.equals(m.timeframe)&&i.closedBars==m.closedBars&&
    directionEvidence(bull,m.trend,i.ema20,i.ema50,i.adx14,i.plusDi14,i.minusDi14,i.rsi14,i.momentum14,i.atr14,close);
+ }
+ // M1 publication only: missing higher-frame evidence is not confirmation.
+ static boolean m1Quality(Double adx,int m2,int m3){
+  return adx!=null&&Double.isFinite(adx)&&adx>=25&&adx<=100&&m2>=0&&m3>=0&&(m2==1||m3==1);
+ }
+ private static int earlyFrameDirection(Input in,CandleTimeframe tf,boolean bull){
+  CandleEngine.Snapshot snap=in.candles.get(tf);
+  if(snap==null||snap.sourceStatus!=CandleEngine.SourceStatus.LIVE)return 0;
+  Candle last=null;
+  for(Candle bar:snap.closed)if(bar!=null&&!bar.isOpen&&bar.timeframe==tf&&bar.isClosedAt(in.nowMs)&&CandleEngine.isValid(bar,in.nowMs)&&(last==null||bar.openTimeMs>last.openTimeMs))last=bar;
+  if(last==null||in.nowMs<last.closeTimeMs()||in.nowMs-last.closeTimeMs()>tf.durationMs)return 0;
+  IndicatorEngine.Result ir=in.indicators==null?null:in.indicators.get(tf);
+  MarketStructureEngine.Result ms=in.structures==null?null:in.structures.get(tf);
+  if(confirmsDirection(ir,ms,!bull,last.close))return -1;
+  return confirmsDirection(ir,ms,bull,last.close)?1:0;
  }
  static MarketStructureEngine.Trend trendConsensus(int bull,int bear){
   return bull>=2&&bear==0?MarketStructureEngine.Trend.BULLISH:bear>=2&&bull==0?MarketStructureEngine.Trend.BEARISH:MarketStructureEngine.Trend.UNKNOWN;
