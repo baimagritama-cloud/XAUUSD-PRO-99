@@ -22,6 +22,8 @@ final class EntryRiskHistoricalReplay {
   EnumMap<SignalScoringEngine.Direction,Integer> counts=new EnumMap<>(SignalScoringEngine.Direction.class);
   for(SignalScoringEngine.Direction d:SignalScoringEngine.Direction.values())counts.put(d,0);
   int attempts=0;
+  Map<String,Integer> directionByEvent=new HashMap<>();
+  Set<String> conflictingEvents=new HashSet<>();
   Map<String,Integer> alertOutcomes=new TreeMap<>();
   com.xauusdpro99.data.alert.MarketAlertEngine replayAlerts=new com.xauusdpro99.data.alert.MarketAlertEngine();
   Map<String,Integer> targetOutcomes=new TreeMap<>();
@@ -253,6 +255,14 @@ final class EntryRiskHistoricalReplay {
     boolean bull=type.equals("EMA_BULLISH_CROSSOVER")||type.equals("TREND_BULLISH_CONTINUATION")||type.equals("BULLISH_REVERSAL_CONFIRMED")||type.equals("BUY_CONFIRMED");
     boolean bear=type.equals("EMA_BEARISH_CROSSOVER")||type.equals("TREND_BEARISH_CONTINUATION")||type.equals("BEARISH_REVERSAL_CONFIRMED")||type.equals("SELL_CONFIRMED");
     if(!bull&&!bear){alertOutcomes.merge(key+"NON_DIRECTIONAL_SCOPE",1,Integer::sum);continue;}
+    // Same timeframe and event close only; independent timeframe corrections are not conflicts.
+    String eventKey=alert.timeframe+":"+alert.timestampMs;
+    int direction=bull?1:2;
+    int combined=directionByEvent.getOrDefault(eventKey,0)|direction;
+    directionByEvent.put(eventKey,combined);
+    if(combined==3&&conflictingEvents.add(eventKey))
+     alertOutcomes.merge(alert.timeframe+":SAME_EVENT_OPPOSITE_DIRECTION",1,Integer::sum);
+
     CandleTimeframe tf=CandleTimeframe.valueOf(alert.timeframe);
     // Outcome starts after evaluation, not after an older event timestamp.
     Candle future=outcomeBars.get(tf).get(now);
@@ -398,6 +408,7 @@ final class EntryRiskHistoricalReplay {
   android.util.Log.i("RiskReplay","RISK_REPLAY_WARMUP_COUNTS insufficient="+warmupChecked+" live="+liveChecked);
   android.util.Log.i("RiskReplay","RISK_REPLAY_TARGET_PROVENANCE checked="+provenanceChecked);
   android.util.Log.i("RiskReplay","RISK_REPLAY_BLOCKED_GEOMETRY checked="+blockedGeometryChecked+" NOT_ENTRY_ACCEPTANCE");
+  android.util.Log.i("RiskReplay","ALERT_DIRECTION_REPLAY_CLOSE_PROXY conflictEvents="+conflictingEvents.size()+" evaluatedEventKeys="+directionByEvent.size()+" scope=explicit_direction_types ");
   android.util.Log.i("RiskReplay","ALERT_DIRECTION_REPLAY_CLOSE_PROXY "+alertOutcomes+" engine_output_only; not actual delivery");
   android.util.Log.i("RiskReplay","TARGET_REPLAY_30M_CLOSE_PROXY "+targetOutcomes+" acceptedPlans="+(counts.get(SignalScoringEngine.Direction.BUY)+counts.get(SignalScoringEngine.Direction.SELL))+" not executable quote or trade winrate");
   android.util.Log.i("RiskReplay","BREAKOUT_REPLAY_THREE_BAR_PROXY "+breakoutOutcomes+" diagnostic_only");
