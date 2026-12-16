@@ -42,16 +42,17 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  public boolean isReady(){return ready&&!closed; }
  public void testVoice(){enqueue("Tes suara XAUUSD Pro sembilan sembilan. Ini adalah uji suara notifikasi Bahasa Indonesia.",true);}
  public void speakAlert(String type,String tf,double price,String reason,String confirmation,boolean fresh){speakAlert(type,tf,price,reason,confirmation,fresh,()->fresh);}
- public void speakAlert(String type,String tf,double price,String reason,String confirmation,boolean fresh,java.util.function.BooleanSupplier freshness){if(!fresh||!ready||closed||freshness==null)return;String t=type==null?"":type.toUpperCase(Locale.ROOT);boolean trade=t.contains("BUY_CONFIRMED")||t.contains("SELL_CONFIRMED");if(trade&&!"CONFIRMED".equalsIgnoreCase(confirmation))return;
+ public void speakAlert(String type,String tf,double price,String reason,String confirmation,boolean fresh,java.util.function.BooleanSupplier freshness){speakAlert(type,tf,price,reason,confirmation,fresh,freshness,()->Double.NaN);}
+ public void speakAlert(String type,String tf,double price,String reason,String confirmation,boolean fresh,java.util.function.BooleanSupplier freshness,java.util.function.DoubleSupplier livePrice){if(!fresh||!ready||closed||freshness==null)return;String t=type==null?"":type.toUpperCase(Locale.ROOT);boolean trade=t.contains("BUY_CONFIRMED")||t.contains("SELL_CONFIRMED");if(trade&&!"CONFIRMED".equalsIgnoreCase(confirmation))return;
   StringBuilder m=new StringBuilder();if(!t.contains("NEWS"))m.append(IndonesianAlertSpeech.prefix(tf));if(t.contains("BUY_CONFIRMED"))m.append("Sinyal BUY terkonfirmasi. ");else if(t.contains("SELL_CONFIRMED"))m.append("Sinyal SELL terkonfirmasi. ");else if(t.contains("SUPPLY_TOUCHED"))m.append("Peringatan. Harga menyentuh area Supply. ");else if(t.contains("DEMAND_TOUCHED"))m.append("Peringatan. Harga menyentuh area Demand. ");else if(t.contains("BREAKOUT"))m.append("Peringatan. Breakout terdeteksi. ");else if(t.contains("RETEST"))m.append("Informasi. Retest terdeteksi. ");else if(t.contains("REJECTION"))m.append("Peringatan. Rejection terdeteksi. ");else if(t.contains("EMA"))m.append("Informasi EMA. ");else if(t.contains("BOS"))m.append("Break of Structure terdeteksi. ");else if(t.contains("CHOCH"))m.append("Change of Character terdeteksi. ");else if(t.contains("NEWS"))m.append("Peringatan berita ekonomi. ");else m.append("Peringatan pasar. ");
   if(Double.isFinite(price)&&price>0)m.append("Harga saat konfirmasi ").append(String.format(Locale.US,"%.2f",price)).append(". ");if(reason!=null&&!reason.trim().isEmpty())m.append(reason).append(". ");if(!trade)m.append(t.contains("NEWS")?"Ini informasi pemantauan, bukan perintah transaksi.":"Ini informasi pemantauan, bukan perintah entry.");String message=t.contains("NEWS")?m.toString():IndonesianAlertSpeech.normalize(m.toString());
   String group=DirectionalVoiceGroup.key(t,tf,confirmation);
-  if(group!=null)enqueueDirectional(message,group,tf,price,reason,freshness);else enqueue(message,false,freshness,!t.contains("NEWS"));
+  if(group!=null)enqueueDirectional(message,group,tf,price,reason,freshness,livePrice);else enqueue(message,false,freshness,!t.contains("NEWS"));
  }
- private static final class VoiceRequest { final String message; final boolean manual,technical; final long queuedAt; String group; double price,target=Double.NaN; final Set<String> frames=new LinkedHashSet<>(); final List<VoiceRequest> members=new ArrayList<>(); final java.util.function.BooleanSupplier freshness; VoiceRequest(String m,boolean t,java.util.function.BooleanSupplier f,boolean tech){message=m;manual=t;freshness=f;technical=tech;queuedAt=android.os.SystemClock.elapsedRealtime();} }
- private void enqueueDirectional(String message,String group,String tf,double price,String reason,java.util.function.BooleanSupplier freshness){
+ private static final class VoiceRequest { final String message; final boolean manual,technical; final long queuedAt; String group; java.util.function.DoubleSupplier livePrice; double price,target=Double.NaN; final Set<String> frames=new LinkedHashSet<>(); final List<VoiceRequest> members=new ArrayList<>(); final java.util.function.BooleanSupplier freshness; VoiceRequest(String m,boolean t,java.util.function.BooleanSupplier f,boolean tech){message=m;manual=t;freshness=f;technical=tech;queuedAt=android.os.SystemClock.elapsedRealtime();} }
+ private void enqueueDirectional(String message,String group,String tf,double price,String reason,java.util.function.BooleanSupplier freshness,java.util.function.DoubleSupplier livePrice){
   VoiceRequest request=new VoiceRequest(message,false,freshness,true);
-  request.group=group;request.frames.add(tf);request.price=price;request.target=DirectionalVoiceGroup.target(reason);
+  request.group=group;request.livePrice=livePrice;request.frames.add(tf);request.price=price;request.target=DirectionalVoiceGroup.target(reason);
   handler.post(()->{
    if(closed)return;
    pruneQueue();
@@ -66,9 +67,9 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  }
  private String speechMessage(VoiceRequest request){
   if(request.members.isEmpty())return request.message;
-  double price=request.price;
+  double price=request.livePrice==null?Double.NaN:request.livePrice.getAsDouble();
+  if(!Double.isFinite(price)||price<=0)return null;
   boolean bull=request.group.contains("BULLISH");
-  for(VoiceRequest member:request.members)price=bull?Math.max(price,member.price):Math.min(price,member.price);
   double target=DirectionalVoiceGroup.nearest(Double.NaN,request.target,price,bull);
   for(VoiceRequest member:request.members)target=DirectionalVoiceGroup.nearest(target,member.target,price,bull);
   return DirectionalVoiceGroup.message(request.frames,bull,price,target);
@@ -129,12 +130,14 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
    if(closed||tts==null||!Objects.equals(activeId,id))return;
    if(!allowed(activeRequest)||(pass==1&&expiredBeforeStart(activeRequest))){finishSession();return;}
    android.util.Log.i("VoiceEngine","TTS requested at bell duration boundary; id="+id+" elapsedMs="+android.os.SystemClock.elapsedRealtime()+"; session pass="+pass+"/2");
+   String spoken=speechMessage(activeRequest);
+   if(spoken==null||!allowed(activeRequest)){finishSession();return;}
    ttsRequestedAt.put(id,android.os.SystemClock.elapsedRealtime());
-   if(tts.speak(speechMessage(activeRequest),TextToSpeech.QUEUE_FLUSH,null,id)==TextToSpeech.ERROR){update("TTS menolak pesan; periksa mesin dan data suara.");finishSession();}
+   if(tts.speak(spoken,TextToSpeech.QUEUE_FLUSH,null,id)==TextToSpeech.ERROR){update("TTS menolak pesan; periksa mesin dan data suara.");finishSession();}
    else {
      // Publish the volatile acceptance count only after first-pass history is visible.
      // SharedPreferences.apply updates the in-process map synchronously.
-     if(pass==1)recordHistory(speechMessage(activeRequest));
+     if(pass==1)recordHistory(spoken);
      acceptedPassCount++;
     }
  }

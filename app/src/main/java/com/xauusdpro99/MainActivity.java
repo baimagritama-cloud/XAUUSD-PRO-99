@@ -1240,7 +1240,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         }
         if(voiceEnabled&&voiceEngine!=null&&alertLive(a)){
             android.util.Log.i("AlertTiming","ALERT_QUOTE_TO_DISPATCH_MS="+quoteAge+" tf="+a.timeframe+" type="+a.type.name()+" channel=voice_request");
-            voiceEngine.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a));
+            voiceEngine.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a),()->{QuoteObservation o=quoteObservation;return voiceMarketFresh(o)&&MarketAlertEngine.alignsWithLive(a,o.tick.mid,System.currentTimeMillis())?o.tick.mid:Double.NaN;});
         }
     }
 
