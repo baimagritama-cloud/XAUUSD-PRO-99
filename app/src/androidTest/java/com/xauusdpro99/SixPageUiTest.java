@@ -238,6 +238,10 @@ public final class SixPageUiTest {
                 launchApp(device,portrait);
                 click(device,"SIGNAL CENTER");
                 findSettingsControl(device,By.desc("SIGNAL_DECISION_HISTORY"),"SIGNAL_DECISION_HISTORY").click();
+                if(!device.wait(Until.hasObject(title),1000L)){
+                    device.executeShellCommand("cmd statusbar collapse");
+                    if(!device.hasObject(title))findSettingsControl(device,By.desc("SIGNAL_DECISION_HISTORY"),"SIGNAL_DECISION_HISTORY").click();
+                }
                 assertTrue("History dialog missing",device.wait(Until.hasObject(title),10000L));
                 click(device,"TUTUP");
                 assertTrue("History dialog did not dismiss",device.wait(Until.gone(title),10000L));
@@ -2282,6 +2286,18 @@ public final class SixPageUiTest {
 
     private static PageEnd pageEnd(boolean seekEnd){
         PageEnd result=new PageEnd();
+        // Wait for the resumed page to publish its native scroll container.
+        long deadline=android.os.SystemClock.elapsedRealtime()+10000L;
+        java.util.concurrent.atomic.AtomicBoolean ready=new java.util.concurrent.atomic.AtomicBoolean();
+        do {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                    if(activity instanceof MainActivity && visiblePageScroll(activity.getWindow().getDecorView())!=null)ready.set(true);
+                }
+            });
+            if(!ready.get())android.os.SystemClock.sleep(100L);
+        }while(!ready.get()&&android.os.SystemClock.elapsedRealtime()<deadline);
+        assertTrue("Visible page ScrollView missing",ready.get());
         InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
             android.widget.ScrollView scroll=activePageScroll();
             assertTrue("Page scroll content missing",scroll.getChildCount()==1
