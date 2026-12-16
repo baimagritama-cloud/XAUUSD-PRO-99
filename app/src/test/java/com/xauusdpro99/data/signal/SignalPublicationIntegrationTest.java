@@ -223,4 +223,17 @@ public class SignalPublicationIntegrationTest {
    assertTrue(noLevels.dataValid);assertEquals(MarketJourneyEngine.Safety.UNKNOWN,noLevels.safety);
   }
  }
+ @Test public void journeyReusesClosedAnalysisButTracksNewQuoteAndRejectsExpiredQuote() throws Exception {
+  for(boolean buy:new boolean[]{true,false}){
+   SignalScoringEngine.Input in=input(buy,"entryRisk",NOW-120000);
+   MarketJourneyEngine engine=new MarketJourneyEngine();
+   for(double mid:new double[]{2000d,2000.5d,1999.5d}){
+    MarketJourneyEngine.Result j=engine.analyze(new MarketJourneyEngine.Input(mid,mid-.125,mid+.125,.25,true,true,NOW,NOW,in.candles,in.indicators,in.structures,in.zones,in.patterns));
+    assertTrue(j.dataValid);
+    assertEquals(mid,j.currentPrice,1e-8);
+   }
+   MarketJourneyEngine.Result expired=engine.analyze(new MarketJourneyEngine.Input(2000d,1999.875,2000.125,.25,true,true,NOW-15001,NOW,in.candles,in.indicators,in.structures,in.zones,in.patterns));
+   assertFalse(expired.dataValid);
+  }
+ }
 }
