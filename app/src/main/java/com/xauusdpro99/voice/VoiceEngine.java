@@ -50,9 +50,12 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  private boolean allowed(VoiceRequest request){if(request==null)return false;if(request.manual)return true;try{if(!request.freshness.getAsBoolean())return false;}catch(RuntimeException e){return false;} SharedPreferences p=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE); return p.getBoolean("voice_enabled",true);}
  private void enqueue(String s,boolean manual){enqueue(s,manual,()->true);}
  private void enqueue(String s,boolean manual,java.util.function.BooleanSupplier freshness){enqueue(s,manual,freshness,false);}
- private void enqueue(String s,boolean manual,java.util.function.BooleanSupplier freshness,boolean technical){VoiceRequest request=new VoiceRequest(s,manual,freshness,technical);handler.post(()->{if(!closed){queue.removeIf(q->expiredBeforeStart(q)||!allowed(q));queue.offer(request);playNext();}});}
+ private void enqueue(String s,boolean manual,java.util.function.BooleanSupplier freshness,boolean technical){VoiceRequest request=new VoiceRequest(s,manual,freshness,technical);handler.post(()->{if(!closed){pruneQueue();if(!expiredBeforeStart(request)&&allowed(request)){queue.offer(request);scheduleQueuePrune();playNext();}}});}
+ private final Runnable queuePruner=new Runnable(){public void run(){if(closed)return;pruneQueue();if(!queue.isEmpty())handler.postDelayed(this,1000L);}};
+ private void pruneQueue(){int before=queue.size();queue.removeIf(q->expiredBeforeStart(q)||!allowed(q));int removed=before-queue.size();if(removed>0)android.util.Log.i("VoiceEngine","VOICE_QUEUE_PRUNED="+removed+" remaining="+queue.size());}
+ private void scheduleQueuePrune(){handler.removeCallbacks(queuePruner);if(!queue.isEmpty())handler.postDelayed(queuePruner,1000L);}
  private static boolean expiredBeforeStart(VoiceRequest q){return q.technical&&android.os.SystemClock.elapsedRealtime()-q.queuedAt>15000L;}
- private void playNext(){if(!ready||speaking||queue.isEmpty()||closed)return;do{activeRequest=queue.poll();}while(activeRequest!=null&&(expiredBeforeStart(activeRequest)||!allowed(activeRequest)));if(activeRequest==null)return;speaking=true;pass=1;firstDoneElapsed=0;playPass();}
+ private void playNext(){if(!ready||speaking||queue.isEmpty()||closed)return;pruneQueue();do{activeRequest=queue.poll();}while(activeRequest!=null&&(expiredBeforeStart(activeRequest)||!allowed(activeRequest)));if(activeRequest==null)return;speaking=true;pass=1;firstDoneElapsed=0;playPass();}
  private void complete(String id,boolean success){
   if(closed||!speaking||!Objects.equals(activeId,id))return;
   ttsRequestedAt.remove(id);
