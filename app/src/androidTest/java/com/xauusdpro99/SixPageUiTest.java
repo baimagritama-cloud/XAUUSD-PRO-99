@@ -2803,6 +2803,41 @@ public final class SixPageUiTest {
     }
 
     @Test
+    public void verifyDirectionalVoiceBurstSession() throws Exception {
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences prefs=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
+        boolean had=prefs.contains("voice_enabled"), old=prefs.getBoolean("voice_enabled",true);
+        java.util.concurrent.atomic.AtomicReference<com.xauusdpro99.voice.VoiceEngine> ref=new java.util.concurrent.atomic.AtomicReference<>();
+        try {
+            assertTrue(prefs.edit().putBoolean("voice_enabled",true).commit());
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->ref.set(new com.xauusdpro99.voice.VoiceEngine(context,status->{})));
+            com.xauusdpro99.voice.VoiceEngine engine=ref.get();
+            long deadline=android.os.SystemClock.elapsedRealtime()+60000L;
+            while(!engine.isReady()&&android.os.SystemClock.elapsedRealtime()<deadline)android.os.SystemClock.sleep(200);
+            assertTrue("Voice engine not ready",engine.isReady());
+            // Explicit test-only values; never published as market observations.
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                String[] frames={"M1","M2","M3","M5","M15","M30","H1","H4","H8","H12","D1","W1"};
+                for(String tf:frames)engine.speakAlert("TREND_BULLISH_CONTINUATION",tf,2650,"Target berikutnya: 2658.00","CONFIRMED",true,()->true,()->2651.0);
+            });
+            deadline=android.os.SystemClock.elapsedRealtime()+180000L;
+            while(engine.getCompletedPassCount()<2&&android.os.SystemClock.elapsedRealtime()<deadline)android.os.SystemClock.sleep(200);
+            org.junit.Assert.assertEquals("One grouped session, two completed passes",2,engine.getCompletedPassCount());
+            org.junit.Assert.assertEquals("One grouped session, two TTS requests",2,engine.getAcceptedPassCount());
+            org.junit.Assert.assertEquals("One grouped session, two bells",2,engine.getAcceptedBellCount());
+            android.os.SystemClock.sleep(4500L);
+            org.junit.Assert.assertEquals("Unexpected extra session",2,engine.getAcceptedBellCount());
+            org.junit.Assert.assertEquals("Unexpected extra speech",2,engine.getAcceptedPassCount());
+            android.util.Log.i("SettingsUiAudit","VOICE_BURST_SESSION_VERIFIED testOnly=true frames=12 bells=2 speech=2; acoustic output not asserted");
+        } finally {
+            if(ref.get()!=null)InstrumentationRegistry.getInstrumentation().runOnMainSync(ref.get()::shutdown);
+            android.content.SharedPreferences.Editor restore=prefs.edit();
+            if(had)restore.putBoolean("voice_enabled",old);else restore.remove("voice_enabled");
+            assertTrue(restore.commit());
+        }
+    }
+
+    @Test
     public void captureIndonesianVoiceAudio() throws Exception {
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         java.util.concurrent.CountDownLatch init=new java.util.concurrent.CountDownLatch(1);
