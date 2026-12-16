@@ -1685,3 +1685,8 @@ Run 49456545776 stage0 failed at real history button after both direct empty ren
 ### 2026-12-16 — Indicator context constructor regression
 - Runs 49728797503 and 49728797440 failed on eight SignalPublicationIntegrationTest cases at the shared reflection fixture constructor lookup (line 22). IndicatorEngine.Result gained four causal Ichimoku fields; fixture still passed the old parameter count. Unit evidence: 181 tests, 8 failures, 1 skipped; DirectionContextTest (4), IndicatorEngineTest (13), MarketAlertEngineTest (11), TrendContinuationEngineTest (1) had no failures.
 - Update only the isolated fixture arguments for Chikou, 26-bar reference and displaced cloud values. Preserve all assertions, production hard gates and all indicators. Re-run CI on corrected HEAD; no final PASS yet.
+
+
+### 2026-12-16 — Direction monitoring acceptance follow-up
+- HEAD cc47bd0: Build 49729287837 and UI 49729287828 SUCCESS. Main job 153191271636 log: 181 tests, 0 failures/errors, 1 skipped; LIVE_GATES_VERIFIED; instrumentation PASS; replay numeric checks 3526; OHLC_TIMING_EVIDENCE RAW_EVIDENCE_ONLY 435; RiskUiAudit STALE_WITHHELD. No inference of prediction accuracy or latency PASS.
+- Add isolated live-alignment boundary regression covering malformed bounds, non-confirmed status and nonpositive/nonfinite quote across all 12 frames. Numeric inputs are unit fixtures only, not market data. No production changes. New CI pending. Remaining gates: measured evaluation/publication latency, actual directional replay accuracy, cross-page synchronization, target and valid entry/SL/TP1–TP3/RR visual acceptance, cross-frame duplicate/conflict behavior. No stage 15 or final APK.

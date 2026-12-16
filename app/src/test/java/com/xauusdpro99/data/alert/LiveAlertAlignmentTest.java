@@ -23,4 +23,20 @@ public class LiveAlertAlignmentTest {
   assertFalse(MarketAlertEngine.alignsWithLive(a,101,181001));
   assertFalse(MarketAlertEngine.alignsWithLive(a,Double.NaN,2000));
  }
+
+ @Test public void rejectsMalformedLiveBoundsAndNonConfirmedEventsAcrossAllFrames(){
+  for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values()){
+   for(double[] bounds:new double[][]{{Double.NaN,110},{95,Double.POSITIVE_INFINITY},{110,95},{100,100}}){
+    MarketAlertEngine.Alert a=new MarketAlertEngine.Alert(MarketAlertEngine.Type.EMA_BULLISH_CROSSOVER,tf.name(),100,1000,"CONFIRMED","arah","invalidasi",bounds[0],bounds[1]);
+    assertFalse(tf.name(),MarketAlertEngine.alignsWithLive(a,100,1000));
+   }
+   for(String status:new String[]{"ACTIVE","INFO","FAILED"}){
+    MarketAlertEngine.Alert a=new MarketAlertEngine.Alert(MarketAlertEngine.Type.EMA_BULLISH_CROSSOVER,tf.name(),100,1000,status,"arah","invalidasi",95,110);
+    assertFalse(tf.name(),MarketAlertEngine.alignsWithLive(a,100,1000));
+   }
+   MarketAlertEngine.Alert a=new MarketAlertEngine.Alert(MarketAlertEngine.Type.EMA_BEARISH_CROSSOVER,tf.name(),100,1000,"CONFIRMED","arah","invalidasi",95,110);
+   for(double mid:new double[]{0,-1,Double.POSITIVE_INFINITY,Double.NEGATIVE_INFINITY})assertFalse(MarketAlertEngine.alignsWithLive(a,mid,1000));
+  }
+  assertFalse(MarketAlertEngine.alignsWithLive(null,100,1000));
+ }
 }
