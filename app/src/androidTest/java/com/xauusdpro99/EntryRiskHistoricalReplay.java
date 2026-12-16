@@ -22,6 +22,8 @@ final class EntryRiskHistoricalReplay {
   EnumMap<SignalScoringEngine.Direction,Integer> counts=new EnumMap<>(SignalScoringEngine.Direction.class);
   for(SignalScoringEngine.Direction d:SignalScoringEngine.Direction.values())counts.put(d,0);
   int attempts=0;
+  Map<String,Integer> alertOutcomes=new TreeMap<>();
+  com.xauusdpro99.data.alert.MarketAlertEngine replayAlerts=new com.xauusdpro99.data.alert.MarketAlertEngine();
   Map<String,Integer> targetOutcomes=new TreeMap<>();
   Map<String,Integer> breakoutOutcomes=new TreeMap<>();
   Set<String> evaluatedBreakouts=new HashSet<>();
@@ -42,7 +44,9 @@ final class EntryRiskHistoricalReplay {
   Map<String,Integer> numericByTf=new TreeMap<>();
   Map<String,Integer> coverage=new TreeMap<>();
   Map<String,Integer> reasons=new TreeMap<>();
-  for(Candle anchor:minute.closed){
+  List<Candle> chronologicalAnchors=new ArrayList<>(minute.closed);
+  chronologicalAnchors.sort(Comparator.comparingLong(b->b.openTimeMs));
+  for(Candle anchor:chronologicalAnchors){
    long now=anchor.closeTimeMs(); double price=anchor.close;
    if(!CandleEngine.isValid(anchor,now)||anchor.isOpen)continue;
    EnumMap<CandleTimeframe,CandleEngine.Snapshot> c=new EnumMap<>(CandleTimeframe.class);
@@ -238,6 +242,24 @@ final class EntryRiskHistoricalReplay {
     p.put(tf,new CandlePatternEngine().detect(c.get(tf),new CandlePatternEngine.Context(i.get(tf),i.get(CandleTimeframe.M15),zones),now));
    // Zero spread close proxy isolates arithmetic; never evidence of actual bid/ask.
    SignalScoringEngine.Input input=new SignalScoringEngine.Input(c,i,m,z,p,true,true,now,now,price,price,0,SignalScoringEngine.DEFAULT_MAX_SPREAD);
+   List<SignalScoringEngine.Result> replayScores=new SignalScoringEngine().evaluate(input);
+   for(com.xauusdpro99.data.alert.MarketAlertEngine.Alert alert:replayAlerts.evaluate(
+     new com.xauusdpro99.data.alert.MarketAlertEngine.Input(c,i,m,z,p,replayScores,now))){
+    if(!com.xauusdpro99.data.alert.MarketAlertEngine.supportsPublication(alert))continue;
+    String type=alert.type.name(),key=alert.timeframe+":"+type+":";
+    if(!com.xauusdpro99.data.alert.MarketAlertEngine.alignsWithLive(alert,price,now)){
+     alertOutcomes.merge(key+"WITHHELD_CLOSE_PROXY",1,Integer::sum);continue;
+    }
+    boolean bull=type.equals("EMA_BULLISH_CROSSOVER")||type.equals("TREND_BULLISH_CONTINUATION")||type.equals("BULLISH_REVERSAL_CONFIRMED")||type.equals("BUY_CONFIRMED");
+    boolean bear=type.equals("EMA_BEARISH_CROSSOVER")||type.equals("TREND_BEARISH_CONTINUATION")||type.equals("BEARISH_REVERSAL_CONFIRMED")||type.equals("SELL_CONFIRMED");
+    if(!bull&&!bear){alertOutcomes.merge(key+"NON_DIRECTIONAL_SCOPE",1,Integer::sum);continue;}
+    CandleTimeframe tf=CandleTimeframe.valueOf(alert.timeframe);
+    // Outcome starts after evaluation, not after an older event timestamp.
+    Candle future=outcomeBars.get(tf).get(now);
+    if(future==null){alertOutcomes.merge(key+"NO_ALIGNED_OUTCOME",1,Integer::sum);continue;}
+    double delta=(bull?1d:-1d)*(future.close-price);
+    alertOutcomes.merge(key+(delta>0?"CORRECT":delta<0?"WRONG":"FLAT"),1,Integer::sum);
+   }
    for(SignalScoringEngine.Direction d:SignalScoringEngine.Direction.values()){
     SignalScoringEngine.Result score=new SignalScoringEngine().evaluateDirection(input,d);
     EntryRiskEngine.Result plan=new EntryRiskEngine().calculate(new EntryRiskEngine.Input(score,c,i,m,z,p,price,price,0,price,now,now,true,true));
@@ -367,6 +389,7 @@ final class EntryRiskHistoricalReplay {
   android.util.Log.i("RiskReplay","RISK_REPLAY_WARMUP_COUNTS insufficient="+warmupChecked+" live="+liveChecked);
   android.util.Log.i("RiskReplay","RISK_REPLAY_TARGET_PROVENANCE checked="+provenanceChecked);
   android.util.Log.i("RiskReplay","RISK_REPLAY_BLOCKED_GEOMETRY checked="+blockedGeometryChecked+" NOT_ENTRY_ACCEPTANCE");
+  android.util.Log.i("RiskReplay","ALERT_DIRECTION_REPLAY_CLOSE_PROXY "+alertOutcomes+" engine_output_only; not actual delivery");
   android.util.Log.i("RiskReplay","TARGET_REPLAY_30M_CLOSE_PROXY "+targetOutcomes+" acceptedPlans="+(counts.get(SignalScoringEngine.Direction.BUY)+counts.get(SignalScoringEngine.Direction.SELL))+" not executable quote or trade winrate");
   android.util.Log.i("RiskReplay","BREAKOUT_REPLAY_THREE_BAR_PROXY "+breakoutOutcomes+" diagnostic_only");
   android.util.Log.i("RiskReplay","TREND_REPLAY_THREE_BAR_PROXY "+trendPathOutcomes+" diagnostic_only; not confirmed reversal or trade winrate");
