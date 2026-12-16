@@ -23,6 +23,7 @@ final class EntryRiskHistoricalReplay {
   for(SignalScoringEngine.Direction d:SignalScoringEngine.Direction.values())counts.put(d,0);
   int attempts=0;
   Map<String,Integer> directionOutcomes=new TreeMap<>();
+  Map<String,Integer> trendPathOutcomes=new TreeMap<>();
   EnumMap<CandleTimeframe,Map<Long,Candle>> outcomeBars=new EnumMap<>(CandleTimeframe.class);
   for(CandleEngine.Snapshot original:originals.values()){
    Map<Long,Candle> byOpen=new HashMap<>();
@@ -190,6 +191,16 @@ final class EntryRiskHistoricalReplay {
     int move=Double.compare(next.close,last.close);
     String outcome=move==0?"FLAT":(bull?move>0:move<0)?"CORRECT":"WRONG";
     directionOutcomes.merge(tf.name()+":"+(bull?"BULLISH":"BEARISH")+":"+outcome,1,Integer::sum);
+    // Three contiguous future bars are outcomes only, never inputs to the prediction.
+    Candle second=outcomeBars.get(tf).get(next.closeTimeMs());
+    Candle third=second==null?null:outcomeBars.get(tf).get(second.closeTimeMs());
+    String key=tf.name()+":"+(bull?"BULLISH":"BEARISH")+":";
+    if(third==null){trendPathOutcomes.merge(key+"INCOMPLETE",1,Integer::sum);continue;}
+    double sign=bull?1d:-1d;
+    double firstMove=sign*(next.close-last.close), secondMove=sign*(second.close-last.close), finalMove=sign*(third.close-last.close);
+    String path=finalMove>0?(firstMove<0||secondMove<0?"PULLBACK_RECOVERY":"CONTINUATION"):
+      finalMove<0?(firstMove<0&&secondMove<0?"SUSTAINED_OPPOSITE":"OPPOSITE_AT_HORIZON"):"FLAT";
+    trendPathOutcomes.merge(key+path,1,Integer::sum);
    }
    List<CandlePatternEngine.PriceZone> zones=new ArrayList<>();
    for(SupplyDemandEngine.Result result:z.values())for(SupplyDemandEngine.Zone zone:result.activeZones())
@@ -312,6 +323,7 @@ final class EntryRiskHistoricalReplay {
   android.util.Log.i("RiskReplay","RISK_REPLAY_WARMUP_COUNTS insufficient="+warmupChecked+" live="+liveChecked);
   android.util.Log.i("RiskReplay","RISK_REPLAY_TARGET_PROVENANCE checked="+provenanceChecked);
   android.util.Log.i("RiskReplay","RISK_REPLAY_BLOCKED_GEOMETRY checked="+blockedGeometryChecked+" NOT_ENTRY_ACCEPTANCE");
+  android.util.Log.i("RiskReplay","TREND_REPLAY_THREE_BAR_PROXY "+trendPathOutcomes+" diagnostic_only; not confirmed reversal or trade winrate");
   android.util.Log.i("RiskReplay","DIRECTION_REPLAY_NEXT_BAR_PROXY "+directionOutcomes+" scope=indicator_bias_and_structure_only; not trade winrate");
   android.util.Log.i("RiskReplay","RISK_REPLAY_SUMMARY CLOSE_PROXY_ONLY attempts="+attempts+" BUY="+counts.get(SignalScoringEngine.Direction.BUY)+" SELL="+counts.get(SignalScoringEngine.Direction.SELL)+" status="+(counts.values().contains(0)?"EVIDENCE_INCOMPLETE":"NUMERIC_PASS"));
   android.util.Log.i("RiskReplay","RISK_REPLAY_STOP_CAP_COUNTS "+stopCapRejected);
