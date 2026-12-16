@@ -736,8 +736,25 @@ for attempt in $(seq 1 30); do
 done
 grep -F 'DEVICE RESTARTED — restore requested' artifacts/diagnostics/stage16-runtime.xml
 for sample in $(seq 1 6); do
-  adb exec-out run-as com.xauusdpro99 cat shared_prefs/monitoring_runtime.xml > "artifacts/diagnostics/stage16-runtime-$sample.xml"
-  adb exec-out run-as com.xauusdpro99 cat shared_prefs/monitoring_settings.xml > "artifacts/diagnostics/stage16-settings-$sample.xml"
+  # SharedPreferences may be replaced while the service writes. Require a
+  # complete XML snapshot before evaluating the unchanged migration assertions.
+  for kind in runtime settings; do
+    snapshot="artifacts/diagnostics/stage16-$kind-$sample.xml"
+    captured=false
+    for attempt in 1 2 3 4 5; do
+      if adb exec-out run-as com.xauusdpro99 cat "shared_prefs/monitoring_$kind.xml" > "$snapshot" &&
+         python3 -c 'import sys, xml.etree.ElementTree as E; assert E.parse(sys.argv[1]).getroot().tag == "map"' "$snapshot"; then
+        captured=true
+        break
+      fi
+      echo "STAGE16_XML_CAPTURE_RETRY kind=$kind sample=$sample attempt=$attempt"
+      sleep 1
+    done
+    if [ "$captured" != true ]; then
+      echo "STAGE16_XML_CAPTURE_FAILED kind=$kind sample=$sample"
+      exit 1
+    fi
+  done
   adb shell dumpsys activity services com.xauusdpro99 > "artifacts/diagnostics/stage16-services-$sample.txt"
   python3 - "$sample" <<'PY'
 import sys, xml.etree.ElementTree as ET
