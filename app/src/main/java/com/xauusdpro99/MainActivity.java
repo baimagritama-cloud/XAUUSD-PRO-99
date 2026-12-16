@@ -1201,8 +1201,18 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if(!alertLive(a))return;
         long id=notificationCenter.recordAlert(title,message,a.timestampMs,System.currentTimeMillis(),cooldownMinutes*60000L);
         if(id<=0)return;
-        if(notificationsEnabled)notificationCenter.show(this,id,title,message);
-        if(voiceEnabled&&voiceEngine!=null)voiceEngine.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a));
+        if(!alertLive(a))return;
+        long dispatchAt=System.currentTimeMillis();
+        long quoteAge=dispatchAt-latestQuoteReceivedAtMs;
+        if(quoteAge<0 || quoteAge>15000L)return;
+        if(notificationsEnabled){
+            notificationCenter.show(this,id,title,message);
+            android.util.Log.i("AlertTiming","ALERT_QUOTE_TO_DISPATCH_MS="+quoteAge+" tf="+a.timeframe+" type="+a.type.name()+" channel=notification");
+        }
+        if(voiceEnabled&&voiceEngine!=null){
+            android.util.Log.i("AlertTiming","ALERT_QUOTE_TO_DISPATCH_MS="+quoteAge+" tf="+a.timeframe+" type="+a.type.name()+" channel=voice_request");
+            voiceEngine.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a));
+        }
     }
 
     /** Entry point for a future economic-news provider; never publishes stale-market voice alerts. */
