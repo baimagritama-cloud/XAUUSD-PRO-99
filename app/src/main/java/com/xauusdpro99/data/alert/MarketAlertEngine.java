@@ -171,10 +171,19 @@ public final class MarketAlertEngine {
   for(Alert a:out){if(!supportsPublication(a))continue;IndicatorEngine.Result ir=in.indicators==null?null:in.indicators.get(CandleTimeframe.valueOf(a.timeframe));MarketStructureEngine.Result structure=in.structures==null?null:in.structures.get(CandleTimeframe.valueOf(a.timeframe));
    boolean cross=a.type==Type.EMA_BULLISH_CROSSOVER||a.type==Type.EMA_BEARISH_CROSSOVER;
    boolean trade=a.type==Type.BUY_CONFIRMED||a.type==Type.SELL_CONFIRMED;
+   CandleTimeframe frame=CandleTimeframe.valueOf(a.timeframe);
+   DirectionContext.Evidence evidence=null;
    String reason=a.type==Type.TREND_SIDEWAYS?a.reason:narrate(a,ir);
+   Double monitoringTarget=null;
    if(!trade&&a.type!=Type.TREND_SIDEWAYS){
     boolean bull=reason.contains("Potensi bullish"),bear=reason.contains("Potensi bearish");
     if(bull==bear||!confirmsDirection(ir,structure,bull,a.price))continue;
+    evidence=DirectionContext.evaluate(monitoringRole(frame),bull,ir,a.price,a.timestampMs,in.zones==null?null:in.zones.get(frame),in.patterns==null?null:in.patterns.get(frame));
+    if(!evidence.accepted())continue;
+    monitoringTarget=evidence.target;
+    // Keep exactly one target in the narration and use the same numeric level for the live guard.
+    int targetStart=reason.indexOf("; Target berikutnya: ");
+    if(targetStart>=0)reason=reason.substring(0,targetStart)+"; Target berikutnya: "+(monitoringTarget==null?"belum terkonfirmasi":fmt(monitoringTarget))+". Invalidasi: "+a.invalidation;
    }
    CandleEngine.Snapshot snap=in.candles.get(CandleTimeframe.valueOf(a.timeframe));
    double lo=Double.NaN,hi=Double.NaN;long crossOrigin=0;
@@ -195,7 +204,7 @@ public final class MarketAlertEngine {
       }
       java.util.regex.Matcher level=java.util.regex.Pattern.compile("([0-9]+[.][0-9]+)$").matcher(a.invalidation);
       if(level.find()){double v=Double.parseDouble(level.group(1));if(bull)lo=Math.max(lo,v);else hi=Math.min(hi,v);}
-      Double target=ir==null?null:bull?above(ir.swingResistances,a.price):below(ir.swingSupports,a.price);
+      Double target=trade?(ir==null?null:bull?above(ir.swingResistances,a.price):below(ir.swingSupports,a.price)):monitoringTarget;
       if(target!=null){if(bull)hi=Math.min(hi,target);else lo=Math.max(lo,target);}
       if(!trade&&ir!=null&&finitePositive(ir.atr14)){
        lo=Math.max(lo,a.price-ir.atr14);hi=Math.min(hi,a.price+ir.atr14);
@@ -210,6 +219,7 @@ public final class MarketAlertEngine {
     if(a.type!=Type.TREND_SIDEWAYS){
      boolean bull=reason.contains("Potensi bullish");
      reason+="; Arah "+(bull?"bullish":"bearish")+" didukung indikator dan struktur";
+     reason+="; "+evidence.summary();
      MonitoringRole role=monitoringRole(CandleTimeframe.valueOf(a.timeframe));
      if(role==MonitoringRole.STRENGTH)reason+="; "+(ir.adx14>=25?"Kekuatan tren didukung ADX kuat":"Arah terkonfirmasi, kekuatan tren belum kuat");
      if(role==MonitoringRole.EARLY||role==MonitoringRole.DIRECTION||role==MonitoringRole.STRENGTH){
@@ -265,8 +275,8 @@ public final class MarketAlertEngine {
    Candle last=null;
    for(Candle bar:snap.closed)if(bar!=null&&!bar.isOpen&&bar.timeframe==tf&&bar.isClosedAt(in.nowMs)&&CandleEngine.isValid(bar,in.nowMs)&&(last==null||bar.openTimeMs>last.openTimeMs))last=bar;
    if(last==null||in.nowMs-last.closeTimeMs()>tf.durationMs)continue;
-   if(confirmsDirection(ir,ms,true,last.close))bull++;
-   if(confirmsDirection(ir,ms,false,last.close))bear++;
+   if(confirmsDirection(ir,ms,true,last.close)&&DirectionContext.evaluate(role,true,ir,last.close,last.closeTimeMs(),in.zones==null?null:in.zones.get(tf),in.patterns==null?null:in.patterns.get(tf)).accepted())bull++;
+   if(confirmsDirection(ir,ms,false,last.close)&&DirectionContext.evaluate(role,false,ir,last.close,last.closeTimeMs(),in.zones==null?null:in.zones.get(tf),in.patterns==null?null:in.patterns.get(tf)).accepted())bear++;
   }
   return trendConsensus(bull,bear);
  }

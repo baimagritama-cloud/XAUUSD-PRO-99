@@ -1675,3 +1675,8 @@ Run 49456545776 stage0 failed at real history button after both direct empty ren
 - New unit tests cover all twelve roles, confirmation window and directional structure breaks. W1 remains restricted by existing candle source freshness policy; no fabricated LIVE or change to BUY/SELL hard gates. CI and physical verification pending.
 
 - Follow-up: monitoring context now groups H4/H8/H12 independently from D1/W1, requiring at least two valid agreeing frames and no contrary confirmed direction within the respective group. M30/H1 differentiate directional confirmation from ADX >= 25 strength confirmation. No change to SignalScoringEngine or live source policy. CI pending.
+
+
+### 2026-12-16 — Supplemental indicator context for monitoring (CI pending)
+- Direction monitoring retains existing EMA20/50, RSI, Momentum, ADX/DI, ATR and structure gate; additional weighted evidence uses EMA10, EMA100/200, Tenkan/Kijun, projected and displaced cloud, Chikou vs historical close, daily pivot, swing levels, active zones and confirmed patterns within M5–W1. Main/long-term confirmations reject net contrary context; early/local monitoring remains possible during corrections and reports conflicts. No trade hard gate changes.
+- IndicatorEngine exposes causal Chikou and displaced cloud without changing existing span values. Monitoring targets choose nearest valid swing, pivot or opposing zone boundary; same value used for LIVE relevance. Missing data never counts as supporting evidence. Thresholds are engineering choices, not validated trading performance. Tests added; CI pending.

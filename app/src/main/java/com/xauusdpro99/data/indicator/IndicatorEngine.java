@@ -31,6 +31,8 @@ public final class IndicatorEngine {
         public final Double rsi14, momentum14, adx14, plusDi14, minusDi14;
         public final Double ema10, ema20, ema50, ema100, ema200;
         public final Double tenkan9, kijun26, senkouA, senkouB52;
+        // Chikou is the latest close plotted 26 bars back; compare only with known historical prices.
+        public final Double chikouSpan, chikouReferenceClose, cloudAtPriceA, cloudAtPriceB;
         public final Double atr14, atrPercent, atrVsAverage;
         public final Double pivot, r1, r2, r3, s1, s2, s3;
         public final List<Double> swingSupports, swingResistances;
@@ -48,13 +50,15 @@ public final class IndicatorEngine {
                        Double r2, Double r3, Double s1, Double s2, Double s3,
                        List<Double> swingSupports, List<Double> swingResistances,
                        Bias bias, Bias momentumDirection, Strength trendStrength,
-                       Volatility volatility) {
+                       Volatility volatility, Double chikouSpan, Double chikouReferenceClose, Double cloudAtPriceA, Double cloudAtPriceB) {
             this.timeframe=timeframe; this.validity=validity; this.validityDetail=validityDetail;
             this.updatedAtMs=updatedAtMs; this.closedBars=closedBars;
             this.rsi14=rsi14; this.momentum14=momentum14; this.adx14=adx14;
             this.plusDi14=plusDi14; this.minusDi14=minusDi14;
             this.ema10=ema10; this.ema20=ema20; this.ema50=ema50; this.ema100=ema100; this.ema200=ema200;
             this.tenkan9=tenkan9; this.kijun26=kijun26; this.senkouA=senkouA; this.senkouB52=senkouB52;
+            this.chikouSpan=chikouSpan; this.chikouReferenceClose=chikouReferenceClose;
+            this.cloudAtPriceA=cloudAtPriceA; this.cloudAtPriceB=cloudAtPriceB;
             this.atr14=atr14; this.atrPercent=atrPercent; this.atrVsAverage=atrVsAverage;
             this.pivot=pivot; this.r1=r1; this.r2=r2; this.r3=r3; this.s1=s1; this.s2=s2; this.s3=s3;
             this.swingSupports=Collections.unmodifiableList(swingSupports);
@@ -67,7 +71,7 @@ public final class IndicatorEngine {
             return new Result(tf, validity, detail, now, bars, null,null,null,null,null,
                     null,null,null,null,null,null,null,null,null,null,null,null,
                     null,null,null,null,null,null,null, new ArrayList<>(), new ArrayList<>(),
-                    Bias.NEUTRAL, Bias.NEUTRAL, Strength.NOT_ENOUGH_DATA, Volatility.NOT_ENOUGH_DATA);
+                    Bias.NEUTRAL, Bias.NEUTRAL, Strength.NOT_ENOUGH_DATA, Volatility.NOT_ENOUGH_DATA,null,null,null,null);
         }
     }
 
@@ -105,6 +109,11 @@ public final class IndicatorEngine {
         Double e10=ema(close,10), e20=ema(close,20), e50=ema(close,50), e100=ema(close,100), e200=ema(close,200);
         Double tenkan=midpoint(high,low,9,last), kijun=midpoint(high,low,26,last), spanB=midpoint(high,low,52,last);
         Double spanA=tenkan==null||kijun==null?null:(tenkan+kijun)/2d;
+        int displaced=last-26;
+        Double chikou=displaced<0?null:close[last], chikouRef=displaced<0?null:close[displaced];
+        Double oldTenkan=midpoint(high,low,9,displaced),oldKijun=midpoint(high,low,26,displaced);
+        Double cloudAtPriceA=oldTenkan==null||oldKijun==null?null:(oldTenkan+oldKijun)/2d;
+        Double cloudAtPriceB=midpoint(high,low,52,displaced);
         AtrValues atr=atrSeries(high,low,close,PERIOD);
         Double atrValue=atr.last;
         Double atrPercent=atrValue==null?null:atrValue/close[last]*100d;
@@ -133,7 +142,7 @@ public final class IndicatorEngine {
                 rsi,mom, adx==null?null:adx.adx, adx==null?null:adx.plusDi, adx==null?null:adx.minusDi,
                 e10,e20,e50,e100,e200,tenkan,kijun,spanA,spanB,atrValue,atrPercent,atrVsAverage,
                 pivots.p,pivots.r1,pivots.r2,pivots.r3,pivots.s1,pivots.s2,pivots.s3,
-                supports,resistances,bias,momentumDir,strength,vol);
+                supports,resistances,bias,momentumDir,strength,vol,chikou,chikouRef,cloudAtPriceA,cloudAtPriceB);
     }
 
     private static Double momentum(double[] c,int p) {

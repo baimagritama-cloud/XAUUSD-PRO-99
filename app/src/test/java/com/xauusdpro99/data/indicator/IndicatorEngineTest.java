@@ -86,6 +86,18 @@ public class IndicatorEngineTest {
         assertEquals(293.5,r.senkouB52,1e-8);
     }
 
+    @Test public void ichimokuDisplacementUsesOnlyClosedKnownBars() {
+        IndicatorEngine.Result r=new IndicatorEngine().calculate(snapshot(rising(220),CandleTimeframe.M1),daily(),NOW);
+        assertEquals(319d,r.chikouSpan,1e-8);
+        assertEquals(293d,r.chikouReferenceClose,1e-8);
+        assertEquals((289d+280.5d)/2d,r.cloudAtPriceA,1e-8);
+        assertEquals(267.5d,r.cloudAtPriceB,1e-8);
+        IndicatorEngine.Result shortHistory=new IndicatorEngine().calculate(snapshot(rising(26),CandleTimeframe.M1),daily(),NOW);
+        assertNull(shortHistory.chikouSpan);
+        assertNull(shortHistory.chikouReferenceClose);
+        assertNull(shortHistory.cloudAtPriceA);
+        assertNull(shortHistory.cloudAtPriceB);
+    }
     @Test public void classicDailyPivotLevelsMatchKnownOhlc() {
         IndicatorEngine.Result r=new IndicatorEngine().calculate(snapshot(rising(220),CandleTimeframe.M1),daily(),NOW);
         assertEquals(305d/3,r.pivot,1e-8);
