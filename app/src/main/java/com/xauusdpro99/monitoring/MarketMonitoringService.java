@@ -317,9 +317,10 @@ public final class MarketMonitoringService extends Service
             SupplyDemandEngine zoneEngine=new SupplyDemandEngine();
             CandlePatternEngine patternEngine=new CandlePatternEngine();
             CandleEngine.Snapshot daily=data.get(CandleTimeframe.D1);
+            for(CandleTimeframe tf:CandleTimeframe.values())inds.put(tf,indicatorEngine.calculate(data.get(tf),daily,now));
             for(CandleTimeframe tf:CandleTimeframe.values()){
                 CandleEngine.Snapshot snap=data.get(tf);
-                IndicatorEngine.Result ir=indicatorEngine.calculate(snap,daily,now);inds.put(tf,ir);
+                IndicatorEngine.Result ir=inds.get(tf);
                 MarketStructureEngine.Result sr=structureEngine.analyze(snap,now);structs.put(tf,sr);
                 double price=lastClose(snap);
                 SupplyDemandEngine.Result zr=zoneEngine.analyze(snap,price,now);zones.put(tf,zr);
@@ -328,7 +329,7 @@ public final class MarketMonitoringService extends Service
                     z.type==SupplyDemandEngine.ZoneType.DEMAND?CandlePatternEngine.ZoneType.DEMAND:CandlePatternEngine.ZoneType.SUPPLY,
                     z.lower,z.upper,z.label));
                 CandleTimeframe higher=higher(tf);
-                IndicatorEngine.Result hi=higher==null?null:indicatorEngine.calculate(data.get(higher),daily,now);
+                IndicatorEngine.Result hi=higher==null?null:inds.get(higher);
                 patterns.put(tf,patternEngine.detect(snap,new CandlePatternEngine.Context(ir,hi,pz),now));
             }
             BiquoteTick t=latestTick;
