@@ -30,7 +30,17 @@ public final class EconomicCalendarClient {
         if(failure!=null) throw failure;
         return false;
     }
+    static Response retryTimeout(String endpoint,String apiKey,Transport transport) throws Exception {
+        try { return transport.fetch(endpoint,apiKey); }
+        catch(java.net.SocketTimeoutException first) {
+            try { return transport.fetch(endpoint,apiKey); }
+            catch(Exception second) { if(second!=first)second.addSuppressed(first); throw second; }
+        }
+    }
     public static Response fetch(String endpoint,String apiKey) throws Exception {
+        return retryTimeout(endpoint,apiKey,EconomicCalendarClient::fetchOnce);
+    }
+    private static Response fetchOnce(String endpoint,String apiKey) throws Exception {
         if(endpoint==null||!endpoint.trim().toLowerCase(java.util.Locale.US).startsWith("https://"))
             throw new IllegalArgumentException("Calendar endpoint wajib HTTPS");
         boolean publicProvider=PRIMARY.equals(endpoint)||FALLBACK.equals(endpoint);

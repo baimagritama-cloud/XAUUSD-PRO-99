@@ -42,4 +42,31 @@ public class EconomicCalendarFallbackTest {
         assertNotEquals(EconomicNewsEngine.DataStatus.LIVE,e.getDataStatus());
         assertTrue(e.evaluateAlerts(NOW).isEmpty());
     }
+
+    @org.junit.Test public void retriesOnlyTimeoutOnceAndPreservesFailure() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger calls=new java.util.concurrent.atomic.AtomicInteger();
+        EconomicCalendarClient.Response response=EconomicCalendarClient.retryTimeout(EconomicCalendarClient.PRIMARY,"",(url,key)->{
+            if(calls.incrementAndGet()==1)throw new java.net.SocketTimeoutException("first");
+            return new EconomicCalendarClient.Response("{}",url,1L);
+        });
+        org.junit.Assert.assertEquals(2,calls.get());
+        org.junit.Assert.assertEquals(EconomicCalendarClient.PRIMARY,response.source);
+        calls.set(0);
+        try {
+            EconomicCalendarClient.retryTimeout(EconomicCalendarClient.PRIMARY,"",(url,key)->{
+                calls.incrementAndGet();throw new java.net.SocketTimeoutException("timeout");
+            });
+            org.junit.Assert.fail("Persistent timeout must fail");
+        } catch(java.net.SocketTimeoutException expected){
+            org.junit.Assert.assertEquals(2,calls.get());
+            org.junit.Assert.assertEquals(1,expected.getSuppressed().length);
+        }
+        calls.set(0);
+        try {
+            EconomicCalendarClient.retryTimeout(EconomicCalendarClient.PRIMARY,"",(url,key)->{
+                calls.incrementAndGet();throw new IllegalArgumentException("invalid");
+            });
+            org.junit.Assert.fail("Invalid input must fail");
+        } catch(IllegalArgumentException expected){org.junit.Assert.assertEquals(1,calls.get());}
+    }
 }
