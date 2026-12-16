@@ -108,7 +108,15 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private volatile BiquoteConnectionEngine.Status connectionStatus = BiquoteConnectionEngine.Status.DISCONNECTED;
     private TextView zoneCompact, zoneDetail, zoneDialogDetail;
     private final java.util.Map<CandleTimeframe, SupplyDemandEngine.Result> positionZones = new java.util.EnumMap<>(CandleTimeframe.class);
-    private final Runnable zoneTicker = new Runnable(){public void run(){if(backgroundMonitoring)MarketMonitoringService.renderQuoteTo(MainActivity.this);renderZonePosition();timeframeHandler.postDelayed(this,1000L);}};
+    private final Runnable zoneTicker = new Runnable(){public void run(){if(backgroundMonitoring){
+        MarketMonitoringService.renderQuoteTo(MainActivity.this);
+        Map<CandleTimeframe,CandleEngine.Snapshot> serviceData=MarketMonitoringService.currentCandleSnapshots();
+        if(!serviceData.isEmpty() && serviceData!=latestSnapshots){
+            latestSnapshots=serviceData;
+            updateChartFromSnapshots();
+            indicatorSummary.setText(buildIndicatorSummary(serviceData,null));
+        }
+    }renderZonePosition();timeframeHandler.postDelayed(this,1000L);}};
     private volatile BiquoteTick latestTick;
     private volatile long latestQuoteReceivedAtMs;
     private final SignalScoringEngine signalEngine = new SignalScoringEngine();
