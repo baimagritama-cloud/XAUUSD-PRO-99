@@ -22,12 +22,28 @@ public final class BiquoteOhlcClient {
         if (timeframe == null || !timeframe.nativeSupported || timeframe.biquoteInterval == null) {
             throw new IllegalArgumentException("BiQuote tidak mendokumentasikan interval native ini.");
         }
+        // Retry only transient socket timeouts, once, without changing candle validation.
+        try {
+            return fetchOnce(timeframe);
+        } catch (java.net.SocketTimeoutException first) {
+            android.util.Log.w("OhlcTiming", "OHLC_TIMEOUT_RETRY tf=" + timeframe);
+            try {
+                Thread.sleep(250L);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw interrupted;
+            }
+            return fetchOnce(timeframe);
+        }
+    }
+
+    private List<Candle> fetchOnce(CandleTimeframe timeframe) throws Exception {
         String address = BASE_URL + "?interval=" + timeframe.biquoteInterval + "&limit=" + CandleEngine.REQUEST_LIMIT;
         HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
         try {
             connection.setRequestMethod("GET");
-            connection.setConnectTimeout(15_000);
-            connection.setReadTimeout(20_000);
+            connection.setConnectTimeout(5_000);
+            connection.setReadTimeout(5_000);
             connection.setRequestProperty("Accept", "application/json");
             int code = connection.getResponseCode();
             InputStream stream = code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream();
