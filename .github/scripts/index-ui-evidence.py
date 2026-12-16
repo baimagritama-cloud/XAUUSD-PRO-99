@@ -38,8 +38,8 @@ for line in ohlc_records:
 for metric in ("FETCH_MS", "REFRESH_LATENCY_MS"):
     samples = []
     for line in ohlc_records:
-        match = re.search(r"\\bOHLC_" + metric + r"=(\\d+)\\b", line)
-        if match and "result=ERROR" not in line and not re.search(r"failures=[1-9]\\d*", line):
+        match = re.search(r"\bOHLC_" + metric + r"=(\d+)\b", line)
+        if match and "result=ERROR" not in line and not re.search(r"failures=[1-9]\d*", line):
             samples.append(int(match.group(1)))
     samples.sort()
     print("OHLC_MEASURED", metric, "count=", len(samples), "min_ms=", min(samples) if samples else None, "max_ms=", max(samples) if samples else None)
