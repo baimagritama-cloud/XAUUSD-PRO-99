@@ -88,6 +88,10 @@ public final class MarketAlertEngine {
   }
   return null;
  }
+ private final EnumMap<CandleTimeframe,Map<String,Long>> auditCounts=new EnumMap<>(CandleTimeframe.class);
+ private void audit(CandleTimeframe tf,String reason){Map<String,Long> counts=auditCounts.computeIfAbsent(tf,k->new TreeMap<>());counts.put(reason,counts.getOrDefault(reason,0L)+1);}
+ public synchronized Map<CandleTimeframe,Map<String,Long>> auditSnapshot(){Map<CandleTimeframe,Map<String,Long>> copy=new EnumMap<>(CandleTimeframe.class);for(Map.Entry<CandleTimeframe,Map<String,Long>> e:auditCounts.entrySet())copy.put(e.getKey(),Collections.unmodifiableMap(new TreeMap<>(e.getValue())));return Collections.unmodifiableMap(copy);}
+ private static boolean analysisReady(IndicatorEngine.Result i,MarketStructureEngine.Result m,int bars){return i!=null&&m!=null&&i.validity==IndicatorEngine.Validity.LIVE&&i.timeframe.equals(m.timeframe)&&i.closedBars==bars&&m.closedBars==bars;}
  private long cooldownMs=COOLDOWN_MS;
  public synchronized void setCooldownMinutes(int minutes){cooldownMs=Math.max(0,Math.min(1440,minutes))*60000L;}
  private final TrendContinuationEngine trendEngine=new TrendContinuationEngine();
@@ -97,13 +101,19 @@ public final class MarketAlertEngine {
   if(in==null||in.candles==null)return Collections.emptyList(); List<Alert> out=new ArrayList<>();
   for(CandleTimeframe tf:CandleTimeframe.values()){
    if(!supportsMonitoringTimeframe(tf.name()))continue;
-   CandleEngine.Snapshot s=in.candles.get(tf); if(s==null||s.sourceStatus!=CandleEngine.SourceStatus.LIVE)continue;
+   CandleEngine.Snapshot s=in.candles.get(tf); if(s==null||s.sourceStatus!=CandleEngine.SourceStatus.LIVE){audit(tf,"SOURCE_NOT_LIVE");continue;}
    List<Candle>b=new ArrayList<>();for(Candle c:s.closed)if(c!=null&&!c.isOpen&&c.timeframe==tf&&c.isClosedAt(in.nowMs)&&CandleEngine.isValid(c,in.nowMs))b.add(c);
-   b.sort(Comparator.comparingLong(c->c.openTimeMs));if(b.size()<51)continue;
+   b.sort(Comparator.comparingLong(c->c.openTimeMs));if(b.size()<51){audit(tf,"INSUFFICIENT_CANDLES");continue;}
    boolean ordered=true;for(int j=1;j<b.size();j++)if(b.get(j).openTimeMs<=b.get(j-1).openTimeMs){ordered=false;break;}
    if(!ordered)continue;
    Candle c=b.get(b.size()-1);String tfName=tf.name(),key=tfName+":"+c.openTimeMs;
-   if(processed.containsKey(tfName)&&processed.get(tfName)>=c.openTimeMs)continue;processed.put(tfName,c.openTimeMs);
+   if(processed.containsKey(tfName)&&processed.get(tfName)>=c.openTimeMs)continue;
+   IndicatorEngine.Result readyIndicator=in.indicators==null?null:in.indicators.get(tf);
+   MarketStructureEngine.Result readyStructure=in.structures==null?null:in.structures.get(tf);
+   if(!analysisReady(readyIndicator,readyStructure,b.size())){audit(tf,"ANALYSIS_NOT_READY");continue;}
+   if(in.nowMs<c.closeTimeMs()||in.nowMs-c.closeTimeMs()>tf.durationMs){audit(tf,"CANDLE_STALE");continue;}
+   processed.put(tfName,c.openTimeMs);
+   audit(tf,"EVALUATED");
    double e20=ema(b,b.size(),20),e50=ema(b,b.size(),50),p20=ema(b,b.size()-1,20),p50=ema(b,b.size()-1,50);
    boolean up=p20<=p50&&e20>e50,down=p20>=p50&&e20<e50;
    if(up)pending.put(tfName,new Cross(true,c.closeTimeMs()));
@@ -178,10 +188,10 @@ public final class MarketAlertEngine {
    if(frame==CandleTimeframe.M1&&(a.type==Type.TREND_SIDEWAYS||a.type==Type.FALSE_BREAKOUT))continue;
    if(!trade&&a.type!=Type.TREND_SIDEWAYS){
     boolean bull=reason.contains("Potensi bullish"),bear=reason.contains("Potensi bearish");
-    if(bull==bear||!confirmsDirection(ir,structure,bull,a.price))continue;
+    if(bull==bear||!confirmsDirection(ir,structure,bull,a.price)){audit(frame,"DIRECTION_REJECTED");continue;}
     if(frame==CandleTimeframe.M1&&!m1Quality(ir.adx14,earlyFrameDirection(in,CandleTimeframe.M2,bull),earlyFrameDirection(in,CandleTimeframe.M3,bull),earlyFrameDirection(in,CandleTimeframe.M5,bull),ir.rsi14,bull))continue;
     evidence=DirectionContext.evaluate(monitoringRole(frame),bull,ir,a.price,a.timestampMs,in.zones==null?null:in.zones.get(frame),in.patterns==null?null:in.patterns.get(frame));
-    if(!evidence.accepted())continue;
+    if(!evidence.accepted()){audit(frame,"CONTEXT_REJECTED");continue;}
     monitoringTarget=evidence.target;
     // Keep exactly one target in the narration and use the same numeric level for the live guard.
     int targetStart=reason.indexOf("; Target berikutnya: ");
@@ -238,6 +248,7 @@ public final class MarketAlertEngine {
    if(lastEmission!=null&&(in.nowMs<=lastEmission||in.nowMs-lastEmission<cooldownMs))continue;
    emitted.put(id,in.nowMs);
    if(crossOrigin>0)confirmedCrossOrigin.put(a.timeframe,crossOrigin);
+   audit(frame,"ENGINE_ACCEPTED");
    narrated.add(new Alert(a.type,a.timeframe,a.price,a.timestampMs,a.status,reason,a.invalidation,lo,hi));}
   return Collections.unmodifiableList(narrated);
  }
