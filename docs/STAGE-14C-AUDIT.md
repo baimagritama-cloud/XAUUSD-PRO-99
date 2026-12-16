@@ -1680,3 +1680,8 @@ Run 49456545776 stage0 failed at real history button after both direct empty ren
 ### 2026-12-16 — Supplemental indicator context for monitoring (CI pending)
 - Direction monitoring retains existing EMA20/50, RSI, Momentum, ADX/DI, ATR and structure gate; additional weighted evidence uses EMA10, EMA100/200, Tenkan/Kijun, projected and displaced cloud, Chikou vs historical close, daily pivot, swing levels, active zones and confirmed patterns within M5–W1. Main/long-term confirmations reject net contrary context; early/local monitoring remains possible during corrections and reports conflicts. No trade hard gate changes.
 - IndicatorEngine exposes causal Chikou and displaced cloud without changing existing span values. Monitoring targets choose nearest valid swing, pivot or opposing zone boundary; same value used for LIVE relevance. Missing data never counts as supporting evidence. Thresholds are engineering choices, not validated trading performance. Tests added; CI pending.
+
+
+### 2026-12-16 — Indicator context constructor regression
+- Runs 49728797503 and 49728797440 failed on eight SignalPublicationIntegrationTest cases at the shared reflection fixture constructor lookup (line 22). IndicatorEngine.Result gained four causal Ichimoku fields; fixture still passed the old parameter count. Unit evidence: 181 tests, 8 failures, 1 skipped; DirectionContextTest (4), IndicatorEngineTest (13), MarketAlertEngineTest (11), TrendContinuationEngineTest (1) had no failures.
+- Update only the isolated fixture arguments for Chikou, 26-bar reference and displaced cloud values. Preserve all assertions, production hard gates and all indicators. Re-run CI on corrected HEAD; no final PASS yet.

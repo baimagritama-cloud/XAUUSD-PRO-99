@@ -41,7 +41,8 @@ public class SignalPublicationIntegrationTest {
     buy?70d:30d,buy?101d:99d,30d,buy?30d:10d,buy?10d:30d,
     2000d,2000d,2000d,2000d,2000d,2000d,2000d,2000d,2000d,
     1d,1d,1d,2000d,2001d,2002d,2003d,1999d,1998d,1997d,
-    Collections.emptyList(),Collections.emptyList(),bias,bias,IndicatorEngine.Strength.STRONG,IndicatorEngine.Volatility.NORMAL));
+    Collections.emptyList(),Collections.emptyList(),bias,bias,IndicatorEngine.Strength.STRONG,IndicatorEngine.Volatility.NORMAL,
+    2000d,buy?1997.4d:2002.6d,2000d,2000d));
    structures.put(tf,make(MarketStructureEngine.Result.class,tf.name(),Collections.emptyList(),Collections.emptyList(),
     fault.equals("structure")?MarketStructureEngine.Trend.UNKNOWN:buy?MarketStructureEngine.Trend.BULLISH:MarketStructureEngine.Trend.BEARISH,null,null,220,NOW,"VALID fixture"));
    List<SupplyDemandEngine.Zone> zz=new ArrayList<>();
