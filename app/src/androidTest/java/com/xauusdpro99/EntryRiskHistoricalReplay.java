@@ -22,6 +22,7 @@ final class EntryRiskHistoricalReplay {
   EnumMap<SignalScoringEngine.Direction,Integer> counts=new EnumMap<>(SignalScoringEngine.Direction.class);
   for(SignalScoringEngine.Direction d:SignalScoringEngine.Direction.values())counts.put(d,0);
   int attempts=0;
+  Map<String,Integer> targetOutcomes=new TreeMap<>();
   Map<String,Integer> breakoutOutcomes=new TreeMap<>();
   Set<String> evaluatedBreakouts=new HashSet<>();
   Map<String,Integer> directionOutcomes=new TreeMap<>();
@@ -342,6 +343,21 @@ final class EntryRiskHistoricalReplay {
      assertTrue(t.rr>=EntryRiskEngine.MIN_RR);
      previous=t.price;
     }
+    // Only accepted plans enter outcome accounting; blocked candidates are excluded.
+    for(EntryRiskEngine.Target target:plan.targets){
+     String outcome="HORIZON_EXPIRED";
+     long at=now;
+     for(int step=0;step<30;step++){
+      Candle future=outcomeBars.get(CandleTimeframe.M1).get(at);
+      if(future==null){outcome="INCOMPLETE";break;}
+      boolean buy=d==SignalScoringEngine.Direction.BUY;
+      boolean stop=buy?future.low<=plan.sl:future.high>=plan.sl;
+      boolean hit=buy?future.high>=target.price:future.low<=target.price;
+      if(stop||hit){outcome=stop&&hit?"AMBIGUOUS_SAME_BAR":stop?"SL_FIRST":"TP_FIRST";break;}
+      at=future.closeTimeMs();
+     }
+     targetOutcomes.merge(d.name()+":"+target.label+":"+outcome,1,Integer::sum);
+    }
     counts.put(d,counts.get(d)+1);
     android.util.Log.i("RiskReplay","RISK_REPLAY_PLAN "+d+" time="+now+" entry="+plan.entry+" sl="+plan.sl+" tp1="+plan.targets.get(0).price+" tp2="+plan.targets.get(1).price+" tp3="+plan.targets.get(2).price);
    }
@@ -351,6 +367,7 @@ final class EntryRiskHistoricalReplay {
   android.util.Log.i("RiskReplay","RISK_REPLAY_WARMUP_COUNTS insufficient="+warmupChecked+" live="+liveChecked);
   android.util.Log.i("RiskReplay","RISK_REPLAY_TARGET_PROVENANCE checked="+provenanceChecked);
   android.util.Log.i("RiskReplay","RISK_REPLAY_BLOCKED_GEOMETRY checked="+blockedGeometryChecked+" NOT_ENTRY_ACCEPTANCE");
+  android.util.Log.i("RiskReplay","TARGET_REPLAY_30M_CLOSE_PROXY "+targetOutcomes+" acceptedPlans="+(counts.get(SignalScoringEngine.Direction.BUY)+counts.get(SignalScoringEngine.Direction.SELL))+" not executable quote or trade winrate");
   android.util.Log.i("RiskReplay","BREAKOUT_REPLAY_THREE_BAR_PROXY "+breakoutOutcomes+" diagnostic_only");
   android.util.Log.i("RiskReplay","TREND_REPLAY_THREE_BAR_PROXY "+trendPathOutcomes+" diagnostic_only; not confirmed reversal or trade winrate");
   android.util.Log.i("RiskReplay","DIRECTION_REPLAY_NEXT_BAR_PROXY "+directionOutcomes+" scope=indicator_bias_and_structure_only; not trade winrate");
