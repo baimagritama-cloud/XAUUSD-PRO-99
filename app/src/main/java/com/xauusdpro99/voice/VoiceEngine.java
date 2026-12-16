@@ -46,12 +46,12 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   StringBuilder m=new StringBuilder();if(!t.contains("NEWS"))m.append(IndonesianAlertSpeech.prefix(tf));if(t.contains("BUY_CONFIRMED"))m.append("Sinyal BUY terkonfirmasi. ");else if(t.contains("SELL_CONFIRMED"))m.append("Sinyal SELL terkonfirmasi. ");else if(t.contains("SUPPLY_TOUCHED"))m.append("Peringatan. Harga menyentuh area Supply. ");else if(t.contains("DEMAND_TOUCHED"))m.append("Peringatan. Harga menyentuh area Demand. ");else if(t.contains("BREAKOUT"))m.append("Peringatan. Breakout terdeteksi. ");else if(t.contains("RETEST"))m.append("Informasi. Retest terdeteksi. ");else if(t.contains("REJECTION"))m.append("Peringatan. Rejection terdeteksi. ");else if(t.contains("EMA"))m.append("Informasi EMA. ");else if(t.contains("BOS"))m.append("Break of Structure terdeteksi. ");else if(t.contains("CHOCH"))m.append("Change of Character terdeteksi. ");else if(t.contains("NEWS"))m.append("Peringatan berita ekonomi. ");else m.append("Peringatan pasar. ");
   if(Double.isFinite(price)&&price>0)m.append("Harga saat konfirmasi ").append(String.format(Locale.US,"%.2f",price)).append(". ");if(reason!=null&&!reason.trim().isEmpty())m.append(reason).append(". ");if(!trade)m.append(t.contains("NEWS")?"Ini informasi pemantauan, bukan perintah transaksi.":"Ini informasi pemantauan, bukan perintah entry.");String message=t.contains("NEWS")?m.toString():IndonesianAlertSpeech.normalize(m.toString());
   String group=DirectionalVoiceGroup.key(t,tf,confirmation);
-  if(group!=null)enqueueDirectional(message,group,tf,freshness);else enqueue(message,false,freshness,!t.contains("NEWS"));
+  if(group!=null)enqueueDirectional(message,group,tf,price,reason,freshness);else enqueue(message,false,freshness,!t.contains("NEWS"));
  }
- private static final class VoiceRequest { final String message; final boolean manual,technical; final long queuedAt; String group; final Set<String> frames=new LinkedHashSet<>(); final List<VoiceRequest> members=new ArrayList<>(); final java.util.function.BooleanSupplier freshness; VoiceRequest(String m,boolean t,java.util.function.BooleanSupplier f,boolean tech){message=m;manual=t;freshness=f;technical=tech;queuedAt=android.os.SystemClock.elapsedRealtime();} }
- private void enqueueDirectional(String message,String group,String tf,java.util.function.BooleanSupplier freshness){
+ private static final class VoiceRequest { final String message; final boolean manual,technical; final long queuedAt; String group; double price,target=Double.NaN; final Set<String> frames=new LinkedHashSet<>(); final List<VoiceRequest> members=new ArrayList<>(); final java.util.function.BooleanSupplier freshness; VoiceRequest(String m,boolean t,java.util.function.BooleanSupplier f,boolean tech){message=m;manual=t;freshness=f;technical=tech;queuedAt=android.os.SystemClock.elapsedRealtime();} }
+ private void enqueueDirectional(String message,String group,String tf,double price,String reason,java.util.function.BooleanSupplier freshness){
   VoiceRequest request=new VoiceRequest(message,false,freshness,true);
-  request.group=group;request.frames.add(tf);
+  request.group=group;request.frames.add(tf);request.price=price;request.target=DirectionalVoiceGroup.target(reason);
   handler.post(()->{
    if(closed)return;
    pruneQueue();
@@ -66,9 +66,12 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  }
  private String speechMessage(VoiceRequest request){
   if(request.members.isEmpty())return request.message;
-  StringBuilder text=new StringBuilder(request.message);
-  for(VoiceRequest member:request.members)text.append(" ").append(member.message);
-  return text.toString();
+  double price=request.price;
+  boolean bull=request.group.contains("BULLISH");
+  for(VoiceRequest member:request.members)price=bull?Math.max(price,member.price):Math.min(price,member.price);
+  double target=DirectionalVoiceGroup.nearest(Double.NaN,request.target,price,bull);
+  for(VoiceRequest member:request.members)target=DirectionalVoiceGroup.nearest(target,member.target,price,bull);
+  return DirectionalVoiceGroup.message(request.frames,bull,price,target);
  }
  private boolean allowed(VoiceRequest request){if(request==null)return false;if(request.manual)return true;try{if(!request.freshness.getAsBoolean())return false;for(VoiceRequest member:request.members)if(!member.freshness.getAsBoolean())return false;}catch(RuntimeException e){return false;} SharedPreferences p=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE); return p.getBoolean("voice_enabled",true);}
  private void enqueue(String s,boolean manual){enqueue(s,manual,()->true);}
