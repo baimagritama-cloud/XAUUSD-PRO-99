@@ -142,6 +142,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
    speechRequested[0]=true;
    requestSpeech(id);
   };
+  final long bellRequestedAt=android.os.SystemClock.elapsedRealtime();
   boolean emergencyAccepted=playEmergencyBell(startSpeech);
   boolean bellAccepted=emergencyAccepted;
   if(bellAccepted){acceptedBellCount++;android.util.Log.i("VoiceEngine","Emergency Bell accepted; durationMs="+BELL_DURATION_MS);}
@@ -149,7 +150,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   if(!bellAccepted&&bell!=null)try{boolean started=bell.startTone(ToneGenerator.TONE_PROP_BEEP,BELL_DURATION_MS);if(started){acceptedBellCount++;bellAccepted=true;}android.util.Log.i("VoiceEngine","Bell requested; stream=MUSIC; accepted="+started);if(!started)android.util.Log.w("VoiceEngine","Bell playback rejected");}catch(RuntimeException e){android.util.Log.e("VoiceEngine","Bell playback failed",e);}else if(!bellAccepted)android.util.Log.w("VoiceEngine","Bell generator unavailable");
   if(emergencyAccepted){
    // Watchdog only: do not strand the voice queue if the device omits its marker.
-   handler.postDelayed(()->{if(!speechRequested[0]&&Objects.equals(activeId,id)){android.util.Log.w("VoiceEngine","Emergency Bell completion marker missing");if(emergencyTrack!=null)try{emergencyTrack.stop();}catch(RuntimeException ignored){}startSpeech.run();}},BELL_DURATION_MS+500L);
+   handler.postDelayed(()->{if(!speechRequested[0]&&Objects.equals(activeId,id)){android.util.Log.w("VoiceEngine","Emergency Bell completion marker missing");if(emergencyTrack!=null)try{emergencyTrack.stop();}catch(RuntimeException ignored){}startSpeech.run();}},Math.max(0L,BELL_DURATION_MS-(android.os.SystemClock.elapsedRealtime()-bellRequestedAt)));
   }else handler.postDelayed(startSpeech,bellAccepted?BELL_DURATION_MS:0L);
  }
  private void requestSpeech(String id){
@@ -174,7 +175,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
    if(emergencyTrack==null){
     short[] pcm=EmergencyBell.pcm();
     emergencyTrack=new android.media.AudioTrack(AudioManager.STREAM_MUSIC,EmergencyBell.RATE,android.media.AudioFormat.CHANNEL_OUT_MONO,android.media.AudioFormat.ENCODING_PCM_16BIT,pcm.length*2,android.media.AudioTrack.MODE_STATIC);
-    if(emergencyTrack.getState()!=android.media.AudioTrack.STATE_INITIALIZED||emergencyTrack.write(pcm,0,pcm.length)!=pcm.length){emergencyTrack.release();emergencyTrack=null;return false;}
+    if(emergencyTrack.getState()==android.media.AudioTrack.STATE_UNINITIALIZED||emergencyTrack.write(pcm,0,pcm.length)!=pcm.length||emergencyTrack.getState()!=android.media.AudioTrack.STATE_INITIALIZED){emergencyTrack.release();emergencyTrack=null;return false;}
    }else{emergencyTrack.stop();if(emergencyTrack.reloadStaticData()!=android.media.AudioTrack.SUCCESS)return false;}
    emergencyTrack.setPlaybackPositionUpdateListener(new android.media.AudioTrack.OnPlaybackPositionUpdateListener(){
     public void onMarkerReached(android.media.AudioTrack track){completed.run();}
