@@ -14,7 +14,7 @@ for path in sorted((root / "diagnostics").rglob("*.txt")):
         for line in stream:
             if re.search(r"\bOHLC_(?:FETCH_MS|REFRESH_LATENCY_MS)=\d+\b", line):
                 ohlc_records.setdefault(line.strip(), []).append(str(path))
-            if re.search(r"\bALERT_(?:QUOTE_TO_DISPATCH_MS|EVALUATION_NS|CONFIRM_TO_NOTIFY_RETURN_NS)=\d+\b", line):
+            if re.search(r"\bALERT_(?:QUOTE_TO_DISPATCH_MS|EVALUATION_NS|ANALYSIS_PIPELINE_NS|CONFIRM_TO_NOTIFY_RETURN_NS)=\d+\b", line):
                 alert_records.setdefault(line.strip(), []).append(str(path))
             if patterns.search(line):
                 records.setdefault(line.strip(), []).append(str(path))
@@ -52,7 +52,7 @@ for line in alert_records:
 
 # Separate owner and metric; no samples must never become PASS.
 timing_summary = []
-for metric, limit in (("EVALUATION_NS", 500_000_000), ("CONFIRM_TO_NOTIFY_RETURN_NS", 1_000_000_000)):
+for metric, limit in (("ANALYSIS_PIPELINE_NS", 500_000_000), ("EVALUATION_NS", 500_000_000), ("CONFIRM_TO_NOTIFY_RETURN_NS", 1_000_000_000)):
     for owner in ("activity", "service"):
         samples = []
         for line in alert_records:
@@ -69,5 +69,5 @@ for metric, limit in (("EVALUATION_NS", 500_000_000), ("CONFIRM_TO_NOTIFY_RETURN
         print("ALERT_LATENCY_SCOPE", json.dumps(row, sort_keys=True))
 alert_report["status"] = "RAW_EVIDENCE_ONLY" if alert_records else "NOT_MEASURED"
 alert_report["summary"] = timing_summary
-alert_report["scope"] = "Engine evaluation and notification API return only; not indicator pipeline or physical delivery."
+alert_report["scope"] = "Analysis pipeline includes indicator, structure, zone, pattern, scoring, decision persistence and alert evaluation; activity also includes UI formatting. Notification API return is not physical delivery."
 (root / "diagnostics" / "alert-timing-evidence.json").write_text(json.dumps(alert_report, indent=2), encoding="utf-8")

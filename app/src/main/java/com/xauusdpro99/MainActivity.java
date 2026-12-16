@@ -749,6 +749,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }
             candleSummary.setText(out.toString());
 
+            final long analysisPipelineStart=android.os.SystemClock.elapsedRealtimeNanos();
             CandleEngine.Snapshot daily = snapshots.get(CandleTimeframe.D1);
             IndicatorEngine indicatorEngine = new IndicatorEngine();
             java.util.Map<CandleTimeframe, IndicatorEngine.Result> indicatorResults = new java.util.EnumMap<>(CandleTimeframe.class);
@@ -880,6 +881,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             java.util.List<MarketAlertEngine.Alert> alerts = marketAlertEngine.evaluate(new MarketAlertEngine.Input(
                     snapshots, indicatorResults, structureResults, supplyResults, patternResults, scoredResults, System.currentTimeMillis()));
             long alertConfirmedAt=android.os.SystemClock.elapsedRealtimeNanos();
+            android.util.Log.i("AlertTiming","ALERT_ANALYSIS_PIPELINE_NS="+(alertConfirmedAt-analysisPipelineStart)+" owner=activity events="+alerts.size());
             android.util.Log.i("AlertTiming","ALERT_EVALUATION_NS="+(alertConfirmedAt-alertEvalStart)+" owner=activity events="+alerts.size());
             StringBuilder alertText = new StringBuilder("EMA20/EMA50 + MARKET ALERT — CLOSED CANDLES ONLY\n");
             if (alerts.isEmpty()) alertText.append("Belum ada peristiwa baru yang memenuhi syarat.\n");

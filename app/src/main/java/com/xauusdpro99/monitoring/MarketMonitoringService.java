@@ -307,6 +307,7 @@ public final class MarketMonitoringService extends Service
         try{
             long epoch=currentMarketEpoch();
             long now=System.currentTimeMillis();
+            final long analysisPipelineStart=android.os.SystemClock.elapsedRealtimeNanos();
             Map<CandleTimeframe,IndicatorEngine.Result> inds=new EnumMap<>(CandleTimeframe.class);
             Map<CandleTimeframe,MarketStructureEngine.Result> structs=new EnumMap<>(CandleTimeframe.class);
             Map<CandleTimeframe,SupplyDemandEngine.Result> zones=new EnumMap<>(CandleTimeframe.class);
@@ -342,6 +343,7 @@ public final class MarketMonitoringService extends Service
             long alertEvalStart=SystemClock.elapsedRealtimeNanos();
             List<MarketAlertEngine.Alert> events=alertEngine.evaluate(new MarketAlertEngine.Input(data,inds,structs,zones,patterns,signals,now));
             long alertConfirmedAt=SystemClock.elapsedRealtimeNanos();
+            android.util.Log.i("AlertTiming","ALERT_ANALYSIS_PIPELINE_NS="+(alertConfirmedAt-analysisPipelineStart)+" owner=service events="+events.size());
             android.util.Log.i("AlertTiming","ALERT_EVALUATION_NS="+(alertConfirmedAt-alertEvalStart)+" owner=service events="+events.size());
             boolean fresh=quoteValid&&connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable
                 &&latestTickAt>0&&now>=latestTickAt&&now-latestTickAt<=15000L;
