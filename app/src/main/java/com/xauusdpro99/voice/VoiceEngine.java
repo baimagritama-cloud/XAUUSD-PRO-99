@@ -4,7 +4,7 @@ import android.content.Context;import android.content.SharedPreferences;import a
 public final class VoiceEngine implements TextToSpeech.OnInitListener {
  public interface Listener{void onVoiceStatus(String status);}
  private final Context context;private final Listener listener;private final Handler handler=new Handler(Looper.getMainLooper());private final Queue<VoiceRequest> queue=new ArrayDeque<>();private final ToneGenerator bell;private android.media.AudioTrack emergencyTrack;private final List<Voice> available=new ArrayList<>();
- private TextToSpeech tts;private volatile boolean ready,closed;private boolean speaking;private String activeId; private volatile long lastTtsStartLatencyMs=-1; private final java.util.concurrent.ConcurrentHashMap<String,Long> ttsRequestedAt=new java.util.concurrent.ConcurrentHashMap<>();private static final long REPEAT_DELAY_MS=3000L; private static final int BELL_DURATION_MS=EmergencyBell.DURATION_MS;private VoiceRequest activeRequest;private int pass;private long firstDoneElapsed;private String status="TextToSpeech sedang diinisialisasi";
+ private TextToSpeech tts;private volatile boolean ready,closed;private boolean speaking,firstSpeechRequested;private String activeId; private volatile long lastTtsStartLatencyMs=-1; private final java.util.concurrent.ConcurrentHashMap<String,Long> ttsRequestedAt=new java.util.concurrent.ConcurrentHashMap<>();private static final long REPEAT_DELAY_MS=3000L; private static final int BELL_DURATION_MS=EmergencyBell.DURATION_MS;private VoiceRequest activeRequest;private int pass;private long firstDoneElapsed;private String status="TextToSpeech sedang diinisialisasi";
  public VoiceEngine(Context c,Listener l){context=c.getApplicationContext();listener=l;ToneGenerator tone=null;try{tone=new ToneGenerator(AudioManager.STREAM_MUSIC,100);}catch(RuntimeException e){android.util.Log.e("VoiceEngine","Bell initialization failed",e);}bell=tone;tts=new TextToSpeech(context,this);}
  @Override public void onInit(int result){if(closed)return;if(result!=TextToSpeech.SUCCESS||tts==null){update("TextToSpeech gagal diinisialisasi; periksa mesin TTS perangkat.");return;}
   Set<Voice> voices=tts.getVoices();if(voices!=null)available.addAll(voices);android.util.Log.i("VoiceEngine","TTS inventory default="+tts.getDefaultEngine()+"; engines="+tts.getEngines()+"; voices="+available.size());for(Voice v:available)android.util.Log.i("VoiceEngine","TTS inventory voice="+v.getName()+"; language="+v.getLocale().getLanguage()+"; locale="+v.getLocale().toLanguageTag());available.sort(Comparator.comparingInt((Voice v)->isIndonesian(v.getLocale())?0:1).thenComparingInt(v->isFemale(v)?0:1).thenComparingInt(v->v.isNetworkConnectionRequired()?1:0).thenComparing(v->v.getName().toLowerCase(Locale.ROOT)));
@@ -58,6 +58,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
    pruneQueue();
    if(expiredBeforeStart(request)||!allowed(request))return;
    VoiceRequest tail=null;for(VoiceRequest q:queue)tail=q;
+   if(tail==null&&speaking&&pass==1&&!firstSpeechRequested&&activeRequest!=null)tail=activeRequest;
    if(tail!=null&&group.equals(tail.group)&&!tail.frames.contains(tf)&&request.queuedAt-tail.queuedAt<=1000L){
     tail.frames.add(tf);tail.members.add(request);
     android.util.Log.i("VoiceEngine","VOICE_DIRECTION_GROUP frames="+tail.frames+" type="+group);
@@ -108,7 +109,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  private void pruneQueue(){int before=queue.size();queue.removeIf(q->expiredBeforeStart(q)||!allowed(q));int removed=before-queue.size();if(removed>0)android.util.Log.i("VoiceEngine","VOICE_QUEUE_PRUNED="+removed+" remaining="+queue.size());}
  private void scheduleQueuePrune(){if(!pruneScheduled&&!queue.isEmpty()&&!closed){pruneScheduled=true;handler.postDelayed(queuePruner,1000L);}}
  private static boolean expiredBeforeStart(VoiceRequest q){return q.technical&&android.os.SystemClock.elapsedRealtime()-q.queuedAt>15000L;}
- private void playNext(){if(!ready||speaking||queue.isEmpty()||closed)return;pruneQueue();do{activeRequest=queue.poll();}while(activeRequest!=null&&(expiredBeforeStart(activeRequest)||!allowed(activeRequest)));if(activeRequest==null)return;speaking=true;pass=1;firstDoneElapsed=0;playPass();}
+ private void playNext(){if(!ready||speaking||queue.isEmpty()||closed)return;pruneQueue();do{activeRequest=queue.poll();}while(activeRequest!=null&&(expiredBeforeStart(activeRequest)||!allowed(activeRequest)));if(activeRequest==null)return;speaking=true;firstSpeechRequested=false;pass=1;firstDoneElapsed=0;playPass();}
  private void complete(String id,boolean success){
   if(closed||!speaking||!Objects.equals(activeId,id))return;
   ttsRequestedAt.remove(id);
@@ -155,8 +156,10 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
    if(closed||tts==null||!Objects.equals(activeId,id))return;
    if(!allowed(activeRequest)||(pass==1&&expiredBeforeStart(activeRequest))){finishSession();return;}
    android.util.Log.i("VoiceEngine","TTS requested at bell duration boundary; id="+id+" elapsedMs="+android.os.SystemClock.elapsedRealtime()+"; session pass="+pass+"/2");
+   if(pass==1)firstSpeechRequested=true;
    String spoken=speechMessage(activeRequest);
    if(spoken==null||!allowed(activeRequest)){finishSession();return;}
+   if(pass==1&&activeRequest.group!=null)android.util.Log.i("VoiceEngine","VOICE_GROUP_QUEUE_TO_SPEECH_MS="+(android.os.SystemClock.elapsedRealtime()-activeRequest.queuedAt)+" members="+(1+activeRequest.members.size())+" queue="+queue.size());
    ttsRequestedAt.put(id,android.os.SystemClock.elapsedRealtime());
    if(tts.speak(spoken,TextToSpeech.QUEUE_FLUSH,null,id)==TextToSpeech.ERROR){update("TTS menolak pesan; periksa mesin dan data suara.");finishSession();}
    else {
