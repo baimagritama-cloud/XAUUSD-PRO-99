@@ -11,7 +11,7 @@ for path in sorted((root / "diagnostics").rglob("*.txt")):
         continue
     with path.open(encoding="utf-8", errors="replace") as stream:
         for line in stream:
-            if re.search(r"\bohlc\b", line, re.I) and re.search(r"duration|elapsed|latency|refresh|fetch", line, re.I):
+            if re.search(r"\bOHLC_(?:FETCH_MS|REFRESH_LATENCY_MS)=\d+\b", line):
                 ohlc_records.setdefault(line.strip(), []).append(str(path))
             if patterns.search(line):
                 records.setdefault(line.strip(), []).append(str(path))
@@ -30,3 +30,13 @@ ohlc_report = {"status": "RAW_EVIDENCE_ONLY" if ohlc_records else "NOT_MEASURED"
 print("OHLC_TIMING_EVIDENCE", ohlc_report["status"], len(ohlc_records))
 for line in ohlc_records:
     print(line)
+
+# Deduplicate repeated logcat captures by full line; do not count UI search timeouts.
+for metric in ("FETCH_MS", "REFRESH_LATENCY_MS"):
+    samples = []
+    for line in ohlc_records:
+        match = re.search(r"\\bOHLC_" + metric + r"=(\\d+)\\b", line)
+        if match and "result=ERROR" not in line and not re.search(r"failures=[1-9]\\d*", line):
+            samples.append(int(match.group(1)))
+    samples.sort()
+    print("OHLC_MEASURED", metric, "count=", len(samples), "min_ms=", min(samples) if samples else None, "max_ms=", max(samples) if samples else None)
