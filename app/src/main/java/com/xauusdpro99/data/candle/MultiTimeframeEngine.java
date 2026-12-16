@@ -42,7 +42,17 @@ public final class MultiTimeframeEngine {
     public void onLiveQuote(long receivedAtMs){
         if(receivedAtMs<=0)return;
         long minute=receivedAtMs/60000L, previous=lastLiveMinute.get();
-        if(minute>previous&&lastLiveMinute.compareAndSet(previous,minute))refreshAll();
+        // Do not consume a minute boundary while an earlier refresh is still running.
+        if(minute<=previous || !automaticPending.compareAndSet(false,true))return;
+        if(!lastLiveMinute.compareAndSet(previous,minute)){
+            automaticPending.set(false);
+            return;
+        }
+        try{refreshAll(null);}catch(RuntimeException e){
+            lastLiveMinute.compareAndSet(minute,previous);
+            automaticPending.set(false);
+            throw e;
+        }
     }
     public void refreshAll() {
         if(!automaticPending.compareAndSet(false,true))return;
