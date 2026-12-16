@@ -12,7 +12,11 @@ public class DirectionalVoiceGroupTest {
  }
  @Test public void onlyExplicitConfirmedDirectionTypesAcrossFrames(){
   for(String tf:new String[]{"M1","M2","M3","M5","M15","M30","H1","H4","H8","H12","D1","W1"}){
-   assertEquals("TREND_BULLISH_CONTINUATION",DirectionalVoiceGroup.key("TREND_BULLISH_CONTINUATION",tf,"CONFIRMED"));
+   assertEquals("BULLISH",DirectionalVoiceGroup.key("TREND_BULLISH_CONTINUATION",tf,"CONFIRMED"));
+   assertEquals("BULLISH",DirectionalVoiceGroup.key("EMA_BULLISH_CROSSOVER",tf,"CONFIRMED"));
+   assertEquals("BULLISH",DirectionalVoiceGroup.key("BULLISH_REVERSAL_CONFIRMED",tf,"CONFIRMED"));
+   assertEquals("BEARISH",DirectionalVoiceGroup.key("EMA_BEARISH_CROSSOVER",tf,"CONFIRMED"));
+   assertEquals("BEARISH",DirectionalVoiceGroup.key("BEARISH_REVERSAL_CONFIRMED",tf,"CONFIRMED"));
    assertNotEquals(DirectionalVoiceGroup.key("TREND_BULLISH_CONTINUATION",tf,"CONFIRMED"),DirectionalVoiceGroup.key("TREND_BEARISH_CONTINUATION",tf,"CONFIRMED"));
    assertNull(DirectionalVoiceGroup.key("BUY_CONFIRMED",tf,"CONFIRMED"));
    assertNull(DirectionalVoiceGroup.key("NEWS_ALERT",tf,"CONFIRMED"));
