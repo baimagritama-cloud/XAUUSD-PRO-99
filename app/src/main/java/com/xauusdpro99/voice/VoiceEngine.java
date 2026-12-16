@@ -75,11 +75,23 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   refreshSavedVoice();
   final String id="xauusd-"+System.nanoTime();activeId=id;
   if(pass==2&&firstDoneElapsed>0){lastRepeatDelayMs=android.os.SystemClock.elapsedRealtime()-firstDoneElapsed;android.util.Log.i("VoiceEngine","Repeat delay before bell ms="+lastRepeatDelayMs+"; required="+REPEAT_DELAY_MS);}
-  boolean bellAccepted=playEmergencyBell();
+  final boolean[] speechRequested={false};
+  final Runnable startSpeech=()->{
+   if(closed||tts==null||!Objects.equals(activeId,id)||speechRequested[0])return;
+   speechRequested[0]=true;
+   requestSpeech(id);
+  };
+  boolean emergencyAccepted=playEmergencyBell(startSpeech);
+  boolean bellAccepted=emergencyAccepted;
   if(bellAccepted){acceptedBellCount++;android.util.Log.i("VoiceEngine","Emergency Bell accepted; durationMs="+BELL_DURATION_MS);}
 
   if(!bellAccepted&&bell!=null)try{boolean started=bell.startTone(ToneGenerator.TONE_PROP_BEEP,BELL_DURATION_MS);if(started){acceptedBellCount++;bellAccepted=true;}android.util.Log.i("VoiceEngine","Bell requested; stream=MUSIC; accepted="+started);if(!started)android.util.Log.w("VoiceEngine","Bell playback rejected");}catch(RuntimeException e){android.util.Log.e("VoiceEngine","Bell playback failed",e);}else if(!bellAccepted)android.util.Log.w("VoiceEngine","Bell generator unavailable");
-  handler.postDelayed(()->{
+  if(emergencyAccepted){
+   // Watchdog only: do not strand the voice queue if the device omits its marker.
+   handler.postDelayed(()->{if(!speechRequested[0]&&Objects.equals(activeId,id)){android.util.Log.w("VoiceEngine","Emergency Bell completion marker missing");if(emergencyTrack!=null)try{emergencyTrack.stop();}catch(RuntimeException ignored){}startSpeech.run();}},BELL_DURATION_MS+500L);
+  }else handler.postDelayed(startSpeech,bellAccepted?BELL_DURATION_MS:0L);
+ }
+ private void requestSpeech(String id){
    if(closed||tts==null||!Objects.equals(activeId,id))return;
    if(!allowed(activeRequest)||(pass==1&&expiredBeforeStart(activeRequest))){finishSession();return;}
    android.util.Log.i("VoiceEngine","TTS requested at bell duration boundary; id="+id+" elapsedMs="+android.os.SystemClock.elapsedRealtime()+"; session pass="+pass+"/2");
@@ -91,15 +103,19 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
      if(pass==1)recordHistory(activeRequest.message);
      acceptedPassCount++;
     }
-  },bellAccepted?BELL_DURATION_MS:0L);
  }
- private boolean playEmergencyBell(){
+ private boolean playEmergencyBell(Runnable completed){
   try{
    if(emergencyTrack==null){
     short[] pcm=EmergencyBell.pcm();
     emergencyTrack=new android.media.AudioTrack(AudioManager.STREAM_MUSIC,EmergencyBell.RATE,android.media.AudioFormat.CHANNEL_OUT_MONO,android.media.AudioFormat.ENCODING_PCM_16BIT,pcm.length*2,android.media.AudioTrack.MODE_STATIC);
     if(emergencyTrack.getState()!=android.media.AudioTrack.STATE_INITIALIZED||emergencyTrack.write(pcm,0,pcm.length)!=pcm.length){emergencyTrack.release();emergencyTrack=null;return false;}
    }else{emergencyTrack.stop();if(emergencyTrack.reloadStaticData()!=android.media.AudioTrack.SUCCESS)return false;}
+   emergencyTrack.setPlaybackPositionUpdateListener(new android.media.AudioTrack.OnPlaybackPositionUpdateListener(){
+    public void onMarkerReached(android.media.AudioTrack track){completed.run();}
+    public void onPeriodicNotification(android.media.AudioTrack track){}
+   },handler);
+   if(emergencyTrack.setNotificationMarkerPosition(EmergencyBell.RATE*BELL_DURATION_MS/1000)!=android.media.AudioTrack.SUCCESS)return false;
    emergencyTrack.play();return emergencyTrack.getPlayState()==android.media.AudioTrack.PLAYSTATE_PLAYING;
   }catch(RuntimeException e){android.util.Log.w("VoiceEngine","Emergency Bell failed; using standard fallback",e);if(emergencyTrack!=null){emergencyTrack.release();emergencyTrack=null;}return false;}
  }
