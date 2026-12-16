@@ -1661,3 +1661,9 @@ Run 49456545776 stage0 failed at real history button after both direct empty ren
 
 
 2026-12-16 09:22 WIB — HEAD 5a257407d4cb90fea93107ab0c2da52e209e1db9: Build #801 (49693407824) SUCCESS; UI #732 (49693407851) main job 153072561258 FAILURE, candidate job 153072561791 SUCCESS. Main log shows LIVE_GATES_VERIFIED, instrumentation passed, Doze recovery, postboot fresh LIVE and process-death fresh LIVE; stage16 legacy migration then failed parsing empty XML (ElementTree ParseError line 1 column 0). Source reads runtime/settings directly while service is active; concurrent preference replacement is a plausible cause, not proven. Add bounded capture retry for well-formed map XML only, preserve all six migration samples and every semantic assertion; fail explicitly if capture unavailable. Gate 11 regression open pending CI; no production change, no screenshot bytes inspected. Gates 5/6/7/9 remain open. No final APK or stage 15.
+
+
+### 2026-12-16 — M1–W1 directional monitoring implementation (CI pending)
+- Extend closed-candle directional events and trend observations to all 12 timeframes. Preserve M5–W1 candle pattern publication, trade hard gates, foreground/background live freshness guards, and existing blocked informational events.
+- Require directional EMA20/50, structure, ADX >= 20, DI dominance, RSI and Momentum agreement plus positive ATR; directional events require valid LIVE indicators and candle snapshots. ATR limits price drift to one ATR for monitoring only. Main-trend correction requires two agreeing W1/D1/H4 and no contrary confirmed direction. These conservative thresholds are implementation choices, not validated profitability claims.
+- Update scope/confirmation matrix and all-timeframe live-alignment tests; no PASS claim until CI completes. Physical phone, latency measurement and cross-timeframe notification grouping remain open.

@@ -13,8 +13,9 @@ public class MarketAlertEngineTest {
   for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values())
    for(MarketAlertEngine.Type type:MarketAlertEngine.Type.values())
     for(String status:Arrays.asList("CONFIRMED","ACTIVE","INFO","FAILED")){
-     boolean cross=type.name().equals("EMA_BULLISH_CROSSOVER")||type.name().equals("EMA_BEARISH_CROSSOVER");
-     boolean expected=status.equals("CONFIRMED")&&!blocked.contains(type.name())&&(!Arrays.asList("M1","M2","M3").contains(tf.name())||(cross&&tf.name().equals("M3")));
+     boolean small=Arrays.asList("M1","M2","M3").contains(tf.name());
+     boolean legacy=Arrays.asList("BULLISH_REVERSAL_CONFIRMED","BEARISH_REVERSAL_CONFIRMED","BUY_CONFIRMED","SELL_CONFIRMED","NEWS_ALERT").contains(type.name());
+     boolean expected=status.equals("CONFIRMED")&&!blocked.contains(type.name())&&!(small&&legacy);
      assertEquals(tf+" "+type+" "+status,expected,MarketAlertEngine.supportsPublication(new MarketAlertEngine.Alert(type,tf.name(),100,1,status,"reason","invalid")));
     }
  }
@@ -24,13 +25,27 @@ public class MarketAlertEngineTest {
   assertTrue(e.evaluate(in).isEmpty());
  }
  @Test public void cooldownIsFiveMinutes(){assertEquals(300000L,MarketAlertEngine.COOLDOWN_MS);}
- @Test public void monitoringScopeStartsAtM5(){
+ @Test public void monitoringScopeCoversAllTwelveTimeframes(){
   for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values()){
-   boolean expected=!java.util.Arrays.asList("M1","M2","M3").contains(tf.name());
+   boolean expected=true;
    assertEquals(tf.name(),expected,MarketAlertEngine.supportsMonitoringTimeframe(tf.name()));
   }
   org.junit.Assert.assertFalse(MarketAlertEngine.supportsMonitoringTimeframe(null));
   assertFalse(MarketAlertEngine.supportsMonitoringTimeframe("M1/M2/M3/M5"));
+ }
+ @Test public void multiIndicatorDirectionRejectsContradictions(){
+  com.xauusdpro99.data.structure.MarketStructureEngine.Trend bull=com.xauusdpro99.data.structure.MarketStructureEngine.Trend.BULLISH;
+  com.xauusdpro99.data.structure.MarketStructureEngine.Trend bear=com.xauusdpro99.data.structure.MarketStructureEngine.Trend.BEARISH;
+  assertTrue(MarketAlertEngine.directionEvidence(true,bull,101d,100d,25d,30d,10d,60d,101d,2d,102d));
+  assertTrue(MarketAlertEngine.directionEvidence(false,bear,99d,100d,25d,10d,30d,40d,99d,2d,98d));
+  assertFalse(MarketAlertEngine.directionEvidence(true,bear,101d,100d,25d,30d,10d,60d,101d,2d,102d));
+  assertFalse(MarketAlertEngine.directionEvidence(true,bull,101d,100d,19d,30d,10d,60d,101d,2d,102d));
+  assertFalse(MarketAlertEngine.directionEvidence(true,bull,101d,100d,25d,10d,30d,60d,101d,2d,102d));
+  assertFalse(MarketAlertEngine.directionEvidence(true,bull,101d,100d,25d,30d,10d,49d,101d,2d,102d));
+  assertFalse(MarketAlertEngine.directionEvidence(true,bull,101d,100d,25d,30d,10d,60d,99d,2d,102d));
+  assertFalse(MarketAlertEngine.directionEvidence(true,bull,101d,100d,25d,30d,10d,60d,101d,Double.NaN,102d));
+  assertFalse(MarketAlertEngine.directionEvidence(true,bull,101d,100d,25d,30d,10d,60d,101d,0d,102d));
+  assertFalse(MarketAlertEngine.directionEvidence(true,bull,101d,100d,25d,30d,10d,60d,101d,2d,100d));
  }
  @Test public void narrativeDoesNotInventApproachOrTarget(){
   assertEquals("dari atas",MarketAlertEngine.approach(12,10,11));

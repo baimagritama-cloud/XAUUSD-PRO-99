@@ -11,20 +11,25 @@ public final class MarketAlertEngine {
  public enum Type { EMA_BULLISH_CROSSOVER,EMA_BEARISH_CROSSOVER,BULLISH_ALIGNMENT,BEARISH_ALIGNMENT,EMA_RETEST_SUCCESS,EMA_RETEST_FAILED,EMA_CROSSOVER_FAILED,BREAK_SUPPORT,BREAK_RESISTANCE,BREAKOUT_SUPPLY,BREAKOUT_DEMAND,FALSE_BREAKOUT,BOS,CHOCH,BULLISH_REVERSAL_CONFIRMED,BEARISH_REVERSAL_CONFIRMED,BUY_CONFIRMED,SELL_CONFIRMED,SUPPLY_TOUCHED,DEMAND_TOUCHED,RETEST,REJECTION,TREND_BULLISH_CONTINUATION,TREND_BEARISH_CONTINUATION,TREND_SIDEWAYS,NEWS_ALERT }
  public static boolean supportsMonitoringTimeframe(String name){
   if(name==null)return false;
-  try{return CandleTimeframe.valueOf(name).durationMs>=CandleTimeframe.M5.durationMs;}catch(IllegalArgumentException ex){return false;}
+  try{CandleTimeframe.valueOf(name);return true;}catch(IllegalArgumentException ex){return false;}
  }
  public static boolean supportsPublication(Alert a){
   if(a==null||!"CONFIRMED".equals(a.status))return false;
-  boolean cross=a.type==Type.EMA_BULLISH_CROSSOVER||a.type==Type.EMA_BEARISH_CROSSOVER;
-  if(cross)return "M3".equals(a.timeframe)||supportsMonitoringTimeframe(a.timeframe);
-  if(!supportsMonitoringTimeframe(a.timeframe))return false;
+  if(a.type==null||!supportsMonitoringTimeframe(a.timeframe))return false;
+  // Direction monitoring is independent of the existing pattern/trade/news publication scope.
+  if(CandleTimeframe.valueOf(a.timeframe).durationMs<CandleTimeframe.M5.durationMs){
+   switch(a.type){
+    case BULLISH_REVERSAL_CONFIRMED:case BEARISH_REVERSAL_CONFIRMED:case BUY_CONFIRMED:case SELL_CONFIRMED:case NEWS_ALERT:return false;
+    default:break;
+   }
+  }
   switch(a.type){
    case BULLISH_ALIGNMENT:case BEARISH_ALIGNMENT:case EMA_RETEST_SUCCESS:case EMA_RETEST_FAILED:case EMA_CROSSOVER_FAILED:case SUPPLY_TOUCHED:case DEMAND_TOUCHED:return false;
    default:return true;
   }
  }
  public static boolean alignsWithLive(Alert a,double mid,long now){
-  if(!supportsPublication(a)||!Double.isFinite(mid)||mid<=0||now<a.timestampMs)return false;
+  if(!supportsPublication(a)||!Double.isFinite(mid)||mid<=0||a.timestampMs<=0||now<a.timestampMs)return false;
   if(now-a.timestampMs>CandleTimeframe.valueOf(a.timeframe).durationMs)return false;
   return Double.isFinite(a.liveLower)&&Double.isFinite(a.liveUpper)&&mid>a.liveLower&&mid<a.liveUpper;
  }
@@ -50,17 +55,18 @@ public final class MarketAlertEngine {
  public synchronized List<Alert> evaluate(Input in){
   if(in==null||in.candles==null)return Collections.emptyList(); List<Alert> out=new ArrayList<>();
   for(CandleTimeframe tf:CandleTimeframe.values()){
-   if(tf!=CandleTimeframe.M3&&!supportsMonitoringTimeframe(tf.name()))continue;
+   if(!supportsMonitoringTimeframe(tf.name()))continue;
    CandleEngine.Snapshot s=in.candles.get(tf); if(s==null||s.sourceStatus!=CandleEngine.SourceStatus.LIVE)continue;
    List<Candle>b=new ArrayList<>();for(Candle c:s.closed)if(c!=null&&!c.isOpen&&c.timeframe==tf&&c.isClosedAt(in.nowMs)&&CandleEngine.isValid(c,in.nowMs))b.add(c);
    b.sort(Comparator.comparingLong(c->c.openTimeMs));if(b.size()<51)continue;
+   boolean ordered=true;for(int j=1;j<b.size();j++)if(b.get(j).openTimeMs<=b.get(j-1).openTimeMs){ordered=false;break;}
+   if(!ordered)continue;
    Candle c=b.get(b.size()-1);String tfName=tf.name(),key=tfName+":"+c.openTimeMs;
    if(processed.containsKey(tfName)&&processed.get(tfName)>=c.openTimeMs)continue;processed.put(tfName,c.openTimeMs);
    double e20=ema(b,b.size(),20),e50=ema(b,b.size(),50),p20=ema(b,b.size()-1,20),p50=ema(b,b.size()-1,50);
    boolean up=p20<=p50&&e20>e50,down=p20>=p50&&e20<e50;
-   if(up){emit(out,key,Type.EMA_BULLISH_CROSSOVER,tfName,c.close,c.closeTimeMs(),"CONFIRMED","Garis EMA 20 cross ke atas EMA 50 pada candle tertutup","Close kembali di bawah EMA50",in.nowMs);pending.put(tfName,new Cross(true,c.closeTimeMs()));}
-   if(down){emit(out,key,Type.EMA_BEARISH_CROSSOVER,tfName,c.close,c.closeTimeMs(),"CONFIRMED","Garis EMA 20 cross ke bawah EMA 50 pada candle tertutup","Close kembali di atas EMA50",in.nowMs);pending.put(tfName,new Cross(false,c.closeTimeMs()));}
-   if(tf==CandleTimeframe.M3)continue;
+   if(up){emit(out,key,Type.EMA_BULLISH_CROSSOVER,tfName,c.close,c.closeTimeMs(),"CONFIRMED","Garis EMA 20 memotong ke atas EMA 50 pada candle tertutup","Close kembali di bawah EMA50",in.nowMs);pending.put(tfName,new Cross(true,c.closeTimeMs()));}
+   if(down){emit(out,key,Type.EMA_BEARISH_CROSSOVER,tfName,c.close,c.closeTimeMs(),"CONFIRMED","Garis EMA 20 memotong ke bawah EMA 50 pada candle tertutup","Close kembali di atas EMA50",in.nowMs);pending.put(tfName,new Cross(false,c.closeTimeMs()));}
    if(e20>e50&&c.close>e20)emit(out,key,Type.BULLISH_ALIGNMENT,tfName,c.close,c.closeTimeMs(),"ACTIVE","EMA20 > EMA50 dan close > EMA20","EMA20 cross kembali ke bawah EMA50",in.nowMs);
    if(e20<e50&&c.close<e20)emit(out,key,Type.BEARISH_ALIGNMENT,tfName,c.close,c.closeTimeMs(),"ACTIVE","EMA20 < EMA50 dan close < EMA20","EMA20 cross kembali ke atas EMA50",in.nowMs);
    Cross x=pending.get(tfName);if(x!=null){long age=c.closeTimeMs()-x.time;
@@ -105,7 +111,7 @@ public final class MarketAlertEngine {
     }
    }
    List<CandlePatternEngine.Pattern> ps=in.patterns==null?null:in.patterns.get(tf);
-   if(ps!=null)for(CandlePatternEngine.Pattern p:ps)if(p.confirmationTimestampMs==c.closeTimeMs()&&p.status==CandlePatternEngine.Status.ENTRY_CONFIRMED){
+   if(tf.durationMs>=CandleTimeframe.M5.durationMs&&ps!=null)for(CandlePatternEngine.Pattern p:ps)if(p.confirmationTimestampMs==c.closeTimeMs()&&p.status==CandlePatternEngine.Status.ENTRY_CONFIRMED){
     if(p.direction==CandlePatternEngine.Direction.BULLISH)emit(out,key,Type.BULLISH_REVERSAL_CONFIRMED,tfName,c.close,p.confirmationTimestampMs,"CONFIRMED","Pola candle "+p.name+"; close konfirmasi di atas formation high",p.invalidationCondition,in.nowMs);
     if(p.direction==CandlePatternEngine.Direction.BEARISH)emit(out,key,Type.BEARISH_REVERSAL_CONFIRMED,tfName,c.close,p.confirmationTimestampMs,"CONFIRMED","Pola candle "+p.name+"; close konfirmasi di bawah formation low",p.invalidationCondition,in.nowMs);
    }
@@ -119,29 +125,78 @@ public final class MarketAlertEngine {
    boolean cross=a.type==Type.EMA_BULLISH_CROSSOVER||a.type==Type.EMA_BEARISH_CROSSOVER;
    boolean trade=a.type==Type.BUY_CONFIRMED||a.type==Type.SELL_CONFIRMED;
    String reason=a.type==Type.TREND_SIDEWAYS?a.reason:narrate(a,ir);
-   if(!cross&&!trade&&a.type!=Type.TREND_SIDEWAYS){
-    if(structure==null||ir==null||ir.validity!=IndicatorEngine.Validity.LIVE)continue;
+   if(!trade&&a.type!=Type.TREND_SIDEWAYS){
     boolean bull=reason.contains("Potensi bullish"),bear=reason.contains("Potensi bearish");
-    if(bull==bear|| (bull&&structure.trend!=MarketStructureEngine.Trend.BULLISH)||(bear&&structure.trend!=MarketStructureEngine.Trend.BEARISH))continue;
+    if(bull==bear||!confirmsDirection(ir,structure,bull,a.price))continue;
    }
    CandleEngine.Snapshot snap=in.candles.get(CandleTimeframe.valueOf(a.timeframe));
    double lo=Double.NaN,hi=Double.NaN;
    if(snap!=null&&!snap.closed.isEmpty()){
-    Candle last=snap.closed.get(snap.closed.size()-1);
-    if(last!=null&&!last.isOpen){
+    List<Candle> valid=new ArrayList<>();
+    for(Candle bar:snap.closed)if(bar!=null&&!bar.isOpen&&bar.timeframe==CandleTimeframe.valueOf(a.timeframe)&&bar.isClosedAt(in.nowMs)&&CandleEngine.isValid(bar,in.nowMs))valid.add(bar);
+    valid.sort(Comparator.comparingLong(bar->bar.openTimeMs));
+    Candle last=valid.isEmpty()?null:valid.get(valid.size()-1);
+    if(last!=null&&(trade||last.closeTimeMs()==a.timestampMs)){
      boolean bull=reason.contains("Potensi bullish"),bear=reason.contains("Potensi bearish");
-     if(a.type==Type.TREND_SIDEWAYS){lo=Double.POSITIVE_INFINITY;hi=Double.NEGATIVE_INFINITY;for(int j=Math.max(0,snap.closed.size()-20);j<snap.closed.size();j++){Candle bar=snap.closed.get(j);lo=Math.min(lo,bar.low);hi=Math.max(hi,bar.high);}}
+     if(a.type==Type.TREND_SIDEWAYS){lo=Double.POSITIVE_INFINITY;hi=Double.NEGATIVE_INFINITY;for(int j=Math.max(0,valid.size()-20);j<valid.size();j++){Candle bar=valid.get(j);lo=Math.min(lo,bar.low);hi=Math.max(hi,bar.high);}}
      else if(bull!=bear){lo=bull?last.low:0;hi=bear?last.high:Double.MAX_VALUE;
-      if(cross){double ref=ema(snap.closed,snap.closed.size(),50);if(bull)lo=Math.max(lo,ref);else hi=Math.min(hi,ref);}
+      if(cross){double ref=ema(valid,valid.size(),50);if(bull)lo=Math.max(lo,ref);else hi=Math.min(hi,ref);}
       java.util.regex.Matcher level=java.util.regex.Pattern.compile("([0-9]+[.][0-9]+)$").matcher(a.invalidation);
       if(level.find()){double v=Double.parseDouble(level.group(1));if(bull)lo=Math.max(lo,v);else hi=Math.min(hi,v);}
       Double target=ir==null?null:bull?above(ir.swingResistances,a.price):below(ir.swingSupports,a.price);
       if(target!=null){if(bull)hi=Math.min(hi,target);else lo=Math.max(lo,target);}
+      if(!trade&&ir!=null&&finitePositive(ir.atr14)){
+       lo=Math.max(lo,a.price-ir.atr14);hi=Math.min(hi,a.price+ir.atr14);
+      }
      }
     }
    }
+   if(!trade){
+    if(snap==null||snap.sourceStatus!=CandleEngine.SourceStatus.LIVE||in.nowMs<a.timestampMs||in.nowMs-a.timestampMs>CandleTimeframe.valueOf(a.timeframe).durationMs)continue;
+    if(!Double.isFinite(lo)||!Double.isFinite(hi)||lo>=hi||a.price<=lo||a.price>=hi)continue;
+    if(a.type!=Type.TREND_SIDEWAYS){
+     boolean bull=reason.contains("Potensi bullish");
+     reason+="; Arah "+(bull?"bullish":"bearish")+" didukung indikator dan struktur";
+     MarketStructureEngine.Trend main=mainTrend(in);
+     if(CandleTimeframe.valueOf(a.timeframe).durationMs<CandleTimeframe.H4.durationMs){
+      if(bull&&main==MarketStructureEngine.Trend.BEARISH)reason+="; Potensi koreksi bullish terhadap tren utama bearish";
+      else if(!bull&&main==MarketStructureEngine.Trend.BULLISH)reason+="; Potensi koreksi bearish terhadap tren utama bullish";
+      else if(main==MarketStructureEngine.Trend.UNKNOWN)reason+="; arah tren utama belum terkonfirmasi";
+      else reason+="; searah tren utama";
+     }
+    }
+   }
+   String id=a.type+":"+a.timeframe;
+   Long lastEmission=emitted.get(id);
+   if(lastEmission!=null&&(in.nowMs<=lastEmission||in.nowMs-lastEmission<cooldownMs))continue;
+   emitted.put(id,in.nowMs);
    narrated.add(new Alert(a.type,a.timeframe,a.price,a.timestampMs,a.status,reason,a.invalidation,lo,hi));}
   return Collections.unmodifiableList(narrated);
+ }
+ private static boolean finitePositive(Double n){return n!=null&&Double.isFinite(n)&&n>0;}
+ static boolean directionEvidence(boolean bull,MarketStructureEngine.Trend trend,Double e20,Double e50,Double adx,Double plus,Double minus,Double rsi,Double momentum,Double atr,double close){
+  if(!finitePositive(e20)||!finitePositive(e50)||!finitePositive(adx)||plus==null||minus==null||!Double.isFinite(plus)||!Double.isFinite(minus)||plus<0||minus<0||plus>100||minus>100||rsi==null||!Double.isFinite(rsi)||rsi<0||rsi>100||!finitePositive(momentum)||!finitePositive(atr)||!Double.isFinite(close)||close<=0||adx<20||adx>100)return false;
+  return bull?trend==MarketStructureEngine.Trend.BULLISH&&e20>e50&&close>e20&&plus>minus&&rsi>50&&momentum>100:
+   trend==MarketStructureEngine.Trend.BEARISH&&e20<e50&&close<e20&&minus>plus&&rsi<50&&momentum<100;
+ }
+ private static boolean confirmsDirection(IndicatorEngine.Result i,MarketStructureEngine.Result m,boolean bull,double close){
+  return i!=null&&m!=null&&i.validity==IndicatorEngine.Validity.LIVE&&i.timeframe.equals(m.timeframe)&&i.closedBars==m.closedBars&&
+   directionEvidence(bull,m.trend,i.ema20,i.ema50,i.adx14,i.plusDi14,i.minusDi14,i.rsi14,i.momentum14,i.atr14,close);
+ }
+ private static MarketStructureEngine.Trend mainTrend(Input in){
+  int bull=0,bear=0;
+  for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.W1,CandleTimeframe.D1,CandleTimeframe.H4}){
+   CandleEngine.Snapshot snap=in.candles.get(tf);
+   IndicatorEngine.Result ir=in.indicators==null?null:in.indicators.get(tf);
+   MarketStructureEngine.Result ms=in.structures==null?null:in.structures.get(tf);
+   if(snap==null||snap.sourceStatus!=CandleEngine.SourceStatus.LIVE)continue;
+   Candle last=null;
+   for(Candle bar:snap.closed)if(bar!=null&&!bar.isOpen&&bar.timeframe==tf&&bar.isClosedAt(in.nowMs)&&CandleEngine.isValid(bar,in.nowMs)&&(last==null||bar.openTimeMs>last.openTimeMs))last=bar;
+   if(last==null||in.nowMs-last.closeTimeMs()>tf.durationMs)continue;
+   if(confirmsDirection(ir,ms,true,last.close))bull++;
+   if(confirmsDirection(ir,ms,false,last.close))bear++;
+  }
+  return bull>=2&&bear==0?MarketStructureEngine.Trend.BULLISH:bear>=2&&bull==0?MarketStructureEngine.Trend.BEARISH:MarketStructureEngine.Trend.UNKNOWN;
  }
  static String approach(double previous,double lower,double upper){return previous>upper?"dari atas":previous<lower?"dari bawah":"arah datang belum terkonfirmasi (harga sebelumnya di dalam level)";}
  static String narrate(Alert a,IndicatorEngine.Result ir){
@@ -157,7 +212,7 @@ public final class MarketAlertEngine {
   if(ir!=null&&ir.validity==IndicatorEngine.Validity.LIVE){if("bullish".equals(direction))target=above(ir.swingResistances,a.price);else if("bearish".equals(direction))target=below(ir.swingSupports,a.price);}
   return r+"; Target berikutnya: "+(target==null?"belum terkonfirmasi":fmt(target))+". Invalidasi: "+a.invalidation;
  }
- private void emit(List<Alert>o,String k,Type t,String tf,double p,long ts,String st,String r,String v,long now){String id=t+":"+tf;Long last=emitted.get(id);if(last!=null&&(now<last||now-last<cooldownMs))return;emitted.put(id,now);o.add(new Alert(t,tf,p,ts,st,r,v));}
+ private void emit(List<Alert>o,String k,Type t,String tf,double p,long ts,String st,String r,String v,long now){String id=t+":"+tf;Long last=emitted.get(id);if(last!=null&&(now<last||now-last<cooldownMs))return;o.add(new Alert(t,tf,p,ts,st,r,v));}
  private static double ema(List<Candle>b,int end,int n){if(end<n)return Double.NaN;double v=0;for(int i=0;i<n;i++)v+=b.get(i).close;v/=n;double a=2d/(n+1);for(int i=n;i<end;i++)v=a*b.get(i).close+(1-a)*v;return v;}
  private static double atr(List<Candle>b){double v=0;for(int i=b.size()-14;i<b.size();i++){Candle c=b.get(i),p=b.get(i-1);v+=Math.max(c.high-c.low,Math.max(Math.abs(c.high-p.close),Math.abs(c.low-p.close)));}return v/14;}
  private static double body(Candle c){return Math.abs(c.close-c.open);}private static double lower(Candle c){return Math.min(c.open,c.close)-c.low;}private static double upper(Candle c){return c.high-Math.max(c.open,c.close);}

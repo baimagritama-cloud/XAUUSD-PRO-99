@@ -883,7 +883,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                     .append("\nAlasan: ").append(a.reason).append("\nInvalidasi: ").append(a.invalidation).append("\n\n");
                 deliverAlert(a,freshForAudio);
             }
-            alertText.append("EMA cross: M3–W1 | arah: M5–W1 | cooldown ").append(cooldownMinutes).append(" menit.");
+            alertText.append("Persilangan EMA dan pemantauan arah: M1–W1 | pola candle: M5–W1 | cooldown ").append(cooldownMinutes).append(" menit.");
             alertSummary.setText(alertText.toString());
 
             StringBuilder riskText = new StringBuilder("ENTRY / STOP LOSS / TAKE PROFIT — LEVEL TEKNIS AKTUAL\n");
