@@ -339,10 +339,13 @@ public final class MarketMonitoringService extends Service
                 data,inds,structs,zones,patterns,connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable,
                 quoteValid,latestTickAt,now,bid,ask,spread,SignalScoringEngine.DEFAULT_MAX_SPREAD));
             recordSignalDecisions(signals,epoch);
+            long alertEvalStart=SystemClock.elapsedRealtimeNanos();
             List<MarketAlertEngine.Alert> events=alertEngine.evaluate(new MarketAlertEngine.Input(data,inds,structs,zones,patterns,signals,now));
+            long alertConfirmedAt=SystemClock.elapsedRealtimeNanos();
+            android.util.Log.i("AlertTiming","ALERT_EVALUATION_NS="+(alertConfirmedAt-alertEvalStart)+" owner=service events="+events.size());
             boolean fresh=quoteValid&&connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable
                 &&latestTickAt>0&&now>=latestTickAt&&now-latestTickAt<=15000L;
-            deliverMarketEvents(events,fresh,epoch);
+            deliverMarketEvents(events,fresh,epoch,alertConfirmedAt);
             deliverInstitutionalActivity(data.get(CandleTimeframe.M5),fresh,now,epoch);
             write("monitoring_status","CANDLES_UPDATED "+data.size()+" TF | alerts="+events.size());
         }catch(Throwable ex){log("MONITOR PIPELINE ERROR: "+ex.getClass().getSimpleName()+" "+ex.getMessage());}
@@ -387,7 +390,8 @@ public final class MarketMonitoringService extends Service
     private synchronized boolean voiceMarketFresh(){BiquoteTick t=latestTick;long at=latestTickAt,now=System.currentTimeMillis();return connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable&&!stopping&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&(t.quoteAgeSeconds==null||(Double.isFinite(t.quoteAgeSeconds)&&t.quoteAgeSeconds>=0&&t.quoteAgeSeconds<=15))&&at>0&&now>=at&&now-at<=15000L;}
     private void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh){deliverMarketEvents(events,fresh,currentMarketEpoch());}
     private synchronized boolean alertLive(MarketAlertEngine.Alert a){BiquoteTick t=latestTick;return voiceMarketFresh()&&t!=null&&MarketAlertEngine.alignsWithLive(a,t.mid,System.currentTimeMillis());}
-    private synchronized void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh,long epoch){
+    private synchronized void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh,long epoch){deliverMarketEvents(events,fresh,epoch,0L);}
+    private synchronized void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh,long epoch,long confirmedAtNs){
         if(epoch!=marketEpoch)return;
         SharedPreferences p=getSharedPreferences("notification_settings",MODE_PRIVATE);
         boolean enabled=p.getBoolean("notifications_enabled",true),voiceOn=p.getBoolean("voice_enabled",true);
@@ -404,7 +408,10 @@ public final class MarketMonitoringService extends Service
             if(!alertLive(a))continue;
             long id=notifications.recordAlert(title,msg,a.timestampMs,now,cooldown*60000L);
             if(id<=0)continue;
-            if(enabled)notifications.show(this,id,title,msg);
+            if(!alertLive(a))continue;
+            if(enabled){notifications.show(this,id,title,msg);
+                if(confirmedAtNs>0)android.util.Log.i("AlertTiming","ALERT_CONFIRM_TO_NOTIFY_RETURN_NS="+(SystemClock.elapsedRealtimeNanos()-confirmedAtNs)+" owner=service tf="+a.timeframe+" type="+a.type.name());
+            }
             if(voiceOn&&voice!=null)voice.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a));
         }
     }
