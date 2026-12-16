@@ -1667,3 +1667,9 @@ Run 49456545776 stage0 failed at real history button after both direct empty ren
 - Extend closed-candle directional events and trend observations to all 12 timeframes. Preserve M5–W1 candle pattern publication, trade hard gates, foreground/background live freshness guards, and existing blocked informational events.
 - Require directional EMA20/50, structure, ADX >= 20, DI dominance, RSI and Momentum agreement plus positive ATR; directional events require valid LIVE indicators and candle snapshots. ATR limits price drift to one ATR for monitoring only. Main-trend correction requires two agreeing W1/D1/H4 and no contrary confirmed direction. These conservative thresholds are implementation choices, not validated profitability claims.
 - Update scope/confirmation matrix and all-timeframe live-alignment tests; no PASS claim until CI completes. Physical phone, latency measurement and cross-timeframe notification grouping remain open.
+
+
+### 2026-12-16 — Confirm EMA crosses and structural breaks; role mapping (CI pending)
+- Monitoring roles: M1/M2/M3 early, M5/M15 direction, M30/H1 strength, H4/H8/H12 main trend, D1/W1 long-term. Role labels are monitoring only, not changes to trade scoring alignment.
+- EMA20/50 candidate must be on a closed contiguous candle and corroborated by existing EMA/ADX/DI/RSI/Momentum/ATR/structure gate, on the same close or within two subsequent consecutive closes. Confirmed cross origin is remembered per timeframe; stale or reversed candidates are not announced. BOS/CHOCH requires closed price beyond actual event level and matching local structure; CHOCH is described as local structure change, not main trend reversal.
+- New unit tests cover all twelve roles, confirmation window and directional structure breaks. W1 remains restricted by existing candle source freshness policy; no fabricated LIVE or change to BUY/SELL hard gates. CI and physical verification pending.

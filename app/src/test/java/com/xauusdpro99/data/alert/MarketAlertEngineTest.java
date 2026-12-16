@@ -33,6 +33,36 @@ public class MarketAlertEngineTest {
   org.junit.Assert.assertFalse(MarketAlertEngine.supportsMonitoringTimeframe(null));
   assertFalse(MarketAlertEngine.supportsMonitoringTimeframe("M1/M2/M3/M5"));
  }
+ @Test public void monitoringRoleMatchesAllTwelveTimeframes(){
+  String[] expected={"EARLY","EARLY","EARLY","DIRECTION","DIRECTION","STRENGTH","STRENGTH","MAIN_TREND","MAIN_TREND","MAIN_TREND","LONG_TERM","LONG_TERM"};
+  com.xauusdpro99.data.candle.CandleTimeframe[] frames=com.xauusdpro99.data.candle.CandleTimeframe.values();
+  assertEquals(expected.length,frames.length);
+  for(int i=0;i<frames.length;i++)assertEquals(frames[i].name(),expected[i],MarketAlertEngine.monitoringRole(frames[i]).name());
+ }
+ @Test public void crossConfirmationWindowIsBoundedForAllTimeframes(){
+  for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values()){
+   long o=1800000000000L,d=tf.durationMs;
+   assertTrue(MarketAlertEngine.withinConfirmationWindow(o,o,d));
+   assertTrue(MarketAlertEngine.withinConfirmationWindow(o,o+d,d));
+   assertTrue(MarketAlertEngine.withinConfirmationWindow(o,o+2*d,d));
+   assertFalse(MarketAlertEngine.withinConfirmationWindow(o,o+3*d,d));
+   assertFalse(MarketAlertEngine.withinConfirmationWindow(o,o+d+1,d));
+   assertFalse(MarketAlertEngine.withinConfirmationWindow(o,o-1,d));
+  }
+ }
+ @Test public void structureBreakRequiresCloseBeyondLevelAndMatchingTrend(){
+  for(com.xauusdpro99.data.structure.MarketStructureEngine.EventType type:com.xauusdpro99.data.structure.MarketStructureEngine.EventType.values()){
+   boolean bull=type.name().equals("BOS_BULLISH")||type.name().equals("CHOCH_BULLISH");
+   boolean bear=type.name().equals("BOS_BEARISH")||type.name().equals("CHOCH_BEARISH");
+   com.xauusdpro99.data.structure.MarketStructureEngine.Trend up=com.xauusdpro99.data.structure.MarketStructureEngine.Trend.BULLISH,down=com.xauusdpro99.data.structure.MarketStructureEngine.Trend.BEARISH;
+   assertEquals(bull,MarketAlertEngine.structureBreakConfirmed(type,100,101,up));
+   assertEquals(bear,MarketAlertEngine.structureBreakConfirmed(type,100,99,down));
+   assertFalse(MarketAlertEngine.structureBreakConfirmed(type,100,100,up));
+   assertFalse(MarketAlertEngine.structureBreakConfirmed(type,100,101,down));
+   assertFalse(MarketAlertEngine.structureBreakConfirmed(type,100,99,up));
+   assertFalse(MarketAlertEngine.structureBreakConfirmed(type,Double.NaN,101,up));
+  }
+ }
  @Test public void multiIndicatorDirectionRejectsContradictions(){
   com.xauusdpro99.data.structure.MarketStructureEngine.Trend bull=com.xauusdpro99.data.structure.MarketStructureEngine.Trend.BULLISH;
   com.xauusdpro99.data.structure.MarketStructureEngine.Trend bear=com.xauusdpro99.data.structure.MarketStructureEngine.Trend.BEARISH;
