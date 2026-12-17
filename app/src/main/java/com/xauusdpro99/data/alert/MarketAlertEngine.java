@@ -340,7 +340,7 @@ public final class MarketAlertEngine {
     if(a.type!=Type.TREND_SIDEWAYS){
      boolean bull=reason.contains("Potensi bullish");
      reason+=earlyStructure?"; Deteksi dini struktur, arah belum terkonfirmasi penuh":("; Arah "+(bull?"bullish":"bearish")+" didukung indikator dan struktur");
-     if(weightedStructureEvent(frame,a.type))reason+="; Skor bukti struktur "+weightedScore+"/100 (bukan probabilitas hasil)";
+     if(weightedStructureEvent(frame,a.type))reason+="; "+scalpingStructureNarration(a.type)+"; Skor bukti struktur "+weightedScore+"/100 (bukan probabilitas hasil)";
      reason+="; "+evidence.summary();
      MonitoringRole role=monitoringRole(CandleTimeframe.valueOf(a.timeframe));
      if(frame==CandleTimeframe.M3||frame==CandleTimeframe.M5||frame==CandleTimeframe.M15){
@@ -371,6 +371,11 @@ public final class MarketAlertEngine {
  // The weighted early route is deliberately scoped to fresh causal BOS/CHOCH on scalping frames.
  static boolean weightedStructureEvent(CandleTimeframe tf,Type type){
   return (tf==CandleTimeframe.M3||tf==CandleTimeframe.M5||tf==CandleTimeframe.M15)&&(type==Type.BOS||type==Type.CHOCH);
+ }
+ static String scalpingStructureNarration(Type type){
+  if(type==Type.CHOCH)return "Perubahan karakter struktur lokal, potensi pembalikan, belum memastikan reversal tren besar";
+  if(type==Type.BOS)return "Penembusan struktur lokal, potensi kelanjutan arah lokal";
+  throw new IllegalArgumentException("Bukan peristiwa struktur scalping");
  }
  static int weightedThreshold(CandleTimeframe tf){return tf==CandleTimeframe.M3?65:60;}
  // Fixed signed group budgets: structure 30, level context 25, price reaction 20,

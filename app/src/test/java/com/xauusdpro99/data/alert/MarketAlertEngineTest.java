@@ -197,4 +197,12 @@ public class MarketAlertEngineTest {
   org.junit.Assert.assertTrue(MarketAlertEngine.zoneNoticeDue(false,null,1000L,1000L));
   org.junit.Assert.assertFalse(MarketAlertEngine.zoneNoticeDue(false,1000L,999L,1000L));
  }
+ @org.junit.Test public void scalpingNarrationDistinguishesLocalBreakAndPotentialReversal(){
+  String bos=MarketAlertEngine.scalpingStructureNarration(MarketAlertEngine.Type.BOS);
+  String choch=MarketAlertEngine.scalpingStructureNarration(MarketAlertEngine.Type.CHOCH);
+  org.junit.Assert.assertTrue(bos.contains("kelanjutan arah lokal"));
+  org.junit.Assert.assertTrue(choch.contains("potensi pembalikan"));
+  org.junit.Assert.assertTrue(choch.contains("belum memastikan reversal tren besar"));
+  org.junit.Assert.assertNotEquals(bos,choch);
+ }
 }
