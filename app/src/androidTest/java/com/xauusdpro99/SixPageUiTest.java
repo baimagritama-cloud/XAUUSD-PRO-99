@@ -61,6 +61,12 @@ public final class SixPageUiTest {
                     assertEquals(name,Integer.parseInt(dimensions[portrait?0:1]),opts.outWidth);
                     assertEquals(name,Integer.parseInt(dimensions[portrait?1:0]),opts.outHeight);
                     d.dumpWindowHierarchy(new File(out,name+".xml"));
+                    verifyPremiumTextLayout(name);
+                    d.executeShellCommand("dumpsys gfxinfo "+PACKAGE+" reset");
+                    android.os.SystemClock.sleep(2000L);
+                    writePremiumEvidence(out,name+"-gfxinfo.txt",d.executeShellCommand("dumpsys gfxinfo "+PACKAGE));
+                    writePremiumEvidence(out,name+"-memory.txt",d.executeShellCommand("dumpsys meminfo "+PACKAGE));
+                    writePremiumEvidence(out,name+"-cpu.txt",d.executeShellCommand("dumpsys cpuinfo"));
                 }
             }
         } finally {
@@ -68,6 +74,39 @@ public final class SixPageUiTest {
             restoreDisplayOverride(d,"density",originalDensity,"Override density:");
             d.unfreezeRotation();
         }
+    }
+    private static void writePremiumEvidence(File out,String name,String content) throws Exception {
+        assertTrue("Empty diagnostic "+name,content!=null&&!content.trim().isEmpty());
+        try(java.io.FileOutputStream stream=new java.io.FileOutputStream(new File(out,name))){
+            stream.write(content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+    }
+    private static void verifyPremiumTextLayout(String name){
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            Activity activity=null;
+            for(Activity candidate:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                if(candidate instanceof MainActivity){activity=candidate;break;}
+            }
+            assertNotNull("MainActivity missing "+name,activity);
+            for(String field:new String[]{"digitalClock","price","liveChartNav"}){
+                try{
+                    java.lang.reflect.Field f=MainActivity.class.getDeclaredField(field);
+                    f.setAccessible(true);
+                    android.widget.TextView v=(android.widget.TextView)f.get(activity);
+                    assertNotNull(name+" "+field,v);
+                    android.text.Layout layout=v.getLayout();
+                    assertNotNull(name+" layout "+field,layout);
+                    assertTrue(name+" empty bounds "+field,v.getWidth()>0&&v.getHeight()>0);
+                    assertTrue(name+" antialias "+field,v.getPaint().isAntiAlias());
+                    assertTrue(name+" text height "+field,layout.getHeight()<=v.getHeight()-v.getCompoundPaddingTop()-v.getCompoundPaddingBottom()+1);
+                    for(int line=0;line<layout.getLineCount();line++){
+                        assertEquals(name+" ellipsis "+field,0,layout.getEllipsisCount(line));
+                        assertTrue(name+" horizontal clipping "+field,layout.getLineWidth(line)<=layout.getWidth()+1);
+                    }
+                    assertEquals(name+" incomplete text "+field,v.getText().length(),layout.getLineEnd(layout.getLineCount()-1));
+                }catch(ReflectiveOperationException e){throw new AssertionError(name+" "+field,e);}
+            }
+        });
     }
     private static void restoreDisplayOverride(UiDevice d,String kind,String output,String prefix) throws Exception {
         String value="reset";
