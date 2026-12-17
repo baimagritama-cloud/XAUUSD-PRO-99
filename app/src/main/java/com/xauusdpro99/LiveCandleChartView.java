@@ -149,6 +149,7 @@ public final class LiveCandleChartView extends View {
             p.setColor(bullish?0xFF70FFB5:0xFFFF8798);
             p.setStrokeWidth(1.2f);c.drawLine(x,yh,x,yl,p);
             p.setColor(color);c.drawRect(x-body/2,y0,x+body/2,y1,p);
+            if(step>=5f){float phase=(android.os.SystemClock.uptimeMillis()%1800L)/1800f;int alpha=90+(int)(130*(.5+.5*Math.sin(phase*6.283185+i*.73)));p.setColor((color&0x00FFFFFF)|(alpha<<24));float radius=Math.min(2f,step*.15f);c.drawCircle(x,yh,radius,p);c.drawCircle(x,yl,radius,p);}
         }
         c.save();c.clipRect(left,top,right,bottom);drawEma(c,start,end,left,step,min,max,top,bottom);c.restore();
         p.setColor(0xFF9AA9BC);p.setTextSize(dp(9));SimpleDateFormat fmt=new SimpleDateFormat("MM-dd HH:mm",Locale.US);fmt.setTimeZone(TimeZone.getTimeZone("UTC"));float lastRight=-1;for(int j=0;j<3;j++){int i=start+(end-start-1)*j/2;String t=fmt.format(new Date(candles.get(i).openTimeMs));float x=Math.max(left,Math.min(right-p.measureText(t),left+(i-start+.5f)*step-p.measureText(t)/2));if(x>lastRight+dp(3)){c.drawText(t,x,bottom+dp(12),p);lastRight=x+p.measureText(t);}}c.drawText("UTC | "+(end-start)+"/"+candles.size()+" bars",left,bottom+dp(23),p);if(!fullLabels.isEmpty())drawLevelFooter(c,right,bottom);

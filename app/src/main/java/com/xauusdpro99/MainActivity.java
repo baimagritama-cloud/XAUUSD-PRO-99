@@ -253,6 +253,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         digitalClock.setBackground(neonSurface(0xFFFFC107,0xFF18202B,0xFF080F1D));
         digitalClock.setPadding(dp(6),dp(2),dp(6),dp(2));
         header.addView(digitalClock,wideHeader?new LinearLayout.LayoutParams(-2,-2):matchWrap());
+        RobotAssistantView robot=new RobotAssistantView(this);
+        header.addView(robot,new LinearLayout.LayoutParams(dp(64),dp(48)));
         header.setBackground(neonSurface(0xFF9B771F,0xFF172233,0xFF080F1D));
         root.addView(header,matchWrap());
         root.addView(goldAccent(),new LinearLayout.LayoutParams(-1,dp(3)));
