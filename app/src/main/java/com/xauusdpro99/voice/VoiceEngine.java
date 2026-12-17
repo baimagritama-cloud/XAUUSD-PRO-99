@@ -46,7 +46,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  public void speakAlert(String type,String tf,double price,String reason,String confirmation,boolean fresh,java.util.function.BooleanSupplier freshness,java.util.function.DoubleSupplier livePrice){if(!fresh||!ready||closed||freshness==null)return;String t=type==null?"":type.toUpperCase(Locale.ROOT);boolean trade=t.contains("BUY_CONFIRMED")||t.contains("SELL_CONFIRMED");if(trade&&!"CONFIRMED".equalsIgnoreCase(confirmation))return;
   StringBuilder m=new StringBuilder();if(!t.contains("NEWS"))m.append(IndonesianAlertSpeech.prefix(tf));if(t.contains("BUY_CONFIRMED"))m.append("Sinyal BUY terkonfirmasi. ");else if(t.contains("SELL_CONFIRMED"))m.append("Sinyal SELL terkonfirmasi. ");else if(t.contains("SUPPLY_TOUCHED"))m.append("Peringatan. Harga menyentuh area Supply. ");else if(t.contains("DEMAND_TOUCHED"))m.append("Peringatan. Harga menyentuh area Demand. ");else if(t.contains("BREAKOUT"))m.append("Peringatan. Breakout terdeteksi. ");else if(t.contains("RETEST"))m.append("Informasi. Retest terdeteksi. ");else if(t.contains("REJECTION"))m.append("Peringatan. Rejection terdeteksi. ");else if(t.contains("EMA"))m.append("Informasi EMA. ");else if(t.contains("BOS"))m.append("Break of Structure terdeteksi. ");else if(t.contains("CHOCH"))m.append("Change of Character terdeteksi. ");else if(t.contains("NEWS"))m.append("Peringatan berita ekonomi. ");else m.append("Peringatan pasar. ");
   if(Double.isFinite(price)&&price>0)m.append("Harga saat konfirmasi ").append(String.format(Locale.US,"%.2f",price)).append(". ");if(reason!=null&&!reason.trim().isEmpty())m.append(reason).append(". ");if(!trade)m.append(t.contains("NEWS")?"Ini informasi pemantauan, bukan perintah transaksi.":"Ini informasi pemantauan, bukan perintah entry.");String message=t.contains("NEWS")?m.toString():IndonesianAlertSpeech.normalize(m.toString());
-  String group=DirectionalVoiceGroup.key(t,tf,confirmation);
+  String group=DirectionalVoiceGroup.key(t,tf,confirmation,reason);
   if(group!=null)enqueueDirectional(message,group,tf,price,reason,freshness,livePrice);else enqueue(message,false,freshness,!t.contains("NEWS"));
  }
  private static final class VoiceRequest { final String message; final boolean manual,technical; final long queuedAt; String group; java.util.function.DoubleSupplier livePrice; double price,target=Double.NaN; final Set<String> frames=new LinkedHashSet<>(); final List<VoiceRequest> members=new ArrayList<>(); final java.util.function.BooleanSupplier freshness; VoiceRequest(String m,boolean t,java.util.function.BooleanSupplier f,boolean tech){message=m;manual=t;freshness=f;technical=tech;queuedAt=android.os.SystemClock.elapsedRealtime();} }
@@ -109,7 +109,16 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  private void pruneQueue(){int before=queue.size();queue.removeIf(q->expiredBeforeStart(q)||!allowed(q));int removed=before-queue.size();if(removed>0)android.util.Log.i("VoiceEngine","VOICE_QUEUE_PRUNED="+removed+" remaining="+queue.size());}
  private void scheduleQueuePrune(){if(!pruneScheduled&&!queue.isEmpty()&&!closed){pruneScheduled=true;handler.postDelayed(queuePruner,1000L);}}
  private static boolean expiredBeforeStart(VoiceRequest q){return q.technical&&android.os.SystemClock.elapsedRealtime()-q.queuedAt>15000L;}
- private void playNext(){if(!ready||speaking||queue.isEmpty()||closed)return;pruneQueue();do{activeRequest=queue.poll();}while(activeRequest!=null&&(expiredBeforeStart(activeRequest)||!allowed(activeRequest)));if(activeRequest==null)return;speaking=true;firstSpeechRequested=false;pass=1;firstDoneElapsed=0;playPass();}
+ // Preserve non-grouped alerts as FIFO barriers; prioritize only the contiguous directional segment.
+ private VoiceRequest pollPrioritized(){
+  VoiceRequest first=queue.peek();if(first==null||first.group==null)return queue.poll();
+  VoiceRequest best=first;
+  for(VoiceRequest candidate:queue){if(candidate.group==null)break;
+   if(DirectionalVoiceGroup.prefer(candidate.frames,best.frames))best=candidate;
+  }
+  queue.remove(best);return best;
+ }
+ private void playNext(){if(!ready||speaking||queue.isEmpty()||closed)return;pruneQueue();do{activeRequest=pollPrioritized();}while(activeRequest!=null&&(expiredBeforeStart(activeRequest)||!allowed(activeRequest)));if(activeRequest==null)return;speaking=true;firstSpeechRequested=false;pass=1;firstDoneElapsed=0;playPass();}
  private void complete(String id,boolean success){
   if(closed||!speaking||!Objects.equals(activeId,id))return;
   ttsRequestedAt.remove(id);

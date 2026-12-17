@@ -4,6 +4,12 @@ final class DirectionalVoiceGroup {
  static boolean canMerge(String existing,String incoming,java.util.Set<String> frames,String tf,long elapsed){
   return existing!=null&&existing.equals(incoming)&&!frames.contains(tf)&&elapsed>=0&&elapsed<=1000L;
  }
+ static int priority(java.util.Set<String> frames){
+  if(frames.contains("M3")||frames.contains("M5")||frames.contains("M15"))return 2;
+  for(String frame:frames)if(!"M1".equals(frame)&&!"M2".equals(frame))return 1;
+  return 0;
+ }
+ static boolean prefer(java.util.Set<String> candidate,java.util.Set<String> current){return priority(candidate)>priority(current);}
  static double target(String reason){
   if(reason==null)return Double.NaN;
   java.util.regex.Matcher m=java.util.regex.Pattern.compile("Target berikutnya: ([0-9]+(?:[.][0-9]+)?)").matcher(reason);
@@ -11,6 +17,7 @@ final class DirectionalVoiceGroup {
   try{return Double.parseDouble(m.group(1));}catch(NumberFormatException e){return Double.NaN;}
  }
  static double nearest(double current,double candidate,double price,boolean bull){
+  if(!Double.isFinite(current)||current<=0||(bull?current<=price:current>=price))current=Double.NaN;
   if(!Double.isFinite(candidate)||candidate<=0||(bull?candidate<=price:candidate>=price))return current;
   return !Double.isFinite(current)?candidate:bull?Math.min(current,candidate):Math.max(current,candidate);
  }
@@ -20,11 +27,18 @@ final class DirectionalVoiceGroup {
   String names=ordered.size()==1?ordered.get(0):String.join(", ",ordered.subList(0,ordered.size()-1))+" dan "+ordered.get(ordered.size()-1);
   return "Pemantauan di timeframe "+names+" mengonfirmasi arah "+(bull?"bullish":"bearish")+(ordered.size()>1?" hampir bersamaan":"")+" dari harga "+String.format(java.util.Locale.US,"%.2f",price)+(Double.isFinite(target)?", dengan potensi menuju harga "+String.format(java.util.Locale.US,"%.2f",target):", target belum terkonfirmasi")+".";
  }
- static String key(String type,String tf,String status){
+ static String key(String type,String tf,String status){return key(type,tf,status,null);}
+ static String key(String type,String tf,String status,String reason){
   if(!"CONFIRMED".equalsIgnoreCase(status)||!MarketAlertEngine.supportsMonitoringTimeframe(tf))return null;
   switch(type){
    case "EMA_BULLISH_CROSSOVER":case "TREND_BULLISH_CONTINUATION":case "BULLISH_REVERSAL_CONFIRMED":return "BULLISH";
    case "EMA_BEARISH_CROSSOVER":case "TREND_BEARISH_CONTINUATION":case "BEARISH_REVERSAL_CONFIRMED":return "BEARISH";
+   case "BREAK_RESISTANCE":case "BREAKOUT_SUPPLY":return "BULLISH";
+   case "BREAK_SUPPORT":case "BREAKOUT_DEMAND":return "BEARISH";
+   case "BOS":case "CHOCH":case "RETEST":case "REJECTION":case "FALSE_BREAKOUT":
+    if(reason==null)return null;
+    boolean bull=reason.contains("Potensi bullish"),bear=reason.contains("Potensi bearish");
+    return bull==bear?null:bull?"BULLISH":"BEARISH";
    default:return null;
   }
  }

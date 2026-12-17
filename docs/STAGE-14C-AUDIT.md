@@ -1721,3 +1721,7 @@ Run 49755007748 main job 153275530898 and candidate-history job 153275531548 suc
 
 ### 2026-12-17 — ATR adaptive noise monitoring (CI pending)
 - M1/M2/M3 directional monitoring now rejects insufficient EMA20/50 separation and price displacement relative to ATR14. Provisional separation ratios 0.15/0.10/0.05 and displacement 0.10/0.075/0.05 respectively. M3 remains more responsive than M1/M2. No extra candle wait, no change to trade gates or M5–W1 policy. Rejection counter ATR_NOISE_REJECTED. Unit tests cover symmetry, volatility scaling, invalid inputs and tier boundaries. Replay calibration and physical acceptance pending; no final APK.
+
+
+### 2026-12-17 — Scalping directional voice queue (CI pending)
+- Existing one-second merge window retained; add confirmed structural/zone directional events with explicit unambiguous direction. M3/M5/M15 groups prioritized within contiguous queued directional segment, preserving non-grouped news/trade/manual FIFO barriers and active playback. Reached/invalid current target discarded. Existing live member freshness, expiry, bell and TTS passes unchanged. Unit policy tests added; actual queue latency and physical audio pending. No final APK.

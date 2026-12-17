@@ -49,4 +49,18 @@ public class DirectionalVoiceGroupTest {
   assertFalse(single.contains("hampir bersamaan"));
   assertTrue(single.contains("target belum terkonfirmasi"));
  }
+ @Test public void scalpPriorityAndStructuralGrouping(){
+  java.util.Set<String> early=java.util.Collections.singleton("M1"),core=java.util.Collections.singleton("M3"),slow=java.util.Collections.singleton("H4");
+  assertTrue(DirectionalVoiceGroup.prefer(core,early));
+  assertTrue(DirectionalVoiceGroup.prefer(core,slow));
+  assertFalse(DirectionalVoiceGroup.prefer(early,core));
+  assertFalse(DirectionalVoiceGroup.prefer(core,java.util.Collections.singleton("M15")));
+  assertEquals("BULLISH",DirectionalVoiceGroup.key("BOS","M3","CONFIRMED","Potensi bullish"));
+  assertEquals("BEARISH",DirectionalVoiceGroup.key("CHOCH","M5","CONFIRMED","Potensi bearish"));
+  assertNull(DirectionalVoiceGroup.key("BOS","M3","CONFIRMED","Potensi bullish; Potensi bearish"));
+  assertNull(DirectionalVoiceGroup.key("BOS","M3","ACTIVE","Potensi bullish"));
+  assertEquals("BULLISH",DirectionalVoiceGroup.key("BREAK_RESISTANCE","M15","CONFIRMED",null));
+  assertEquals(2658d,DirectionalVoiceGroup.nearest(2649,2658,2650,true),0d);
+  assertTrue(Double.isNaN(DirectionalVoiceGroup.nearest(2650,2649,2650,true)));
+ }
 }
