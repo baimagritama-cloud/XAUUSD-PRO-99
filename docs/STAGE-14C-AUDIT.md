@@ -1733,3 +1733,7 @@ Run 49755007748 main job 153275530898 and candidate-history job 153275531548 suc
 
 ### 2026-12-17 — Executable scalping target guard (CI pending)
 - M3/M5/M15 directional monitoring with a numeric target requires remaining executable-side distance greater than one spread. Foreground and background voice freshness and live price suppliers share guard. Missing spread without bid/ask and crossed quotes reject numeric-target monitoring; unknown targets retain existing policy. Trade hard gates unchanged. Provisional spread margin; tests for bullish/bearish, near target, crossed and missing quote. Replay and physical acceptance pending.
+
+
+### 2026-12-17 — Dedicated scalping replay diagnostics (CI pending)
+- Extend existing actual-OHLC causal replay with M3/M5/M15 unique event counts by direction/type, 1- and 3-timeframe horizon close direction via contiguous M1, target touch/not touched/incomplete, missing target, and complete-horizon MFE/MAE median/max. No future data in prediction. Close proxy is not executable bid/ask, target touch is not realized profit. No eligible events explicitly EVIDENCE_INCOMPLETE. No production changes, no threshold calibration or acceptance claim until logs reviewed. No final APK.

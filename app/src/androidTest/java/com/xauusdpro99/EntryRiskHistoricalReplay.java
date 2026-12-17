@@ -25,6 +25,9 @@ final class EntryRiskHistoricalReplay {
   Map<String,Integer> directionByEvent=new HashMap<>();
   Set<String> conflictingEvents=new HashSet<>();
   Map<String,Integer> alertOutcomes=new TreeMap<>();
+  Map<String,Integer> scalpOutcomes=new TreeMap<>();
+  Set<String> scalpEvents=new HashSet<>();
+  Map<String,List<Double>> scalpMoves=new TreeMap<>();
   com.xauusdpro99.data.alert.MarketAlertEngine replayAlerts=new com.xauusdpro99.data.alert.MarketAlertEngine();
   Map<String,Integer> targetOutcomes=new TreeMap<>();
   Map<String,Integer> breakoutOutcomes=new TreeMap<>();
@@ -255,6 +258,35 @@ final class EntryRiskHistoricalReplay {
     boolean bull=type.equals("EMA_BULLISH_CROSSOVER")||type.equals("TREND_BULLISH_CONTINUATION")||type.equals("BULLISH_REVERSAL_CONFIRMED")||type.equals("BUY_CONFIRMED");
     boolean bear=type.equals("EMA_BEARISH_CROSSOVER")||type.equals("TREND_BEARISH_CONTINUATION")||type.equals("BEARISH_REVERSAL_CONFIRMED")||type.equals("SELL_CONFIRMED");
     if(!bull&&!bear){alertOutcomes.merge(key+"NON_DIRECTIONAL_SCOPE",1,Integer::sum);continue;}
+    if("M3".equals(alert.timeframe)||"M5".equals(alert.timeframe)||"M15".equals(alert.timeframe)){
+     String scalpKey=alert.timeframe+":"+(bull?"BULLISH":"BEARISH")+":"+type+":";
+     if(scalpEvents.add(scalpKey+alert.timestampMs)){
+      scalpOutcomes.merge(scalpKey+"EMITTED_CLOSE_PROXY",1,Integer::sum);
+      java.util.regex.Matcher targetMatcher=java.util.regex.Pattern.compile("Target berikutnya: ([0-9]+(?:[.][0-9]+)?)").matcher(alert.reason==null?"":alert.reason);
+      double target=targetMatcher.find()?Double.parseDouble(targetMatcher.group(1)):Double.NaN;
+      boolean validTarget=Double.isFinite(target)&&(bull?target>price:target<price);
+      if(!validTarget)scalpOutcomes.merge(scalpKey+"NO_AHEAD_TARGET",1,Integer::sum);
+      long at=now;double sign=bull?1d:-1d;boolean hit=false;boolean complete=true;
+      double favorable=0,adverse=0;
+      int horizon=(int)(CandleTimeframe.valueOf(alert.timeframe).durationMs/60000L)*3;
+      for(int step=0;step<horizon;step++){
+       Candle next=outcomeBars.get(CandleTimeframe.M1).get(at);
+       if(next==null){complete=false;break;}
+       favorable=Math.max(favorable,bull?next.high-price:price-next.low);
+       adverse=Math.max(adverse,bull?price-next.low:next.high-price);
+       if(validTarget&&(bull?next.high>=target:next.low<=target))hit=true;
+       at=next.closeTimeMs();
+       if(step==horizon/3-1||step==horizon-1){
+        double move=sign*(next.close-price);
+        String window=step==horizon-1?"3BAR_":"1BAR_";
+        scalpOutcomes.merge(scalpKey+window+(move>0?"CORRECT":move<0?"WRONG":"FLAT"),1,Integer::sum);
+       }
+      }
+      if(validTarget)scalpOutcomes.merge(scalpKey+(hit?"TARGET_TOUCHED":complete?"TARGET_NOT_TOUCHED":"TARGET_INCOMPLETE"),1,Integer::sum);
+      if(!complete)scalpOutcomes.merge(scalpKey+"HORIZON_INCOMPLETE",1,Integer::sum);
+      else {scalpMoves.computeIfAbsent(scalpKey+"MFE",k->new ArrayList<>()).add(favorable);scalpMoves.computeIfAbsent(scalpKey+"MAE",k->new ArrayList<>()).add(adverse);}
+     }
+    }
     // Same timeframe and event close only; independent timeframe corrections are not conflicts.
     String eventKey=alert.timeframe+":"+alert.timestampMs;
     int direction=bull?1:2;
@@ -403,6 +435,12 @@ final class EntryRiskHistoricalReplay {
     android.util.Log.i("RiskReplay","RISK_REPLAY_PLAN "+d+" time="+now+" entry="+plan.entry+" sl="+plan.sl+" tp1="+plan.targets.get(0).price+" tp2="+plan.targets.get(1).price+" tp3="+plan.targets.get(2).price);
    }
   }
+  android.util.Log.i("RiskReplay","SCALP_REPLAY_SCOPE=ACTUAL_OHLC_CLOSE_PROXY_NOT_EXECUTABLE; horizons=1,3 timeframe bars via contiguous M1; uniqueEvents="+scalpEvents.size()+" outcomes="+scalpOutcomes);
+  for(Map.Entry<String,List<Double>> item:scalpMoves.entrySet()){
+   List<Double> values=item.getValue();Collections.sort(values);
+   android.util.Log.i("RiskReplay","SCALP_REPLAY_EXCURSION "+item.getKey()+" n="+values.size()+" median="+values.get(values.size()/2)+" max="+values.get(values.size()-1));
+  }
+  if(scalpEvents.isEmpty())android.util.Log.i("RiskReplay","SCALP_REPLAY_EVIDENCE_INCOMPLETE no eligible events");
   android.util.Log.i("RiskReplay","RISK_REPLAY_ADX_SWING checkedADX="+adxChecked+" checkedSwing="+swingChecked);
   android.util.Log.i("RiskReplay","RISK_REPLAY_INDICATOR_NUMERIC checked="+numericChecked+" byTf="+numericByTf);
   android.util.Log.i("RiskReplay","RISK_REPLAY_WARMUP_COUNTS insufficient="+warmupChecked+" live="+liveChecked);
