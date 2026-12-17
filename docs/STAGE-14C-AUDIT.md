@@ -1737,3 +1737,7 @@ Run 49755007748 main job 153275530898 and candidate-history job 153275531548 suc
 
 ### 2026-12-17 — Dedicated scalping replay diagnostics (CI pending)
 - Extend existing actual-OHLC causal replay with M3/M5/M15 unique event counts by direction/type, 1- and 3-timeframe horizon close direction via contiguous M1, target touch/not touched/incomplete, missing target, and complete-horizon MFE/MAE median/max. No future data in prediction. Close proxy is not executable bid/ask, target touch is not realized profit. No eligible events explicitly EVIDENCE_INCOMPLETE. No production changes, no threshold calibration or acceptance claim until logs reviewed. No final APK.
+
+
+### 2026-12-17 — Per-frame voice latency instrumentation (CI pending)
+- Label bell queue latency with directional frame group and pass. Capture actual spoken valid frame labels and enqueue-to-TTS-start callback latency, keyed by utterance ID with concurrent maps; clean on completion, failure and shutdown. Group latency measured from first request, not individual member arrival; callback is not physical speaker onset. No threshold changes or acceptance claim. Existing replay and emulator runs pending.
