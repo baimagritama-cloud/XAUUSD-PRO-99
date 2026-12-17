@@ -13,6 +13,8 @@ public final class RobotAssistantView extends View {
  private boolean wasTalking;
  private String lastSpeech="";
  private int speechAccent=0xFFFFD740;
+ private Expression expression=Expression.NEUTRAL;
+ enum Expression { NEUTRAL, BULLISH, BEARISH, SIDEWAYS, CAUTION, NEWS }
  private final Runnable nextFrame=()->{if(isAttachedToWindow()&&isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)invalidate();};
  private final Typeface emblemFont=Typeface.create("sans-serif-condensed",Typeface.BOLD);
  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
@@ -29,11 +31,14 @@ public final class RobotAssistantView extends View {
   lastSpeech=speech;
   String lower=speech.toLowerCase(java.util.Locale.ROOT);
   speechAccent=accentForSpeech(lower);
+  expression=expressionForSpeech(lower);
   }
   int accent=talking?speechAccent:0xFF39D9FF;
   boolean bearish=talking&&accent==0xFFFF5268;
   boolean bullish=talking&&accent==0xFF00FF88;
-  boolean news=talking&&!bearish&&!bullish;
+  boolean news=talking&&expression==Expression.NEWS;
+  boolean caution=talking&&expression==Expression.CAUTION;
+  boolean sideways=talking&&expression==Expression.SIDEWAYS;
   long now=android.os.SystemClock.uptimeMillis();
   if(talking&&!wasTalking)speechStartedMs=now;
   if(talking!=wasTalking){long transition=VoiceEngine.visualTransitionElapsedMs();long observed=android.os.SystemClock.elapsedRealtime();if(transition>0&&observed>=transition)android.util.Log.i("RobotTiming","TTS_VISUAL_TRANSITION_OBSERVED_MS="+(observed-transition)+" talking="+talking); }
@@ -57,13 +62,13 @@ public final class RobotAssistantView extends View {
   c.save();c.translate(getPaddingLeft()+(availableWidth-64*scale)/2,getPaddingTop()+(availableHeight-48*scale)/2);c.scale(scale,scale);
   p.setShader(platformLight);c.drawOval(1,39,63,48,p);p.setShader(gold);c.drawOval(4,41,60,48,p);p.setColor(0xFF101720);p.setShader(null);c.drawOval(8,42,56,46,p);p.setShader(shell);c.drawRoundRect(17,29,47,45,8,8,p);p.setShader(null);p.setColor(0xFF394653);c.drawRoundRect(19,34,23,43,2,2,p);c.drawRoundRect(41,34,45,43,2,2,p);p.setShader(gold);c.drawRoundRect(22,33,42,44,4,4,p);p.setShader(null);p.setColor(0xFF080F19);c.drawRoundRect(23,34,41,43,3,3,p);p.setColor(0xFFFFD740);p.setTypeface(emblemFont);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(4.1f);c.drawText("XAUUSD",32,38,p);c.drawText("PRO 99",32,42,p);
   p.setShader(gold);
-  for(int side=-1;side<=1;side+=2){c.save();c.rotate(side<0?gesture*32f:gesture*-5f,32+side*13,36);c.drawRoundRect(32+side*17-4,32,32+side*17+4,43,3,3,p);p.setShader(shell);c.drawRoundRect(32+side*17-3,33,32+side*17+3,40,3,3,p);p.setShader(null);p.setColor(0xFF243340);c.drawCircle(32+side*17,34,2.1f,p);p.setShader(gold);c.drawCircle(32+side*17,34,1.35f,p);p.setShader(shell);if(side<0&&gestureBlend>.05f){c.drawRoundRect(10,35-7*gestureBlend,13,35,1.5f,1.5f,p);}p.setShader(gold);c.restore();}
+  for(int side=-1;side<=1;side+=2){c.save();c.rotate(side<0?gesture*(caution?18f:sideways?8f:32f):gesture*(news?-12f:-5f),32+side*13,36);c.drawRoundRect(32+side*17-4,32,32+side*17+4,43,3,3,p);p.setShader(shell);c.drawRoundRect(32+side*17-3,33,32+side*17+3,40,3,3,p);p.setShader(null);p.setColor(0xFF243340);c.drawCircle(32+side*17,34,2.1f,p);p.setShader(gold);c.drawCircle(32+side*17,34,1.35f,p);p.setShader(shell);if(side<0&&gestureBlend>.05f){c.drawRoundRect(10,35-7*gestureBlend,13,35,1.5f,1.5f,p);}p.setShader(gold);c.restore();}
   c.save();c.rotate(gestureBlend*(.6f+.4f*smoothedLevel)*(float)(2.5*Math.sin(elapsed*2.1)),32,21);c.translate(0,gestureBlend*(float)(.65*Math.sin(elapsed*3.1)));
   p.setShader(gold);c.drawRoundRect(7,2,57,37,13,13,p);c.drawRoundRect(3,13,10,28,3,3,p);c.drawRoundRect(54,13,61,28,3,3,p);
   p.setShader(shell);c.drawRoundRect(10,4,54,35,11,11,p);p.setShader(null);p.setColor(0xBFFFFFFF);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.65f);c.drawArc(11,5,53,34,195,115,false,p);p.setStyle(Paint.Style.FILL);
   p.setShader(visor);c.drawRoundRect(13,8,51,32,8,8,p);p.setShader(reflection);c.drawRoundRect(15,9,49,17,4,4,p);p.setShader(null);p.setColor(0xFF08121F);c.drawOval(3,14,10,27,p);c.drawOval(54,14,61,27,p);p.setColor(0xFF52DFFF);c.drawOval(5,17,8,24,p);c.drawOval(56,17,59,24,p);p.setColor(0xFFFFE9A0);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.65f);c.drawOval(4,15,9,26,p);c.drawOval(55,15,60,26,p);p.setStyle(Paint.Style.FILL);p.setColor(talking?accent:0xFF55E5FF);c.drawRoundRect(28,4,36,7,1,1,p);
   p.setColor(0xFF5DEBFF);float eye=now%4200<180?1:4;
-  if(eye==1){c.drawRoundRect(19,19,27,20,1,1,p);c.drawRoundRect(37,19,45,20,1,1,p);}else{p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f);p.setStrokeCap(Paint.Cap.ROUND);if(bearish){c.drawLine(19,17,27,20,p);c.drawLine(37,20,45,17,p);}else if(news){c.drawOval(20,15,26,22,p);c.drawOval(38,15,44,22,p);}else{c.drawArc(18,14,28,24,195,bullish?165:150,false,p);c.drawArc(36,14,46,24,195,bullish?165:150,false,p);}p.setStyle(Paint.Style.FILL);}
+  if(eye==1){c.drawRoundRect(19,19,27,20,1,1,p);c.drawRoundRect(37,19,45,20,1,1,p);}else{p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f);p.setStrokeCap(Paint.Cap.ROUND);if(caution){c.drawOval(19,14,27,23,p);c.drawOval(37,14,45,23,p);}else if(sideways){c.drawLine(19,19,27,19,p);c.drawLine(37,19,45,19,p);}else if(bearish){c.drawLine(19,17,27,20,p);c.drawLine(37,20,45,17,p);}else if(news){c.drawOval(20,15,26,22,p);c.drawOval(38,15,44,22,p);}else{c.drawArc(18,14,28,24,195,bullish?165:150,false,p);c.drawArc(36,14,46,24,195,bullish?165:150,false,p);}p.setStyle(Paint.Style.FILL);}
   String range=talking?VoiceEngine.visualSpeechRange().toLowerCase(java.util.Locale.ROOT):"";
   if(!range.equals(lastRange)){lastRange=range;rangeStartedMs=now;}
   if(!talking){lastRange="";rangeStartedMs=now;}
@@ -97,9 +102,19 @@ public final class RobotAssistantView extends View {
   if(!Float.isFinite(width)||!Float.isFinite(height)||width<=0||height<=0)return 0;
   return Math.min(width/64f,height/48f);
  }
+ static Expression expressionForSpeech(String speech){
+  String lower=speech==null?"":speech.toLowerCase(java.util.Locale.ROOT);
+  if(lower.contains("berita ekonomi"))return Expression.NEWS;
+  if(lower.contains("sideways")||lower.contains("konsolidasi"))return Expression.SIDEWAYS;
+  boolean bull=lower.contains("bullish")||lower.contains("sinyal buy");
+  boolean bear=lower.contains("bearish")||lower.contains("sinyal sell");
+  if((bull&&bear)||lower.contains("melemah")||lower.contains("perubahan struktur")||lower.contains("choch")||lower.contains("peringatan"))return Expression.CAUTION;
+  return bull?Expression.BULLISH:bear?Expression.BEARISH:Expression.NEUTRAL;
+ }
  static int accentForSpeech(String speech){
   String lower=speech==null?"":speech.toLowerCase(java.util.Locale.ROOT);
-  if(lower.contains("berita ekonomi"))return 0xFFFFD740;
+  Expression kind=expressionForSpeech(lower);
+  if(kind==Expression.NEWS||kind==Expression.CAUTION||kind==Expression.SIDEWAYS)return 0xFFFFD740;
   boolean bull=lower.contains("bullish")||lower.contains("sinyal buy");
   boolean bear=lower.contains("bearish")||lower.contains("sinyal sell");
   if(bull==bear)return 0xFFFFD740;
