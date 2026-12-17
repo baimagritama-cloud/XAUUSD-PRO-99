@@ -1749,3 +1749,7 @@ Run 49755007748 main job 153275530898 and candidate-history job 153275531548 suc
 
 ### 2026-12-17 — Shared effective quote age for alert delivery (CI pending)
 - Foreground and background voice-market freshness use shared provider age at receipt plus local elapsed residence, maximum 15 seconds. Missing provider age retains existing receipt-only fallback. Boundary, invalid age, future receipt and missing receipt tests added. No changes to SignalR ingestion, indicator thresholds or trade scoring. Assumes provider quoteAgeSeconds describes age at receipt; actual provider timing and emulator acceptance pending. Existing database claim retained; no new dedup mechanism. No final APK.
+
+
+### 2026-12-17 — Foreground queued-alert ownership guard (CI pending)
+- Existing atomic SQLite claim and all-12-frame handoff tests already present in SixPageUiTest; do not duplicate. Foreground technical alert freshness and voice live-price supplier now reject when background monitoring selected or service active, including queued voice rechecks. Volatile selection flag ensures visibility. No change to quote ingestion or database dedup. Potential transition withholding while service starts is intentional to avoid old-owner delivery; actual handoff continuity and physical audio remain unverified. No final APK.

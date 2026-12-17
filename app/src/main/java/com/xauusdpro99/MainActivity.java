@@ -140,7 +140,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private TextView voiceStatus, economicNewsSummary, monitoringStatus;
     private Button monitoringButton;
     private SharedPreferences monitoringPrefs;
-    private boolean backgroundMonitoring;
+    private volatile boolean backgroundMonitoring;
     private final EconomicNewsEngine economicNewsEngine = new EconomicNewsEngine();
     private SharedPreferences newsPrefs;
     private final Handler newsHandler = new Handler(Looper.getMainLooper());
@@ -1223,7 +1223,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
 
     private boolean voiceMarketFresh(){return voiceMarketFresh(quoteObservation);}
     private boolean voiceMarketFresh(QuoteObservation o){BiquoteTick t=o==null?null:o.tick;long at=o==null?0:o.receivedAt,now=System.currentTimeMillis();return connectionStatus==BiquoteConnectionEngine.Status.LIVE&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&MarketAlertEngine.quoteFreshForAlert(t.quoteAgeSeconds,at,now);}
-    private boolean alertLive(MarketAlertEngine.Alert a){QuoteObservation o=quoteObservation;return voiceMarketFresh(o)&&MarketAlertEngine.alignsWithExecutableTarget(a,o.tick.mid,o.tick.bid,o.tick.ask,o.tick.spread,System.currentTimeMillis());}
+    private boolean alertLive(MarketAlertEngine.Alert a){QuoteObservation o=quoteObservation;return !backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceMarketFresh(o)&&MarketAlertEngine.alignsWithExecutableTarget(a,o.tick.mid,o.tick.bid,o.tick.ask,o.tick.spread,System.currentTimeMillis());}
     private void deliverAlert(MarketAlertEngine.Alert a,boolean fresh,long confirmedAtNs){if(!fresh||!alertLive(a))return;if(a==null||!MarketAlertEngine.supportsPublication(a))return;boolean typeOn=enabledAlertTypes.contains(a.type.name());if(!notificationPolicy.accept(a.type.name(),a.timeframe,System.currentTimeMillis(),fresh,typeOn,cooldownMinutes))return;
         String title="XAUUSD — "+a.type.name()+" ("+a.timeframe+")",message="Harga saat konfirmasi "+fmt(a.price)+". "+a.reason;
         if(!alertLive(a))return;
@@ -1240,7 +1240,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         }
         if(voiceEnabled&&voiceEngine!=null&&alertLive(a)){
             android.util.Log.i("AlertTiming","ALERT_QUOTE_TO_DISPATCH_MS="+quoteAge+" tf="+a.timeframe+" type="+a.type.name()+" channel=voice_request");
-            voiceEngine.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a),()->{QuoteObservation o=quoteObservation;return voiceMarketFresh(o)&&MarketAlertEngine.alignsWithExecutableTarget(a,o.tick.mid,o.tick.bid,o.tick.ask,o.tick.spread,System.currentTimeMillis())?o.tick.mid:Double.NaN;});
+            voiceEngine.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a),()->{QuoteObservation o=quoteObservation;return !backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceMarketFresh(o)&&MarketAlertEngine.alignsWithExecutableTarget(a,o.tick.mid,o.tick.bid,o.tick.ask,o.tick.spread,System.currentTimeMillis())?o.tick.mid:Double.NaN;});
         }
     }
 
