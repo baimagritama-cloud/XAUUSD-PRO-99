@@ -1837,6 +1837,28 @@ public final class SixPageUiTest {
         android.util.Log.i("ChartUiTest","Label tap, drag and pinch dialog safety verified");
     }
 
+    @Test public void premiumAllTimeframeVisualEvidence() throws Exception {
+        UiDevice d=device();
+        File out=new File(outputDirectory(),"premium-timeframes");
+        assertTrue(out.isDirectory()||out.mkdirs());
+        java.lang.reflect.Field selected=MainActivity.class.getDeclaredField("selectedTimeframe");
+        selected.setAccessible(true);
+        for(boolean portrait:new boolean[]{true,false}){
+            launchApp(d,portrait);
+            for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values()){
+                clickTimeframe(d,tf.name());
+                assertEquals("Selected timeframe",tf.name(),selectedTimeframeName(selected));
+                UiObject2 chart=d.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),10000L);
+                assertNotNull(chart);
+                assertTrue("Chart bounds "+tf,chart.getVisibleBounds().width()>0&&chart.getVisibleBounds().height()>0);
+                String name=(portrait?"portrait_":"landscape_")+tf.name();
+                assertTrue("Screenshot "+name,d.takeScreenshot(new File(out,name+".png")));
+                d.dumpWindowHierarchy(new File(out,name+".xml"));
+                android.util.Log.i("PremiumTimeframes","VISUAL_TIMEFRAME_CAPTURED "+name);
+            }
+        }
+    }
+
     private static void exerciseTimeframes(UiDevice device) {
         for (com.xauusdpro99.data.candle.CandleTimeframe tf : com.xauusdpro99.data.candle.CandleTimeframe.values()) {
             clickTimeframe(device, tf.name());
