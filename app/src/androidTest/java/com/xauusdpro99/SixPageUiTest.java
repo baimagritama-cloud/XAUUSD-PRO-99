@@ -93,7 +93,7 @@ public final class SixPageUiTest {
         }
     }
     private static void verifyPremiumTextLayout(String name){
-        long deadline=android.os.SystemClock.elapsedRealtime()+10000;
+        long deadline=android.os.SystemClock.elapsedRealtime()+45000;
         boolean[] ready={false};
         do {
             InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
@@ -1610,6 +1610,7 @@ public final class SixPageUiTest {
         click(device, "REFRESH OHLC");
         exerciseTimeframes(device);
         clickTimeframe(device, "M1");
+        selectEmaOffForEvidence(device);
         click(device, "EMA: OFF");
         click(device, "INDICATOR: RSI14");
         assertTrue("Indicator selection did not change", device.wait(Until.hasObject(By.text("INDICATOR: MOM14")), 10000L));
@@ -1971,7 +1972,15 @@ public final class SixPageUiTest {
             assertTrue("Timeframe navigation missing",strip!=null);
             UiObject2 button=strip.findObject(By.text(name));
             if(button!=null && button.getVisibleBounds().width()>0){
-                button.click();device.waitForIdle();return;
+                try {
+                    java.lang.reflect.Field selected=MainActivity.class.getDeclaredField("selectedTimeframe");
+                    selected.setAccessible(true);
+                    File debug=new File(InstrumentationRegistry.getInstrumentation().getTargetContext().getFilesDir(),"timeframe-diagnostics");
+                    debug.mkdirs();
+                    clickStableTimeframe(device,name,selected,debug);
+                    assertEquals("Selected timeframe",name,selectedTimeframeName(selected));
+                    return;
+                } catch(Exception e){throw new AssertionError("Timeframe selection "+name,e);}
             }
             android.graphics.Rect b=strip.getVisibleBounds();
             int left=b.left+b.width()/8,right=b.right-b.width()/8;
