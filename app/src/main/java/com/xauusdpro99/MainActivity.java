@@ -251,7 +251,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         digitalClock.setBackground(neonSurface(0xFFFFC107,0xFF18202B,0xFF080F1D));
         digitalClock.setPadding(dp(6),dp(2),dp(6),dp(2));
         header.addView(digitalClock,wideHeader?new LinearLayout.LayoutParams(-2,-2):matchWrap());
+        header.setBackground(neonSurface(0xFF9B771F,0xFF172233,0xFF080F1D));
         root.addView(header,matchWrap());
+        root.addView(goldAccent(),new LinearLayout.LayoutParams(-1,dp(3)));
 
         LinearLayout nav=new LinearLayout(this);nav.setOrientation(LinearLayout.HORIZONTAL);
         android.widget.HorizontalScrollView navScroll=new android.widget.HorizontalScrollView(this);
@@ -280,6 +282,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         root.addView(pageHost,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout livePage=new LinearLayout(this);livePage.setOrientation(LinearLayout.VERTICAL);
         boolean landscape=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        price.setBackground(neonSurface(0xFFFFC107,0xFF242015,0xFF0B1220));
+        price.setPadding(dp(5),dp(2),dp(5),dp(2));
         if(landscape){
             LinearLayout quoteRow=new LinearLayout(this);
             quoteRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -636,6 +640,25 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
+    private void appendQuoteColor(android.text.SpannableStringBuilder text,String value,int color){
+        int start=text.length();text.append(value);
+        text.setSpan(new android.text.style.ForegroundColorSpan(color),start,text.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+    private View goldAccent(){
+        View accent=new View(this){
+            private final android.graphics.Paint paint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Path path=new android.graphics.Path();
+            @Override protected void onDraw(android.graphics.Canvas c){
+                super.onDraw(c);float w=getWidth(),h=getHeight();if(w<=0||h<=0)return;
+                paint.setShader(new android.graphics.LinearGradient(0,0,w,0,new int[]{0x003D2900,0xFFFFD740,0xFF9B6B12,0x00FFB300},null,android.graphics.Shader.TileMode.CLAMP));
+                paint.setStyle(android.graphics.Paint.Style.STROKE);paint.setStrokeWidth(dp(1));
+                path.reset();path.moveTo(0,h*.7f);path.cubicTo(w*.25f,0,w*.65f,h,w,h*.2f);c.drawPath(path,paint);
+                paint.setShader(null);
+            }
+        };
+        accent.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return accent;
+    }
     private android.graphics.drawable.GradientDrawable neonSurface(int edge,int top,int bottom) {
         android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,new int[]{top,bottom});
@@ -832,9 +855,16 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         quoteObservation = new QuoteObservation(tick,receivedAt);
         if(!backgroundMonitoring&&candleEngine!=null&&voiceMarketFresh())candleEngine.onLiveQuote(receivedAt);
         price.setText(String.format(java.util.Locale.US, "%.2f", tick.mid));
-        bidAsk.setText("Bid: " + fmt(tick.bid) + "    Ask: " + fmt(tick.ask)
-                + "    Spread: " + fmt(tick.spread != null ? tick.spread
-                : (tick.ask != null && tick.bid != null ? tick.ask - tick.bid : null)));
+        String bidPart="Bid: "+fmt(tick.bid), askPart="Ask: "+fmt(tick.ask);
+        String spreadPart="Spread: "+fmt(tick.spread != null ? tick.spread
+                : (tick.ask != null && tick.bid != null ? tick.ask - tick.bid : null));
+        android.text.SpannableStringBuilder quoteColors=new android.text.SpannableStringBuilder();
+        appendQuoteColor(quoteColors,bidPart,0xFF56EF72);
+        quoteColors.append("    ");
+        appendQuoteColor(quoteColors,askPart,0xFFFF7888);
+        quoteColors.append("    ");
+        appendQuoteColor(quoteColors,spreadPart,0xFFFFD740);
+        bidAsk.setText(quoteColors);
         String sourceTime = sourceAt == null ? "tidak tersedia" : DateFormat.getDateTimeInstance().format(new Date(sourceAt));
         timestamp.setText("Diterima: " + DateFormat.getDateTimeInstance().format(new Date(receivedAt))
                 + " | Sumber: " + sourceTime);
