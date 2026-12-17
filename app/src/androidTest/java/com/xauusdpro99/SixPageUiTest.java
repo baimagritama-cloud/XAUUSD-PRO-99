@@ -64,10 +64,20 @@ public final class SixPageUiTest {
                     verifyPremiumTextLayout(name);
                     android.util.Log.i("PremiumResolution","RESOLUTION_LAYOUT_VERIFIED "+name+" pixels="+opts.outWidth+"x"+opts.outHeight);
                     d.executeShellCommand("dumpsys gfxinfo "+PACKAGE+" reset");
-                    android.os.SystemClock.sleep(2000L);
-                    writePremiumEvidence(out,name+"-gfxinfo.txt",d.executeShellCommand("dumpsys gfxinfo "+PACKAGE));
+                    long perfStart=android.os.SystemClock.elapsedRealtime();
+                    android.os.SystemClock.sleep(5000L);
+                    long perfDuration=android.os.SystemClock.elapsedRealtime()-perfStart;
+                    String gfx=d.executeShellCommand("dumpsys gfxinfo "+PACKAGE);
+                    writePremiumEvidence(out,name+"-gfxinfo.txt",gfx);
+                    java.util.regex.Matcher frames=java.util.regex.Pattern.compile("Total frames rendered:\\s*(\\d+)").matcher(gfx);
+                    java.util.regex.Matcher jank=java.util.regex.Pattern.compile("Janky frames:\\s*(\\d+)").matcher(gfx);
+                    String summary="window_ms="+perfDuration+"\\nrendered_frames="+(frames.find()?frames.group(1):"UNAVAILABLE")+"\\njanky_frames="+(jank.find()?jank.group(1):"UNAVAILABLE");
+                    writePremiumEvidence(out,name+"-frame-summary.txt",summary);
+                    android.util.Log.i("PremiumPerformance",name+" "+summary.replace("\\n"," "));
                     writePremiumEvidence(out,name+"-memory.txt",d.executeShellCommand("dumpsys meminfo "+PACKAGE));
                     writePremiumEvidence(out,name+"-cpu.txt",d.executeShellCommand("dumpsys cpuinfo"));
+                    writePremiumEvidence(out,name+"-battery.txt",d.executeShellCommand("dumpsys battery"));
+                    writePremiumEvidence(out,name+"-power.txt",d.executeShellCommand("dumpsys power"));
                 }
             }
         } finally {
