@@ -167,13 +167,15 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   refreshSavedVoice();
   final String id="xauusd-"+System.nanoTime();activeId=id;
   if(pass==2&&firstDoneElapsed>0){lastRepeatDelayMs=android.os.SystemClock.elapsedRealtime()-firstDoneElapsed;android.util.Log.i("VoiceEngine","Repeat delay before bell ms="+lastRepeatDelayMs+"; required="+REPEAT_DELAY_MS);}
+  final long bellRequestedAt=android.os.SystemClock.elapsedRealtime();
   final boolean[] speechRequested={false};
   final Runnable startSpeech=()->{
    if(closed||tts==null||!Objects.equals(activeId,id)||speechRequested[0])return;
    speechRequested[0]=true;
+   android.util.Log.i("VoiceEngine","BELL_REQUEST_TO_SPEECH_BOUNDARY_MS="+(android.os.SystemClock.elapsedRealtime()-bellRequestedAt)+" id="+id+" pass="+pass);
    requestSpeech(id);
   };
-  final long bellRequestedAt=android.os.SystemClock.elapsedRealtime();
+  android.util.Log.i("VoiceEngine","VOICE_QUEUE_TO_BELL_REQUEST_MS="+(bellRequestedAt-activeRequest.queuedAt)+" id="+id+" pass="+pass+" frames="+activeRequest.frames);
   boolean emergencyAccepted=playEmergencyBell(startSpeech);
   android.util.Log.i("VoiceEngine","BELL_REQUEST_SETUP_MS="+(android.os.SystemClock.elapsedRealtime()-bellRequestedAt));
   boolean bellAccepted=emergencyAccepted;
