@@ -396,7 +396,7 @@ public final class MarketMonitoringService extends Service
     private synchronized boolean voiceMarketFresh(){BiquoteTick t=latestTick;long at=latestTickAt,now=System.currentTimeMillis();return connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable&&!stopping&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&(t.quoteAgeSeconds==null||(Double.isFinite(t.quoteAgeSeconds)&&t.quoteAgeSeconds>=0&&t.quoteAgeSeconds<=15))&&at>0&&now>=at&&now-at<=15000L;}
     private void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh){deliverMarketEvents(events,fresh,currentMarketEpoch());}
     private synchronized double livePriceForAlert(MarketAlertEngine.Alert a){return alertLive(a)?latestTick.mid:Double.NaN;}
-    private synchronized boolean alertLive(MarketAlertEngine.Alert a){BiquoteTick t=latestTick;return voiceMarketFresh()&&t!=null&&MarketAlertEngine.alignsWithLive(a,t.mid,System.currentTimeMillis());}
+    private synchronized boolean alertLive(MarketAlertEngine.Alert a){BiquoteTick t=latestTick;return voiceMarketFresh()&&t!=null&&MarketAlertEngine.alignsWithExecutableTarget(a,t.mid,t.bid,t.ask,t.spread,System.currentTimeMillis());}
     private synchronized void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh,long epoch){deliverMarketEvents(events,fresh,epoch,0L);}
     private synchronized void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh,long epoch,long confirmedAtNs){
         if(epoch!=marketEpoch)return;

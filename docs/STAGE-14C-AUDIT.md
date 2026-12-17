@@ -1729,3 +1729,7 @@ Run 49755007748 main job 153275530898 and candidate-history job 153275531548 suc
 
 ### 2026-12-17 — Voice latency preparation (CI pending)
 - Prepare static emergency bell PCM/AudioTrack at TTS initialization on main handler, retain fallback and retry on failure. Measure BELL_PREPARE_MS, BELL_REQUEST_SETUP_MS and ALERT_QUEUE_TO_TTS_REQUEST_MS. Single directional alert now refreshes live price and nearest valid target when available; legacy single-alert callers without usable live supplier retain original fresh message. Grouped alerts still require valid live price. Existing freshness, expiry, repeat delay and two passes retained. Actual latency and device audio pending; no final APK.
+
+
+### 2026-12-17 — Executable scalping target guard (CI pending)
+- M3/M5/M15 directional monitoring with a numeric target requires remaining executable-side distance greater than one spread. Foreground and background voice freshness and live price suppliers share guard. Missing spread without bid/ask and crossed quotes reject numeric-target monitoring; unknown targets retain existing policy. Trade hard gates unchanged. Provisional spread margin; tests for bullish/bearish, near target, crossed and missing quote. Replay and physical acceptance pending.

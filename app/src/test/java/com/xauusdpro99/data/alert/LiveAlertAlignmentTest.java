@@ -39,4 +39,15 @@ public class LiveAlertAlignmentTest {
   }
   assertFalse(MarketAlertEngine.alignsWithLive(null,100,1000));
  }
+ @org.junit.Test public void scalpTargetRequiresExecutableRoomAfterSpread(){
+  MarketAlertEngine.Alert up=new MarketAlertEngine.Alert(MarketAlertEngine.Type.BOS,"M3",100,1000,"CONFIRMED","Potensi bullish; Target berikutnya: 102.00","x",95,102);
+  MarketAlertEngine.Alert down=new MarketAlertEngine.Alert(MarketAlertEngine.Type.BOS,"M15",100,1000,"CONFIRMED","Potensi bearish; Target berikutnya: 98.00","x",98,105);
+  org.junit.Assert.assertTrue(MarketAlertEngine.alignsWithExecutableTarget(up,100,99.75,100.25,.5,1000));
+  org.junit.Assert.assertFalse(MarketAlertEngine.alignsWithExecutableTarget(up,101.5,101.25,101.75,.5,1000));
+  org.junit.Assert.assertTrue(MarketAlertEngine.alignsWithExecutableTarget(down,100,99.75,100.25,.5,1000));
+  org.junit.Assert.assertFalse(MarketAlertEngine.alignsWithExecutableTarget(down,98.5,98.25,98.75,.5,1000));
+  org.junit.Assert.assertFalse(MarketAlertEngine.alignsWithExecutableTarget(up,100,101d,99d,.5,1000));
+  org.junit.Assert.assertFalse(MarketAlertEngine.alignsWithExecutableTarget(up,100,null,null,null,1000));
+  org.junit.Assert.assertTrue(MarketAlertEngine.alignsWithExecutableTarget(up,100,99.75,100.25,null,1000));
+ }
 }

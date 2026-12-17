@@ -47,6 +47,26 @@ public final class MarketAlertEngine {
   if(now-a.timestampMs>CandleTimeframe.valueOf(a.timeframe).durationMs)return false;
   return Double.isFinite(a.liveLower)&&Double.isFinite(a.liveUpper)&&mid>a.liveLower&&mid<a.liveUpper;
  }
+ // Monitoring target must remain ahead of the executable quote, with room for one spread.
+ public static boolean alignsWithExecutableTarget(Alert a,double mid,Double bid,Double ask,Double spread,long now){
+  if(!alignsWithLive(a,mid,now))return false;
+  if(!"M3".equals(a.timeframe)&&!"M5".equals(a.timeframe)&&!"M15".equals(a.timeframe))return true;
+  if(a.type==Type.BUY_CONFIRMED||a.type==Type.SELL_CONFIRMED)return true;
+  if(a.reason==null)return true;
+  boolean bull=a.reason.contains("Potensi bullish"),bear=a.reason.contains("Potensi bearish");
+  // The first direction in the narration is the local direction; correction context may mention the opposite.
+  if(bull&&bear){bull=a.reason.indexOf("Potensi bullish")<a.reason.indexOf("Potensi bearish");bear=!bull;}
+  java.util.regex.Matcher matcher=java.util.regex.Pattern.compile("Target berikutnya: ([0-9]+(?:[.][0-9]+)?)").matcher(a.reason);
+  if(bull==bear||!matcher.find())return true;
+  double target=Double.parseDouble(matcher.group(1));
+  if(!Double.isFinite(target)||target<=0)return false;
+  if(bid!=null&&ask!=null&&(!finitePositive(bid)||!finitePositive(ask)||ask<bid))return false;
+  double cost=spread!=null&&Double.isFinite(spread)&&spread>=0?spread:Double.NaN;
+  if(finitePositive(bid)&&finitePositive(ask))cost=Double.isFinite(cost)?Math.max(cost,ask-bid):ask-bid;
+  if(!Double.isFinite(cost))return false;
+  double executable=bull?(finitePositive(ask)?ask:mid+cost/2):(finitePositive(bid)?bid:mid-cost/2);
+  return finitePositive(executable)&&(bull?target-executable:executable-target)>cost;
+ }
  public static final long COOLDOWN_MS=300000L;
  public static final class Alert { public final Type type; public final String timeframe,status,reason,invalidation; public final double price; public final long timestampMs; public final double liveLower,liveUpper;
   Alert(Type t,String f,double p,long ts,String s,String r,String v){this(t,f,p,ts,s,r,v,Double.NaN,Double.NaN);}
