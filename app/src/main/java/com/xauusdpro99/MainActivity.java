@@ -643,6 +643,41 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         d.setStroke(dp(2),edge);
         return d;
     }
+    // Native vector icons: no bitmap scaling or external font dependency.
+    private android.graphics.drawable.Drawable controlIcon(String label,int color){
+        final String kind=label;
+        if(!(kind.equals("LIVE CHART")||kind.equals("MARKET JOURNEY")||kind.equals("INDICATOR CENTER")||kind.equals("SIGNAL CENTER")||kind.equals("NEWS")||kind.equals("NOTIFICATIONS")||kind.equals("REFRESH")||kind.equals("REFRESH OHLC")||kind.startsWith("EMA:")||kind.startsWith("INDICATOR:")||kind.equals("DETAIL OHLC")))return null;
+        android.graphics.drawable.Drawable icon=new android.graphics.drawable.Drawable(){
+            private final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            @Override public void draw(android.graphics.Canvas c){
+                c.save();c.translate(getBounds().left,getBounds().top);c.scale(getBounds().width()/24f,getBounds().height()/24f);
+                p.setColor(color);p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeWidth(1.8f);p.setStrokeCap(android.graphics.Paint.Cap.ROUND);p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+                android.graphics.Path q=new android.graphics.Path();
+                if(kind.equals("LIVE CHART")||kind.startsWith("EMA:")){
+                    q.moveTo(3,3);q.lineTo(3,21);q.lineTo(22,21);q.moveTo(6,16);q.lineTo(11,10);q.lineTo(15,13);q.lineTo(21,5);q.moveTo(16,5);q.lineTo(21,5);q.lineTo(21,10);
+                }else if(kind.equals("MARKET JOURNEY")){
+                    q.moveTo(3,5);q.lineTo(9,2);q.lineTo(15,5);q.lineTo(21,2);q.lineTo(21,19);q.lineTo(15,22);q.lineTo(9,19);q.lineTo(3,22);q.close();q.moveTo(9,2);q.lineTo(9,19);q.moveTo(15,5);q.lineTo(15,22);
+                }else if(kind.equals("SIGNAL CENTER")){
+                    c.drawCircle(12,12,8,p);c.drawCircle(12,12,3,p);c.drawLine(12,1,12,5,p);c.drawLine(12,19,12,23,p);c.drawLine(1,12,5,12,p);c.drawLine(19,12,23,12,p);
+                }else if(kind.equals("NEWS")){
+                    c.drawRect(3,3,21,21,p);c.drawRect(6,6,11,11,p);for(int y=7;y<=17;y+=5)c.drawLine(14,y,18,y,p);c.drawLine(6,16,11,16,p);
+                }else if(kind.equals("NOTIFICATIONS")){
+                    q.moveTo(4,18);q.lineTo(7,14);q.lineTo(7,8);q.quadTo(7,3,12,3);q.quadTo(17,3,17,8);q.lineTo(17,14);q.lineTo(20,18);q.close();c.drawArc(9,17,15,23,0,180,false,p);
+                }else if(kind.equals("REFRESH")){
+                    c.drawArc(4,4,20,20,40,285,false,p);q.moveTo(20,3);q.lineTo(20,10);q.lineTo(13,10);
+                }else if(kind.equals("DETAIL OHLC")){
+                    for(int y=0;y<=8;y+=4){q.moveTo(2,7+y);q.lineTo(12,2+y);q.lineTo(22,7+y);q.lineTo(12,12+y);q.close();}
+                }else{
+                    for(int i=0;i<3;i++){int x=5+i*7;int y=5+(i%2)*4;c.drawLine(x,y-3,x,21,p);c.drawRect(x-2,y,x+2,y+9,p);}
+                }
+                c.drawPath(q,p);c.restore();
+            }
+            @Override public void setAlpha(int alpha){p.setAlpha(alpha);}
+            @Override public void setColorFilter(android.graphics.ColorFilter filter){p.setColorFilter(filter);}
+            @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+        };
+        icon.setBounds(0,0,dp(15),dp(15));return icon;
+    }
     private void styleCompactButton(Button button) {
         String label=button.getText().toString();
         int edge=0xFF28A9FF, top=0xFF123D70, bottom=0xFF071D42;
@@ -668,6 +703,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         button.setBackground(new android.graphics.drawable.RippleDrawable(
             android.content.res.ColorStateList.valueOf(0x44FFFFFF),states,null));
         button.setTextColor(0xFFFFFFFF);
+        android.graphics.drawable.Drawable icon=controlIcon(label,edge);
+        if(icon!=null){button.setCompoundDrawables(icon,null,null,null);button.setCompoundDrawablePadding(dp(3));}
+        button.setPaintFlags(button.getPaintFlags()|android.graphics.Paint.ANTI_ALIAS_FLAG|android.graphics.Paint.SUBPIXEL_TEXT_FLAG);
         button.setTypeface(android.graphics.Typeface.create("sans-serif-condensed",android.graphics.Typeface.BOLD));
         button.setGravity(Gravity.CENTER);
         button.setMinHeight(0);
