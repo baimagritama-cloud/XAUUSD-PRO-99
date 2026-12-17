@@ -9,6 +9,7 @@ public final class MarketStructureEngine {
     public enum SwingType { SWING_HIGH, SWING_LOW }
     public enum Label { HH, HL, LH, LL, UNCLASSIFIED }
     public enum EventType { BOS_BULLISH, BOS_BEARISH, CHOCH_BULLISH, CHOCH_BEARISH, FALSE_BREAKOUT_UP, FALSE_BREAKOUT_DOWN }
+    public enum Transition { NONE, BULLISH_WEAKENING, BEARISH_WEAKENING, POTENTIAL_BULLISH, POTENTIAL_BEARISH, CONFIRMED_BULLISH, CONFIRMED_BEARISH }
     public enum Trend { BULLISH, BEARISH, CONSOLIDATION, UNKNOWN }
     public static final int LEFT = 2, RIGHT = 2;
 
@@ -27,11 +28,11 @@ public final class MarketStructureEngine {
     }
     public static final class Result {
         public final String timeframe; public final List<Swing> swings; public final List<Event> events;
-        public final Trend trend; public final Swing lastSwingHigh,lastSwingLow;
+        public final Trend trend; public final Transition transition; public final Swing lastSwingHigh,lastSwingLow;
         public final int closedBars; public final long updatedAtMs; public final String validity;
         Result(String tf,List<Swing>s,List<Event>e,Trend t,Swing h,Swing l,int n,long u,String v){
             timeframe=tf;swings=Collections.unmodifiableList(s);events=Collections.unmodifiableList(e);
-            trend=t;lastSwingHigh=h;lastSwingLow=l;closedBars=n;updatedAtMs=u;validity=v;
+            trend=t;transition=detectTransition(s,e);lastSwingHigh=h;lastSwingLow=l;closedBars=n;updatedAtMs=u;validity=v;
         }
     }
 
@@ -90,6 +91,36 @@ public final class MarketStructureEngine {
             else if(lastHigh.label==Label.LH&&lastLow.label==Label.LL)trend=Trend.BEARISH;
         }
         return new Result(snapshot.timeframe.name(),swings,events,trend,lastHigh,lastLow,b.size(),nowMs,"VALID CLOSED OHLC; pivot right-confirmation="+RIGHT);
+    }
+
+    /** Separate confirmed swing sequence from the provisional break-based trend. */
+    static Transition detectTransition(List<Swing> swings,List<Event> events){
+        Label high=Label.UNCLASSIFIED,low=Label.UNCLASSIFIED;
+        Trend established=Trend.UNKNOWN;
+        Transition state=Transition.NONE;
+        int j=0;
+        for(Swing swing:swings){
+            while(j<events.size()&&events.get(j).timestampMs<swing.confirmedAtMs){
+                Event e=events.get(j++);
+                if(established==Trend.BEARISH&&e.type==EventType.CHOCH_BULLISH)state=Transition.POTENTIAL_BULLISH;
+                if(established==Trend.BULLISH&&e.type==EventType.CHOCH_BEARISH)state=Transition.POTENTIAL_BEARISH;
+            }
+            if(swing.type==SwingType.SWING_HIGH)high=swing.label;else low=swing.label;
+            if(high==Label.HH&&low==Label.HL){
+                if(established==Trend.BEARISH)state=Transition.CONFIRMED_BULLISH;
+                established=Trend.BULLISH;
+            }else if(high==Label.LH&&low==Label.LL){
+                if(established==Trend.BULLISH)state=Transition.CONFIRMED_BEARISH;
+                established=Trend.BEARISH;
+            }else if(established==Trend.BEARISH&&low==Label.HL&&state!=Transition.POTENTIAL_BULLISH)state=Transition.BEARISH_WEAKENING;
+            else if(established==Trend.BULLISH&&high==Label.LH&&state!=Transition.POTENTIAL_BEARISH)state=Transition.BULLISH_WEAKENING;
+        }
+        while(j<events.size()){
+            Event e=events.get(j++);
+            if(established==Trend.BEARISH&&e.type==EventType.CHOCH_BULLISH)state=Transition.POTENTIAL_BULLISH;
+            if(established==Trend.BULLISH&&e.type==EventType.CHOCH_BEARISH)state=Transition.POTENTIAL_BEARISH;
+        }
+        return state;
     }
 
     private static List<Candle> validBars(CandleEngine.Snapshot s,long now){
