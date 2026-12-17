@@ -1944,6 +1944,21 @@ public final class SixPageUiTest {
         }
         assertFalse("Cancelled test speech still visible",com.xauusdpro99.voice.VoiceEngine.visualSpeechText().contains("Tes suara"));
         assertTrue(d.takeScreenshot(new File(out,"after-stop.png")));
+        writePremiumEvidence(out,"before-screen-cycle-memory.txt",d.executeShellCommand("dumpsys meminfo "+PACKAGE));
+        try {
+            d.sleep();
+            android.os.SystemClock.sleep(1500L);
+        } finally {
+            d.wakeUp();
+            d.executeShellCommand("wm dismiss-keyguard");
+        }
+        assertNotNull("Live Chart missing after screen wake",d.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),30000L));
+        assertEquals("App not foreground after screen wake",PACKAGE,d.getCurrentPackageName());
+        assertNotNull("Robot missing after screen wake",d.wait(Until.findObject(By.desc("Asisten suara XAUUSD; ketuk untuk membaca notifikasi aktif")),15000L));
+        assertFalse("Old speech restored after wake",com.xauusdpro99.voice.VoiceEngine.visualSpeechText().contains("Tes suara"));
+        assertTrue(d.takeScreenshot(new File(out,"after-screen-wake.png")));
+        writePremiumEvidence(out,"after-screen-cycle-memory.txt",d.executeShellCommand("dumpsys meminfo "+PACKAGE));
+        writePremiumEvidence(out,"robot-timing-log.txt",d.executeShellCommand("logcat -d -s RobotTiming:I RobotVoiceAudit:I"));
     }
 
     @Test public void premiumAllTimeframeVisualEvidence() throws Exception {
