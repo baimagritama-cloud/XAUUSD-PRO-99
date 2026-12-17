@@ -264,6 +264,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         digitalClock.setIncludeFontPadding(false);
         digitalClock.setFontFeatureSettings("tnum");
         digitalClock.setTextSize(11);
+        digitalClock.setAutoSizeTextTypeUniformWithConfiguration(6,11,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         digitalClock.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
         digitalClock.setBackground(neonSurface(0xFFFFC107,0xFF18202B,0xFF080F1D));
         digitalClock.setPadding(dp(6),dp(2),dp(6),dp(2));

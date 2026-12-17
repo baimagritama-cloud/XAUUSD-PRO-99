@@ -1769,3 +1769,7 @@ Run 49755007748 main job 153275530898 and candidate-history job 153275531548 suc
 
 ### 2026-12-17 — Live Chart text levels
 - Selected timeframe indicator text includes existing chart swing Support/Resistance for all 12 TF; D1 adds daily pivot and S1–S3/R1–R3. Missing levels show --; existing provenance retained. No audio or trading changes. Compact layout and CI pending.
+
+### 2026-12-17 13:43 WIB — Premium clock clipping and runner failures
+- HEAD aa29b5fce46d00b310d7fa520eaa10b8498b2e19: Build 49989975765 and 49989740740 success metadata; UI 49989975721 and 49989740793 main logs show adb offline and exit 255, candidate jobs successful. Infrastructure root cause not established. UI 49988139636 main log explicitly fails 1440x2560_landscape horizontal clipping digitalClock. Enable bounded native text autosizing (6–11sp) within existing clock bounds; preserve text, font, layout assertions and all market logic. CI pending; physical readability not verified.
+- Historical 49132703959 build log successful; 49132704101 and 49132569584 logs show SQLite stage 4 PASS and capacity 2090/3600, NOT PASS. Artifact metadata available (16684435682, 16684082153, 16683972178, 16684839920, 16685114718); ZIP contents not inspected. No final acceptance or APK.
