@@ -352,6 +352,10 @@ public final class MarketMonitoringService extends Service
             android.util.Log.i("AlertTiming","ALERT_EVALUATION_NS="+(alertConfirmedAt-alertEvalStart)+" owner=service events="+events.size());
             boolean fresh=quoteValid&&connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable
                 &&quoteAt>0&&quoteNow>=quoteAt&&quoteNow-quoteAt<=15000L;
+            if(fresh&&!events.isEmpty()){
+                long confirmedWallMs=System.currentTimeMillis();
+                if(confirmedWallMs>=quoteAt)android.util.Log.i("AlertTiming","LIVE_QUOTE_RECEIPT_AGE_AT_CONFIRM_MS="+(confirmedWallMs-quoteAt)+" owner=service events="+events.size()+" quote_received_ms="+quoteAt);
+            }
             deliverMarketEvents(events,fresh,epoch,alertConfirmedAt);
             deliverInstitutionalActivity(data.get(CandleTimeframe.M5),fresh,now,epoch);
             write("monitoring_status","CANDLES_UPDATED "+data.size()+" TF | alerts="+events.size());
@@ -421,7 +425,10 @@ public final class MarketMonitoringService extends Service
             if(enabled&&alertLive(a)){notifications.show(this,id,title,msg);
                 if(confirmedAtNs>0)android.util.Log.i("AlertTiming","ALERT_CONFIRM_TO_NOTIFY_RETURN_NS="+(SystemClock.elapsedRealtimeNanos()-confirmedAtNs)+" owner=service tf="+a.timeframe+" type="+a.type.name());
             }
-            if(voiceOn&&voice!=null&&alertLive(a))voice.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a),()->livePriceForAlert(a));
+            if(voiceOn&&voice!=null&&alertLive(a)){
+                if(confirmedAtNs>0)android.util.Log.i("AlertTiming","ALERT_CONFIRM_TO_VOICE_REQUEST_NS="+(SystemClock.elapsedRealtimeNanos()-confirmedAtNs)+" owner=service tf="+a.timeframe+" type="+a.type.name());
+                voice.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a),()->livePriceForAlert(a));
+            }
         }
     }
     private void pollCalendarIfDue(){if(System.currentTimeMillis()-lastCalendarPoll>15*60_000L)pollCalendar();}
