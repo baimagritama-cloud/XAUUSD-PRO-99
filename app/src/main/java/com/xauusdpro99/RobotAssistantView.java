@@ -9,7 +9,8 @@ public final class RobotAssistantView extends View {
  private long lastFrameMs,speechStartedMs,rangeStartedMs,lastSpeechTransition;
  private long perfStartMs,perfDrawNs,perfMaxGapMs;
  private int perfFrames,perfSlowFrames;
- private String lastRange="";
+ private String lastRange="", normalizedRange="";
+ private long blinkStartedMs=-1,nextBlinkMs;
  private boolean wasTalking;
  private String lastSpeech="";
  private int speechAccent=0xFFFFD740;
@@ -30,7 +31,7 @@ public final class RobotAssistantView extends View {
   long speechTransition=VoiceEngine.visualTransitionElapsedMs();
   if(!speech.equals(lastSpeech)||speechTransition!=lastSpeechTransition){
   lastSpeechTransition=speechTransition;
-  lastRange="";rangeStartedMs=0;smoothedMouth=1f;
+  lastRange="";normalizedRange="";rangeStartedMs=0;smoothedMouth=1f;
   speechStartedMs=android.os.SystemClock.uptimeMillis();
   lastSpeech=speech;
   String lower=speech.toLowerCase(java.util.Locale.ROOT);
@@ -72,10 +73,14 @@ public final class RobotAssistantView extends View {
   p.setShader(gold);c.drawRoundRect(7,2,57,37,13,13,p);c.drawRoundRect(3,13,10,28,3,3,p);c.drawRoundRect(54,13,61,28,3,3,p);
   p.setShader(shell);c.drawRoundRect(10,4,54,35,11,11,p);p.setShader(null);p.setColor(0xBFFFFFFF);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.65f);c.drawArc(11,5,53,34,195,115,false,p);p.setStyle(Paint.Style.FILL);
   p.setShader(visor);c.drawRoundRect(13,8,51,32,8,8,p);p.setShader(reflection);c.drawRoundRect(15,9,49,17,4,4,p);p.setShader(null);p.setColor(0xFF08121F);c.drawOval(3,14,10,27,p);c.drawOval(54,14,61,27,p);p.setColor(0xFF52DFFF);c.drawOval(5,17,8,24,p);c.drawOval(56,17,59,24,p);p.setColor(0xFFFFE9A0);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.65f);c.drawOval(4,15,9,26,p);c.drawOval(55,15,60,26,p);p.setStyle(Paint.Style.FILL);p.setColor(talking?accent:0xFF55E5FF);c.drawRoundRect(28,4,36,7,1,1,p);
-  p.setColor(0xFF5DEBFF);float eye=now%4200<180?1:4;
+  p.setColor(0xFF5DEBFF);if(nextBlinkMs==0)nextBlinkMs=now+3200;
+  if(blinkStartedMs<0&&now>=nextBlinkMs)blinkStartedMs=now;
+  if(blinkStartedMs>=0&&now-blinkStartedMs>=150){blinkStartedMs=-1;nextBlinkMs=now+3400+(now%1300);}
+  float eye=blinkStartedMs>=0?1:4;
   if(eye==1){c.drawRoundRect(19,19,27,20,1,1,p);c.drawRoundRect(37,19,45,20,1,1,p);}else{p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f);p.setStrokeCap(Paint.Cap.ROUND);if(caution){c.drawOval(19,14,27,23,p);c.drawOval(37,14,45,23,p);}else if(sideways){c.drawLine(19,19,27,19,p);c.drawLine(37,19,45,19,p);}else if(bearish){c.drawLine(19,17,27,20,p);c.drawLine(37,20,45,17,p);}else if(news){c.drawOval(20,15,26,22,p);c.drawOval(38,15,44,22,p);}else{c.drawArc(18,14,28,24,195,bullish?165:150,false,p);c.drawArc(36,14,46,24,195,bullish?165:150,false,p);}p.setStyle(Paint.Style.FILL);}
-  String range=talking?VoiceEngine.visualSpeechRange().toLowerCase(java.util.Locale.ROOT):"";
-  if(!range.equals(lastRange)){lastRange=range;rangeStartedMs=now;}
+  String rawRange=talking?VoiceEngine.visualSpeechRange():"";
+  if(!rawRange.equals(lastRange)){lastRange=rawRange;normalizedRange=rawRange.toLowerCase(java.util.Locale.ROOT);rangeStartedMs=now;}
+  String range=normalizedRange;
   if(!talking){lastRange="";rangeStartedMs=now;}
   float articulation=0;
   if(!range.isEmpty()){int index=(int)Math.min(range.length()-1,Math.max(0L,now-rangeStartedMs)/95L);char ch=range.charAt(index);articulation=ch=='a'?3.5f:ch=='o'||ch=='u'?2.5f:ch=='i'||ch=='e'?1.8f:Character.isLetter(ch)?0.8f:0f;}
@@ -124,9 +129,12 @@ public final class RobotAssistantView extends View {
   if(bull==bear)return 0xFFFFD740;
   return bull?0xFF00FF88:0xFFFF5268;
  }
+ static long frameDelay(boolean talking,float gesture,boolean blinking){
+  return talking||gesture>0||blinking?33L:250L;
+ }
  private void scheduleNextFrame(boolean talking){
   removeCallbacks(nextFrame);
-  if(isAttachedToWindow()&&isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)postDelayed(nextFrame,talking||gestureBlend>0?33:250);
+  if(isAttachedToWindow()&&isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)postDelayed(nextFrame,frameDelay(talking,gestureBlend,blinkStartedMs>=0));
  }
  @Override protected void onAttachedToWindow(){super.onAttachedToWindow();resetMotion();invalidate();}
  @Override protected void onVisibilityChanged(View changedView,int visibility){
@@ -137,6 +145,6 @@ public final class RobotAssistantView extends View {
  }
  @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);removeCallbacks(nextFrame);if(focused)invalidate();else resetMotion();}
  @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);if(nextFrame==null)return;removeCallbacks(nextFrame);if(visibility==VISIBLE)invalidate();else resetMotion();}
- private void resetMotion(){lastSpeech="";lastSpeechTransition=0;expression=Expression.NEUTRAL;resetPerformance();lastFrameMs=0;smoothedMouth=1f;gestureBlend=0;smoothedLevel=0;wasTalking=false;lastRange="";rangeStartedMs=0;}
+ private void resetMotion(){blinkStartedMs=-1;nextBlinkMs=0;lastSpeech="";lastSpeechTransition=0;expression=Expression.NEUTRAL;resetPerformance();lastFrameMs=0;smoothedMouth=1f;gestureBlend=0;smoothedLevel=0;wasTalking=false;lastRange="";rangeStartedMs=0;}
  @Override protected void onDetachedFromWindow(){removeCallbacks(nextFrame);resetMotion();super.onDetachedFromWindow();}
 }
