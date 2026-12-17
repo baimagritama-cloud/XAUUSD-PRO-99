@@ -4,6 +4,9 @@ import android.content.Context;import android.content.SharedPreferences;import a
 public final class VoiceEngine implements TextToSpeech.OnInitListener {
  private static final java.util.concurrent.ConcurrentHashMap<String,String> visualSpeech=new java.util.concurrent.ConcurrentHashMap<>();
  private static final java.util.concurrent.ConcurrentHashMap<String,String> visualRanges=new java.util.concurrent.ConcurrentHashMap<>();
+ private static final java.util.concurrent.ConcurrentHashMap<String,Float> visualLevels=new java.util.concurrent.ConcurrentHashMap<>();
+ private final java.util.concurrent.ConcurrentHashMap<String,Integer> visualFormats=new java.util.concurrent.ConcurrentHashMap<>();
+ public static float visualSpeechLevel(){for(String id:visualSpeech.keySet()){Float level=visualLevels.get(id);if(level!=null)return level;}return 0f;}
  public static String visualSpeechRange(){for(String id:visualSpeech.keySet()){String range=visualRanges.get(id);if(range!=null)return range;}return "";}
  public static String visualSpeechText(){for(String value:visualSpeech.values())return value;return "";}
  private final java.util.concurrent.ConcurrentHashMap<String,String> visualPending=new java.util.concurrent.ConcurrentHashMap<>();
@@ -21,7 +24,12 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   if(chosen!=null){int r=tts.setVoice(chosen);note=isFemale(chosen)?"Suara perempuan Bahasa Indonesia terindikasi metadata: "+chosen.getName():"Suara perempuan tidak teridentifikasi; memakai suara Bahasa Indonesia tersedia: "+chosen.getName();if(r==TextToSpeech.ERROR){int fallback=tts.setLanguage(new Locale("id","ID"));note=fallback>=TextToSpeech.LANG_AVAILABLE?"Gagal memilih Voice Indonesia; bahasa Indonesia dipilih, gender belum terverifikasi.":"Gagal memilih bahasa Indonesia; memakai suara default, bahasa dan gender belum terverifikasi.";}}
   else{int r=tts.setLanguage(new Locale("id","ID"));note=(r==TextToSpeech.LANG_MISSING_DATA||r==TextToSpeech.LANG_NOT_SUPPORTED)?"Suara Bahasa Indonesia tidak tersedia; memakai suara default perangkat.":"Bahasa Indonesia dipilih melalui setLanguage; Voice dan gender belum terverifikasi.";}
   tts.setSpeechRate(.94f);update(note);logVoiceSelection();
-  tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){public void onStart(String id){String message=visualPending.get(id);if(!closed&&message!=null)visualSpeech.put(id,message);Long requested=ttsRequestedAt.remove(id);long now=android.os.SystemClock.elapsedRealtime();String labels=ttsFrameLabels.remove(id);Long enqueued=ttsEnqueuedAt.remove(id);if(labels!=null&&enqueued!=null)android.util.Log.i("VoiceEngine","VOICE_FRAME_QUEUE_TO_START_MS="+(now-enqueued)+" frames="+labels+" id="+id);if(requested!=null){lastTtsStartLatencyMs=now-requested;android.util.Log.i("VoiceEngine","TTS_REQUEST_TO_START_MS="+lastTtsStartLatencyMs+" id="+id);}android.util.Log.i("VoiceEngine","TTS_START_CALLBACK id="+id+" elapsedMs="+now);}@Override public void onRangeStart(String id,int start,int end,int frame){String message=visualPending.get(id);if(!closed&&message!=null&&start>=0&&end>start&&end<=message.length())visualRanges.put(id,message.substring(start,end));}public void onDone(String id){handler.post(()->complete(id,true));}public void onError(String id){handler.post(()->complete(id,false));}});
+  tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){public void onStart(String id){String message=visualPending.get(id);if(!closed&&message!=null)visualSpeech.put(id,message);Long requested=ttsRequestedAt.remove(id);long now=android.os.SystemClock.elapsedRealtime();String labels=ttsFrameLabels.remove(id);Long enqueued=ttsEnqueuedAt.remove(id);if(labels!=null&&enqueued!=null)android.util.Log.i("VoiceEngine","VOICE_FRAME_QUEUE_TO_START_MS="+(now-enqueued)+" frames="+labels+" id="+id);if(requested!=null){lastTtsStartLatencyMs=now-requested;android.util.Log.i("VoiceEngine","TTS_REQUEST_TO_START_MS="+lastTtsStartLatencyMs+" id="+id);}android.util.Log.i("VoiceEngine","TTS_START_CALLBACK id="+id+" elapsedMs="+now);}@Override public void onBeginSynthesis(String id,int sampleRateInHz,int audioFormat,int channelCount){if(!closed&&visualPending.containsKey(id))visualFormats.put(id,audioFormat);}
+  @Override public void onAudioAvailable(String id,byte[] audio){Integer format=visualFormats.get(id);if(closed||format==null||audio==null||audio.length==0||!visualPending.containsKey(id))return;double sum=0;int count=0;
+   if(format==android.media.AudioFormat.ENCODING_PCM_16BIT){for(int i=0;i+1<audio.length;i+=2){double x=(short)((audio[i]&255)|(audio[i+1]<<8))/32768.0;sum+=x*x;count++;}}
+   else if(format==android.media.AudioFormat.ENCODING_PCM_8BIT){for(byte sample:audio){double x=((sample&255)-128)/128.0;sum+=x*x;count++;}}
+   if(count>0)visualLevels.put(id,(float)Math.min(1,Math.sqrt(sum/count)*3));}
+  @Override public void onRangeStart(String id,int start,int end,int frame){String message=visualPending.get(id);if(!closed&&message!=null&&start>=0&&end>start&&end<=message.length())visualRanges.put(id,message.substring(start,end));}public void onDone(String id){handler.post(()->complete(id,true));}public void onError(String id){handler.post(()->complete(id,false));}});
   handler.post(()->{if(closed)return;prepareEmergencyBell();ready=true;playNext();});
  }
  private static boolean isIndonesian(Locale locale){String lang=locale.getLanguage();return "id".equalsIgnoreCase(lang)||"in".equalsIgnoreCase(lang)||"ind".equalsIgnoreCase(lang);}
@@ -132,7 +140,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  private void playNext(){if(!ready||speaking||queue.isEmpty()||closed)return;pruneQueue();do{activeRequest=pollPrioritized();}while(activeRequest!=null&&(expiredBeforeStart(activeRequest)||!allowed(activeRequest)));if(activeRequest==null)return;speaking=true;firstSpeechRequested=false;pass=1;firstDoneElapsed=0;playPass();}
  private void complete(String id,boolean success){
   if(closed||!speaking||!Objects.equals(activeId,id))return;
-  visualSpeech.remove(id);visualRanges.remove(id);visualPending.remove(id);
+  visualSpeech.remove(id);visualRanges.remove(id);visualLevels.remove(id);visualFormats.remove(id);visualPending.remove(id);
   ttsRequestedAt.remove(id);ttsFrameLabels.remove(id);ttsEnqueuedAt.remove(id);
   activeId=null;
   long completedAt=android.os.SystemClock.elapsedRealtime();
@@ -149,7 +157,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   if(remaining<=0){playPass();return;}
   handler.postDelayed(()->awaitRepeat(request,completedAt),Math.min(250L,remaining));
  }
- private void finishSession(){if(activeId!=null){visualSpeech.remove(activeId);visualRanges.remove(activeId);visualPending.remove(activeId);ttsRequestedAt.remove(activeId);ttsFrameLabels.remove(activeId);ttsEnqueuedAt.remove(activeId);}activeId=null;activeRequest=null;speaking=false;playNext();}
+ private void finishSession(){if(activeId!=null){visualSpeech.remove(activeId);visualRanges.remove(activeId);visualLevels.remove(activeId);visualFormats.remove(activeId);visualPending.remove(activeId);ttsRequestedAt.remove(activeId);ttsFrameLabels.remove(activeId);ttsEnqueuedAt.remove(activeId);}activeId=null;activeRequest=null;speaking=false;playNext();}
  private void playPass(){
   if(closed||tts==null||!allowed(activeRequest)){finishSession();return;}
   if(pass==1&&expiredBeforeStart(activeRequest)){finishSession();return;}
@@ -231,5 +239,5 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   prefs.edit().putString("entries",out.toString()).apply();
  }
  private void update(String s){status=s;if(listener!=null)listener.onVoiceStatus(s);}
- public void shutdown(){closed=true;for(String id:visualPending.keySet()){visualSpeech.remove(id);visualRanges.remove(id);}visualPending.clear();handler.removeCallbacksAndMessages(null);queue.clear();ttsRequestedAt.clear();ttsFrameLabels.clear();ttsEnqueuedAt.clear();if(emergencyTrack!=null){emergencyTrack.release();emergencyTrack=null;}if(bell!=null)bell.release();if(tts!=null){tts.stop();tts.shutdown();tts=null;}}
+ public void shutdown(){closed=true;for(String id:visualPending.keySet()){visualSpeech.remove(id);visualRanges.remove(id);visualLevels.remove(id);visualFormats.remove(id);}visualPending.clear();handler.removeCallbacksAndMessages(null);queue.clear();ttsRequestedAt.clear();ttsFrameLabels.clear();ttsEnqueuedAt.clear();if(emergencyTrack!=null){emergencyTrack.release();emergencyTrack=null;}if(bell!=null)bell.release();if(tts!=null){tts.stop();tts.shutdown();tts=null;}}
 }

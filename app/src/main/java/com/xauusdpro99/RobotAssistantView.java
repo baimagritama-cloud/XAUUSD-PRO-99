@@ -5,6 +5,7 @@ import android.view.View;
 import com.xauusdpro99.voice.VoiceEngine;
 /** Native shaded assistant. Speech animation observes TTS, never generates alerts. */
 public final class RobotAssistantView extends View {
+ private float smoothedLevel;
  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
  private final LinearGradient gold=new LinearGradient(0,0,55,44,new int[]{0xFFFFF1A0,0xFFB47712,0xFFFFD740,0xFF66400A},null,Shader.TileMode.CLAMP);
  private final LinearGradient shell=new LinearGradient(0,2,0,42,new int[]{0xFFB9D0E0,0xFF263C51,0xFF08121F},null,Shader.TileMode.CLAMP);
@@ -30,7 +31,8 @@ public final class RobotAssistantView extends View {
   if(!range.isEmpty()){int index=(int)((now/95L)%range.length());char ch=range.charAt(index);articulation=ch=='a'?3.5f:ch=='o'||ch=='u'?2.5f:ch=='i'||ch=='e'?1.8f:Character.isLetter(ch)?0.8f:0f;}
   float mouth=talking?1+(range.isEmpty()?(float)(3*Math.abs(Math.sin(now/95.0))):articulation):1;
   float halfWidth=talking&&articulation==2.5f?3f:5f;c.drawRoundRect(32-halfWidth,27-mouth,32+halfWidth,27+mouth,3,3,p);c.restore();
-  p.setColor(accent);for(int i=0;i<7;i++){float h=talking?1+(float)(3*Math.abs(Math.sin(now/110.0+i*.8))):1;c.drawRoundRect(24+i*2.5f,40-h,25.5f+i*2.5f,40+h,.7f,.7f,p);}
+  smoothedLevel=talking?.65f*smoothedLevel+.35f*VoiceEngine.visualSpeechLevel():0f;
+  p.setColor(accent);for(int i=0;i<7;i++){float h=1+3*smoothedLevel*(.35f+.65f*(1-Math.abs(i-3)/3f));c.drawRoundRect(24+i*2.5f,40-h,25.5f+i*2.5f,40+h,.7f,.7f,p);}
   c.restore();
   if(isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)postInvalidateDelayed(talking?100:250);
  }
