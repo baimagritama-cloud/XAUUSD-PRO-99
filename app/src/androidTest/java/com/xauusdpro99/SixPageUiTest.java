@@ -39,13 +39,13 @@ public final class SixPageUiTest {
         UiDevice d=device();
         File out=new File(outputDirectory(),"premium-resolution");
         assertTrue(out.isDirectory()||out.mkdirs());
-        String[] sizes={"720x1280","1440x2560","2160x3840"};
+        String[] sizes={"720x1280","1080x1920","1440x2560","2160x3840"};
         String originalSize=d.executeShellCommand("wm size");
         String originalDensity=d.executeShellCommand("wm density");
         try {
             for(String size:sizes){
                 d.executeShellCommand("wm size "+size);
-                d.executeShellCommand("wm density "+(size.startsWith("720")?160:size.startsWith("1440")?320:480));
+                d.executeShellCommand("wm density "+(size.startsWith("720")?160:size.startsWith("1080")?240:size.startsWith("1440")?320:480));
                 String[] dimensions=size.split("x");
                 for(boolean portrait:new boolean[]{true,false}){
                     launchApp(d,portrait);
@@ -62,6 +62,7 @@ public final class SixPageUiTest {
                     assertEquals(name,Integer.parseInt(dimensions[portrait?1:0]),opts.outHeight);
                     d.dumpWindowHierarchy(new File(out,name+".xml"));
                     verifyPremiumTextLayout(name);
+                    android.util.Log.i("PremiumResolution","RESOLUTION_LAYOUT_VERIFIED "+name+" pixels="+opts.outWidth+"x"+opts.outHeight);
                     d.executeShellCommand("dumpsys gfxinfo "+PACKAGE+" reset");
                     android.os.SystemClock.sleep(2000L);
                     writePremiumEvidence(out,name+"-gfxinfo.txt",d.executeShellCommand("dumpsys gfxinfo "+PACKAGE));
