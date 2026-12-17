@@ -83,7 +83,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private final Runnable clockPulse=new Runnable(){
         @Override public void run(){
             if(digitalClock!=null){
-                java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("EEE, dd MMM yyyy  HH:mm:ss 'WIB'",new java.util.Locale("id","ID"));
+                java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("dd MMM yyyy\nHH:mm:ss 'WIB'",new java.util.Locale("id","ID"));
                 fmt.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Jakarta"));
                 String clockText=fmt.format(new java.util.Date());
                 if(!android.text.TextUtils.equals(digitalClock.getText(),clockText))digitalClock.setText(clockText);
@@ -260,7 +260,10 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         digitalClock.setTypeface(premiumFont(true));
         digitalClock.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         digitalClock.setMaxLines(2);
-        digitalClock.setTypeface(android.graphics.Typeface.MONOSPACE,android.graphics.Typeface.BOLD);
+        digitalClock.setTypeface(premiumFont(true));
+        digitalClock.setIncludeFontPadding(false);
+        digitalClock.setFontFeatureSettings("tnum");
+        digitalClock.setTextSize(11);
         digitalClock.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
         digitalClock.setBackground(neonSurface(0xFFFFC107,0xFF18202B,0xFF080F1D));
         digitalClock.setPadding(dp(6),dp(2),dp(6),dp(2));
@@ -269,6 +272,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if(wideHeader)header.addView(robot,new LinearLayout.LayoutParams(dp(48),dp(36)));
         else { LinearLayout clockRow=new LinearLayout(this);clockRow.setOrientation(LinearLayout.HORIZONTAL);header.removeView(digitalClock);clockRow.addView(digitalClock,new LinearLayout.LayoutParams(0,dp(36),1));clockRow.addView(robot,new LinearLayout.LayoutParams(dp(48),dp(36)));header.addView(clockRow,matchWrap()); }
         robotSpeechCaption=text("Asisten siaga",10,0xFFFFD740);
+        robotSpeechCaption.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.NORMAL));
         robotSpeechCaption.setMaxLines(2);
         robotSpeechCaption.setEllipsize(android.text.TextUtils.TruncateAt.END);
         robotSpeechCaption.setGravity(Gravity.CENTER_VERTICAL);
@@ -782,6 +786,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         view.setText(value);
         view.setTextSize(size);
         view.setTextColor(color);
+        view.setPaintFlags(view.getPaintFlags() | android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.SUBPIXEL_TEXT_FLAG);
         view.setPadding(0, 7, 0, 7);
         return view;
     }
