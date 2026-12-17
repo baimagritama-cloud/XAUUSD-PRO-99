@@ -15,8 +15,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   else{int r=tts.setLanguage(new Locale("id","ID"));note=(r==TextToSpeech.LANG_MISSING_DATA||r==TextToSpeech.LANG_NOT_SUPPORTED)?"Suara Bahasa Indonesia tidak tersedia; memakai suara default perangkat.":"Bahasa Indonesia dipilih melalui setLanguage; Voice dan gender belum terverifikasi.";}
   tts.setSpeechRate(.94f);update(note);logVoiceSelection();
   tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){public void onStart(String id){Long requested=ttsRequestedAt.remove(id);long now=android.os.SystemClock.elapsedRealtime();if(requested!=null){lastTtsStartLatencyMs=now-requested;android.util.Log.i("VoiceEngine","TTS_REQUEST_TO_START_MS="+lastTtsStartLatencyMs+" id="+id);}android.util.Log.i("VoiceEngine","TTS_START_CALLBACK id="+id+" elapsedMs="+now);}public void onDone(String id){handler.post(()->complete(id,true));}public void onError(String id){handler.post(()->complete(id,false));}});
-  ready=true;
-  playNext();
+  handler.post(()->{if(closed)return;prepareEmergencyBell();ready=true;playNext();});
  }
  private static boolean isIndonesian(Locale locale){String lang=locale.getLanguage();return "id".equalsIgnoreCase(lang)||"in".equalsIgnoreCase(lang)||"ind".equalsIgnoreCase(lang);}
  private void logVoiceSelection(){Voice v=tts.getVoice();android.util.Log.i("VoiceEngine","Selected voice="+(v==null?"unavailable":v.getName()+"; locale="+v.getLocale().toLanguageTag()+"; networkRequired="+v.isNetworkConnectionRequired()+"; femaleMetadataHint="+isFemale(v))+"; acoustic gender unverified");}
@@ -76,14 +75,15 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   try{return request.freshness.getAsBoolean();}catch(RuntimeException e){return false;}
  }
  private String speechMessage(VoiceRequest request){
-  if(request.members.isEmpty())return request.message;
+  if(request.group==null)return request.message;
+  if(request.members.isEmpty()&&request.livePrice==null)return request.message;
   List<VoiceRequest> valid=validMembers(request);
   if(valid.isEmpty())return null;
   double price=Double.NaN;
   for(VoiceRequest member:valid){
    try{double candidate=member.livePrice==null?Double.NaN:member.livePrice.getAsDouble();if(Double.isFinite(candidate)&&candidate>0){price=candidate;break;}}catch(RuntimeException ignored){}
   }
-  if(!Double.isFinite(price)||price<=0)return null;
+  if(!Double.isFinite(price)||price<=0)return request.members.isEmpty()&&memberFresh(request)?request.message:null;
   boolean bull=request.group.contains("BULLISH");
   Set<String> frames=new LinkedHashSet<>();
   double target=Double.NaN;
@@ -153,6 +153,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   };
   final long bellRequestedAt=android.os.SystemClock.elapsedRealtime();
   boolean emergencyAccepted=playEmergencyBell(startSpeech);
+  android.util.Log.i("VoiceEngine","BELL_REQUEST_SETUP_MS="+(android.os.SystemClock.elapsedRealtime()-bellRequestedAt));
   boolean bellAccepted=emergencyAccepted;
   if(bellAccepted){acceptedBellCount++;android.util.Log.i("VoiceEngine","Emergency Bell accepted; durationMs="+BELL_DURATION_MS);}
 
@@ -170,6 +171,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
    String spoken=speechMessage(activeRequest);
    if(spoken==null||!allowed(activeRequest)){finishSession();return;}
    if(pass==1&&activeRequest.group!=null)android.util.Log.i("VoiceEngine","VOICE_GROUP_QUEUE_TO_SPEECH_MS="+(android.os.SystemClock.elapsedRealtime()-activeRequest.queuedAt)+" members="+(1+activeRequest.members.size())+" queue="+queue.size());
+   android.util.Log.i("VoiceEngine","ALERT_QUEUE_TO_TTS_REQUEST_MS="+(android.os.SystemClock.elapsedRealtime()-activeRequest.queuedAt)+" pass="+pass);
    ttsRequestedAt.put(id,android.os.SystemClock.elapsedRealtime());
    if(tts.speak(spoken,TextToSpeech.QUEUE_FLUSH,null,id)==TextToSpeech.ERROR){update("TTS menolak pesan; periksa mesin dan data suara.");finishSession();}
    else {
@@ -179,13 +181,22 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
      acceptedPassCount++;
     }
  }
+ private boolean prepareEmergencyBell(){
+  if(emergencyTrack!=null)return true;
+  long started=android.os.SystemClock.elapsedRealtime();
+  try{
+   short[] pcm=EmergencyBell.pcm();
+   emergencyTrack=new android.media.AudioTrack(AudioManager.STREAM_MUSIC,EmergencyBell.RATE,android.media.AudioFormat.CHANNEL_OUT_MONO,android.media.AudioFormat.ENCODING_PCM_16BIT,pcm.length*2,android.media.AudioTrack.MODE_STATIC);
+   if(emergencyTrack.getState()==android.media.AudioTrack.STATE_UNINITIALIZED||emergencyTrack.write(pcm,0,pcm.length)!=pcm.length||emergencyTrack.getState()!=android.media.AudioTrack.STATE_INITIALIZED){emergencyTrack.release();emergencyTrack=null;return false;}
+   android.util.Log.i("VoiceEngine","BELL_PREPARE_MS="+(android.os.SystemClock.elapsedRealtime()-started));return true;
+  }catch(RuntimeException e){if(emergencyTrack!=null){emergencyTrack.release();emergencyTrack=null;}android.util.Log.w("VoiceEngine","Bell preparation failed",e);return false;}
+ }
  private boolean playEmergencyBell(Runnable completed){
   try{
-   if(emergencyTrack==null){
-    short[] pcm=EmergencyBell.pcm();
-    emergencyTrack=new android.media.AudioTrack(AudioManager.STREAM_MUSIC,EmergencyBell.RATE,android.media.AudioFormat.CHANNEL_OUT_MONO,android.media.AudioFormat.ENCODING_PCM_16BIT,pcm.length*2,android.media.AudioTrack.MODE_STATIC);
-    if(emergencyTrack.getState()==android.media.AudioTrack.STATE_UNINITIALIZED||emergencyTrack.write(pcm,0,pcm.length)!=pcm.length||emergencyTrack.getState()!=android.media.AudioTrack.STATE_INITIALIZED){emergencyTrack.release();emergencyTrack=null;return false;}
-   }else{emergencyTrack.stop();if(emergencyTrack.reloadStaticData()!=android.media.AudioTrack.SUCCESS)return false;}
+   boolean prepared=emergencyTrack!=null;
+   if(!prepareEmergencyBell())return false;
+   if(prepared&&emergencyTrack.getPlayState()!=android.media.AudioTrack.PLAYSTATE_STOPPED)emergencyTrack.stop();
+   if(prepared&&emergencyTrack.reloadStaticData()!=android.media.AudioTrack.SUCCESS)return false;
    emergencyTrack.setPlaybackPositionUpdateListener(new android.media.AudioTrack.OnPlaybackPositionUpdateListener(){
     public void onMarkerReached(android.media.AudioTrack track){completed.run();}
     public void onPeriodicNotification(android.media.AudioTrack track){}

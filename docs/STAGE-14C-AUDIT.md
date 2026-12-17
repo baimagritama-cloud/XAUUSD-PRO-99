@@ -1725,3 +1725,7 @@ Run 49755007748 main job 153275530898 and candidate-history job 153275531548 suc
 
 ### 2026-12-17 — Scalping directional voice queue (CI pending)
 - Existing one-second merge window retained; add confirmed structural/zone directional events with explicit unambiguous direction. M3/M5/M15 groups prioritized within contiguous queued directional segment, preserving non-grouped news/trade/manual FIFO barriers and active playback. Reached/invalid current target discarded. Existing live member freshness, expiry, bell and TTS passes unchanged. Unit policy tests added; actual queue latency and physical audio pending. No final APK.
+
+
+### 2026-12-17 — Voice latency preparation (CI pending)
+- Prepare static emergency bell PCM/AudioTrack at TTS initialization on main handler, retain fallback and retry on failure. Measure BELL_PREPARE_MS, BELL_REQUEST_SETUP_MS and ALERT_QUEUE_TO_TTS_REQUEST_MS. Single directional alert now refreshes live price and nearest valid target when available; legacy single-alert callers without usable live supplier retain original fresh message. Grouped alerts still require valid live price. Existing freshness, expiry, repeat delay and two passes retained. Actual latency and device audio pending; no final APK.
