@@ -1713,3 +1713,7 @@ Run 49755007748 main job 153275530898 and candidate-history job 153275531548 suc
 ### 2026-12-17 — Scalping M3–M15 monitoring policy (CI pending)
 - Commit 46a50eda: M3 direction role, M1/M2 early, M2 requires M3/M5 support, M3 requires M5 support or neutral M5 with M15 support. M15 contrary context is labelled correction, not entry permission. Runs 49948980448 and 49948980333 in progress at inspection.
 - Follow-up: H4/H8/H12/D1/W1 monitoring accepts one neutral RSI/Momentum oscillator only with other directional, EMA, structure, ADX/DI, ATR and positive supplemental context retained. No relaxation of trade scoring or hard gates. Unit boundary tests added. Threshold choice provisional, replay and physical acceptance pending. History deferred NOT PASS. No final APK.
+
+
+### 2026-12-17 — Supplemental scalping indicator weights (CI pending)
+- Weight fast EMA/Tenkan context twice on M1–M5; slow EMA/cloud/Chikou context twice from M15 upward; pivot, nearby swing, zone and confirmed pattern context twice on M3/M5/M15. All indicators retained. This changes supplemental evidence counts, not core direction gate, trade score, or local acceptance policy. All-frame weight matrix unit test added. Weights provisional; replay accuracy and physical acceptance not verified. No final APK.

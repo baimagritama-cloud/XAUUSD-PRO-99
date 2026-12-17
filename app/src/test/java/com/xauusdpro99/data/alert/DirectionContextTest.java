@@ -49,4 +49,11 @@ public class DirectionContextTest {
    assertEquals(ahead,DirectionContext.nearest(ahead,behind,100,bullish),0d);
   }
  }
+ @Test public void scalpingWeightsCoverAllFrames(){
+  for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values()){
+   assertEquals(tf.durationMs<=300000L?2:1,DirectionContext.fastWeight(tf));
+   assertEquals(tf.durationMs>=900000L?2:1,DirectionContext.slowWeight(tf));
+   assertEquals(tf.name().equals("M3")||tf.name().equals("M5")||tf.name().equals("M15")?2:1,DirectionContext.levelWeight(tf));
+  }
+ }
 }

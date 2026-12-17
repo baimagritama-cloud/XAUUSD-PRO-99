@@ -4,6 +4,7 @@ import com.xauusdpro99.data.indicator.IndicatorEngine;
 import com.xauusdpro99.data.structure.SupplyDemandEngine;
 import com.xauusdpro99.data.pattern.CandlePatternEngine;
 import java.util.List;
+import com.xauusdpro99.data.candle.CandleTimeframe;
 
 /** Additional causal context for monitoring only; never creates a BUY/SELL or substitutes for the core direction gate. */
 final class DirectionContext {
@@ -40,6 +41,10 @@ final class DirectionContext {
   if(!supply&&price>=lower&&price<=upper+atr)return 1;
   return 0;
  }
+ // Supplemental monitoring weights only, independent of trade score.
+ static int fastWeight(CandleTimeframe tf){return tf==CandleTimeframe.M1||tf==CandleTimeframe.M2||tf==CandleTimeframe.M3||tf==CandleTimeframe.M5?2:1;}
+ static int slowWeight(CandleTimeframe tf){return tf.durationMs>=CandleTimeframe.M15.durationMs?2:1;}
+ static int levelWeight(CandleTimeframe tf){return tf==CandleTimeframe.M3||tf==CandleTimeframe.M5||tf==CandleTimeframe.M15?2:1;}
  private static final class Votes {
   int support,conflict;final int direction;
   Votes(boolean bull){direction=bull?1:-1;}
@@ -49,8 +54,8 @@ final class DirectionContext {
                           SupplyDemandEngine.Result zones,List<CandlePatternEngine.Pattern> patterns){
   if(i==null||i.validity!=IndicatorEngine.Validity.LIVE||!valid(price))return new Evidence(role,0,0,null);
   Votes v=new Votes(bullish);
-  boolean slow=role==MarketAlertEngine.MonitoringRole.MAIN_TREND||role==MarketAlertEngine.MonitoringRole.LONG_TERM;
-  int fastWeight=role==MarketAlertEngine.MonitoringRole.EARLY?2:1,slowWeight=slow?2:1;
+  CandleTimeframe tf=CandleTimeframe.valueOf(i.timeframe);
+  int fastWeight=fastWeight(tf),slowWeight=slowWeight(tf),levelWeight=levelWeight(tf);
   v.add(compare(i.ema10,i.ema20),fastWeight);
   // Correlated long EMA conditions contribute one bounded group, not independent full votes.
   int slowTrend=compare(i.ema50,i.ema100)+compare(i.ema100,i.ema200)+compare(price,i.ema200);
@@ -59,7 +64,7 @@ final class DirectionContext {
   v.add(cloud(price,i.cloudAtPriceA,i.cloudAtPriceB),slowWeight);
   v.add(compare(i.senkouA,i.senkouB52),1);
   v.add(compare(i.chikouSpan,i.chikouReferenceClose),slowWeight);
-  v.add(compare(price,i.pivot),1);
+  v.add(compare(price,i.pivot),levelWeight);
   Double target=null;
   for(Double level:bullish?i.swingResistances:i.swingSupports)target=nearest(target,level,price,bullish);
   for(Double level:new Double[]{i.pivot,i.r1,i.r2,i.r3,i.s1,i.s2,i.s3})target=nearest(target,level,price,bullish);
@@ -67,7 +72,7 @@ final class DirectionContext {
   boolean supportNear=false,resistanceNear=false;
   for(Double level:i.swingSupports)if(valid(level)&&level<=price&&price-level<=atr)supportNear=true;
   for(Double level:i.swingResistances)if(valid(level)&&level>=price&&level-price<=atr)resistanceNear=true;
-  v.add((supportNear?1:0)-(resistanceNear?1:0),1);
+  v.add((supportNear?1:0)-(resistanceNear?1:0),levelWeight);
   if(zones!=null&&i.timeframe.equals(zones.timeframe)&&zones.validity.startsWith("VALID CLOSED OHLC")){
    boolean supply=false,demand=false;
    for(SupplyDemandEngine.Zone z:zones.activeZones()){
@@ -78,14 +83,14 @@ final class DirectionContext {
     if(bullish&&isSupply&&z.lower>price)target=nearest(target,z.lower,price,true);
     if(!bullish&&!isSupply&&z.upper<price)target=nearest(target,z.upper,price,false);
    }
-   v.add((demand?1:0)-(supply?1:0),1);
+   v.add((demand?1:0)-(supply?1:0),levelWeight);
   }
   if(role!=MarketAlertEngine.MonitoringRole.EARLY&&patterns!=null){
    boolean up=false,down=false;
    for(CandlePatternEngine.Pattern p:patterns)if(i.timeframe.equals(p.timeframe)&&p.status==CandlePatternEngine.Status.ENTRY_CONFIRMED&&p.confirmationTimestampMs==barClose){
     up|=p.direction==CandlePatternEngine.Direction.BULLISH;down|=p.direction==CandlePatternEngine.Direction.BEARISH;
    }
-   v.add((up?1:0)-(down?1:0),1);
+   v.add((up?1:0)-(down?1:0),levelWeight);
   }
   return new Evidence(role,v.support,v.conflict,target);
  }
