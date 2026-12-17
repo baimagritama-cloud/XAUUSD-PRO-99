@@ -78,7 +78,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             else if(right>x+width)timeframeScroll.scrollTo(right-width,0);
         });
     }
-    private TextView digitalClock;
+    private TextView digitalClock, robotSpeechCaption;
     private Button liveChartNav;
     private final Runnable clockPulse=new Runnable(){
         @Override public void run(){
@@ -90,6 +90,16 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 boolean bright=(android.os.SystemClock.uptimeMillis()/500L)%2L==0L;
                 digitalClock.setTextColor(bright?0xFFFFD740:0xFFFFC060);
                 if(liveChartNav!=null)liveChartNav.setAlpha(bright?1f:.78f);
+            }
+            if(robotSpeechCaption!=null){
+                String speech=VoiceEngine.visualSpeechText();
+                String caption=speech.isEmpty()?"Asisten siaga":speech;
+                if(!android.text.TextUtils.equals(robotSpeechCaption.getText(),caption)){
+                    robotSpeechCaption.setText(caption);
+                    robotSpeechCaption.setContentDescription(caption);
+                    String lower=speech.toLowerCase(java.util.Locale.ROOT);
+                    robotSpeechCaption.setTextColor(lower.contains("bearish")?0xFFFF8798:lower.contains("bullish")?0xFF70FFB5:0xFFFFD740);
+                }
             }
             timeframeHandler.postDelayed(this,500L);
         }
@@ -258,6 +268,14 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         RobotAssistantView robot=new RobotAssistantView(this);
         if(wideHeader)header.addView(robot,new LinearLayout.LayoutParams(dp(48),dp(36)));
         else { LinearLayout clockRow=new LinearLayout(this);clockRow.setOrientation(LinearLayout.HORIZONTAL);header.removeView(digitalClock);clockRow.addView(digitalClock,new LinearLayout.LayoutParams(0,dp(36),1));clockRow.addView(robot,new LinearLayout.LayoutParams(dp(48),dp(36)));header.addView(clockRow,matchWrap()); }
+        robotSpeechCaption=text("Asisten siaga",10,0xFFFFD740);
+        robotSpeechCaption.setMaxLines(2);
+        robotSpeechCaption.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        robotSpeechCaption.setGravity(Gravity.CENTER_VERTICAL);
+        robotSpeechCaption.setPadding(dp(4),0,dp(4),0);
+        robotSpeechCaption.setOnClickListener(v->robot.performClick());
+        if(wideHeader)header.addView(robotSpeechCaption,new LinearLayout.LayoutParams(dp(100),dp(36)));
+        else header.addView(robotSpeechCaption,new LinearLayout.LayoutParams(-1,dp(28)));
         header.setBackground(neonSurface(0xFF9B771F,0xFF172233,0xFF080F1D));
         root.addView(header,matchWrap());
         root.addView(goldAccent(),new LinearLayout.LayoutParams(-1,dp(3)));
