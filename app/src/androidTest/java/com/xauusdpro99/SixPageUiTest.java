@@ -93,36 +93,23 @@ public final class SixPageUiTest {
         }
     }
     private static void verifyPremiumTextLayout(String name){
-        // Live quote updates can invalidate TextView layout between UI frames.
-        // Wait for a real measured frame, then retain every clipping assertion.
         long deadline=android.os.SystemClock.elapsedRealtime()+10000;
         boolean[] ready={false};
         do {
             InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
-                ready[0]=false;
+                Activity activity=null;
                 for(Activity candidate:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
-                    if(!(candidate instanceof MainActivity))continue;
-                    try{
-                        for(String field:new String[]{"digitalClock","price","liveChartNav"}){
-                            java.lang.reflect.Field f=MainActivity.class.getDeclaredField(field);
-                            f.setAccessible(true);
-                            android.widget.TextView v=(android.widget.TextView)f.get(candidate);
-                            if(v==null||v.getLayout()==null||v.isLayoutRequested()||v.getWidth()<=0||v.getHeight()<=0)return;
-                        }
-                        ready[0]=true;
-                    }catch(ReflectiveOperationException e){throw new AssertionError(name,e);}
-                    break;
+                    if(candidate instanceof MainActivity){activity=candidate;break;}
                 }
-            });
-            if(!ready[0])android.os.SystemClock.sleep(50);
-        }while(!ready[0]&&android.os.SystemClock.elapsedRealtime()<deadline);
-        assertTrue(name+" premium text layout did not settle",ready[0]);
-        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
-            Activity activity=null;
-            for(Activity candidate:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
-                if(candidate instanceof MainActivity){activity=candidate;break;}
-            }
-            assertNotNull("MainActivity missing "+name,activity);
+                if(activity==null)return;
+                try{
+                    for(String field:new String[]{"digitalClock","price","liveChartNav"}){
+                        java.lang.reflect.Field f=MainActivity.class.getDeclaredField(field);
+                        f.setAccessible(true);
+                        android.widget.TextView v=(android.widget.TextView)f.get(activity);
+                        if(v==null||v.getLayout()==null||v.isLayoutRequested()||v.getWidth()<=0||v.getHeight()<=0)return;
+                    }
+                }catch(ReflectiveOperationException e){throw new AssertionError(name,e);}
             for(String field:new String[]{"digitalClock","price","liveChartNav"}){
                 try{
                     java.lang.reflect.Field f=MainActivity.class.getDeclaredField(field);
@@ -141,7 +128,12 @@ public final class SixPageUiTest {
                     assertEquals(name+" incomplete text "+field,v.getText().length(),layout.getLineEnd(layout.getLineCount()-1));
                 }catch(ReflectiveOperationException e){throw new AssertionError(name+" "+field,e);}
             }
-        });
+
+                ready[0]=true;
+            });
+            if(!ready[0])android.os.SystemClock.sleep(50);
+        }while(!ready[0]&&android.os.SystemClock.elapsedRealtime()<deadline);
+        assertTrue(name+" premium text layout did not settle",ready[0]);
     }
     private static void restoreDisplayOverride(UiDevice d,String kind,String output,String prefix) throws Exception {
         String value="reset";
