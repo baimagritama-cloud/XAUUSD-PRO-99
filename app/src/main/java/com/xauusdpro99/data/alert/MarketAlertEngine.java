@@ -92,7 +92,11 @@ public final class MarketAlertEngine {
  private static boolean validZone(SupplyDemandEngine.Zone z,CandleTimeframe tf,long now){
   return z!=null&&z.active()&&tf.name().equals(z.timeframe)&&z.formedAtMs>0&&z.formedAtMs<=now&&finitePositive(z.lower)&&finitePositive(z.upper)&&z.lower<z.upper;
  }
+ // True means the current continuous zone visit has actually emitted a notice.
  private final Map<String,Boolean> zoneInside=new HashMap<>();
+ static boolean zoneNoticeDue(boolean notified,Long last,long now,long cooldown){
+  return !notified&&(last==null||(now>last&&now-last>=cooldown));
+ }
  private final Map<String,Long> zoneLastNotice=new HashMap<>();
  private double previousZoneQuote=Double.NaN;
  private long previousZoneQuoteAt;
@@ -111,10 +115,11 @@ public final class MarketAlertEngine {
      if(z.type!=side||!validZone(z,tf,now)||!insideZone(mid,z.lower,z.upper))continue;
      if(selected==null||z.upper-z.lower<selected.upper-selected.lower)selected=z;
     }
-    boolean wasInside=Boolean.TRUE.equals(zoneInside.put(key,selected!=null));
-    if(selected==null||wasInside)continue;
+    if(selected==null){zoneInside.put(key,false);continue;}
+    boolean wasNotified=Boolean.TRUE.equals(zoneInside.get(key));
     Long last=zoneLastNotice.get(key);
-    if(last!=null&&(now<=last||now-last<cooldownMs))continue;
+    if(!zoneNoticeDue(wasNotified,last,now,cooldownMs))continue;
+    zoneInside.put(key,true);
     boolean supply=side==SupplyDemandEngine.ZoneType.SUPPLY;
     String label=supply?"suplai":"demand";
     String approach=finitePositive(previousZoneQuote)?approach(previousZoneQuote,selected.lower,selected.upper):"arah datang belum terkonfirmasi";

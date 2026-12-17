@@ -190,4 +190,11 @@ public class MarketAlertEngineTest {
   assertEquals(60,MarketAlertEngine.weightedThreshold(com.xauusdpro99.data.candle.CandleTimeframe.M5));
   assertEquals(60,MarketAlertEngine.weightedThreshold(com.xauusdpro99.data.candle.CandleTimeframe.M15));
  }
+ @org.junit.Test public void zoneVisitSuppressedByCooldownRemainsEligible(){
+  org.junit.Assert.assertFalse(MarketAlertEngine.zoneNoticeDue(false,1000L,1500L,1000L));
+  org.junit.Assert.assertTrue(MarketAlertEngine.zoneNoticeDue(false,1000L,2000L,1000L));
+  org.junit.Assert.assertFalse(MarketAlertEngine.zoneNoticeDue(true,1000L,3000L,1000L));
+  org.junit.Assert.assertTrue(MarketAlertEngine.zoneNoticeDue(false,null,1000L,1000L));
+  org.junit.Assert.assertFalse(MarketAlertEngine.zoneNoticeDue(false,1000L,999L,1000L));
+ }
 }
