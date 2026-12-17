@@ -18,4 +18,31 @@ public class SupplyDemandEngineTest {
   for(SupplyDemandEngine.Breakout e:r.breakouts)if(e.type==SupplyDemandEngine.BreakoutType.RETEST_DOWN&&e.retest==SupplyDemandEngine.RetestStatus.RETESTED_REJECTED)retest=true;
   assertTrue(invalid);assertTrue(retest);
  }
+
+ @Test public void liveZoneEntryUsesQuoteNotLastCloseAndDoesNotAssertDirection(){
+  for(boolean supply:new boolean[]{false,true}){
+   double[][] v=new double[20][4];for(int j=0;j<v.length;j++)v[j]=new double[]{100,101,99,100};
+   v[17]=new double[]{100,105,100,104};v[18]=new double[]{104,106,103,105};v[19]=new double[]{105,106,104,105};
+   if(supply)for(int j=0;j<v.length;j++){double[] c=v[j];v[j]=new double[]{200-c[0],200-c[2],200-c[1],200-c[3]};}
+   CandleEngine.Snapshot snapshot=snap(v);
+   double outside=supply?95:105;
+   SupplyDemandEngine.Result zones=new SupplyDemandEngine().analyze(snapshot,outside,NOW);
+   com.xauusdpro99.data.alert.MarketAlertEngine engine=new com.xauusdpro99.data.alert.MarketAlertEngine();
+   engine.setCooldownMinutes(0);
+   com.xauusdpro99.data.alert.MarketAlertEngine.Input input=new com.xauusdpro99.data.alert.MarketAlertEngine.Input(
+    Collections.singletonMap(CandleTimeframe.M1,snapshot),Collections.emptyMap(),Collections.emptyMap(),Collections.singletonMap(CandleTimeframe.M1,zones),Collections.emptyMap(),Collections.emptyList(),NOW);
+   engine.evaluateLiveZones(input,outside,NOW);
+   java.util.List<com.xauusdpro99.data.alert.MarketAlertEngine.Alert> alerts=engine.evaluateLiveZones(input,100,NOW+1);
+   com.xauusdpro99.data.alert.MarketAlertEngine.Type expected=supply?com.xauusdpro99.data.alert.MarketAlertEngine.Type.SUPPLY_TOUCHED:com.xauusdpro99.data.alert.MarketAlertEngine.Type.DEMAND_TOUCHED;
+   com.xauusdpro99.data.alert.MarketAlertEngine.Alert found=null;
+   for(com.xauusdpro99.data.alert.MarketAlertEngine.Alert a:alerts)if(a.type==expected)found=a;
+   assertNotNull(found);assertEquals("INFO",found.status);assertEquals(100d,found.price,0d);
+   assertTrue(found.reason.contains(supply?"dari bawah":"dari atas"));assertFalse(found.reason.contains("Potensi bullish"));assertFalse(found.reason.contains("Potensi bearish"));
+   assertTrue(com.xauusdpro99.data.alert.MarketAlertEngine.directionStillValid(found,input,100,NOW+1));
+   assertFalse(com.xauusdpro99.data.alert.MarketAlertEngine.directionStillValid(found,input,outside,NOW+2));
+   assertTrue(engine.evaluateLiveZones(input,100,NOW+2).isEmpty());
+   engine.evaluateLiveZones(input,outside,NOW+3);
+   assertTrue(engine.evaluateLiveZones(input,100,NOW+4).stream().anyMatch(a->a.type==expected));
+  }
+ }
 }

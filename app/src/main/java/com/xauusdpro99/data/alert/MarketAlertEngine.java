@@ -30,6 +30,7 @@ public final class MarketAlertEngine {
  public static boolean supportsPublication(Alert a){
   if(a==null||a.type==null||!supportsMonitoringTimeframe(a.timeframe))return false;
   if(isZoneInformation(a.type))return "INFO".equals(a.status);
+  if("EARLY".equals(a.status))return weightedStructureEvent(CandleTimeframe.valueOf(a.timeframe),a.type);
   if(!"CONFIRMED".equals(a.status))return false;
   // Direction monitoring is independent of the existing pattern/trade/news publication scope.
   if(CandleTimeframe.valueOf(a.timeframe).durationMs<CandleTimeframe.M5.durationMs){
@@ -271,14 +272,25 @@ public final class MarketAlertEngine {
    DirectionContext.Evidence evidence=null;
    String reason=a.type==Type.TREND_SIDEWAYS?a.reason:narrate(a,ir);
    Double monitoringTarget=null;
+   boolean earlyStructure=false;
+   int weightedScore=0;
    if((frame==CandleTimeframe.M1||frame==CandleTimeframe.M2)&&(a.type==Type.TREND_SIDEWAYS||a.type==Type.FALSE_BREAKOUT)){audit(frame,"EARLY_NOISE_REJECTED");continue;}
    if(!trade&&a.type!=Type.TREND_SIDEWAYS){
     boolean bull=reason.contains("Potensi bullish"),bear=reason.contains("Potensi bearish");
-    if(bull==bear||!confirmsDirection(ir,structure,bull,a.price)){audit(frame,"DIRECTION_REJECTED");continue;}
+    if(bull==bear){audit(frame,"DIRECTION_REJECTED");continue;}
+    boolean weighted=weightedStructureEvent(frame,a.type);
+    if(weighted){
+     weightedScore=scalpingStructureScore(in,frame,a.type,bull,a.timestampMs,a.price);
+     if(weightedScore<weightedThreshold(frame)){audit(frame,"WEIGHTED_STRUCTURE_REJECTED");continue;}
+     boolean strict=confirmsDirection(ir,structure,bull,a.price);
+     if(frame==CandleTimeframe.M3)strict=strict&&scalpConfirmation(frame,0,earlyFrameDirection(in,CandleTimeframe.M5,bull),earlyFrameDirection(in,CandleTimeframe.M15,bull))
+       &&adaptiveNoiseQuality(frame,ir.ema20,ir.ema50,ir.atr14,a.price);
+     earlyStructure=!strict;
+    }else if(!confirmsDirection(ir,structure,bull,a.price)){audit(frame,"DIRECTION_REJECTED");continue;}
     if(frame==CandleTimeframe.M1&&!m1Quality(ir.adx14,earlyFrameDirection(in,CandleTimeframe.M2,bull),earlyFrameDirection(in,CandleTimeframe.M3,bull),earlyFrameDirection(in,CandleTimeframe.M5,bull),ir.rsi14,bull)){audit(frame,"M1_QUALITY_REJECTED");continue;}
     if(frame==CandleTimeframe.M2&&!scalpConfirmation(frame,earlyFrameDirection(in,CandleTimeframe.M3,bull),earlyFrameDirection(in,CandleTimeframe.M5,bull),earlyFrameDirection(in,CandleTimeframe.M15,bull))){audit(frame,"SCALP_CONFIRMATION_REJECTED");continue;}
-    if(frame==CandleTimeframe.M3&&!scalpConfirmation(frame,0,earlyFrameDirection(in,CandleTimeframe.M5,bull),earlyFrameDirection(in,CandleTimeframe.M15,bull))){audit(frame,"SCALP_CONFIRMATION_REJECTED");continue;}
-    if(frame==CandleTimeframe.M1||frame==CandleTimeframe.M2||frame==CandleTimeframe.M3){
+    if(frame==CandleTimeframe.M3&&!earlyStructure&&!scalpConfirmation(frame,0,earlyFrameDirection(in,CandleTimeframe.M5,bull),earlyFrameDirection(in,CandleTimeframe.M15,bull))){audit(frame,"SCALP_CONFIRMATION_REJECTED");continue;}
+    if(frame==CandleTimeframe.M1||frame==CandleTimeframe.M2||(frame==CandleTimeframe.M3&&!earlyStructure)){
      if(!adaptiveNoiseQuality(frame,ir.ema20,ir.ema50,ir.atr14,a.price)){audit(frame,"ATR_NOISE_REJECTED");continue;}
     }
     evidence=DirectionContext.evaluate(monitoringRole(frame),bull,ir,a.price,a.timestampMs,in.zones==null?null:in.zones.get(frame),in.patterns==null?null:in.patterns.get(frame));
@@ -322,7 +334,8 @@ public final class MarketAlertEngine {
     reason+="; Peran timeframe: "+monitoringRole(CandleTimeframe.valueOf(a.timeframe)).label;
     if(a.type!=Type.TREND_SIDEWAYS){
      boolean bull=reason.contains("Potensi bullish");
-     reason+="; Arah "+(bull?"bullish":"bearish")+" didukung indikator dan struktur";
+     reason+=earlyStructure?"; Deteksi dini struktur, arah belum terkonfirmasi penuh":("; Arah "+(bull?"bullish":"bearish")+" didukung indikator dan struktur");
+     if(weightedStructureEvent(frame,a.type))reason+="; Skor bukti struktur "+weightedScore+"/100 (bukan probabilitas hasil)";
      reason+="; "+evidence.summary();
      MonitoringRole role=monitoringRole(CandleTimeframe.valueOf(a.timeframe));
      if(frame==CandleTimeframe.M3||frame==CandleTimeframe.M5||frame==CandleTimeframe.M15){
@@ -346,8 +359,63 @@ public final class MarketAlertEngine {
    if(crossOrigin>0)confirmedCrossOrigin.put(a.timeframe,crossOrigin);
    audit(frame,"ENGINE_ACCEPTED");
    audit(frame,"ACCEPTED_TYPE_"+a.type.name());
-   narrated.add(new Alert(a.type,a.timeframe,a.price,a.timestampMs,a.status,reason,a.invalidation,lo,hi));}
+   if(earlyStructure)audit(frame,"WEIGHTED_STRUCTURE_EARLY");
+   narrated.add(new Alert(a.type,a.timeframe,a.price,a.timestampMs,earlyStructure?"EARLY":a.status,reason,a.invalidation,lo,hi));}
   return Collections.unmodifiableList(narrated);
+ }
+ // The weighted early route is deliberately scoped to fresh causal BOS/CHOCH on scalping frames.
+ static boolean weightedStructureEvent(CandleTimeframe tf,Type type){
+  return (tf==CandleTimeframe.M3||tf==CandleTimeframe.M5||tf==CandleTimeframe.M15)&&(type==Type.BOS||type==Type.CHOCH);
+ }
+ static int weightedThreshold(CandleTimeframe tf){return tf==CandleTimeframe.M3?65:60;}
+ // Fixed signed group budgets: structure 30, level context 25, price reaction 20,
+ // EMA/Ichimoku 10, ADX/DI 10, oscillators 5. Neutral or missing evidence contributes zero.
+ static int weightedScore(int structure,int levels,int reaction,int trend,int strength,int oscillator){
+  if(structure!=30||reaction!=20||levels< -25||levels>25||trend< -10||trend>10||strength< -10||strength>10||oscillator< -5||oscillator>5)return 0;
+  return Math.max(0,Math.min(100,structure+levels+reaction+trend+strength+oscillator));
+ }
+ private static int oriented(int vote,boolean bull){return bull?vote:-vote;}
+ static int scalpingStructureScore(Input in,CandleTimeframe tf,Type type,boolean bull,long timestamp,double live){
+  if(!weightedStructureEvent(tf,type)||in==null||in.candles==null||in.indicators==null||in.structures==null||!finitePositive(live))return 0;
+  CandleEngine.Snapshot snap=in.candles.get(tf);
+  IndicatorEngine.Result i=in.indicators.get(tf);MarketStructureEngine.Result m=in.structures.get(tf);
+  if(snap==null||snap.sourceStatus!=CandleEngine.SourceStatus.LIVE||i==null||m==null||!finitePositive(i.atr14)||in.nowMs<timestamp||in.nowMs-timestamp>tf.durationMs)return 0;
+  List<Candle> bars=new ArrayList<>();
+  for(Candle c:snap.closed)if(c!=null&&!c.isOpen&&c.timeframe==tf&&c.isClosedAt(in.nowMs)&&CandleEngine.isValid(c,in.nowMs))bars.add(c);
+  bars.sort(Comparator.comparingLong(c->c.openTimeMs));
+  if(bars.size()<2||!analysisReady(i,m,bars.size())||!tf.name().equals(i.timeframe))return 0;
+  Candle last=bars.get(bars.size()-1),prev=bars.get(bars.size()-2);
+  if(last.closeTimeMs()!=timestamp||last.openTimeMs-prev.openTimeMs!=tf.durationMs)return 0;
+  double atr=i.atr14,sign=bull?1:-1,tol=atr*.05;
+  MarketStructureEngine.EventType wanted=type==Type.BOS?(bull?MarketStructureEngine.EventType.BOS_BULLISH:MarketStructureEngine.EventType.BOS_BEARISH):(bull?MarketStructureEngine.EventType.CHOCH_BULLISH:MarketStructureEngine.EventType.CHOCH_BEARISH);
+  boolean held=false;
+  for(MarketStructureEngine.Event ev:m.events)if(ev.type==wanted&&ev.timestampMs==timestamp&&structureBreakConfirmed(ev.type,ev.level,last.close,m.trend)
+    &&sign*(last.close-ev.level)>=tol&&sign*(live-ev.level)>=tol){held=true;break;}
+  if(!held||sign*(live-last.close)< -atr*.25||Math.abs(live-last.close)>atr)return 0;
+  if(Math.max(sign*(last.close-prev.close),sign*(last.close-last.open))<atr*(tf==CandleTimeframe.M3?.15:.10))return 0;
+  int levelVotes=oriented(DirectionContext.compare(live,i.pivot),bull);
+  boolean supportNear=false,resistanceNear=false;
+  for(Double p:i.swingSupports)if(finitePositive(p)&&live>=p&&live-p<=atr*.5)supportNear=true;
+  for(Double p:i.swingResistances)if(finitePositive(p)&&p>=live&&p-live<=atr*.5)resistanceNear=true;
+  levelVotes+=oriented((supportNear?1:0)-(resistanceNear?1:0),bull);
+  SupplyDemandEngine.Result zones=in.zones==null?null:in.zones.get(tf);
+  if(zones!=null&&tf.name().equals(zones.timeframe)&&zones.validity.startsWith("VALID CLOSED OHLC")){
+   boolean supply=false,demand=false;
+   for(SupplyDemandEngine.Zone zone:zones.activeZones())if(validZone(zone,tf,in.nowMs)&&zone.formedAtMs<=timestamp){
+    int vote=DirectionContext.zoneVote(live,atr*.5,zone.lower,zone.upper,zone.type==SupplyDemandEngine.ZoneType.SUPPLY);
+    supply|=vote<0;demand|=vote>0;
+   }
+   levelVotes+=oriented((demand?1:0)-(supply?1:0),bull);
+  }
+  int levels=15+10*Integer.signum(levelVotes);
+  int trend=2*oriented(DirectionContext.compare(i.ema10,i.ema20)+DirectionContext.compare(i.ema20,i.ema50)+DirectionContext.compare(live,i.ema200)+DirectionContext.compare(i.tenkan9,i.kijun26)+DirectionContext.cloud(live,i.cloudAtPriceA,i.cloudAtPriceB),bull);
+  int strength=0;
+  if(finitePositive(i.adx14)&&i.adx14<=100&&i.adx14>=(tf==CandleTimeframe.M3?20:18)&&i.plusDi14!=null&&i.minusDi14!=null&&Double.isFinite(i.plusDi14)&&Double.isFinite(i.minusDi14)&&i.plusDi14>=0&&i.minusDi14>=0&&i.plusDi14<=100&&i.minusDi14<=100&&Math.abs(i.plusDi14-i.minusDi14)>=2)
+   strength=10*oriented(Double.compare(i.plusDi14,i.minusDi14),bull);
+  int oscillator=0;
+  if(i.rsi14!=null&&Double.isFinite(i.rsi14)&&i.rsi14>=0&&i.rsi14<=100)oscillator+=2*oriented(Double.compare(i.rsi14,50d),bull);
+  if(finitePositive(i.momentum14))oscillator+=3*oriented(Double.compare(i.momentum14,100d),bull);
+  return weightedScore(30,levels,20,trend,strength,oscillator);
  }
  static boolean structureBreakConfirmed(MarketStructureEngine.EventType type,double level,double close,MarketStructureEngine.Trend trend){
   if(!Double.isFinite(level)||!Double.isFinite(close)||level<=0||close<=0)return false;
@@ -385,6 +453,10 @@ public final class MarketAlertEngine {
   if(bull==bear)return false;
   if(latest==null)return false;
   Input current=new Input(latest.candles,latest.indicators,latest.structures,latest.zones,latest.patterns,latest.signals,now);
+  if(weightedStructureEvent(tf,a.type)){
+   if(scalpingStructureScore(current,tf,a.type,bull,a.timestampMs,price)<weightedThreshold(tf))return false;
+   if("EARLY".equals(a.status))return alignsWithLive(a,price,now);
+  }
   if(earlyFrameDirection(current,tf,bull)!=1||!confirmsDirection(current.indicators.get(tf),current.structures.get(tf),bull,price))return false;
   if(tf==CandleTimeframe.M2||tf==CandleTimeframe.M3)return scalpConfirmation(tf,earlyFrameDirection(current,CandleTimeframe.M3,bull),earlyFrameDirection(current,CandleTimeframe.M5,bull),earlyFrameDirection(current,CandleTimeframe.M15,bull));
   if(tf==CandleTimeframe.M1){IndicatorEngine.Result ir=current.indicators.get(tf);return m1Quality(ir.adx14,earlyFrameDirection(current,CandleTimeframe.M2,bull),earlyFrameDirection(current,CandleTimeframe.M3,bull),earlyFrameDirection(current,CandleTimeframe.M5,bull),ir.rsi14,bull);}

@@ -169,4 +169,25 @@ public class MarketAlertEngineTest {
   assertTrue(engine.evaluateLiveZones(null,100,1800000000000L).isEmpty());
   assertTrue(engine.evaluateLiveZones(null,Double.NaN,1800000000000L).isEmpty());
  }
+
+ @Test public void earlyStructureIsScalpOnlyAndNeverConfirmedTrade(){
+  for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values()){
+   for(MarketAlertEngine.Type type:MarketAlertEngine.Type.values()){
+    boolean expected=(tf.name().equals("M3")||tf.name().equals("M5")||tf.name().equals("M15"))&&(type==MarketAlertEngine.Type.BOS||type==MarketAlertEngine.Type.CHOCH);
+    assertEquals(expected,MarketAlertEngine.supportsPublication(new MarketAlertEngine.Alert(type,tf.name(),100,1,"EARLY","Potensi bullish","invalid")));
+   }
+  }
+ }
+ @Test public void weightedStructureRequiresRealReactionAndHandlesContraryIndicators(){
+  assertEquals(100,MarketAlertEngine.weightedScore(30,25,20,10,10,5));
+  assertEquals(65,MarketAlertEngine.weightedScore(30,15,20,0,0,0));
+  assertEquals(75,MarketAlertEngine.weightedScore(30,25,20,0,0,0));
+  assertEquals(40,MarketAlertEngine.weightedScore(30,15,20,-10,-10,-5));
+  assertEquals(0,MarketAlertEngine.weightedScore(0,25,20,10,10,5));
+  assertEquals(0,MarketAlertEngine.weightedScore(30,25,0,10,10,5));
+  assertEquals(0,MarketAlertEngine.weightedScore(30,26,20,10,10,5));
+  assertEquals(65,MarketAlertEngine.weightedThreshold(com.xauusdpro99.data.candle.CandleTimeframe.M3));
+  assertEquals(60,MarketAlertEngine.weightedThreshold(com.xauusdpro99.data.candle.CandleTimeframe.M5));
+  assertEquals(60,MarketAlertEngine.weightedThreshold(com.xauusdpro99.data.candle.CandleTimeframe.M15));
+ }
 }
