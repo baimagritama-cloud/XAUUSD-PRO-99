@@ -192,6 +192,9 @@ public final class MarketAlertEngine {
     if(frame==CandleTimeframe.M1&&!m1Quality(ir.adx14,earlyFrameDirection(in,CandleTimeframe.M2,bull),earlyFrameDirection(in,CandleTimeframe.M3,bull),earlyFrameDirection(in,CandleTimeframe.M5,bull),ir.rsi14,bull))continue;
     if(frame==CandleTimeframe.M2&&!scalpConfirmation(frame,earlyFrameDirection(in,CandleTimeframe.M3,bull),earlyFrameDirection(in,CandleTimeframe.M5,bull),earlyFrameDirection(in,CandleTimeframe.M15,bull))){audit(frame,"SCALP_CONFIRMATION_REJECTED");continue;}
     if(frame==CandleTimeframe.M3&&!scalpConfirmation(frame,0,earlyFrameDirection(in,CandleTimeframe.M5,bull),earlyFrameDirection(in,CandleTimeframe.M15,bull))){audit(frame,"SCALP_CONFIRMATION_REJECTED");continue;}
+    if(frame==CandleTimeframe.M1||frame==CandleTimeframe.M2||frame==CandleTimeframe.M3){
+     if(!adaptiveNoiseQuality(frame,ir.ema20,ir.ema50,ir.atr14,a.price)){audit(frame,"ATR_NOISE_REJECTED");continue;}
+    }
     evidence=DirectionContext.evaluate(monitoringRole(frame),bull,ir,a.price,a.timestampMs,in.zones==null?null:in.zones.get(frame),in.patterns==null?null:in.patterns.get(frame));
     if(!evidence.accepted()){audit(frame,"CONTEXT_REJECTED");continue;}
     monitoringTarget=evidence.target;
@@ -286,6 +289,18 @@ public final class MarketAlertEngine {
  private static boolean confirmsDirection(IndicatorEngine.Result i,MarketStructureEngine.Result m,boolean bull,double close){
   return i!=null&&m!=null&&i.validity==IndicatorEngine.Validity.LIVE&&i.timeframe.equals(m.timeframe)&&i.closedBars==m.closedBars&&
    monitoringDirectionEvidence(monitoringRole(CandleTimeframe.valueOf(i.timeframe)),bull,m.trend,i.ema20,i.ema50,i.adx14,i.plusDi14,i.minusDi14,i.rsi14,i.momentum14,i.atr14,close);
+ }
+ // Dimensionless EMA separation and price displacement; monitoring only.
+ static boolean adaptiveNoiseQuality(CandleTimeframe frame,Double e20,Double e50,Double atr,double price){
+  if(!finitePositive(e20)||!finitePositive(e50)||!finitePositive(atr)||!finitePositive(price))return false;
+  double separation,displacement;
+  switch(frame){
+   case M1:separation=.15;displacement=.10;break;
+   case M2:separation=.10;displacement=.075;break;
+   case M3:separation=.05;displacement=.05;break;
+   default:return true;
+  }
+  return Math.abs(e20-e50)/atr>=separation&&Math.abs(price-e20)/atr>=displacement;
  }
  static boolean scalpConfirmation(CandleTimeframe frame,int m3,int m5,int m15){
   if(frame==CandleTimeframe.M2)return m3==1&&m5==1;

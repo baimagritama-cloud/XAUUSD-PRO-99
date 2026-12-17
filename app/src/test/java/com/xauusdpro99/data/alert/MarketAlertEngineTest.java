@@ -132,4 +132,17 @@ public class MarketAlertEngineTest {
    assertFalse(MarketAlertEngine.monitoringDirectionEvidence(role,true,up,101d,100d,25d,30d,10d,60d,101d,Double.NaN,102d));
   }
  }
+ @Test public void adaptiveNoiseUsesAtrAndPreservesM3Responsiveness(){
+  com.xauusdpro99.data.candle.CandleTimeframe m1=com.xauusdpro99.data.candle.CandleTimeframe.M1,m2=com.xauusdpro99.data.candle.CandleTimeframe.M2,m3=com.xauusdpro99.data.candle.CandleTimeframe.M3;
+  assertFalse(MarketAlertEngine.adaptiveNoiseQuality(m1,100.125,100d,1d,100.25));
+  assertTrue(MarketAlertEngine.adaptiveNoiseQuality(m2,100.125,100d,1d,100.25));
+  assertTrue(MarketAlertEngine.adaptiveNoiseQuality(m3,100.0625,100d,1d,100.125));
+  assertFalse(MarketAlertEngine.adaptiveNoiseQuality(m2,100.0625,100d,1d,100.125));
+  assertFalse(MarketAlertEngine.adaptiveNoiseQuality(m3,100.0625,100d,2d,100.125));
+  assertTrue(MarketAlertEngine.adaptiveNoiseQuality(m3,99.9375,100d,1d,99.875));
+  assertFalse(MarketAlertEngine.adaptiveNoiseQuality(m3,100d,100d,1d,101d));
+  assertFalse(MarketAlertEngine.adaptiveNoiseQuality(m3,101d,100d,1d,101d));
+  assertFalse(MarketAlertEngine.adaptiveNoiseQuality(m3,101d,100d,Double.NaN,102d));
+  assertFalse(MarketAlertEngine.adaptiveNoiseQuality(m3,101d,100d,0d,102d));
+ }
 }

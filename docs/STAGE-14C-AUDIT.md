@@ -1717,3 +1717,7 @@ Run 49755007748 main job 153275530898 and candidate-history job 153275531548 suc
 
 ### 2026-12-17 — Supplemental scalping indicator weights (CI pending)
 - Weight fast EMA/Tenkan context twice on M1–M5; slow EMA/cloud/Chikou context twice from M15 upward; pivot, nearby swing, zone and confirmed pattern context twice on M3/M5/M15. All indicators retained. This changes supplemental evidence counts, not core direction gate, trade score, or local acceptance policy. All-frame weight matrix unit test added. Weights provisional; replay accuracy and physical acceptance not verified. No final APK.
+
+
+### 2026-12-17 — ATR adaptive noise monitoring (CI pending)
+- M1/M2/M3 directional monitoring now rejects insufficient EMA20/50 separation and price displacement relative to ATR14. Provisional separation ratios 0.15/0.10/0.05 and displacement 0.10/0.075/0.05 respectively. M3 remains more responsive than M1/M2. No extra candle wait, no change to trade gates or M5–W1 policy. Rejection counter ATR_NOISE_REJECTED. Unit tests cover symmetry, volatility scaling, invalid inputs and tier boundaries. Replay calibration and physical acceptance pending; no final APK.
