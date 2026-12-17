@@ -1870,6 +1870,27 @@ public final class SixPageUiTest {
             assertTrue(d.takeScreenshot(new File(out,"speaking.png")));
             android.os.SystemClock.sleep(1000L);
             writePremiumEvidence(out,"speaking-gfxinfo.txt",d.executeShellCommand("dumpsys gfxinfo "+PACKAGE));
+            UiObject2 chart=d.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),10000L);
+            assertNotNull("Chart missing during robot voice audit",chart);
+            android.graphics.Rect bounds=chart.getVisibleBounds();
+            assertTrue("Chart too small for gesture",bounds.width()>40&&bounds.height()>40);
+            deadline=android.os.SystemClock.elapsedRealtime()+30000L;
+            while(!com.xauusdpro99.voice.VoiceEngine.visualSpeechText().contains("Tes suara")&&android.os.SystemClock.elapsedRealtime()<deadline)android.os.SystemClock.sleep(50L);
+            assertTrue("Speech not active before drag",com.xauusdpro99.voice.VoiceEngine.visualSpeechText().contains("Tes suara"));
+            assertTrue("Chart drag injection failed",d.swipe(bounds.left+bounds.width()/2,bounds.centerY(),bounds.left+bounds.width()/4,bounds.centerY(),12));
+            assertEquals("Chart drag left app",PACKAGE,d.getCurrentPackageName());
+            assertFalse("Chart drag opened dialog",d.hasObject(By.text("Chart levels")));
+            chart=d.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),10000L);
+            assertNotNull(chart);
+            chart.setGestureMargin(Math.max(1,chart.getVisibleBounds().width()/10));
+            chart.pinchOpen(.65f,400);
+            assertEquals("Pinch left app",PACKAGE,d.getCurrentPackageName());
+            assertFalse("Pinch opened dialog",d.hasObject(By.text("Chart levels")));
+            assertNotNull("Chart missing after gestures",d.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),10000L));
+            writePremiumEvidence(out,"gesture-gfxinfo.txt",d.executeShellCommand("dumpsys gfxinfo "+PACKAGE));
+            writePremiumEvidence(out,"gesture-cpu.txt",d.executeShellCommand("dumpsys cpuinfo"));
+            writePremiumEvidence(out,"gesture-memory.txt",d.executeShellCommand("dumpsys meminfo "+PACKAGE));
+            assertTrue(d.takeScreenshot(new File(out,"after-gestures.png")));
         } finally {
             InstrumentationRegistry.getInstrumentation().runOnMainSync(()->ref.get().shutdown());
         }
