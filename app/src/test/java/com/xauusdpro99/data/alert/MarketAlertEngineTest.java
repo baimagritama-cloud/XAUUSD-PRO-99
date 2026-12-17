@@ -121,4 +121,15 @@ public class MarketAlertEngineTest {
   assertFalse(MarketAlertEngine.scalpConfirmation(m3,0,-1,1));
   assertFalse(MarketAlertEngine.scalpConfirmation(m3,0,0,0));
  }
+ @Test public void slowMonitoringToleratesNeutralButNotContraryMomentum(){
+  com.xauusdpro99.data.structure.MarketStructureEngine.Trend up=com.xauusdpro99.data.structure.MarketStructureEngine.Trend.BULLISH,down=com.xauusdpro99.data.structure.MarketStructureEngine.Trend.BEARISH;
+  for(MarketAlertEngine.MonitoringRole role:MarketAlertEngine.MonitoringRole.values()){
+   boolean slow=role==MarketAlertEngine.MonitoringRole.MAIN_TREND||role==MarketAlertEngine.MonitoringRole.LONG_TERM;
+   assertEquals(slow,MarketAlertEngine.monitoringDirectionEvidence(role,true,up,101d,100d,25d,30d,10d,50d,101d,2d,102d));
+   assertEquals(slow,MarketAlertEngine.monitoringDirectionEvidence(role,false,down,99d,100d,25d,10d,30d,40d,100d,2d,98d));
+   assertFalse(MarketAlertEngine.monitoringDirectionEvidence(role,true,up,101d,100d,25d,30d,10d,49d,101d,2d,102d));
+   assertFalse(MarketAlertEngine.monitoringDirectionEvidence(role,true,up,101d,100d,25d,30d,10d,50d,100d,2d,102d));
+   assertFalse(MarketAlertEngine.monitoringDirectionEvidence(role,true,up,101d,100d,25d,30d,10d,60d,101d,Double.NaN,102d));
+  }
+ }
 }

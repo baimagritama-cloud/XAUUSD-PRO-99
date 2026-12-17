@@ -273,9 +273,19 @@ public final class MarketAlertEngine {
   return bull?trend==MarketStructureEngine.Trend.BULLISH&&e20>e50&&close>e20&&plus>minus&&rsi>50&&momentum>100:
    trend==MarketStructureEngine.Trend.BEARISH&&e20<e50&&close<e20&&minus>plus&&rsi<50&&momentum<100;
  }
+ static boolean monitoringDirectionEvidence(MonitoringRole role,boolean bull,MarketStructureEngine.Trend trend,Double e20,Double e50,Double adx,Double plus,Double minus,Double rsi,Double momentum,Double atr,double close){
+  if(role!=MonitoringRole.MAIN_TREND&&role!=MonitoringRole.LONG_TERM)
+   return directionEvidence(bull,trend,e20,e50,adx,plus,minus,rsi,momentum,atr,close);
+  // Slow-frame monitoring only: structure and EMA remain mandatory; one neutral momentum oscillator may be tolerated.
+  if(!finitePositive(e20)||!finitePositive(e50)||!finitePositive(adx)||adx<20||adx>100||
+     plus==null||minus==null||!Double.isFinite(plus)||!Double.isFinite(minus)||plus<0||minus<0||plus>100||minus>100||
+     rsi==null||!Double.isFinite(rsi)||rsi<0||rsi>100||!finitePositive(momentum)||!finitePositive(atr)||!finitePositive(close))return false;
+  return bull?trend==MarketStructureEngine.Trend.BULLISH&&e20>e50&&close>e20&&plus>minus&&rsi>=50&&momentum>=100&&(rsi>50||momentum>100):
+   trend==MarketStructureEngine.Trend.BEARISH&&e20<e50&&close<e20&&minus>plus&&rsi<=50&&momentum<=100&&(rsi<50||momentum<100);
+ }
  private static boolean confirmsDirection(IndicatorEngine.Result i,MarketStructureEngine.Result m,boolean bull,double close){
   return i!=null&&m!=null&&i.validity==IndicatorEngine.Validity.LIVE&&i.timeframe.equals(m.timeframe)&&i.closedBars==m.closedBars&&
-   directionEvidence(bull,m.trend,i.ema20,i.ema50,i.adx14,i.plusDi14,i.minusDi14,i.rsi14,i.momentum14,i.atr14,close);
+   monitoringDirectionEvidence(monitoringRole(CandleTimeframe.valueOf(i.timeframe)),bull,m.trend,i.ema20,i.ema50,i.adx14,i.plusDi14,i.minusDi14,i.rsi14,i.momentum14,i.atr14,close);
  }
  static boolean scalpConfirmation(CandleTimeframe frame,int m3,int m5,int m15){
   if(frame==CandleTimeframe.M2)return m3==1&&m5==1;

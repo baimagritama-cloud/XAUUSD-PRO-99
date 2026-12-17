@@ -1708,3 +1708,8 @@ Run 49755007748 main job 153275530898 and candidate-history job 153275531548 suc
 
 ### 2026-12-17 01:22 WIB — notification readiness commit verification
 - HEAD 701a3f24122019600428f2d06fec12f9cdd23bf7: Build 49861155619 and UI 49861155641 SUCCESS; build job 153646002606, live-calendar 153646003266, candidate 153646001214 and main 153646002024 logs reviewed. 192 indexed tests, 191 passed, 1 skipped (separate live-calendar job succeeded). Main: 18 standard screenshots captured, LIVE_GATES_VERIFIED, ALL INSTRUMENTATION STAGES PASSED. Capacity 2111/3600, deficit 1489, CAPACITY_NOT_MET. Replay numeric checks 3524 across all 12 TF; not full live acceptance. Risk replay 600 attempts, BUY=0 SELL=0, EVIDENCE_INCOMPLETE; portrait actual plan not visible. Gates 1/5/6/7/9/12 remain open; screenshot capture is not visual inspection. No production changes in this evidence update, no redundant rerun requested. Per-frame audit counters not yet proven in runtime or UI.
+
+
+### 2026-12-17 — Scalping M3–M15 monitoring policy (CI pending)
+- Commit 46a50eda: M3 direction role, M1/M2 early, M2 requires M3/M5 support, M3 requires M5 support or neutral M5 with M15 support. M15 contrary context is labelled correction, not entry permission. Runs 49948980448 and 49948980333 in progress at inspection.
+- Follow-up: H4/H8/H12/D1/W1 monitoring accepts one neutral RSI/Momentum oscillator only with other directional, EMA, structure, ADX/DI, ATR and positive supplemental context retained. No relaxation of trade scoring or hard gates. Unit boundary tests added. Threshold choice provisional, replay and physical acceptance pending. History deferred NOT PASS. No final APK.
