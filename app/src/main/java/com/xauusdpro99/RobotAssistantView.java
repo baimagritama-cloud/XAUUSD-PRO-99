@@ -10,7 +10,7 @@ public final class RobotAssistantView extends View {
  private long perfStartMs,perfDrawNs,perfMaxGapMs;
  private int perfFrames,perfSlowFrames;
  private String lastRange="", normalizedRange="";
- private long blinkStartedMs=-1,nextBlinkMs;
+ private long blinkStartedMs=-1,nextBlinkMs,lastRangeRevision;
  private boolean wasTalking;
  private String lastSpeech="";
  private int speechAccent=0xFFFFD740;
@@ -31,7 +31,7 @@ public final class RobotAssistantView extends View {
   long speechTransition=VoiceEngine.visualTransitionElapsedMs();
   if(!speech.equals(lastSpeech)||speechTransition!=lastSpeechTransition){
   lastSpeechTransition=speechTransition;
-  lastRange="";normalizedRange="";rangeStartedMs=0;smoothedMouth=1f;
+  lastRange="";normalizedRange="";lastRangeRevision=0;rangeStartedMs=0;smoothedMouth=1f;
   speechStartedMs=android.os.SystemClock.uptimeMillis();
   lastSpeech=speech;
   String lower=speech.toLowerCase(java.util.Locale.ROOT);
@@ -79,7 +79,8 @@ public final class RobotAssistantView extends View {
   float eye=blinkStartedMs>=0?1:4;
   if(eye==1){c.drawRoundRect(19,19,27,20,1,1,p);c.drawRoundRect(37,19,45,20,1,1,p);}else{p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f);p.setStrokeCap(Paint.Cap.ROUND);if(caution){c.drawOval(19,14,27,23,p);c.drawOval(37,14,45,23,p);}else if(sideways){c.drawLine(19,19,27,19,p);c.drawLine(37,19,45,19,p);}else if(bearish){c.drawLine(19,17,27,20,p);c.drawLine(37,20,45,17,p);}else if(news){c.drawOval(20,15,26,22,p);c.drawOval(38,15,44,22,p);}else{c.drawArc(18,14,28,24,195,bullish?165:150,false,p);c.drawArc(36,14,46,24,195,bullish?165:150,false,p);}p.setStyle(Paint.Style.FILL);}
   String rawRange=talking?VoiceEngine.visualSpeechRange():"";
-  if(!rawRange.equals(lastRange)){lastRange=rawRange;normalizedRange=rawRange.toLowerCase(java.util.Locale.ROOT);rangeStartedMs=now;}
+  long revision=talking?VoiceEngine.visualSpeechRangeRevision():0L;
+  if(!rawRange.equals(lastRange)||revision!=lastRangeRevision){lastRangeRevision=revision;lastRange=rawRange;normalizedRange=rawRange.toLowerCase(java.util.Locale.ROOT);rangeStartedMs=now;}
   String range=normalizedRange;
   if(!talking){lastRange="";rangeStartedMs=now;}
   float articulation=0;

@@ -4,6 +4,9 @@ import android.content.Context;import android.content.SharedPreferences;import a
 public final class VoiceEngine implements TextToSpeech.OnInitListener {
  private static final java.util.concurrent.ConcurrentHashMap<String,String> visualSpeech=new java.util.concurrent.ConcurrentHashMap<>();
  private static final java.util.concurrent.ConcurrentHashMap<String,String> visualRanges=new java.util.concurrent.ConcurrentHashMap<>();
+ private static final java.util.concurrent.ConcurrentHashMap<String,Long> visualRangeRevisions=new java.util.concurrent.ConcurrentHashMap<>();
+ private static final java.util.concurrent.atomic.AtomicLong rangeRevision=new java.util.concurrent.atomic.AtomicLong();
+ public static long visualSpeechRangeRevision(){for(String id:visualSpeech.keySet()){Long revision=visualRangeRevisions.get(id);if(revision!=null)return revision;}return 0L;}
  private static final java.util.concurrent.ConcurrentHashMap<String,Float> visualLevels=new java.util.concurrent.ConcurrentHashMap<>();
  private final java.util.concurrent.ConcurrentHashMap<String,Integer> visualFormats=new java.util.concurrent.ConcurrentHashMap<>();
  public static float visualSpeechLevel(){for(String id:visualSpeech.keySet()){Float level=visualLevels.get(id);if(level!=null)return level;}return 0f;}
@@ -12,7 +15,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  public static long visualTransitionElapsedMs(){return visualTransitionMs;}
  public static String visualSpeechText(){for(String value:visualSpeech.values())return value;return "";}
  private final Object visualLock=new Object();
- private void clearVisual(String id){synchronized(visualLock){visualPending.remove(id);if(visualSpeech.remove(id)!=null)visualTransitionMs=android.os.SystemClock.elapsedRealtime();visualRanges.remove(id);visualLevels.remove(id);visualFormats.remove(id);}}
+ private void clearVisual(String id){synchronized(visualLock){visualPending.remove(id);if(visualSpeech.remove(id)!=null)visualTransitionMs=android.os.SystemClock.elapsedRealtime();visualRanges.remove(id);visualRangeRevisions.remove(id);visualLevels.remove(id);visualFormats.remove(id);}}
  private final java.util.concurrent.ConcurrentHashMap<String,String> visualPending=new java.util.concurrent.ConcurrentHashMap<>();
  public interface Listener{void onVoiceStatus(String status);}
  private final Context context;private final Listener listener;private final Handler handler=new Handler(Looper.getMainLooper());private final Queue<VoiceRequest> queue=new ArrayDeque<>();private final ToneGenerator bell;private android.media.AudioTrack emergencyTrack;private final List<Voice> available=new ArrayList<>();
@@ -33,7 +36,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
    if(format==android.media.AudioFormat.ENCODING_PCM_16BIT){for(int i=0;i+1<audio.length;i+=2){double x=(short)((audio[i]&255)|(audio[i+1]<<8))/32768.0;sum+=x*x;count++;}}
    else if(format==android.media.AudioFormat.ENCODING_PCM_8BIT){for(byte sample:audio){double x=((sample&255)-128)/128.0;sum+=x*x;count++;}}
    synchronized(visualLock){if(count>0&&!closed&&visualPending.containsKey(id))visualLevels.put(id,(float)Math.min(1,Math.sqrt(sum/count)*3));}}
-  @Override public void onRangeStart(String id,int start,int end,int frame){synchronized(visualLock){String message=visualPending.get(id);if(!closed&&message!=null&&start>=0&&end>start&&end<=message.length())visualRanges.put(id,message.substring(start,end));}}public void onDone(String id){clearVisual(id);handler.post(()->complete(id,true));}public void onError(String id){clearVisual(id);handler.post(()->complete(id,false));}@Override public void onStop(String id,boolean interrupted){clearVisual(id);handler.post(()->complete(id,false));}});
+  @Override public void onRangeStart(String id,int start,int end,int frame){synchronized(visualLock){String message=visualPending.get(id);if(!closed&&message!=null&&start>=0&&end>start&&end<=message.length()){visualRanges.put(id,message.substring(start,end));visualRangeRevisions.put(id,rangeRevision.incrementAndGet());}}}public void onDone(String id){clearVisual(id);handler.post(()->complete(id,true));}public void onError(String id){clearVisual(id);handler.post(()->complete(id,false));}@Override public void onStop(String id,boolean interrupted){clearVisual(id);handler.post(()->complete(id,false));}});
   handler.post(()->{if(closed)return;prepareEmergencyBell();ready=true;playNext();});
  }
  private static boolean isIndonesian(Locale locale){String lang=locale.getLanguage();return "id".equalsIgnoreCase(lang)||"in".equalsIgnoreCase(lang)||"ind".equalsIgnoreCase(lang);}
