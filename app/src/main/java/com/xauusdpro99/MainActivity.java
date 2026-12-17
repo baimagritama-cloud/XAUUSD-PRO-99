@@ -217,9 +217,11 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(10, 8, 10, 6);
-        root.setBackgroundColor(0xFF0B1220);
+        root.setBackgroundColor(0xFF080F1D);
         TextView title=text("XAUUSD PRO 99  •  BIQUOTE",16,0xFFEAF2FF);
         title.setGravity(Gravity.CENTER_VERTICAL);
+        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        title.setTextColor(0xFFFFD740);
         root.addView(title,matchWrap());
 
         LinearLayout nav=new LinearLayout(this);nav.setOrientation(LinearLayout.HORIZONTAL);
@@ -230,7 +232,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         for(int i=0;i<pageNames.length;i++){final int page=i;Button n=new Button(this);n.setText(pageNames[i]);n.setTextSize(10);styleCompactButton(n);n.setMinWidth(0);n.setPadding(dp(8),0,dp(8),0);n.setOnClickListener(v->showPage(page));nav.addView(n,new LinearLayout.LayoutParams(-2,dp(40)));}
         navScroll.addView(nav);root.addView(navScroll,matchWrap());
 
-        price=text("--",30,0xFFFFFFFF);bidAsk=text("Bid: DATA UNAVAILABLE  •  Ask: DATA UNAVAILABLE  •  Spread: DATA UNAVAILABLE",12,0xFFB8C7D9);
+        price=text("--",30,0xFFFFD740);price.setTypeface(null,android.graphics.Typeface.BOLD);bidAsk=text("Bid: DATA UNAVAILABLE  •  Ask: DATA UNAVAILABLE  •  Spread: DATA UNAVAILABLE",12,0xFFB8C7D9);
         timestamp=text("Timestamp: menunggu data",10,0xFF91A2B8);
         status=text("DISCONNECTED",12,0xFFFFC857);source=text("Sumber: BiQuote",10,0xFF91A2B8);
         candleSummary=text("OHLC: menunggu data",10,0xFFB8C7D9);
@@ -325,7 +327,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if(landscape) overlays.addView(ohlcDetails,new LinearLayout.LayoutParams(0,dp(40),1));
         else livePage.addView(ohlcDetails,new LinearLayout.LayoutParams(-1,dp(40)));
         zoneCompact=text("POSISI ZONA: menunggu data LIVE",10,0xFFFFD166);
-        zoneCompact.setPadding(0,0,0,0);
+        zoneCompact.setBackground(neonSurface(0xFFFFB300,0xFF101820,0xFF101820));
+        zoneCompact.setPadding(dp(6),0,dp(6),0);
         zoneCompact.setMaxLines(1);
         zoneCompact.setEllipsize(android.text.TextUtils.TruncateAt.END);
         zoneCompact.setTextSize(12);
@@ -604,18 +607,40 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
+    private android.graphics.drawable.GradientDrawable neonSurface(int edge,int top,int bottom) {
+        android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,new int[]{top,bottom});
+        d.setCornerRadius(dp(7));
+        d.setStroke(dp(2),edge);
+        return d;
+    }
     private void styleCompactButton(Button button) {
-        android.graphics.drawable.GradientDrawable background = new android.graphics.drawable.GradientDrawable();
-        background.setColor(0xFF24364B);
-        background.setCornerRadius(dp(4));
-        background.setStroke(dp(1), 0xFF52677E);
+        String label=button.getText().toString();
+        int edge=0xFF28A9FF, top=0xFF123D70, bottom=0xFF071D42;
+        if(label.equals("LIVE CHART")||label.startsWith("EMA:")){
+            edge=0xFFFFC107;top=0xFF624000;bottom=0xFF302000;
+        }else if(label.equals("INDICATOR CENTER")||label.startsWith("INDICATOR:")){
+            edge=0xFFC471FF;top=0xFF49206C;bottom=0xFF241039;
+        }else if(label.equals("SIGNAL CENTER")){
+            edge=0xFF56EF72;top=0xFF185A2A;bottom=0xFF092D17;
+        }else if(label.equals("NEWS")){
+            edge=0xFFFF526B;top=0xFF702031;bottom=0xFF390C19;
+        }else if(label.equals("REFRESH OHLC")||label.equals("DETAIL OHLC")){
+            edge=0xFF00E5FF;top=0xFF125667;bottom=0xFF082C39;
+        }
+        android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();
+        if(label.matches("M[1235]|M15|M30|H1|H4|H8|H12|D1|W1")){
+            states.addState(new int[]{android.R.attr.state_selected},neonSurface(0xFFFFD740,0xFF654400,0xFF382000));
+        }
+        states.addState(new int[]{},neonSurface(edge,top,bottom));
         button.setBackground(new android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(0x3355AAFF), background, null));
-        button.setTextColor(0xFFEAF2FF);
+            android.content.res.ColorStateList.valueOf(0x44FFFFFF),states,null));
+        button.setTextColor(0xFFFFFFFF);
+        button.setTypeface(null,android.graphics.Typeface.BOLD);
         button.setGravity(Gravity.CENTER);
         button.setMinHeight(0);
         button.setMinimumHeight(0);
-        button.setPadding(dp(4), 0, dp(4), 0);
+        button.setPadding(dp(4),0,dp(4),0);
     }
 
     private TextView text(String value, int size, int color) {
