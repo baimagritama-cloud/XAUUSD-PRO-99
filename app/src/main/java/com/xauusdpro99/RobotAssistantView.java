@@ -8,7 +8,7 @@ public final class RobotAssistantView extends View {
  private float smoothedLevel;
  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
  private final LinearGradient gold=new LinearGradient(0,0,55,44,new int[]{0xFFFFF1A0,0xFFB47712,0xFFFFD740,0xFF66400A},null,Shader.TileMode.CLAMP);
- private final LinearGradient shell=new LinearGradient(0,2,0,42,new int[]{0xFFB9D0E0,0xFF263C51,0xFF08121F},null,Shader.TileMode.CLAMP);
+ private final LinearGradient shell=new LinearGradient(0,2,0,42,new int[]{0xFFFFFFFF,0xFFE4EBF0,0xFF758695,0xFF26313C},null,Shader.TileMode.CLAMP);
  private final RadialGradient visor=new RadialGradient(32,15,28,new int[]{0xFF193C55,0xFF020710},null,Shader.TileMode.CLAMP);
  public RobotAssistantView(Context c){super(c);setContentDescription("Asisten suara XAUUSD; ketuk untuk membaca notifikasi aktif");setOnClickListener(v->{String speech=VoiceEngine.visualSpeechText();new android.app.AlertDialog.Builder(getContext()).setTitle("Asisten suara XAUUSD").setMessage(speech.isEmpty()?"Siaga — menunggu notifikasi suara.":speech).setPositiveButton("Tutup",null).show();});}
  @Override protected void onDraw(Canvas c){
@@ -17,15 +17,15 @@ public final class RobotAssistantView extends View {
   int accent=lower.contains("berita ekonomi")?0xFFFFD740:lower.contains("bearish")||lower.contains("sinyal sell")?0xFFFF5268:lower.contains("bullish")||lower.contains("sinyal buy")?0xFF00FF88:0xFFFFD740;
   long now=android.os.SystemClock.uptimeMillis();
   c.save();float scale=Math.min(getWidth()/64f,getHeight()/48f);c.translate((getWidth()-64*scale)/2,(getHeight()-48*scale)/2);c.scale(scale,scale);
-  p.setShader(gold);c.drawOval(13,40,51,47,p);p.setShader(shell);c.drawRoundRect(20,31,44,45,7,7,p);
+  p.setShader(gold);c.drawOval(4,41,60,48,p);p.setColor(0xFF101720);p.setShader(null);c.drawOval(8,42,56,46,p);p.setShader(shell);c.drawRoundRect(17,29,47,45,8,8,p);p.setShader(gold);c.drawRoundRect(22,33,42,44,4,4,p);p.setShader(null);p.setColor(0xFF080F19);c.drawRoundRect(23,34,41,43,3,3,p);p.setColor(0xFFFFD740);p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextAlign(Paint.Align.CENTER);p.setTextSize(4.1f);c.drawText("XAUUSD",32,38,p);c.drawText("PRO 99",32,42,p);
   p.setShader(gold);
-  for(int side:new int[]{-1,1}){c.save();c.rotate(talking?(float)(side*12*Math.sin(now/260.0)):0,32+side*13,36);c.drawRoundRect(32+side*17-4,33,32+side*17+4,43,3,3,p);c.restore();}
+  for(int side:new int[]{-1,1}){c.save();c.rotate(talking?(float)(side*12*Math.sin(now/260.0)):0,32+side*13,36);c.drawRoundRect(32+side*17-4,32,32+side*17+4,43,3,3,p);p.setShader(shell);c.drawRoundRect(32+side*17-3,33,32+side*17+3,40,3,3,p);if(side<0){c.drawRoundRect(10,28,13,35,1.5f,1.5f,p);}p.setShader(gold);c.restore();}
   c.save();c.rotate(talking?(float)(3*Math.sin(now/400.0)):0,32,21);
   p.setShader(gold);c.drawRoundRect(7,2,57,37,13,13,p);c.drawRoundRect(3,13,10,28,3,3,p);c.drawRoundRect(54,13,61,28,3,3,p);
   p.setShader(shell);c.drawRoundRect(10,4,54,35,11,11,p);
-  p.setShader(visor);c.drawRoundRect(13,8,51,32,8,8,p);p.setShader(null);
+  p.setShader(visor);c.drawRoundRect(13,8,51,32,8,8,p);p.setShader(null);p.setColor(0xFF08121F);c.drawOval(3,14,10,27,p);c.drawOval(54,14,61,27,p);p.setColor(0xFF52DFFF);c.drawOval(5,17,8,24,p);c.drawOval(56,17,59,24,p);p.setColor(0xFF55E5FF);c.drawRoundRect(28,4,36,7,1,1,p);
   p.setColor(talking?accent:0xFF5DEBFF);float eye=now%4200<150?1:4;
-  c.drawRoundRect(20,14,26,14+eye*2,3,3,p);c.drawRoundRect(38,14,44,14+eye*2,3,3,p);
+  if(eye==1){c.drawRoundRect(19,19,27,20,1,1,p);c.drawRoundRect(37,19,45,20,1,1,p);}else{p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f);p.setStrokeCap(Paint.Cap.ROUND);c.drawArc(18,14,28,24,195,150,false,p);c.drawArc(36,14,46,24,195,150,false,p);p.setStyle(Paint.Style.FILL);}
   String range=VoiceEngine.visualSpeechRange().toLowerCase(java.util.Locale.ROOT);
   float articulation=0;
   if(!range.isEmpty()){int index=(int)((now/95L)%range.length());char ch=range.charAt(index);articulation=ch=='a'?3.5f:ch=='o'||ch=='u'?2.5f:ch=='i'||ch=='e'?1.8f:Character.isLetter(ch)?0.8f:0f;}
