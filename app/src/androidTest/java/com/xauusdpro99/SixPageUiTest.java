@@ -1952,15 +1952,12 @@ public final class SixPageUiTest {
             assertTrue("Repeated speech transition not refreshed",com.xauusdpro99.voice.VoiceEngine.visualTransitionElapsedMs()>previousTransition);
             assertTrue(d.takeScreenshot(new File(out,"repeated-speech.png")));
             for(String page:PAGES){
-                UiObject2 nav=d.wait(Until.findObject(By.text(page)),15000L);
-                assertNotNull("Navigation missing during robot audit: "+page,nav);
-                nav.click();
+                if("NOTIFICATIONS".equals(page))openNotificationPage(d);
+                else clickRobotNavigation(d,page);
                 assertEquals("Navigation left app: "+page,PACKAGE,d.getCurrentPackageName());
                 assertTrue(d.takeScreenshot(new File(out,"navigation-"+page.toLowerCase(java.util.Locale.ROOT).replace(' ','-')+".png")));
             }
-            UiObject2 liveNav=d.wait(Until.findObject(By.text("LIVE CHART")),15000L);
-            assertNotNull("Return to Live Chart unavailable",liveNav);
-            liveNav.click();
+            clickRobotNavigation(d,"LIVE CHART");
             assertNotNull("Chart missing after robot navigation",d.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),30000L));
             assertTrue(d.takeScreenshot(new File(out,"navigation-return-live.png")));
             InstrumentationRegistry.getInstrumentation().runOnMainSync(()->ref.get().testVoice());
@@ -2005,6 +2002,22 @@ public final class SixPageUiTest {
         assertTrue(d.takeScreenshot(new File(out,"after-screen-wake.png")));
         writePremiumEvidence(out,"after-screen-cycle-memory.txt",d.executeShellCommand("dumpsys meminfo "+PACKAGE));
         writePremiumEvidence(out,"robot-timing-log.txt",d.executeShellCommand("logcat -d -s RobotTiming:I RobotVoiceAudit:I"));
+    }
+
+    private static void clickRobotNavigation(UiDevice device,String page){
+        UiObject2 nav=waitForText(device,page,3000L);
+        for(int attempt=0;nav==null&&attempt<12;attempt++){
+            UiObject2 strip=device.wait(Until.findObject(By.desc("MAIN_PAGE_NAVIGATION")),5000L);
+            assertNotNull("Robot navigation strip missing",strip);
+            android.graphics.Rect bounds=strip.getVisibleBounds();
+            int left=bounds.left+bounds.width()/8,right=bounds.right-bounds.width()/8;
+            if(attempt<6)device.swipe(right,bounds.centerY(),left,bounds.centerY(),25);
+            else device.swipe(left,bounds.centerY(),right,bounds.centerY(),25);
+            nav=waitForText(device,page,1500L);
+        }
+        assertNotNull("Navigation missing during robot audit: "+page,nav);
+        nav.click();
+        device.waitForWindowUpdate(PACKAGE,5000L);
     }
 
     @Test public void premiumAllTimeframeVisualEvidence() throws Exception {
