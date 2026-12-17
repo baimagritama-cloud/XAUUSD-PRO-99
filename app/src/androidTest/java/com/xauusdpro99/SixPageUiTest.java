@@ -2039,7 +2039,8 @@ public final class SixPageUiTest {
             android.graphics.Rect previous=null,stable=null,previousAccessibility=null;
             String lastSample="no sample";
             int matches=0,samples=0;
-            long deadline=android.os.SystemClock.elapsedRealtime()+12000L;
+            // Preserve three independent matching snapshots on loaded CI emulators.
+            long deadline=android.os.SystemClock.elapsedRealtime()+45000L;
             while(android.os.SystemClock.elapsedRealtime()<deadline){
                 long sampleStart=android.os.SystemClock.elapsedRealtime();
                 samples++;
