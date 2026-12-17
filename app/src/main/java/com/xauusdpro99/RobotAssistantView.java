@@ -27,7 +27,7 @@ public final class RobotAssistantView extends View {
   String lower=speech.toLowerCase(java.util.Locale.ROOT);
   speechAccent=lower.contains("berita ekonomi")?0xFFFFD740:lower.contains("bearish")||lower.contains("sinyal sell")?0xFFFF5268:lower.contains("bullish")||lower.contains("sinyal buy")?0xFF00FF88:0xFFFFD740;
   }
-  int accent=speechAccent;
+  int accent=talking?speechAccent:0xFF39D9FF;
   boolean bearish=talking&&accent==0xFFFF5268;
   boolean bullish=talking&&accent==0xFF00FF88;
   boolean news=talking&&!bearish&&!bullish;
@@ -54,7 +54,7 @@ public final class RobotAssistantView extends View {
   p.setShader(visor);c.drawRoundRect(13,8,51,32,8,8,p);p.setShader(reflection);c.drawRoundRect(15,9,49,17,4,4,p);p.setShader(null);p.setColor(0xFF08121F);c.drawOval(3,14,10,27,p);c.drawOval(54,14,61,27,p);p.setColor(0xFF52DFFF);c.drawOval(5,17,8,24,p);c.drawOval(56,17,59,24,p);p.setColor(0xFFFFE9A0);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.65f);c.drawOval(4,15,9,26,p);c.drawOval(55,15,60,26,p);p.setStyle(Paint.Style.FILL);p.setColor(talking?accent:0xFF55E5FF);c.drawRoundRect(28,4,36,7,1,1,p);
   p.setColor(0xFF5DEBFF);float eye=now%4200<180?1:4;
   if(eye==1){c.drawRoundRect(19,19,27,20,1,1,p);c.drawRoundRect(37,19,45,20,1,1,p);}else{p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f);p.setStrokeCap(Paint.Cap.ROUND);if(bearish){c.drawLine(19,17,27,20,p);c.drawLine(37,20,45,17,p);}else if(news){c.drawOval(20,15,26,22,p);c.drawOval(38,15,44,22,p);}else{c.drawArc(18,14,28,24,195,bullish?165:150,false,p);c.drawArc(36,14,46,24,195,bullish?165:150,false,p);}p.setStyle(Paint.Style.FILL);}
-  String range=VoiceEngine.visualSpeechRange().toLowerCase(java.util.Locale.ROOT);
+  String range=talking?VoiceEngine.visualSpeechRange().toLowerCase(java.util.Locale.ROOT):"";
   if(!range.equals(lastRange)){lastRange=range;rangeStartedMs=now;}
   if(!talking){lastRange="";rangeStartedMs=now;}
   float articulation=0;
@@ -67,7 +67,8 @@ public final class RobotAssistantView extends View {
   removeCallbacks(nextFrame);
   if(isAttachedToWindow()&&isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)postDelayed(nextFrame,talking||gestureBlend>0?50:250);
  }
- @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);removeCallbacks(nextFrame);if(focused)invalidate();else lastFrameMs=0;}
+ @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);removeCallbacks(nextFrame);if(focused)invalidate();else resetMotion();}
  @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);if(nextFrame==null)return;removeCallbacks(nextFrame);if(visibility==VISIBLE)invalidate();else lastFrameMs=0;}
- @Override protected void onDetachedFromWindow(){removeCallbacks(nextFrame);lastFrameMs=0;gestureBlend=0;smoothedLevel=0;wasTalking=false;super.onDetachedFromWindow();}
+ private void resetMotion(){lastFrameMs=0;gestureBlend=0;smoothedLevel=0;wasTalking=false;lastRange="";rangeStartedMs=0;}
+ @Override protected void onDetachedFromWindow(){removeCallbacks(nextFrame);resetMotion();super.onDetachedFromWindow();}
 }
