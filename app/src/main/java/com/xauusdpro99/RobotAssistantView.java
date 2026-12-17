@@ -6,7 +6,8 @@ import com.xauusdpro99.voice.VoiceEngine;
 /** Native shaded assistant. Speech animation observes TTS, never generates alerts. */
 public final class RobotAssistantView extends View {
  private float smoothedLevel,gestureBlend;
- private long lastFrameMs,speechStartedMs;
+ private long lastFrameMs,speechStartedMs,rangeStartedMs;
+ private String lastRange="";
  private boolean wasTalking;
  private String lastSpeech="";
  private int speechAccent=0xFFFFD740;
@@ -50,9 +51,11 @@ public final class RobotAssistantView extends View {
   p.setColor(0xFF5DEBFF);float eye=now%4200<180?1:4;
   if(eye==1){c.drawRoundRect(19,19,27,20,1,1,p);c.drawRoundRect(37,19,45,20,1,1,p);}else{p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f);p.setStrokeCap(Paint.Cap.ROUND);if(bearish){c.drawLine(19,17,27,20,p);c.drawLine(37,20,45,17,p);}else if(news){c.drawOval(20,15,26,22,p);c.drawOval(38,15,44,22,p);}else{c.drawArc(18,14,28,24,195,bullish?165:150,false,p);c.drawArc(36,14,46,24,195,bullish?165:150,false,p);}p.setStyle(Paint.Style.FILL);}
   String range=VoiceEngine.visualSpeechRange().toLowerCase(java.util.Locale.ROOT);
+  if(!range.equals(lastRange)){lastRange=range;rangeStartedMs=now;}
+  if(!talking){lastRange="";rangeStartedMs=now;}
   float articulation=0;
-  if(!range.isEmpty()){int index=(int)((now/95L)%range.length());char ch=range.charAt(index);articulation=ch=='a'?3.5f:ch=='o'||ch=='u'?2.5f:ch=='i'||ch=='e'?1.8f:Character.isLetter(ch)?0.8f:0f;}
-  float mouth=talking?1+(range.isEmpty()?(float)(3*Math.abs(Math.sin(now/95.0))):articulation):1;
+  if(!range.isEmpty()){int index=(int)Math.min(range.length()-1,Math.max(0L,now-rangeStartedMs)/95L);char ch=range.charAt(index);articulation=ch=='a'?3.5f:ch=='o'||ch=='u'?2.5f:ch=='i'||ch=='e'?1.8f:Character.isLetter(ch)?0.8f:0f;}
+  float mouth=talking?1+(range.isEmpty()?(float)(3*Math.abs(Math.sin(Math.max(0L,now-speechStartedMs)/95.0))):articulation):1;
   float halfWidth=talking&&articulation==2.5f?3f:5f;c.drawRoundRect(32-halfWidth,27-mouth,32+halfWidth,27+mouth,3,3,p);c.restore();
   smoothedLevel=talking?.65f*smoothedLevel+.35f*VoiceEngine.visualSpeechLevel():0f;
   p.setColor(accent);for(int i=0;i<7;i++){float h=1+3*smoothedLevel*(.35f+.65f*(1-Math.abs(i-3)/3f));c.drawRoundRect(24+i*2.5f,40-h,25.5f+i*2.5f,40+h,.7f,.7f,p);}
