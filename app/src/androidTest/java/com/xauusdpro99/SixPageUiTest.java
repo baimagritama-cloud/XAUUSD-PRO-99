@@ -1721,7 +1721,9 @@ public final class SixPageUiTest {
                 throw new AssertionError("Chart unavailable for EMA renderer verification");
             });
         }
+        selectEmaOffForEvidence(device);
         click(device,"EMA: OFF");
+        assertTrue("EMA10 selection after renderer audit",device.wait(Until.hasObject(By.text("EMA: 10")),10000L));
         android.util.Log.i("ChartUiTest","EMA_RENDER_SELECTION_VERIFIED_CAPACITY_SCOPED");
     }
 
@@ -2125,11 +2127,19 @@ public final class SixPageUiTest {
                 android.os.SystemClock.sleep(150L);
             }
             assertTrue("Compact timeframe bounds not settled: "+name+" "+lastSample,stable!=null);
-            config.setWaitForIdleTimeout(oldIdle);
+            // Keep idle waiting disabled until the touch is injected; a live redraw
+            // can move the target while UiAutomator waits for idle.
             String before=selectedTimeframeName(selected);
-            android.util.Log.i("ChartUiTest","COMPACT_TIMEFRAME_TAP "+name+" before="+before+" bounds="+stable);
-            assertTrue("Compact timeframe touch injection failed: "+name,device.click(stable.centerX(),stable.centerY()));
-            long stateDeadline=android.os.SystemClock.elapsedRealtime()+5000L;
+            android.graphics.Rect current=compactTimeframeBounds(name,false);
+            UiObject2 currentStrip=device.findObject(By.desc("CHART_TIMEFRAME_NAVIGATION"));
+            UiObject2 currentButton=currentStrip==null?null:currentStrip.findObject(By.text(name).clazz("android.widget.Button"));
+            assertNotNull("Timeframe disappeared before tap: "+name,currentButton);
+            assertNotNull("Native timeframe disappeared before tap: "+name,current);
+            assertTrue("Timeframe bounds changed before tap: "+name,current.equals(stable)&&currentButton.getVisibleBounds().contains(current.centerX(),current.centerY()));
+            assertTrue("Timeframe disabled before tap: "+name,currentButton.isEnabled()&&currentButton.isClickable());
+            android.util.Log.i("ChartUiTest","COMPACT_TIMEFRAME_TAP "+name+" before="+before+" bounds="+current);
+            assertTrue("Compact timeframe touch injection failed: "+name,device.click(current.centerX(),current.centerY()));
+            long stateDeadline=android.os.SystemClock.elapsedRealtime()+15000L;
             String actual=null;
             while(android.os.SystemClock.elapsedRealtime()<stateDeadline){
                 actual=selectedTimeframeName(selected);
@@ -2138,6 +2148,7 @@ public final class SixPageUiTest {
             }
             android.util.Log.i("ChartUiTest","COMPACT_TIMEFRAME_TAP_RESULT "+name+" actual="+actual+" boundsAfter="+compactTimeframeBounds(name,false));
             org.junit.Assert.assertEquals("Compact actual timeframe after tap",name,actual);
+            config.setWaitForIdleTimeout(oldIdle);
             device.waitForIdle();
         }catch(Exception | AssertionError failure){
             device.takeScreenshot(new File(debug,"compact_timeframe_failed_"+name+".png"));
