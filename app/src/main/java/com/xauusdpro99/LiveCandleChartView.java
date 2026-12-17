@@ -51,7 +51,7 @@ public final class LiveCandleChartView extends View {
         borderPaint.setStrokeWidth(dp(1.5f));
         borderPaint.setColor(0xFFFFE66D);
         canvas.drawPath(borderSegment,borderPaint);
-        if(isShown()&&hasWindowFocus())postInvalidateDelayed(50L);
+        if(isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)postInvalidateDelayed(100L);
     }
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);

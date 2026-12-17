@@ -248,6 +248,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         digitalClock=text("",12,0xFFFFD740);
         digitalClock.setTypeface(premiumFont(true));
         digitalClock.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        digitalClock.setMaxLines(2);
+        digitalClock.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
         digitalClock.setBackground(neonSurface(0xFFFFC107,0xFF18202B,0xFF080F1D));
         digitalClock.setPadding(dp(6),dp(2),dp(6),dp(2));
         header.addView(digitalClock,wideHeader?new LinearLayout.LayoutParams(-2,-2):matchWrap());
@@ -345,7 +347,10 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         Button ema=new Button(this);ema.setText("EMA: OFF");ema.setTextSize(10);styleCompactButton(ema);ema.setOnClickListener(v->{String[] opts={"OFF","10","20","50","100","200"};int idx=0;for(int i=0;i<opts.length;i++)if(opts[i].equals(selectedEma))idx=i;selectedEma=opts[(idx+1)%opts.length];chartView.setEma(selectedEma);ema.setText("EMA: "+selectedEma);});
         Button indicator=new Button(this);indicator.setText("INDICATOR: RSI14");indicator.setTextSize(10);styleCompactButton(indicator);indicator.setOnClickListener(v->{String[] opts={"RSI14","MOM14","ADX14","ATR14"};int idx=0;for(int i=0;i<opts.length;i++)if(opts[i].equals(selectedChartIndicator))idx=i;selectedChartIndicator=opts[(idx+1)%opts.length];indicator.setText("INDICATOR: "+selectedChartIndicator);updateChartIndicatorLabel();});
         overlays.addView(ema,new LinearLayout.LayoutParams(0,dp(40),1));overlays.addView(indicator,new LinearLayout.LayoutParams(0,dp(40),1));livePage.addView(overlays);
-        chartIndicatorLabel=text("RSI14: DATA UNAVAILABLE",10,0xFFFFD166);livePage.addView(chartIndicatorLabel,matchWrap());
+        chartIndicatorLabel=text("RSI14: DATA UNAVAILABLE",10,0xFFFFD166);
+        chartIndicatorLabel.setBackground(neonSurface(0xFF9B771F,0xFF172233,0xFF080F1D));
+        chartIndicatorLabel.setPadding(dp(5),dp(2),dp(5),dp(2));
+        livePage.addView(chartIndicatorLabel,matchWrap());
         // Keep the chart weighted; long OHLC diagnostics must never consume its viewport.
         Button ohlcDetails=new Button(this);
         ohlcDetails.setText("DETAIL OHLC");
@@ -365,9 +370,13 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         zoneCompact.setMaxLines(1);
         zoneCompact.setEllipsize(android.text.TextUtils.TruncateAt.END);
         zoneCompact.setTextSize(12);
+        zoneCompact.setTypeface(premiumFont(false));
+        zoneCompact.setGravity(Gravity.CENTER_VERTICAL);
+        zoneCompact.setMinHeight(dp(22));
         zoneCompact.setContentDescription("ZONE_POSITION_DETAILS");
         zoneCompact.setOnClickListener(v->{ScrollView scroll=new ScrollView(this);zoneDialogDetail=text("",13,0xFFEAF2FF);zoneDialogDetail.setText(zoneDetail.getText());scroll.addView(zoneDialogDetail);AlertDialog dialog=new AlertDialog.Builder(this).setTitle("POSISI HARGA LIVE — SUPPLY / DEMAND").setView(scroll).setPositiveButton("TUTUP",null).create();dialog.setOnDismissListener(x->zoneDialogDetail=null);dialog.show();});
         livePage.addView(zoneCompact,matchWrap());
+        livePage.addView(goldAccent(),new LinearLayout.LayoutParams(-1,dp(3)));
         addPage(livePage);
 
         LinearLayout journeyPage=scrollPage();zoneDetail=text("POSISI HARGA LIVE: menunggu data",12,0xFFEAF2FF);journeyPage.addView(zoneDetail,matchWrap());journeyPage.addView(marketJourneySummary,matchWrap());journeyPage.addView(supplySummary,matchWrap());journeyPage.addView(structureSummary,matchWrap());addScrollPage(journeyPage);
