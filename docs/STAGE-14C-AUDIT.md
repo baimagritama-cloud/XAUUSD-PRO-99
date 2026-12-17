@@ -1741,3 +1741,7 @@ Run 49755007748 main job 153275530898 and candidate-history job 153275531548 suc
 
 ### 2026-12-17 — Per-frame voice latency instrumentation (CI pending)
 - Label bell queue latency with directional frame group and pass. Capture actual spoken valid frame labels and enqueue-to-TTS-start callback latency, keyed by utterance ID with concurrent maps; clean on completion, failure and shutdown. Group latency measured from first request, not individual member arrival; callback is not physical speaker onset. No threshold changes or acceptance claim. Existing replay and emulator runs pending.
+
+
+### 2026-12-17 — All-frame alert distribution diagnostics (CI pending)
+- Record narration candidates, publication rejection, M1 quality/persistence, cross origin, stale event, live bounds, cooldown, and accepted type in existing per-frame audit. Actual OHLC replay emits explicit distribution for every one of 12 frames including empty counts. Counts describe engine decisions, not audible deliveries or independent opportunities; no thresholds changed. Runtime distribution and calibration pending CI logs. No final APK.

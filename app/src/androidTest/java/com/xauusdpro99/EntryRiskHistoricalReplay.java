@@ -435,6 +435,11 @@ final class EntryRiskHistoricalReplay {
     android.util.Log.i("RiskReplay","RISK_REPLAY_PLAN "+d+" time="+now+" entry="+plan.entry+" sl="+plan.sl+" tp1="+plan.targets.get(0).price+" tp2="+plan.targets.get(1).price+" tp3="+plan.targets.get(2).price);
    }
   }
+  Map<CandleTimeframe,Map<String,Long>> distribution=replayAlerts.auditSnapshot();
+  for(CandleTimeframe tf:CandleTimeframe.values()){
+   Map<String,Long> countsByReason=distribution.getOrDefault(tf,Collections.emptyMap());
+   android.util.Log.i("RiskReplay","ALERT_REPLAY_DISTRIBUTION tf="+tf.name()+" counts="+countsByReason+" accepted="+countsByReason.getOrDefault("ENGINE_ACCEPTED",0L)+" candidates="+countsByReason.getOrDefault("NARRATION_CANDIDATE",0L));
+  }
   android.util.Log.i("RiskReplay","SCALP_REPLAY_SCOPE=ACTUAL_OHLC_CLOSE_PROXY_NOT_EXECUTABLE; horizons=1,3 timeframe bars via contiguous M1; uniqueEvents="+scalpEvents.size()+" outcomes="+scalpOutcomes);
   for(Map.Entry<String,List<Double>> item:scalpMoves.entrySet()){
    List<Double> values=item.getValue();Collections.sort(values);

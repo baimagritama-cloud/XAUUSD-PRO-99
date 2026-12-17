@@ -198,10 +198,11 @@ public final class MarketAlertEngine {
    emit(out,"TRADE:"+s.setupKey+":"+s.evaluatedAtMs,t,"M5",s.entry,s.evaluatedAtMs,"CONFIRMED","Seluruh hard gate signal terpenuhi; score "+s.totalScore+"/100","Setup dibatalkan oleh engine sinyal",in.nowMs);
   }
   List<Alert> narrated=new ArrayList<>();
-  for(Alert a:out){if(!supportsPublication(a))continue;IndicatorEngine.Result ir=in.indicators==null?null:in.indicators.get(CandleTimeframe.valueOf(a.timeframe));MarketStructureEngine.Result structure=in.structures==null?null:in.structures.get(CandleTimeframe.valueOf(a.timeframe));
+  for(Alert a:out){if(!supportsPublication(a)){audit(CandleTimeframe.valueOf(a.timeframe),"PUBLICATION_REJECTED");continue;}IndicatorEngine.Result ir=in.indicators==null?null:in.indicators.get(CandleTimeframe.valueOf(a.timeframe));MarketStructureEngine.Result structure=in.structures==null?null:in.structures.get(CandleTimeframe.valueOf(a.timeframe));
    boolean cross=a.type==Type.EMA_BULLISH_CROSSOVER||a.type==Type.EMA_BEARISH_CROSSOVER;
    boolean trade=a.type==Type.BUY_CONFIRMED||a.type==Type.SELL_CONFIRMED;
    CandleTimeframe frame=CandleTimeframe.valueOf(a.timeframe);
+   audit(frame,"NARRATION_CANDIDATE");
    DirectionContext.Evidence evidence=null;
    String reason=a.type==Type.TREND_SIDEWAYS?a.reason:narrate(a,ir);
    Double monitoringTarget=null;
@@ -209,7 +210,7 @@ public final class MarketAlertEngine {
    if(!trade&&a.type!=Type.TREND_SIDEWAYS){
     boolean bull=reason.contains("Potensi bullish"),bear=reason.contains("Potensi bearish");
     if(bull==bear||!confirmsDirection(ir,structure,bull,a.price)){audit(frame,"DIRECTION_REJECTED");continue;}
-    if(frame==CandleTimeframe.M1&&!m1Quality(ir.adx14,earlyFrameDirection(in,CandleTimeframe.M2,bull),earlyFrameDirection(in,CandleTimeframe.M3,bull),earlyFrameDirection(in,CandleTimeframe.M5,bull),ir.rsi14,bull))continue;
+    if(frame==CandleTimeframe.M1&&!m1Quality(ir.adx14,earlyFrameDirection(in,CandleTimeframe.M2,bull),earlyFrameDirection(in,CandleTimeframe.M3,bull),earlyFrameDirection(in,CandleTimeframe.M5,bull),ir.rsi14,bull)){audit(frame,"M1_QUALITY_REJECTED");continue;}
     if(frame==CandleTimeframe.M2&&!scalpConfirmation(frame,earlyFrameDirection(in,CandleTimeframe.M3,bull),earlyFrameDirection(in,CandleTimeframe.M5,bull),earlyFrameDirection(in,CandleTimeframe.M15,bull))){audit(frame,"SCALP_CONFIRMATION_REJECTED");continue;}
     if(frame==CandleTimeframe.M3&&!scalpConfirmation(frame,0,earlyFrameDirection(in,CandleTimeframe.M5,bull),earlyFrameDirection(in,CandleTimeframe.M15,bull))){audit(frame,"SCALP_CONFIRMATION_REJECTED");continue;}
     if(frame==CandleTimeframe.M1||frame==CandleTimeframe.M2||frame==CandleTimeframe.M3){
@@ -229,14 +230,14 @@ public final class MarketAlertEngine {
     for(Candle bar:snap.closed)if(bar!=null&&!bar.isOpen&&bar.timeframe==CandleTimeframe.valueOf(a.timeframe)&&bar.isClosedAt(in.nowMs)&&CandleEngine.isValid(bar,in.nowMs))valid.add(bar);
     valid.sort(Comparator.comparingLong(bar->bar.openTimeMs));
     Candle last=valid.isEmpty()?null:valid.get(valid.size()-1);
-    if(frame==CandleTimeframe.M1&&!trade&&!m1Persistence(valid,reason.contains("Potensi bullish")))continue;
+    if(frame==CandleTimeframe.M1&&!trade&&!m1Persistence(valid,reason.contains("Potensi bullish"))){audit(frame,"M1_PERSISTENCE_REJECTED");continue;}
     if(last!=null&&(trade||last.closeTimeMs()==a.timestampMs)){
      boolean bull=reason.contains("Potensi bullish"),bear=reason.contains("Potensi bearish");
      if(a.type==Type.TREND_SIDEWAYS){lo=Double.POSITIVE_INFINITY;hi=Double.NEGATIVE_INFINITY;for(int j=Math.max(0,valid.size()-20);j<valid.size();j++){Candle bar=valid.get(j);lo=Math.min(lo,bar.low);hi=Math.max(hi,bar.high);}}
      else if(bull!=bear){lo=bull?last.low:0;hi=bear?last.high:Double.MAX_VALUE;
       if(cross){
        CrossCandidate candidate=recentCross(valid,CandleTimeframe.valueOf(a.timeframe));
-       if(candidate==null||candidate.bullish!=bull||candidate.origin<=confirmedCrossOrigin.getOrDefault(a.timeframe,0L))continue;
+       if(candidate==null||candidate.bullish!=bull||candidate.origin<=confirmedCrossOrigin.getOrDefault(a.timeframe,0L)){audit(frame,"CROSS_ORIGIN_REJECTED");continue;}
        crossOrigin=candidate.origin;
        double ref=ema(valid,valid.size(),50);if(bull)lo=Math.max(lo,ref);else hi=Math.min(hi,ref);
       }
@@ -251,8 +252,8 @@ public final class MarketAlertEngine {
     }
    }
    if(!trade){
-    if(snap==null||snap.sourceStatus!=CandleEngine.SourceStatus.LIVE||in.nowMs<a.timestampMs||in.nowMs-a.timestampMs>CandleTimeframe.valueOf(a.timeframe).durationMs)continue;
-    if(!Double.isFinite(lo)||!Double.isFinite(hi)||lo>=hi||a.price<=lo||a.price>=hi)continue;
+    if(snap==null||snap.sourceStatus!=CandleEngine.SourceStatus.LIVE||in.nowMs<a.timestampMs||in.nowMs-a.timestampMs>CandleTimeframe.valueOf(a.timeframe).durationMs){audit(frame,"EVENT_STALE_REJECTED");continue;}
+    if(!Double.isFinite(lo)||!Double.isFinite(hi)||lo>=hi||a.price<=lo||a.price>=hi){audit(frame,"LIVE_BOUNDS_REJECTED");continue;}
     reason+="; Peran timeframe: "+monitoringRole(CandleTimeframe.valueOf(a.timeframe)).label;
     if(a.type!=Type.TREND_SIDEWAYS){
      boolean bull=reason.contains("Potensi bullish");
@@ -275,10 +276,11 @@ public final class MarketAlertEngine {
    }
    String id=a.type+":"+a.timeframe;
    Long lastEmission=emitted.get(id);
-   if(lastEmission!=null&&(in.nowMs<=lastEmission||in.nowMs-lastEmission<cooldownMs))continue;
+   if(lastEmission!=null&&(in.nowMs<=lastEmission||in.nowMs-lastEmission<cooldownMs)){audit(frame,"COOLDOWN_REJECTED");continue;}
    emitted.put(id,in.nowMs);
    if(crossOrigin>0)confirmedCrossOrigin.put(a.timeframe,crossOrigin);
    audit(frame,"ENGINE_ACCEPTED");
+   audit(frame,"ACCEPTED_TYPE_"+a.type.name());
    narrated.add(new Alert(a.type,a.timeframe,a.price,a.timestampMs,a.status,reason,a.invalidation,lo,hi));}
   return Collections.unmodifiableList(narrated);
  }
