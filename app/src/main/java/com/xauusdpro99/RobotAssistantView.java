@@ -39,12 +39,15 @@ public final class RobotAssistantView extends View {
   gestureBlend+=(talking?1f-gestureBlend:-gestureBlend)*Math.min(1f,dt/220f);
   if(!talking&&gestureBlend<.01f)gestureBlend=0;
   float elapsed=(now-speechStartedMs)/1000f;
-  float gesture=gestureBlend*(.75f+.25f*(float)Math.sin(elapsed*2.4f));
+  float audioLevel=talking?Math.max(0f,Math.min(1f,VoiceEngine.visualSpeechLevel())):0f;
+  smoothedLevel+=(audioLevel-smoothedLevel)*Math.min(1f,dt/120f);
+  if(!talking&&smoothedLevel<.01f)smoothedLevel=0f;
+  float gesture=gestureBlend*(.55f+.25f*smoothedLevel+.20f*(float)Math.sin(elapsed*2.4f));
   c.save();float scale=Math.min(getWidth()/64f,getHeight()/48f);c.translate((getWidth()-64*scale)/2,(getHeight()-48*scale)/2);c.scale(scale,scale);
   p.setShader(platformLight);c.drawOval(1,39,63,48,p);p.setShader(gold);c.drawOval(4,41,60,48,p);p.setColor(0xFF101720);p.setShader(null);c.drawOval(8,42,56,46,p);p.setShader(shell);c.drawRoundRect(17,29,47,45,8,8,p);p.setShader(null);p.setColor(0xFF394653);c.drawRoundRect(19,34,23,43,2,2,p);c.drawRoundRect(41,34,45,43,2,2,p);p.setShader(gold);c.drawRoundRect(22,33,42,44,4,4,p);p.setShader(null);p.setColor(0xFF080F19);c.drawRoundRect(23,34,41,43,3,3,p);p.setColor(0xFFFFD740);p.setTypeface(emblemFont);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(4.1f);c.drawText("XAUUSD",32,38,p);c.drawText("PRO 99",32,42,p);
   p.setShader(gold);
   for(int side=-1;side<=1;side+=2){c.save();c.rotate(side<0?gesture*32f:gesture*-5f,32+side*13,36);c.drawRoundRect(32+side*17-4,32,32+side*17+4,43,3,3,p);p.setShader(shell);c.drawRoundRect(32+side*17-3,33,32+side*17+3,40,3,3,p);p.setShader(null);p.setColor(0xFF243340);c.drawCircle(32+side*17,34,2.1f,p);p.setShader(gold);c.drawCircle(32+side*17,34,1.35f,p);p.setShader(shell);if(side<0&&gestureBlend>.05f){c.drawRoundRect(10,35-7*gestureBlend,13,35,1.5f,1.5f,p);}p.setShader(gold);c.restore();}
-  c.save();c.rotate(gestureBlend*(float)(2.5*Math.sin(elapsed*2.1)),32,21);c.translate(0,gestureBlend*(float)(.65*Math.sin(elapsed*3.1)));
+  c.save();c.rotate(gestureBlend*(.6f+.4f*smoothedLevel)*(float)(2.5*Math.sin(elapsed*2.1)),32,21);c.translate(0,gestureBlend*(float)(.65*Math.sin(elapsed*3.1)));
   p.setShader(gold);c.drawRoundRect(7,2,57,37,13,13,p);c.drawRoundRect(3,13,10,28,3,3,p);c.drawRoundRect(54,13,61,28,3,3,p);
   p.setShader(shell);c.drawRoundRect(10,4,54,35,11,11,p);p.setShader(null);p.setColor(0xBFFFFFFF);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.65f);c.drawArc(11,5,53,34,195,115,false,p);p.setStyle(Paint.Style.FILL);
   p.setShader(visor);c.drawRoundRect(13,8,51,32,8,8,p);p.setShader(reflection);c.drawRoundRect(15,9,49,17,4,4,p);p.setShader(null);p.setColor(0xFF08121F);c.drawOval(3,14,10,27,p);c.drawOval(54,14,61,27,p);p.setColor(0xFF52DFFF);c.drawOval(5,17,8,24,p);c.drawOval(56,17,59,24,p);p.setColor(0xFFFFE9A0);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.65f);c.drawOval(4,15,9,26,p);c.drawOval(55,15,60,26,p);p.setStyle(Paint.Style.FILL);p.setColor(talking?accent:0xFF55E5FF);c.drawRoundRect(28,4,36,7,1,1,p);
@@ -57,7 +60,7 @@ public final class RobotAssistantView extends View {
   if(!range.isEmpty()){int index=(int)Math.min(range.length()-1,Math.max(0L,now-rangeStartedMs)/95L);char ch=range.charAt(index);articulation=ch=='a'?3.5f:ch=='o'||ch=='u'?2.5f:ch=='i'||ch=='e'?1.8f:Character.isLetter(ch)?0.8f:0f;}
   float mouth=talking?1+(range.isEmpty()?(float)(3*Math.abs(Math.sin(Math.max(0L,now-speechStartedMs)/95.0))):articulation):1;
   float halfWidth=talking&&articulation==2.5f?3f:5f;c.drawRoundRect(32-halfWidth,27-mouth,32+halfWidth,27+mouth,3,3,p);c.restore();
-  smoothedLevel=talking?.65f*smoothedLevel+.35f*VoiceEngine.visualSpeechLevel():0f;
+  if(!talking)smoothedLevel=0f;
   p.setColor(accent);for(int i=0;i<7;i++){float h=1+3*smoothedLevel*(.35f+.65f*(1-Math.abs(i-3)/3f));c.drawRoundRect(24+i*2.5f,40-h,25.5f+i*2.5f,40+h,.7f,.7f,p);}
   c.restore();
   removeCallbacks(nextFrame);
