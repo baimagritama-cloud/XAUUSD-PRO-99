@@ -33,6 +33,7 @@ public final class RobotAssistantView extends View {
   boolean news=talking&&!bearish&&!bullish;
   long now=android.os.SystemClock.uptimeMillis();
   if(talking&&!wasTalking)speechStartedMs=now;
+  if(talking!=wasTalking){long transition=VoiceEngine.visualTransitionElapsedMs();long observed=android.os.SystemClock.elapsedRealtime();if(transition>0&&observed>=transition)android.util.Log.i("RobotTiming","TTS_VISUAL_TRANSITION_OBSERVED_MS="+(observed-transition)+" talking="+talking); }
   wasTalking=talking;
   float dt=lastFrameMs==0?0:Math.min(250,now-lastFrameMs);
   lastFrameMs=now;
