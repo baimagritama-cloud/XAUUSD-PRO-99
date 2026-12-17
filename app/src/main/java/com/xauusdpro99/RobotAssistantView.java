@@ -5,7 +5,7 @@ import android.view.View;
 import com.xauusdpro99.voice.VoiceEngine;
 /** Native shaded assistant. Speech animation observes TTS, never generates alerts. */
 public final class RobotAssistantView extends View {
- private float smoothedLevel,gestureBlend;
+ private float smoothedLevel,gestureBlend,smoothedMouth=1f;
  private long lastFrameMs,speechStartedMs,rangeStartedMs;
  private String lastRange="";
  private boolean wasTalking;
@@ -25,7 +25,7 @@ public final class RobotAssistantView extends View {
   if(!speech.equals(lastSpeech)){
   lastSpeech=speech;
   String lower=speech.toLowerCase(java.util.Locale.ROOT);
-  speechAccent=lower.contains("berita ekonomi")?0xFFFFD740:lower.contains("bearish")||lower.contains("sinyal sell")?0xFFFF5268:lower.contains("bullish")||lower.contains("sinyal buy")?0xFF00FF88:0xFFFFD740;
+  speechAccent=accentForSpeech(lower);
   }
   int accent=talking?speechAccent:0xFF39D9FF;
   boolean bearish=talking&&accent==0xFFFF5268;
@@ -60,15 +60,25 @@ public final class RobotAssistantView extends View {
   float articulation=0;
   if(!range.isEmpty()){int index=(int)Math.min(range.length()-1,Math.max(0L,now-rangeStartedMs)/95L);char ch=range.charAt(index);articulation=ch=='a'?3.5f:ch=='o'||ch=='u'?2.5f:ch=='i'||ch=='e'?1.8f:Character.isLetter(ch)?0.8f:0f;}
   float mouth=talking?1+(range.isEmpty()?(float)(3*Math.abs(Math.sin(Math.max(0L,now-speechStartedMs)/95.0))):articulation):1;
-  float halfWidth=talking&&articulation==2.5f?3f:5f;c.drawRoundRect(32-halfWidth,27-mouth,32+halfWidth,27+mouth,3,3,p);c.restore();
+  smoothedMouth+=(mouth-smoothedMouth)*Math.min(1f,dt/65f);
+  if(!talking)smoothedMouth=1f;
+  float halfWidth=talking&&articulation==2.5f?3f:5f;c.drawRoundRect(32-halfWidth,27-smoothedMouth,32+halfWidth,27+smoothedMouth,3,3,p);c.restore();
   if(!talking)smoothedLevel=0f;
   p.setColor(accent);for(int i=0;i<7;i++){float h=1+3*smoothedLevel*(.35f+.65f*(1-Math.abs(i-3)/3f));c.drawRoundRect(24+i*2.5f,40-h,25.5f+i*2.5f,40+h,.7f,.7f,p);}
   c.restore();
   removeCallbacks(nextFrame);
-  if(isAttachedToWindow()&&isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)postDelayed(nextFrame,talking||gestureBlend>0?50:250);
+  if(isAttachedToWindow()&&isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)postDelayed(nextFrame,talking||gestureBlend>0?33:250);
+ }
+ static int accentForSpeech(String speech){
+  String lower=speech==null?"":speech.toLowerCase(java.util.Locale.ROOT);
+  if(lower.contains("berita ekonomi"))return 0xFFFFD740;
+  boolean bull=lower.contains("bullish")||lower.contains("sinyal buy");
+  boolean bear=lower.contains("bearish")||lower.contains("sinyal sell");
+  if(bull==bear)return 0xFFFFD740;
+  return bull?0xFF00FF88:0xFFFF5268;
  }
  @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);removeCallbacks(nextFrame);if(focused)invalidate();else resetMotion();}
- @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);if(nextFrame==null)return;removeCallbacks(nextFrame);if(visibility==VISIBLE)invalidate();else lastFrameMs=0;}
- private void resetMotion(){lastFrameMs=0;gestureBlend=0;smoothedLevel=0;wasTalking=false;lastRange="";rangeStartedMs=0;}
+ @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);if(nextFrame==null)return;removeCallbacks(nextFrame);if(visibility==VISIBLE)invalidate();else resetMotion();}
+ private void resetMotion(){lastFrameMs=0;smoothedMouth=1f;gestureBlend=0;smoothedLevel=0;wasTalking=false;lastRange="";rangeStartedMs=0;}
  @Override protected void onDetachedFromWindow(){removeCallbacks(nextFrame);resetMotion();super.onDetachedFromWindow();}
 }
