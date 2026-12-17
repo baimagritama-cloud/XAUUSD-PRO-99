@@ -85,10 +85,11 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             if(digitalClock!=null){
                 java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("EEE, dd MMM yyyy  HH:mm:ss 'WIB'",new java.util.Locale("id","ID"));
                 fmt.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Jakarta"));
-                digitalClock.setText(fmt.format(new java.util.Date()));
+                String clockText=fmt.format(new java.util.Date());
+                if(!android.text.TextUtils.equals(digitalClock.getText(),clockText))digitalClock.setText(clockText);
                 boolean bright=(android.os.SystemClock.uptimeMillis()/500L)%2L==0L;
                 digitalClock.setTextColor(bright?0xFFFFD740:0xFFFFC060);
-                if(liveChartNav!=null)liveChartNav.setSelected(bright);
+                if(liveChartNav!=null)liveChartNav.setAlpha(bright?1f:.78f);
             }
             timeframeHandler.postDelayed(this,500L);
         }
@@ -249,12 +250,14 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         digitalClock.setTypeface(premiumFont(true));
         digitalClock.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         digitalClock.setMaxLines(2);
+        digitalClock.setTypeface(android.graphics.Typeface.MONOSPACE,android.graphics.Typeface.BOLD);
         digitalClock.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
         digitalClock.setBackground(neonSurface(0xFFFFC107,0xFF18202B,0xFF080F1D));
         digitalClock.setPadding(dp(6),dp(2),dp(6),dp(2));
-        header.addView(digitalClock,wideHeader?new LinearLayout.LayoutParams(-2,-2):matchWrap());
+        header.addView(digitalClock,wideHeader?new LinearLayout.LayoutParams(dp(200),dp(36)):new LinearLayout.LayoutParams(-1,dp(36)));
         RobotAssistantView robot=new RobotAssistantView(this);
-        header.addView(robot,new LinearLayout.LayoutParams(dp(64),dp(48)));
+        if(wideHeader)header.addView(robot,new LinearLayout.LayoutParams(dp(48),dp(36)));
+        else { LinearLayout clockRow=new LinearLayout(this);clockRow.setOrientation(LinearLayout.HORIZONTAL);header.removeView(digitalClock);clockRow.addView(digitalClock,new LinearLayout.LayoutParams(0,dp(36),1));clockRow.addView(robot,new LinearLayout.LayoutParams(dp(48),dp(36)));header.addView(clockRow,matchWrap()); }
         header.setBackground(neonSurface(0xFF9B771F,0xFF172233,0xFF080F1D));
         root.addView(header,matchWrap());
         root.addView(goldAccent(),new LinearLayout.LayoutParams(-1,dp(3)));
