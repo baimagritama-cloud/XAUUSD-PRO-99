@@ -1862,10 +1862,14 @@ public final class SixPageUiTest {
             d.executeShellCommand("dumpsys gfxinfo "+PACKAGE+" reset");
             android.os.SystemClock.sleep(3000L);
             writePremiumEvidence(out,"idle-gfxinfo.txt",d.executeShellCommand("dumpsys gfxinfo "+PACKAGE));
+            long requestMs=android.os.SystemClock.elapsedRealtime();
             InstrumentationRegistry.getInstrumentation().runOnMainSync(()->ref.get().testVoice());
             deadline=android.os.SystemClock.elapsedRealtime()+30000L;
             while(!com.xauusdpro99.voice.VoiceEngine.visualSpeechText().contains("Tes suara")&&android.os.SystemClock.elapsedRealtime()<deadline)android.os.SystemClock.sleep(50L);
             assertTrue("Actual test speech callback missing",com.xauusdpro99.voice.VoiceEngine.visualSpeechText().contains("Tes suara"));
+            long speechObservedMs=android.os.SystemClock.elapsedRealtime();
+            writePremiumEvidence(out,"tts-latency.txt","test_request_to_observed_tts_start_ms="+(speechObservedMs-requestMs)+"\ncallback_poll_interval_ms=50\nincludes_bell_and_queue=true\nmarket_live_latency=NOT_MEASURED");
+            android.util.Log.i("RobotVoiceAudit","TTS_START_OBSERVED_MS="+(speechObservedMs-requestMs));
             d.executeShellCommand("dumpsys gfxinfo "+PACKAGE+" reset");
             assertTrue(d.takeScreenshot(new File(out,"speaking.png")));
             android.os.SystemClock.sleep(1000L);
