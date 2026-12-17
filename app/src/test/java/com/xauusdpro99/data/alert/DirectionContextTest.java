@@ -56,4 +56,14 @@ public class DirectionContextTest {
    assertEquals(tf.name().equals("M3")||tf.name().equals("M5")||tf.name().equals("M15")?2:1,DirectionContext.levelWeight(tf));
   }
  }
+ @Test public void liveDirectionRejectsAdverseMovementSymmetrically(){
+  assertTrue(MarketAlertEngine.liveDirectionRetained(true,100,99.5,2d));
+  assertFalse(MarketAlertEngine.liveDirectionRetained(true,100,99.49,2d));
+  assertTrue(MarketAlertEngine.liveDirectionRetained(false,100,100.5,2d));
+  assertFalse(MarketAlertEngine.liveDirectionRetained(false,100,100.51,2d));
+  assertTrue(MarketAlertEngine.liveDirectionRetained(true,100,102,2d));
+  assertTrue(MarketAlertEngine.liveDirectionRetained(false,100,98,2d));
+  assertFalse(MarketAlertEngine.liveDirectionRetained(true,100,101,null));
+  assertFalse(MarketAlertEngine.liveDirectionRetained(false,100,Double.NaN,2d));
+ }
 }

@@ -441,6 +441,11 @@ public final class MarketAlertEngine {
   return bull?trend==MarketStructureEngine.Trend.BULLISH&&e20>e50&&close>e20&&plus>minus&&rsi>=50&&momentum>=100&&(rsi>50||momentum>100):
    trend==MarketStructureEngine.Trend.BEARISH&&e20<e50&&close<e20&&minus>plus&&rsi<=50&&momentum<=100&&(rsi<50||momentum<100);
  }
+ // Monitoring only: reject a materially adverse live move before speaking a stale direction.
+ static boolean liveDirectionRetained(boolean bull,double origin,double live,Double atr){
+  if(!finitePositive(origin)||!finitePositive(live)||!finitePositive(atr))return false;
+  return (bull?live-origin:origin-live)>=-atr*.25;
+ }
  /** Recheck directional monitoring against the latest completed analysis, without recalculating on the audio thread. */
  public static boolean directionStillValid(Alert a,Input latest,double price,long now){
   if(a==null)return false;
@@ -451,7 +456,9 @@ public final class MarketAlertEngine {
   boolean bull=a.reason.contains("Potensi bullish"),bear=a.reason.contains("Potensi bearish");
   if(bull&&bear){bull=a.reason.indexOf("Potensi bullish")<a.reason.indexOf("Potensi bearish");bear=!bull;}
   if(bull==bear)return false;
-  if(latest==null)return false;
+  if(latest==null||latest.indicators==null||latest.structures==null||latest.candles==null||!alignsWithLive(a,price,now))return false;
+  IndicatorEngine.Result currentIndicator=latest.indicators.get(tf);
+  if(currentIndicator==null||!liveDirectionRetained(bull,a.price,price,currentIndicator.atr14))return false;
   Input current=new Input(latest.candles,latest.indicators,latest.structures,latest.zones,latest.patterns,latest.signals,now);
   if(weightedStructureEvent(tf,a.type)){
    if(scalpingStructureScore(current,tf,a.type,bull,a.timestampMs,price)<weightedThreshold(tf))return false;
