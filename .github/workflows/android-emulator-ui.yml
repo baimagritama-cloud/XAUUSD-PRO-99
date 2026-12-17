@@ -88,6 +88,7 @@ jobs:
               assert {'androidx.test.orchestrator', 'androidx.test.services'} <= names, (kind, names)
           PY
           gradle --no-daemon :app:dependencies --configuration debugAndroidTestRuntimeClasspath > artifacts/diagnostics/test-runtime-dependencies.txt
+          gradle --stop
 
       - name: Detect and enable KVM
         id: acceleration
@@ -123,7 +124,6 @@ jobs:
       - name: Run orchestrated tests and collect diagnostics before emulator teardown
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          ANDROID_I_WANT_MY_TCG: "yes"
           UI_TEST_SCOPE: ${{ matrix.scope }}
         with:
           api-level: 34
@@ -131,7 +131,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           cores: 2
-          emulator-options: -memory 3072 -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -no-audio -no-boot-anim -camera-back none -camera-front none
+          emulator-options: -memory 3072 -no-window -gpu swangle -feature -Vulkan -no-snapshot -no-audio -no-boot-anim -camera-back none -camera-front none
           disable-linux-hw-accel: ${{ steps.acceleration.outputs.disable }}
           disable-animations: true
           emulator-boot-timeout: 1200
