@@ -887,8 +887,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             signals.append("\nCatatan: 12 kandidat/hari adalah target evaluasi, bukan kuota. Batas skor 57 dan seluruh hard gate tetap wajib. Statistik performa belum tersedia tanpa hasil historis/outcome tervalidasi.");
             signalSummary.setText(analysisStamp+"Harga evaluasi sinyal: "+fmt(tick==null?Double.NaN:tick.mid)+" | waktu quote: "+signalQuoteAt+" (epoch ms)\n"+signals.toString());
             long alertEvalStart=android.os.SystemClock.elapsedRealtimeNanos();
-            java.util.List<MarketAlertEngine.Alert> alerts = marketAlertEngine.evaluate(new MarketAlertEngine.Input(
-                    snapshots, indicatorResults, structureResults, supplyResults, patternResults, scoredResults, System.currentTimeMillis()));
+            latestAlertAnalysis=new MarketAlertEngine.Input(snapshots, indicatorResults, structureResults, supplyResults, patternResults, scoredResults, System.currentTimeMillis());
+            java.util.List<MarketAlertEngine.Alert> alerts = marketAlertEngine.evaluate(latestAlertAnalysis);
             long alertConfirmedAt=android.os.SystemClock.elapsedRealtimeNanos();
             android.util.Log.i("AlertTiming","ALERT_ANALYSIS_PIPELINE_NS="+(alertConfirmedAt-analysisPipelineStart)+" owner=activity events="+alerts.size());
             android.util.Log.i("AlertTiming","ALERT_EVALUATION_NS="+(alertConfirmedAt-alertEvalStart)+" owner=activity events="+alerts.size());
@@ -1223,7 +1223,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
 
     private boolean voiceMarketFresh(){return voiceMarketFresh(quoteObservation);}
     private boolean voiceMarketFresh(QuoteObservation o){BiquoteTick t=o==null?null:o.tick;long at=o==null?0:o.receivedAt,now=System.currentTimeMillis();return connectionStatus==BiquoteConnectionEngine.Status.LIVE&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&MarketAlertEngine.quoteFreshForAlert(t.quoteAgeSeconds,at,now);}
-    private boolean alertLive(MarketAlertEngine.Alert a){QuoteObservation o=quoteObservation;return !backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceMarketFresh(o)&&MarketAlertEngine.alignsWithExecutableTarget(a,o.tick.mid,o.tick.bid,o.tick.ask,o.tick.spread,System.currentTimeMillis());}
+    private volatile MarketAlertEngine.Input latestAlertAnalysis;
+    private boolean alertLive(MarketAlertEngine.Alert a){QuoteObservation o=quoteObservation;return !backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceMarketFresh(o)&&MarketAlertEngine.directionStillValid(a,latestAlertAnalysis,o.tick.mid,System.currentTimeMillis())&&MarketAlertEngine.alignsWithExecutableTarget(a,o.tick.mid,o.tick.bid,o.tick.ask,o.tick.spread,System.currentTimeMillis());}
     private void deliverAlert(MarketAlertEngine.Alert a,boolean fresh,long confirmedAtNs){if(!fresh||!alertLive(a))return;if(a==null||!MarketAlertEngine.supportsPublication(a))return;boolean typeOn=enabledAlertTypes.contains(a.type.name());if(!notificationPolicy.accept(a.type.name(),a.timeframe,System.currentTimeMillis(),fresh,typeOn,cooldownMinutes))return;
         String title="XAUUSD — "+a.type.name()+" ("+a.timeframe+")",message="Harga saat konfirmasi "+fmt(a.price)+". "+a.reason;
         if(!alertLive(a))return;

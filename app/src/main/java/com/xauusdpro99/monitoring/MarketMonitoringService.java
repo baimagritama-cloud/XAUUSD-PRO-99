@@ -345,7 +345,8 @@ public final class MarketMonitoringService extends Service
                 quoteValid,quoteAt,quoteNow,bid,ask,spread,SignalScoringEngine.DEFAULT_MAX_SPREAD));
             recordSignalDecisions(signals,epoch);
             long alertEvalStart=SystemClock.elapsedRealtimeNanos();
-            List<MarketAlertEngine.Alert> events=alertEngine.evaluate(new MarketAlertEngine.Input(data,inds,structs,zones,patterns,signals,now));
+            latestAlertAnalysis=new MarketAlertEngine.Input(data,inds,structs,zones,patterns,signals,now);
+            List<MarketAlertEngine.Alert> events=alertEngine.evaluate(latestAlertAnalysis);
             long alertConfirmedAt=SystemClock.elapsedRealtimeNanos();
             android.util.Log.i("AlertTiming","ALERT_ANALYSIS_PIPELINE_NS="+(alertConfirmedAt-analysisPipelineStart)+" owner=service events="+events.size());
             android.util.Log.i("AlertTiming","ALERT_EVALUATION_NS="+(alertConfirmedAt-alertEvalStart)+" owner=service events="+events.size());
@@ -396,7 +397,8 @@ public final class MarketMonitoringService extends Service
     private synchronized boolean voiceMarketFresh(){BiquoteTick t=latestTick;long at=latestTickAt,now=System.currentTimeMillis();return connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable&&!stopping&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&MarketAlertEngine.quoteFreshForAlert(t.quoteAgeSeconds,at,now);}
     private void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh){deliverMarketEvents(events,fresh,currentMarketEpoch());}
     private synchronized double livePriceForAlert(MarketAlertEngine.Alert a){return alertLive(a)?latestTick.mid:Double.NaN;}
-    private synchronized boolean alertLive(MarketAlertEngine.Alert a){BiquoteTick t=latestTick;return voiceMarketFresh()&&t!=null&&MarketAlertEngine.alignsWithExecutableTarget(a,t.mid,t.bid,t.ask,t.spread,System.currentTimeMillis());}
+    private volatile MarketAlertEngine.Input latestAlertAnalysis;
+    private synchronized boolean alertLive(MarketAlertEngine.Alert a){BiquoteTick t=latestTick;return voiceMarketFresh()&&t!=null&&MarketAlertEngine.directionStillValid(a,latestAlertAnalysis,t.mid,System.currentTimeMillis())&&MarketAlertEngine.alignsWithExecutableTarget(a,t.mid,t.bid,t.ask,t.spread,System.currentTimeMillis());}
     private synchronized void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh,long epoch){deliverMarketEvents(events,fresh,epoch,0L);}
     private synchronized void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh,long epoch,long confirmedAtNs){
         if(epoch!=marketEpoch)return;

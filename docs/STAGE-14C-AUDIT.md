@@ -1757,3 +1757,7 @@ Run 49755007748 main job 153275530898 and candidate-history job 153275531548 suc
 
 ### 2026-12-17 — Preserve correction context in grouped directional voice (CI pending)
 - Grouped and refreshed single directional speech now retains original valid-member M15/main/long-term context. Conflicting contexts are explicitly reported, correction is not called a confirmed reversal, monitoring disclaimer restored. Tests cover correction, mixed context and disclaimer. Context is captured at confirmation, not recalculated from fresh indicators at speech; existing live guards retained. No trade threshold changes. No final APK.
+
+
+### 2026-12-17 — Direction revalidation at delivery (CI pending)
+- Foreground and service retain latest completed analysis input and recheck directional monitoring against current quote, closed-candle freshness, EMA/structure/oscillators and M1/M2/M3 cross-frame confirmation at dispatch and queued voice freshness. No audio-thread indicator recalculation. Trade and sideways retain existing guards. Runtime and instrumentation compatibility pending; no final APK.
