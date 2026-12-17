@@ -1846,7 +1846,7 @@ public final class SixPageUiTest {
         for(boolean portrait:new boolean[]{true,false}){
             launchApp(d,portrait);
             for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values()){
-                clickTimeframe(d,tf.name());
+                clickStableTimeframe(d,tf.name(),selected,out);
                 assertEquals("Selected timeframe",tf.name(),selectedTimeframeName(selected));
                 UiObject2 chart=d.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),10000L);
                 assertNotNull(chart);
@@ -1929,6 +1929,10 @@ public final class SixPageUiTest {
 
     private static void clickCompactTimeframe(UiDevice device,String name,java.lang.reflect.Field selected,File debug) throws Exception {
         assertTrue("Compact timeframe requires 640x480",device.getDisplayWidth()==640&&device.getDisplayHeight()==480);
+        clickStableTimeframe(device,name,selected,debug);
+    }
+
+    private static void clickStableTimeframe(UiDevice device,String name,java.lang.reflect.Field selected,File debug) throws Exception {
         androidx.test.uiautomator.Configurator config=androidx.test.uiautomator.Configurator.getInstance();
         long oldIdle=config.getWaitForIdleTimeout();
         try{
