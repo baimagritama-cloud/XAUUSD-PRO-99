@@ -390,7 +390,16 @@ run_orchestrated stage6-8-signal-atomic atomicDecisionAcrossIndependentHelpers c
 wait_for_stable_framework stage6-8-signal-rollback
 run_orchestrated stage6-8-signal-rollback atomicRollbackDoesNotConsumeEligibility com.xauusdpro99.data.signal.SignalDecisionStoreTest
 wait_for_stable_framework stage6-8-notification-atomic
-run_orchestrated premium-resolution premiumResolutionEvidence com.xauusdpro99.SixPageUiTest
+for resolution in Hd Fhd Qhd 4k; do
+  wait_for_stable_framework "premium-resolution-$resolution"
+  if ! run_orchestrated "premium-resolution-$resolution" "premiumResolution$resolution" com.xauusdpro99.SixPageUiTest; then
+    adb logcat -b all -d -v threadtime > "artifacts/diagnostics/premium-resolution-$resolution-crash.txt" || true
+    adb shell dumpsys meminfo > "artifacts/diagnostics/premium-resolution-$resolution-memory.txt" || true
+    grep -Ei 'FATAL EXCEPTION|OutOfMemory|am_kill|am_crash|lowmemory|PremiumResolution' "artifacts/diagnostics/premium-resolution-$resolution-crash.txt" | tail -80 || true
+    exit 1
+  fi
+  export_instrumentation_evidence
+done
 run_orchestrated premium-timeframes premiumAllTimeframeVisualEvidence com.xauusdpro99.SixPageUiTest
 run_orchestrated premium-robot-voice premiumRobotVoiceEvidence com.xauusdpro99.SixPageUiTest
 export_instrumentation_evidence

@@ -34,16 +34,20 @@ public final class SixPageUiTest {
         "SIGNAL CENTER", "NEWS", "NOTIFICATIONS"
     };
 
-    @Test
-    public void premiumResolutionEvidence() throws Exception {
+    @Test public void premiumResolutionHd() throws Exception { premiumResolutionEvidence("720x1280"); }
+    @Test public void premiumResolutionFhd() throws Exception { premiumResolutionEvidence("1080x1920"); }
+    @Test public void premiumResolutionQhd() throws Exception { premiumResolutionEvidence("1440x2560"); }
+    @Test public void premiumResolution4k() throws Exception { premiumResolutionEvidence("2160x3840"); }
+    private void premiumResolutionEvidence(String resolution) throws Exception {
         UiDevice d=device();
         File out=new File(outputDirectory(),"premium-resolution");
         assertTrue(out.isDirectory()||out.mkdirs());
-        String[] sizes={"720x1280","1080x1920","1440x2560","2160x3840"};
+        String[] sizes={resolution};
         String originalSize=d.executeShellCommand("wm size");
         String originalDensity=d.executeShellCommand("wm density");
         try {
             for(String size:sizes){
+                android.util.Log.i("PremiumResolution","RESOLUTION_BEGIN "+size);
                 d.executeShellCommand("wm size "+size);
                 d.executeShellCommand("wm density "+(size.startsWith("720")?160:size.startsWith("1080")?240:size.startsWith("1440")?320:480));
                 String[] dimensions=size.split("x");
