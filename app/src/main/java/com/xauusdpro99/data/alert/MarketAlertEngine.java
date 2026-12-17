@@ -15,8 +15,8 @@ public final class MarketAlertEngine {
  }
  public static MonitoringRole monitoringRole(CandleTimeframe tf){
   switch(tf){
-   case M1:case M2:case M3:return MonitoringRole.EARLY;
-   case M5:case M15:return MonitoringRole.DIRECTION;
+   case M1:case M2:return MonitoringRole.EARLY;
+   case M3:case M5:case M15:return MonitoringRole.DIRECTION;
    case M30:case H1:return MonitoringRole.STRENGTH;
    case H4:case H8:case H12:return MonitoringRole.MAIN_TREND;
    case D1:case W1:return MonitoringRole.LONG_TERM;
@@ -185,11 +185,13 @@ public final class MarketAlertEngine {
    DirectionContext.Evidence evidence=null;
    String reason=a.type==Type.TREND_SIDEWAYS?a.reason:narrate(a,ir);
    Double monitoringTarget=null;
-   if(frame==CandleTimeframe.M1&&(a.type==Type.TREND_SIDEWAYS||a.type==Type.FALSE_BREAKOUT))continue;
+   if((frame==CandleTimeframe.M1||frame==CandleTimeframe.M2)&&(a.type==Type.TREND_SIDEWAYS||a.type==Type.FALSE_BREAKOUT)){audit(frame,"EARLY_NOISE_REJECTED");continue;}
    if(!trade&&a.type!=Type.TREND_SIDEWAYS){
     boolean bull=reason.contains("Potensi bullish"),bear=reason.contains("Potensi bearish");
     if(bull==bear||!confirmsDirection(ir,structure,bull,a.price)){audit(frame,"DIRECTION_REJECTED");continue;}
     if(frame==CandleTimeframe.M1&&!m1Quality(ir.adx14,earlyFrameDirection(in,CandleTimeframe.M2,bull),earlyFrameDirection(in,CandleTimeframe.M3,bull),earlyFrameDirection(in,CandleTimeframe.M5,bull),ir.rsi14,bull))continue;
+    if(frame==CandleTimeframe.M2&&!scalpConfirmation(frame,earlyFrameDirection(in,CandleTimeframe.M3,bull),earlyFrameDirection(in,CandleTimeframe.M5,bull),earlyFrameDirection(in,CandleTimeframe.M15,bull))){audit(frame,"SCALP_CONFIRMATION_REJECTED");continue;}
+    if(frame==CandleTimeframe.M3&&!scalpConfirmation(frame,0,earlyFrameDirection(in,CandleTimeframe.M5,bull),earlyFrameDirection(in,CandleTimeframe.M15,bull))){audit(frame,"SCALP_CONFIRMATION_REJECTED");continue;}
     evidence=DirectionContext.evaluate(monitoringRole(frame),bull,ir,a.price,a.timestampMs,in.zones==null?null:in.zones.get(frame),in.patterns==null?null:in.patterns.get(frame));
     if(!evidence.accepted()){audit(frame,"CONTEXT_REJECTED");continue;}
     monitoringTarget=evidence.target;
@@ -234,6 +236,11 @@ public final class MarketAlertEngine {
      reason+="; Arah "+(bull?"bullish":"bearish")+" didukung indikator dan struktur";
      reason+="; "+evidence.summary();
      MonitoringRole role=monitoringRole(CandleTimeframe.valueOf(a.timeframe));
+     if(frame==CandleTimeframe.M3||frame==CandleTimeframe.M5||frame==CandleTimeframe.M15){
+      reason+="; Fokus scalping M3-M15";
+      if(frame!=CandleTimeframe.M15){int context=earlyFrameDirection(in,CandleTimeframe.M15,bull);
+       reason+="; "+(context==1?"searah tren M15":context==-1?"potensi koreksi terhadap tren M15":"arah M15 belum terkonfirmasi");}
+     }
      if(role==MonitoringRole.STRENGTH)reason+="; "+(ir.adx14>=25?"Kekuatan tren didukung ADX kuat":"Arah terkonfirmasi, kekuatan tren belum kuat");
      if(role==MonitoringRole.EARLY||role==MonitoringRole.DIRECTION||role==MonitoringRole.STRENGTH){
       reason+="; "+relativeTrendContext(bull,groupTrend(in,MonitoringRole.MAIN_TREND),"tren utama");
@@ -269,6 +276,11 @@ public final class MarketAlertEngine {
  private static boolean confirmsDirection(IndicatorEngine.Result i,MarketStructureEngine.Result m,boolean bull,double close){
   return i!=null&&m!=null&&i.validity==IndicatorEngine.Validity.LIVE&&i.timeframe.equals(m.timeframe)&&i.closedBars==m.closedBars&&
    directionEvidence(bull,m.trend,i.ema20,i.ema50,i.adx14,i.plusDi14,i.minusDi14,i.rsi14,i.momentum14,i.atr14,close);
+ }
+ static boolean scalpConfirmation(CandleTimeframe frame,int m3,int m5,int m15){
+  if(frame==CandleTimeframe.M2)return m3==1&&m5==1;
+  if(frame==CandleTimeframe.M3)return m5==1||(m5==0&&m15==1);
+  return true;
  }
  // M1 publication only: missing higher-frame evidence is not confirmation.
  static boolean m1Quality(Double adx,int m2,int m3,int m5,Double rsi,boolean bull){

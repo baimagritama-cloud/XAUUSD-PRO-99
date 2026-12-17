@@ -34,7 +34,7 @@ public class MarketAlertEngineTest {
   assertFalse(MarketAlertEngine.supportsMonitoringTimeframe("M1/M2/M3/M5"));
  }
  @Test public void monitoringRoleMatchesAllTwelveTimeframes(){
-  String[] expected={"EARLY","EARLY","EARLY","DIRECTION","DIRECTION","STRENGTH","STRENGTH","MAIN_TREND","MAIN_TREND","MAIN_TREND","LONG_TERM","LONG_TERM"};
+  String[] expected={"EARLY","EARLY","DIRECTION","DIRECTION","DIRECTION","STRENGTH","STRENGTH","MAIN_TREND","MAIN_TREND","MAIN_TREND","LONG_TERM","LONG_TERM"};
   com.xauusdpro99.data.candle.CandleTimeframe[] frames=com.xauusdpro99.data.candle.CandleTimeframe.values();
   assertEquals(expected.length,frames.length);
   for(int i=0;i<frames.length;i++)assertEquals(frames[i].name(),expected[i],MarketAlertEngine.monitoringRole(frames[i]).name());
@@ -110,5 +110,15 @@ public class MarketAlertEngineTest {
   org.junit.Assert.assertFalse(MarketAlertEngine.m1Quality(30.0,1,1,1,54.99,true));
   org.junit.Assert.assertFalse(MarketAlertEngine.m1Quality(30.0,1,1,1,45.01,false));
   org.junit.Assert.assertFalse(MarketAlertEngine.m1Quality(Double.NaN,1,1,1,60.0,true));
+ }
+ @Test public void scalpConfirmationPrioritizesM3M5AndAllowsLocalCorrection(){
+  com.xauusdpro99.data.candle.CandleTimeframe m2=com.xauusdpro99.data.candle.CandleTimeframe.M2,m3=com.xauusdpro99.data.candle.CandleTimeframe.M3;
+  assertTrue(MarketAlertEngine.scalpConfirmation(m2,1,1,-1));
+  assertFalse(MarketAlertEngine.scalpConfirmation(m2,0,1,1));
+  assertFalse(MarketAlertEngine.scalpConfirmation(m2,1,-1,1));
+  assertTrue(MarketAlertEngine.scalpConfirmation(m3,0,1,-1));
+  assertTrue(MarketAlertEngine.scalpConfirmation(m3,0,0,1));
+  assertFalse(MarketAlertEngine.scalpConfirmation(m3,0,-1,1));
+  assertFalse(MarketAlertEngine.scalpConfirmation(m3,0,0,0));
  }
 }
