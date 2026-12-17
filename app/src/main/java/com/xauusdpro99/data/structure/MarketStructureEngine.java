@@ -108,9 +108,11 @@ public final class MarketStructureEngine {
             if(swing.type==SwingType.SWING_HIGH)high=swing.label;else low=swing.label;
             if(high==Label.HH&&low==Label.HL){
                 if(established==Trend.BEARISH)state=Transition.CONFIRMED_BULLISH;
+                else if(established==Trend.BULLISH&&state!=Transition.CONFIRMED_BULLISH)state=Transition.NONE;
                 established=Trend.BULLISH;
             }else if(high==Label.LH&&low==Label.LL){
                 if(established==Trend.BULLISH)state=Transition.CONFIRMED_BEARISH;
+                else if(established==Trend.BEARISH&&state!=Transition.CONFIRMED_BEARISH)state=Transition.NONE;
                 established=Trend.BEARISH;
             }else if(established==Trend.BEARISH&&low==Label.HL&&state!=Transition.POTENTIAL_BULLISH)state=Transition.BEARISH_WEAKENING;
             else if(established==Trend.BULLISH&&high==Label.LH&&state!=Transition.POTENTIAL_BEARISH)state=Transition.BULLISH_WEAKENING;
@@ -123,6 +125,18 @@ public final class MarketStructureEngine {
         return state;
     }
 
+    public static boolean transitionOpposes(Transition t,boolean bullish){
+        return bullish?(t==Transition.POTENTIAL_BEARISH||t==Transition.CONFIRMED_BEARISH):
+            (t==Transition.POTENTIAL_BULLISH||t==Transition.CONFIRMED_BULLISH);
+    }
+    public static boolean latestBreakSupports(List<Event> events,boolean bullish){
+        for(int i=events.size()-1;i>=0;i--){
+            EventType t=events.get(i).type;
+            if(t==EventType.BOS_BULLISH||t==EventType.CHOCH_BULLISH)return bullish;
+            if(t==EventType.BOS_BEARISH||t==EventType.CHOCH_BEARISH)return !bullish;
+        }
+        return false;
+    }
     private static List<Candle> validBars(CandleEngine.Snapshot s,long now){
         List<Candle> out=new ArrayList<>();
         for(Candle c:s.closed)if(c!=null&&!c.isOpen&&c.timeframe==s.timeframe&&c.isClosedAt(now)&&CandleEngine.isValid(c,now))out.add(c);

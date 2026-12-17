@@ -149,6 +149,10 @@ public final class SignalScoringEngine {
  }
  private static boolean structureSupports(Input x,Direction d){
   if(x.structures==null)return false;boolean main=false,entry=false;
+  for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.M3,CandleTimeframe.M5,CandleTimeframe.M15}){
+   MarketStructureEngine.Result r=x.structures.get(tf);
+   if(r!=null&&r.validity!=null&&r.validity.startsWith("VALID")&&MarketStructureEngine.transitionOpposes(r.transition,d==Direction.BUY))return false;
+  }
   for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.W1,CandleTimeframe.D1,CandleTimeframe.H4}){MarketStructureEngine.Result r=x.structures.get(tf);if(r!=null&&r.validity!=null&&r.validity.startsWith("VALID")&&(trend(r.trend,d)||hasBreak(r,d)))main=true;}
   for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.M5,CandleTimeframe.M3,CandleTimeframe.M2,CandleTimeframe.M1}){MarketStructureEngine.Result r=x.structures.get(tf);if(r!=null&&r.validity!=null&&r.validity.startsWith("VALID")&&(trend(r.trend,d)||hasBreak(r,d)))entry=true;}
   return main&&entry;
@@ -164,7 +168,7 @@ public final class SignalScoringEngine {
   return pos(entry)&&pos(stop)&&(d==Direction.BUY?stop<entry:stop>entry)?stop:Double.NaN;
  }
  private static double atrM1(Input x){IndicatorEngine.Result r=x.indicators==null?null:x.indicators.get(CandleTimeframe.M1);return r==null||r.atr14==null?0:r.atr14;}
- private static boolean hasBreak(MarketStructureEngine.Result r,Direction d){for(MarketStructureEngine.Event e:r.events)if(d==Direction.BUY?(e.type==MarketStructureEngine.EventType.BOS_BULLISH||e.type==MarketStructureEngine.EventType.CHOCH_BULLISH):(e.type==MarketStructureEngine.EventType.BOS_BEARISH||e.type==MarketStructureEngine.EventType.CHOCH_BEARISH))return true;return false;}
+ private static boolean hasBreak(MarketStructureEngine.Result r,Direction d){return MarketStructureEngine.latestBreakSupports(r.events,d==Direction.BUY);}
  private static boolean trend(MarketStructureEngine.Trend t,Direction d){return d==Direction.BUY?t==MarketStructureEngine.Trend.BULLISH:t==MarketStructureEngine.Trend.BEARISH;}
  private static boolean opposes(MarketStructureEngine.Trend t,Direction d){return trend(t,other(d));}
  private static boolean match(IndicatorEngine.Bias b,Direction d){return d==Direction.BUY?b==IndicatorEngine.Bias.BULLISH:b==IndicatorEngine.Bias.BEARISH;}

@@ -283,6 +283,7 @@ public final class MarketAlertEngine {
    if(!trade&&a.type!=Type.TREND_SIDEWAYS){
     boolean bull=reason.contains("Potensi bullish"),bear=reason.contains("Potensi bearish");
     if(bull==bear){audit(frame,"DIRECTION_REJECTED");continue;}
+    if(structure!=null&&MarketStructureEngine.transitionOpposes(structure.transition,bull)){audit(frame,"STRUCTURE_TRANSITION_OPPOSES");continue;}
     if(opposingPricePressure(in,frame,bull,a.price)){audit(frame,"OPPOSING_PRICE_PRESSURE");continue;}
     boolean weighted=weightedStructureEvent(frame,a.type);
     if(weighted){
@@ -490,6 +491,8 @@ public final class MarketAlertEngine {
   IndicatorEngine.Result currentIndicator=latest.indicators.get(tf);
   if(currentIndicator==null||!liveDirectionRetained(bull,a.price,price,currentIndicator.atr14))return false;
   Input current=new Input(latest.candles,latest.indicators,latest.structures,latest.zones,latest.patterns,latest.signals,now);
+  MarketStructureEngine.Result currentStructure=current.structures.get(tf);
+  if(currentStructure==null||MarketStructureEngine.transitionOpposes(currentStructure.transition,bull))return false;
   if(opposingPricePressure(current,tf,bull,price))return false;
   if(weightedStructureEvent(tf,a.type)){
    if(scalpingStructureScore(current,tf,a.type,bull,a.timestampMs,price)<weightedThreshold(tf))return false;

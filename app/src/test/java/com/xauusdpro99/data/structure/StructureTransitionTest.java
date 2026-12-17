@@ -18,4 +18,13 @@ public class StructureTransitionTest {
   s.add(swing(SwingType.SWING_LOW,Label.LL,6));
   assertEquals(Transition.CONFIRMED_BEARISH,MarketStructureEngine.detectTransition(s,Collections.emptyList()));
  }
+ @Test public void latestBreakAndTransitionRejectOppositeDirection(){
+  List<Event> events=Arrays.asList(new Event(EventType.BOS_BEARISH,100,99,1,""),new Event(EventType.CHOCH_BULLISH,100,101,2,""));
+  assertTrue(MarketStructureEngine.latestBreakSupports(events,true));
+  assertFalse(MarketStructureEngine.latestBreakSupports(events,false));
+  assertTrue(MarketStructureEngine.transitionOpposes(Transition.POTENTIAL_BULLISH,false));
+  assertTrue(MarketStructureEngine.transitionOpposes(Transition.CONFIRMED_BEARISH,true));
+  assertFalse(MarketStructureEngine.transitionOpposes(Transition.NONE,true));
+  assertFalse(MarketStructureEngine.transitionOpposes(Transition.BEARISH_WEAKENING,false));
+ }
 }
