@@ -1785,3 +1785,8 @@ Run 49755007748 main job 153275530898 and candidate-history job 153275531548 suc
 
 ### 2026-12-18 01:51 WIB — emulator renderer isolation
 - HEAD b097a884: Build 50098178055 success; UI 50098178079 main job 154462362786 logs show stage1 landscape started, invalid ColorBuffer/texture errors and exit 124 at 600 seconds. Resolution-specific tests not reached. Previous UI 50094849465 success metadata only. Switch CI software renderer from swangle to swiftshader_indirect as a controlled diagnostic mitigation; retain all test assertions, timeouts and resolutions. Root cause not proven; CI verification required. Historical runs 49132703959, 49132704101, 49132569584 success metadata; ZIP not opened. History deferred NOT PASS. No final acceptance or APK.
+
+
+### 2026-12-18 03:22 WIB — landscape emulator disappearance
+- HEAD 6ea73f39: Build 50131133287 SUCCESS; UI 50131133238 FAILURE. Job 154578453645 log reviewed: framework stable, stage1 started 18:57:04 UTC, emulator-5554 not found at 18:58:25, exit 255 and console port 5554 refused. Renderer switch did not resolve failure. Root cause (host OOM, emulator crash or other termination) remains unproven.
+- Add host-only five-second process and cgroup memory sampling during existing live evidence capture, without ADB polling or changes to test assertions, renderer or market logic. Existing exit cleanup stops sampler. CI pending. Gates 10/12 remain open; no screenshot visual acceptance or final APK.

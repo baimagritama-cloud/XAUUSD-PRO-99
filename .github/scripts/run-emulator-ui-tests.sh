@@ -17,7 +17,20 @@ start_live_evidence_capture() {
   LIVE_LOGCAT_PID=$!
 
   # Avoid concurrent package-manager and run-as polling during instrumentation.
-  LIVE_WATCHER_PID=""
+  # Host-only sampling survives loss of the emulator/ADB transport.
+  (
+    while true; do
+      date -u
+      free -m
+      ps -eo pid,ppid,rss,stat,comm --sort=-rss | head -20 || true
+      for f in memory.events memory.current memory.peak memory.max; do
+        printf '%s: ' "$f"
+        cat "/sys/fs/cgroup/$f" 2>/dev/null || true
+      done
+      sleep 5
+    done
+  ) > "$dir/host-resources-live.txt" 2>&1 &
+  LIVE_WATCHER_PID=$!
 }
 
 stop_live_evidence_capture() {
