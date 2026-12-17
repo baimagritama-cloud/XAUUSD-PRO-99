@@ -8,6 +8,9 @@ public final class RobotAssistantView extends View {
  private float smoothedLevel,gestureBlend;
  private long lastFrameMs,speechStartedMs;
  private boolean wasTalking;
+ private String lastSpeech="";
+ private int speechAccent=0xFFFFD740;
+ private final Runnable nextFrame=()->{if(isAttachedToWindow()&&isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)invalidate();};
  private final Typeface emblemFont=Typeface.create("sans-serif-condensed",Typeface.BOLD);
  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
  private final LinearGradient gold=new LinearGradient(0,0,55,44,new int[]{0xFFFFF1A0,0xFFB47712,0xFFFFD740,0xFF66400A},null,Shader.TileMode.CLAMP);
@@ -16,8 +19,12 @@ public final class RobotAssistantView extends View {
  public RobotAssistantView(Context c){super(c);setContentDescription("Asisten suara XAUUSD; ketuk untuk membaca notifikasi aktif");setOnClickListener(v->{String speech=VoiceEngine.visualSpeechText();new android.app.AlertDialog.Builder(getContext()).setTitle("Asisten suara XAUUSD").setMessage(speech.isEmpty()?"Siaga — menunggu notifikasi suara.":speech).setPositiveButton("Tutup",null).show();});}
  @Override protected void onDraw(Canvas c){
   super.onDraw(c);String speech=VoiceEngine.visualSpeechText();boolean talking=!speech.isEmpty();
+  if(!speech.equals(lastSpeech)){
+  lastSpeech=speech;
   String lower=speech.toLowerCase(java.util.Locale.ROOT);
-  int accent=lower.contains("berita ekonomi")?0xFFFFD740:lower.contains("bearish")||lower.contains("sinyal sell")?0xFFFF5268:lower.contains("bullish")||lower.contains("sinyal buy")?0xFF00FF88:0xFFFFD740;
+  speechAccent=lower.contains("berita ekonomi")?0xFFFFD740:lower.contains("bearish")||lower.contains("sinyal sell")?0xFFFF5268:lower.contains("bullish")||lower.contains("sinyal buy")?0xFF00FF88:0xFFFFD740;
+  }
+  int accent=speechAccent;
   long now=android.os.SystemClock.uptimeMillis();
   if(talking&&!wasTalking)speechStartedMs=now;
   wasTalking=talking;
@@ -45,7 +52,10 @@ public final class RobotAssistantView extends View {
   smoothedLevel=talking?.65f*smoothedLevel+.35f*VoiceEngine.visualSpeechLevel():0f;
   p.setColor(accent);for(int i=0;i<7;i++){float h=1+3*smoothedLevel*(.35f+.65f*(1-Math.abs(i-3)/3f));c.drawRoundRect(24+i*2.5f,40-h,25.5f+i*2.5f,40+h,.7f,.7f,p);}
   c.restore();
-  if(isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)postInvalidateDelayed(talking||gestureBlend>0?50:200);
+  removeCallbacks(nextFrame);
+  if(isAttachedToWindow()&&isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)postDelayed(nextFrame,talking||gestureBlend>0?50:250);
  }
- @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused)invalidate();}
+ @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);removeCallbacks(nextFrame);if(focused)invalidate();else lastFrameMs=0;}
+ @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);if(nextFrame==null)return;removeCallbacks(nextFrame);if(visibility==VISIBLE)invalidate();else lastFrameMs=0;}
+ @Override protected void onDetachedFromWindow(){removeCallbacks(nextFrame);lastFrameMs=0;gestureBlend=0;smoothedLevel=0;wasTalking=false;super.onDetachedFromWindow();}
 }
