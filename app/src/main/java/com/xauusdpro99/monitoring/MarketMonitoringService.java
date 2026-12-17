@@ -299,7 +299,12 @@ public final class MarketMonitoringService extends Service
         updateNotification("BiQuote "+(valid?"LIVE":"STALE")+" | XAUUSD "+String.format(Locale.US,"%.2f",tick==null?0:tick.mid)
             +" | diterima "+DateFormat.getTimeInstance().format(new Date(received)));
         write("last_tick_at",Long.toString(received));
-        if(valid){if(candleEngine!=null)candleEngine.onLiveQuote(received);pollCalendarIfDue();}
+        if(valid){if(candleEngine!=null)candleEngine.onLiveQuote(received);pollCalendarIfDue();
+            if(voiceMarketFresh()){
+                long zoneStart=SystemClock.elapsedRealtimeNanos();
+                deliverMarketEvents(alertEngine.evaluateLiveZones(latestAlertAnalysis,tick.mid,System.currentTimeMillis()),true,marketEpoch,zoneStart);
+            }
+        }
     }
     @Override public void onLog(String message){log(message);}
     @Override public void onUpdated(Map<CandleTimeframe,CandleEngine.Snapshot> data){
@@ -416,7 +421,7 @@ public final class MarketMonitoringService extends Service
             if(!fresh||!alertLive(a))continue;
             if(!policy.accept(a.type.name(),a.timeframe,System.currentTimeMillis(),fresh,typeOn,cooldown))continue;
             String title="XAUUSD — "+a.type.name()+" ("+a.timeframe+")";
-            String msg="Harga saat konfirmasi "+String.format(Locale.US,"%.2f",a.price)+". "+a.reason;
+            String msg=(MarketAlertEngine.isZoneInformation(a.type)?"Harga live saat terdeteksi ":"Harga saat konfirmasi ")+String.format(Locale.US,"%.2f",a.price)+". "+a.reason;
             long now=System.currentTimeMillis();
             if(!alertLive(a))continue;
             long id=notifications.recordAlert(title,msg,a.timestampMs,now,cooldown*60000L);

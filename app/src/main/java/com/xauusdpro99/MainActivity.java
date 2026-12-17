@@ -914,7 +914,12 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         latestTick = tick;
         latestQuoteReceivedAtMs = receivedAt;
         quoteObservation = new QuoteObservation(tick,receivedAt);
-        if(!backgroundMonitoring&&candleEngine!=null&&voiceMarketFresh())candleEngine.onLiveQuote(receivedAt);
+        if(!backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceMarketFresh()){
+            if(candleEngine!=null)candleEngine.onLiveQuote(receivedAt);
+            long zoneNow=System.currentTimeMillis();
+            long zoneStart=android.os.SystemClock.elapsedRealtimeNanos();
+            for(MarketAlertEngine.Alert a:marketAlertEngine.evaluateLiveZones(latestAlertAnalysis,tick.mid,zoneNow))deliverAlert(a,true,zoneStart);
+        }
         price.setText(String.format(java.util.Locale.US, "%.2f", tick.mid));
         String bidPart="Bid: "+fmt(tick.bid), askPart="Ask: "+fmt(tick.ask);
         String spreadPart="Spread: "+fmt(tick.spread != null ? tick.spread
@@ -1425,7 +1430,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private volatile MarketAlertEngine.Input latestAlertAnalysis;
     private boolean alertLive(MarketAlertEngine.Alert a){QuoteObservation o=quoteObservation;return !backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceMarketFresh(o)&&MarketAlertEngine.directionStillValid(a,latestAlertAnalysis,o.tick.mid,System.currentTimeMillis())&&MarketAlertEngine.alignsWithExecutableTarget(a,o.tick.mid,o.tick.bid,o.tick.ask,o.tick.spread,System.currentTimeMillis());}
     private void deliverAlert(MarketAlertEngine.Alert a,boolean fresh,long confirmedAtNs){if(!fresh||!alertLive(a))return;if(a==null||!MarketAlertEngine.supportsPublication(a))return;boolean typeOn=enabledAlertTypes.contains(a.type.name());if(!notificationPolicy.accept(a.type.name(),a.timeframe,System.currentTimeMillis(),fresh,typeOn,cooldownMinutes))return;
-        String title="XAUUSD — "+a.type.name()+" ("+a.timeframe+")",message="Harga saat konfirmasi "+fmt(a.price)+". "+a.reason;
+        String title="XAUUSD — "+a.type.name()+" ("+a.timeframe+")",message=(MarketAlertEngine.isZoneInformation(a.type)?"Harga live saat terdeteksi ":"Harga saat konfirmasi ")+fmt(a.price)+". "+a.reason;
         if(!alertLive(a))return;
         long id=notificationCenter.recordAlert(title,message,a.timestampMs,System.currentTimeMillis(),cooldownMinutes*60000L);
         if(id<=0)return;

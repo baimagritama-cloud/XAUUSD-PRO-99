@@ -9,13 +9,13 @@ public class MarketAlertEngineTest {
   for(MarketAlertEngine.Type t:MarketAlertEngine.Type.values())assertNotNull(t.name());
  }
  @Test public void publicationScopeAndConfirmationMatrix(){
-  Set<String> blocked=new HashSet<>(Arrays.asList("BULLISH_ALIGNMENT","BEARISH_ALIGNMENT","EMA_RETEST_SUCCESS","EMA_RETEST_FAILED","EMA_CROSSOVER_FAILED","SUPPLY_TOUCHED","DEMAND_TOUCHED"));
+  Set<String> blocked=new HashSet<>(Arrays.asList("BULLISH_ALIGNMENT","BEARISH_ALIGNMENT","EMA_RETEST_SUCCESS","EMA_RETEST_FAILED","EMA_CROSSOVER_FAILED"));
   for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values())
    for(MarketAlertEngine.Type type:MarketAlertEngine.Type.values())
     for(String status:Arrays.asList("CONFIRMED","ACTIVE","INFO","FAILED")){
      boolean small=Arrays.asList("M1","M2","M3").contains(tf.name());
      boolean legacy=Arrays.asList("BULLISH_REVERSAL_CONFIRMED","BEARISH_REVERSAL_CONFIRMED","BUY_CONFIRMED","SELL_CONFIRMED","NEWS_ALERT").contains(type.name());
-     boolean expected=status.equals("CONFIRMED")&&!blocked.contains(type.name())&&!(small&&legacy);
+     boolean expected=MarketAlertEngine.isZoneInformation(type)?status.equals("INFO"):status.equals("CONFIRMED")&&!blocked.contains(type.name())&&!(small&&legacy);
      assertEquals(tf+" "+type+" "+status,expected,MarketAlertEngine.supportsPublication(new MarketAlertEngine.Alert(type,tf.name(),100,1,status,"reason","invalid")));
     }
  }
@@ -144,5 +144,29 @@ public class MarketAlertEngineTest {
   assertFalse(MarketAlertEngine.adaptiveNoiseQuality(m3,101d,100d,1d,101d));
   assertFalse(MarketAlertEngine.adaptiveNoiseQuality(m3,101d,100d,Double.NaN,102d));
   assertFalse(MarketAlertEngine.adaptiveNoiseQuality(m3,101d,100d,0d,102d));
+ }
+
+ @Test public void liveZoneInformationHasInclusiveBoundsAndShortExpiry(){
+  long now=1800000000000L;
+  for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values()){
+   for(MarketAlertEngine.Type type:Arrays.asList(MarketAlertEngine.Type.SUPPLY_TOUCHED,MarketAlertEngine.Type.DEMAND_TOUCHED)){
+    MarketAlertEngine.Alert a=new MarketAlertEngine.Alert(type,tf.name(),100,now,"INFO","Arah pantulan belum terkonfirmasi","keluar zona",99,101);
+    assertTrue(MarketAlertEngine.supportsPublication(a));
+    assertTrue(MarketAlertEngine.alignsWithLive(a,99,now));
+    assertTrue(MarketAlertEngine.alignsWithLive(a,101,now+15000));
+    assertFalse(MarketAlertEngine.alignsWithLive(a,101.01,now));
+    assertFalse(MarketAlertEngine.alignsWithLive(a,100,now+15001));
+    assertFalse(MarketAlertEngine.alignsWithLive(a,Double.NaN,now));
+    assertFalse(MarketAlertEngine.directionStillValid(a,null,100,now));
+   }
+  }
+  assertFalse(MarketAlertEngine.insideZone(100,100,100));
+  assertFalse(MarketAlertEngine.insideZone(100,101,99));
+  assertFalse(MarketAlertEngine.insideZone(100,Double.NaN,101));
+ }
+ @Test public void missingZoneSnapshotNeverEmitsLivePosition(){
+  MarketAlertEngine engine=new MarketAlertEngine();
+  assertTrue(engine.evaluateLiveZones(null,100,1800000000000L).isEmpty());
+  assertTrue(engine.evaluateLiveZones(null,Double.NaN,1800000000000L).isEmpty());
  }
 }

@@ -6,7 +6,7 @@ import com.xauusdpro99.data.signal.SignalScoringEngine;
 import com.xauusdpro99.data.structure.*;
 import java.util.*;
 
-/** Detects market events exclusively from validated closed candles. */
+/** Directional events use validated closed candles; zone-position information uses fresh LIVE quotes against validated zones. */
 public final class MarketAlertEngine {
  public enum Type { EMA_BULLISH_CROSSOVER,EMA_BEARISH_CROSSOVER,BULLISH_ALIGNMENT,BEARISH_ALIGNMENT,EMA_RETEST_SUCCESS,EMA_RETEST_FAILED,EMA_CROSSOVER_FAILED,BREAK_SUPPORT,BREAK_RESISTANCE,BREAKOUT_SUPPLY,BREAKOUT_DEMAND,FALSE_BREAKOUT,BOS,CHOCH,BULLISH_REVERSAL_CONFIRMED,BEARISH_REVERSAL_CONFIRMED,BUY_CONFIRMED,SELL_CONFIRMED,SUPPLY_TOUCHED,DEMAND_TOUCHED,RETEST,REJECTION,TREND_BULLISH_CONTINUATION,TREND_BEARISH_CONTINUATION,TREND_SIDEWAYS,NEWS_ALERT }
  public enum MonitoringRole {
@@ -28,8 +28,9 @@ public final class MarketAlertEngine {
   try{CandleTimeframe.valueOf(name);return true;}catch(IllegalArgumentException ex){return false;}
  }
  public static boolean supportsPublication(Alert a){
-  if(a==null||!"CONFIRMED".equals(a.status))return false;
-  if(a.type==null||!supportsMonitoringTimeframe(a.timeframe))return false;
+  if(a==null||a.type==null||!supportsMonitoringTimeframe(a.timeframe))return false;
+  if(isZoneInformation(a.type))return "INFO".equals(a.status);
+  if(!"CONFIRMED".equals(a.status))return false;
   // Direction monitoring is independent of the existing pattern/trade/news publication scope.
   if(CandleTimeframe.valueOf(a.timeframe).durationMs<CandleTimeframe.M5.durationMs){
    switch(a.type){
@@ -38,7 +39,7 @@ public final class MarketAlertEngine {
    }
   }
   switch(a.type){
-   case BULLISH_ALIGNMENT:case BEARISH_ALIGNMENT:case EMA_RETEST_SUCCESS:case EMA_RETEST_FAILED:case EMA_CROSSOVER_FAILED:case SUPPLY_TOUCHED:case DEMAND_TOUCHED:return false;
+   case BULLISH_ALIGNMENT:case BEARISH_ALIGNMENT:case EMA_RETEST_SUCCESS:case EMA_RETEST_FAILED:case EMA_CROSSOVER_FAILED:return false;
    default:return true;
   }
  }
@@ -50,6 +51,7 @@ public final class MarketAlertEngine {
  }
  public static boolean alignsWithLive(Alert a,double mid,long now){
   if(!supportsPublication(a)||!Double.isFinite(mid)||mid<=0||a.timestampMs<=0||now<a.timestampMs)return false;
+  if(isZoneInformation(a.type))return now-a.timestampMs<=15000L&&insideZone(mid,a.liveLower,a.liveUpper);
   if(now-a.timestampMs>CandleTimeframe.valueOf(a.timeframe).durationMs)return false;
   return Double.isFinite(a.liveLower)&&Double.isFinite(a.liveUpper)&&mid>a.liveLower&&mid<a.liveUpper;
  }
@@ -72,6 +74,65 @@ public final class MarketAlertEngine {
   if(!Double.isFinite(cost))return false;
   double executable=bull?(finitePositive(ask)?ask:mid+cost/2):(finitePositive(bid)?bid:mid-cost/2);
   return finitePositive(executable)&&(bull?target-executable:executable-target)>cost;
+ }
+ public static boolean isZoneInformation(Type type){return type==Type.SUPPLY_TOUCHED||type==Type.DEMAND_TOUCHED;}
+ static boolean insideZone(double price,double lower,double upper){
+  return finitePositive(price)&&finitePositive(lower)&&finitePositive(upper)&&lower<upper&&price>=lower&&price<=upper;
+ }
+ private static boolean zoneInputFresh(Input in,CandleTimeframe tf,long now){
+  if(in==null||in.candles==null||in.zones==null||in.nowMs<=0||now<in.nowMs||now-in.nowMs>tf.durationMs)return false;
+  CandleEngine.Snapshot snap=in.candles.get(tf);
+  SupplyDemandEngine.Result sd=in.zones.get(tf);
+  if(snap==null||snap.sourceStatus!=CandleEngine.SourceStatus.LIVE||sd==null||!tf.name().equals(sd.timeframe)||sd.validity==null||!sd.validity.startsWith("VALID CLOSED OHLC"))return false;
+  long latest=0;
+  for(Candle c:snap.closed)if(c!=null&&!c.isOpen&&c.timeframe==tf&&c.isClosedAt(now)&&CandleEngine.isValid(c,now))latest=Math.max(latest,c.closeTimeMs());
+  return latest>0&&now>=latest&&now-latest<=tf.durationMs;
+ }
+ private static boolean validZone(SupplyDemandEngine.Zone z,CandleTimeframe tf,long now){
+  return z!=null&&z.active()&&tf.name().equals(z.timeframe)&&z.formedAtMs>0&&z.formedAtMs<=now&&finitePositive(z.lower)&&finitePositive(z.upper)&&z.lower<z.upper;
+ }
+ private final Map<String,Boolean> zoneInside=new HashMap<>();
+ private final Map<String,Long> zoneLastNotice=new HashMap<>();
+ private double previousZoneQuote=Double.NaN;
+ private long previousZoneQuoteAt;
+ /** Call on the quote path, not only on a new closed candle. No directional inference is made. */
+ public synchronized List<Alert> evaluateLiveZones(Input in,double mid,long now){
+  if(!finitePositive(mid)||now<=0||now<previousZoneQuoteAt)return Collections.emptyList();
+  if(previousZoneQuoteAt>0&&now-previousZoneQuoteAt>15000L){zoneInside.clear();previousZoneQuote=Double.NaN;}
+  List<Alert> result=new ArrayList<>();
+  Set<String> observed=new HashSet<>();
+  for(CandleTimeframe tf:CandleTimeframe.values()){
+   if(!zoneInputFresh(in,tf,now))continue;
+   for(SupplyDemandEngine.ZoneType side:SupplyDemandEngine.ZoneType.values()){
+    String key=tf.name()+":"+side.name();observed.add(key);
+    SupplyDemandEngine.Zone selected=null;
+    for(SupplyDemandEngine.Zone z:in.zones.get(tf).activeZones()){
+     if(z.type!=side||!validZone(z,tf,now)||!insideZone(mid,z.lower,z.upper))continue;
+     if(selected==null||z.upper-z.lower<selected.upper-selected.lower)selected=z;
+    }
+    boolean wasInside=Boolean.TRUE.equals(zoneInside.put(key,selected!=null));
+    if(selected==null||wasInside)continue;
+    Long last=zoneLastNotice.get(key);
+    if(last!=null&&(now<=last||now-last<cooldownMs))continue;
+    boolean supply=side==SupplyDemandEngine.ZoneType.SUPPLY;
+    String label=supply?"suplai":"demand";
+    String approach=finitePositive(previousZoneQuote)?approach(previousZoneQuote,selected.lower,selected.upper):"arah datang belum terkonfirmasi";
+    String reason="Harga live berada di area "+label+" "+approach+"; batas "+fmt(selected.lower)+" sampai "+fmt(selected.upper)+". Arah pantulan belum terkonfirmasi";
+    result.add(new Alert(supply?Type.SUPPLY_TOUCHED:Type.DEMAND_TOUCHED,tf.name(),mid,now,"INFO",reason,"Harga live keluar dari zona atau zona tidak lagi aktif",selected.lower,selected.upper));
+    zoneLastNotice.put(key,now);audit(tf,"LIVE_ZONE_INFO_"+side.name());
+   }
+  }
+  zoneInside.keySet().retainAll(observed);
+  previousZoneQuote=mid;previousZoneQuoteAt=now;
+  return Collections.unmodifiableList(result);
+ }
+ private static boolean zoneStillValid(Alert a,Input in,double price,long now){
+  if(!alignsWithLive(a,price,now))return false;
+  CandleTimeframe tf=CandleTimeframe.valueOf(a.timeframe);
+  if(!zoneInputFresh(in,tf,now))return false;
+  SupplyDemandEngine.ZoneType side=a.type==Type.SUPPLY_TOUCHED?SupplyDemandEngine.ZoneType.SUPPLY:SupplyDemandEngine.ZoneType.DEMAND;
+  for(SupplyDemandEngine.Zone z:in.zones.get(tf).activeZones())if(z.type==side&&validZone(z,tf,now)&&Double.compare(z.lower,a.liveLower)==0&&Double.compare(z.upper,a.liveUpper)==0)return true;
+  return false;
  }
  public static final long COOLDOWN_MS=300000L;
  public static final class Alert { public final Type type; public final String timeframe,status,reason,invalidation; public final double price; public final long timestampMs; public final double liveLower,liveUpper;
@@ -182,8 +243,6 @@ public final class MarketAlertEngine {
    SupplyDemandEngine.Result sd=in.zones==null?null:in.zones.get(tf);
    if(sd!=null){
     for(SupplyDemandEngine.Zone z:sd.activeZones())if(c.high>=z.lower&&c.low<=z.upper){
-     Type touch=z.type==SupplyDemandEngine.ZoneType.SUPPLY?Type.SUPPLY_TOUCHED:Type.DEMAND_TOUCHED;
-     emit(out,key,touch,tfName,c.close,c.closeTimeMs(),"INFO","Harga menyentuh "+approach(b.get(b.size()-2).close,z.lower,z.upper)+" "+z.type+" "+z.label+" ["+fmt(z.lower)+"-"+fmt(z.upper)+"]","Close keluar zona atau zona invalidated",in.nowMs);
      boolean reject=z.type==SupplyDemandEngine.ZoneType.SUPPLY?upper(c)>=Math.max(body(c)*1.5,0.00001)&&c.close<z.upper:lower(c)>=Math.max(body(c)*1.5,0.00001)&&c.close>z.lower;
      if(reject)emit(out,key,Type.REJECTION,tfName,c.close,c.closeTimeMs(),"CONFIRMED","Wick rejection pada "+z.type+" "+z.label+"; "+approach(b.get(b.size()-2).close,z.lower,z.upper)+"; Potensi "+(z.type==SupplyDemandEngine.ZoneType.SUPPLY?"bearish":"bullish"),"Close "+(z.type==SupplyDemandEngine.ZoneType.SUPPLY?"di atas "+fmt(z.upper):"di bawah "+fmt(z.lower)),in.nowMs);
     }
@@ -317,6 +376,7 @@ public final class MarketAlertEngine {
  /** Recheck directional monitoring against the latest completed analysis, without recalculating on the audio thread. */
  public static boolean directionStillValid(Alert a,Input latest,double price,long now){
   if(a==null)return false;
+  if(isZoneInformation(a.type))return zoneStillValid(a,latest,price,now);
   if(a.type==Type.BUY_CONFIRMED||a.type==Type.SELL_CONFIRMED||a.type==Type.TREND_SIDEWAYS)return true;
   if(!supportsMonitoringTimeframe(a.timeframe)||a.reason==null)return false;
   CandleTimeframe tf=CandleTimeframe.valueOf(a.timeframe);
