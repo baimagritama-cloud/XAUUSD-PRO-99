@@ -27,8 +27,8 @@ public final class RobotAssistantView extends View {
  public RobotAssistantView(Context c){super(c);setContentDescription("Asisten suara XAUUSD; ketuk untuk membaca notifikasi aktif");setOnClickListener(v->{String speech=VoiceEngine.visualSpeechText();new android.app.AlertDialog.Builder(getContext()).setTitle("Asisten suara XAUUSD").setMessage(speech.isEmpty()?"Siaga — menunggu notifikasi suara.":speech).setPositiveButton("Tutup",null).show();});}
  @Override protected void onDraw(Canvas c){
   long drawStartNs=System.nanoTime();
-  super.onDraw(c);String speech=VoiceEngine.visualSpeechText();boolean talking=!speech.isEmpty();
-  long speechTransition=VoiceEngine.visualTransitionElapsedMs();
+  super.onDraw(c);VoiceEngine.VisualFrame voice=VoiceEngine.visualFrame();String speech=voice.text;boolean talking=!speech.isEmpty();
+  long speechTransition=voice.transition;
   if(!speech.equals(lastSpeech)||speechTransition!=lastSpeechTransition){
   lastSpeechTransition=speechTransition;
   lastRange="";normalizedRange="";lastRangeRevision=0;rangeStartedMs=0;smoothedMouth=1f;
@@ -47,7 +47,7 @@ public final class RobotAssistantView extends View {
   long now=android.os.SystemClock.uptimeMillis();
   boolean previouslyTalking=wasTalking;
   if(talking&&!wasTalking)speechStartedMs=now;
-  if(talking!=wasTalking){long transition=VoiceEngine.visualTransitionElapsedMs();long observed=android.os.SystemClock.elapsedRealtime();if(transition>0&&observed>=transition)android.util.Log.i("RobotTiming","TTS_VISUAL_TRANSITION_OBSERVED_MS="+(observed-transition)+" talking="+talking); }
+  if(talking!=wasTalking){long transition=voice.transition;long observed=android.os.SystemClock.elapsedRealtime();if(transition>0&&observed>=transition)android.util.Log.i("RobotTiming","TTS_VISUAL_TRANSITION_OBSERVED_MS="+(observed-transition)+" talking="+talking); }
   wasTalking=talking;
   float dt=lastFrameMs==0?0:Math.min(250,now-lastFrameMs);
   if(talking){
@@ -58,7 +58,7 @@ public final class RobotAssistantView extends View {
   gestureBlend+=(talking?1f-gestureBlend:-gestureBlend)*Math.min(1f,dt/220f);
   if(!talking&&gestureBlend<.01f)gestureBlend=0;
   float elapsed=(now-speechStartedMs)/1000f;
-  float audioLevel=talking?Math.max(0f,Math.min(1f,VoiceEngine.visualSpeechLevel())):0f;
+  float audioLevel=talking?Math.max(0f,Math.min(1f,voice.level)):0f;
   smoothedLevel+=(audioLevel-smoothedLevel)*Math.min(1f,dt/120f);
   if(!talking&&smoothedLevel<.01f)smoothedLevel=0f;
   float gesture=gestureBlend*(.55f+.25f*smoothedLevel+.20f*(float)Math.sin(elapsed*2.4f));
@@ -78,8 +78,8 @@ public final class RobotAssistantView extends View {
   if(blinkStartedMs>=0&&now-blinkStartedMs>=150){blinkStartedMs=-1;nextBlinkMs=now+3400+(now%1300);}
   float eye=blinkStartedMs>=0?1:4;
   if(eye==1){c.drawRoundRect(19,19,27,20,1,1,p);c.drawRoundRect(37,19,45,20,1,1,p);}else{p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f);p.setStrokeCap(Paint.Cap.ROUND);if(caution){c.drawOval(19,14,27,23,p);c.drawOval(37,14,45,23,p);}else if(sideways){c.drawLine(19,19,27,19,p);c.drawLine(37,19,45,19,p);}else if(bearish){c.drawLine(19,17,27,20,p);c.drawLine(37,20,45,17,p);}else if(news){c.drawOval(20,15,26,22,p);c.drawOval(38,15,44,22,p);}else{c.drawArc(18,14,28,24,195,bullish?165:150,false,p);c.drawArc(36,14,46,24,195,bullish?165:150,false,p);}p.setStyle(Paint.Style.FILL);}
-  String rawRange=talking?VoiceEngine.visualSpeechRange():"";
-  long revision=talking?VoiceEngine.visualSpeechRangeRevision():0L;
+  String rawRange=talking?voice.range:"";
+  long revision=talking?voice.revision:0L;
   if(!rawRange.equals(lastRange)||revision!=lastRangeRevision){lastRangeRevision=revision;lastRange=rawRange;normalizedRange=rawRange.toLowerCase(java.util.Locale.ROOT);rangeStartedMs=now;}
   String range=normalizedRange;
   if(!talking){lastRange="";rangeStartedMs=now;}
