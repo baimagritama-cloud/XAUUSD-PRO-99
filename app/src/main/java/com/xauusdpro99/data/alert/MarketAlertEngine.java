@@ -283,6 +283,7 @@ public final class MarketAlertEngine {
    if(!trade&&a.type!=Type.TREND_SIDEWAYS){
     boolean bull=reason.contains("Potensi bullish"),bear=reason.contains("Potensi bearish");
     if(bull==bear){audit(frame,"DIRECTION_REJECTED");continue;}
+    if(opposingPricePressure(in,frame,bull,a.price)){audit(frame,"OPPOSING_PRICE_PRESSURE");continue;}
     boolean weighted=weightedStructureEvent(frame,a.type);
     if(weighted){
      weightedScore=scalpingStructureScore(in,frame,a.type,bull,a.timestampMs,a.price);
@@ -451,6 +452,25 @@ public final class MarketAlertEngine {
   return bull?trend==MarketStructureEngine.Trend.BULLISH&&e20>e50&&close>e20&&plus>minus&&rsi>=50&&momentum>=100&&(rsi>50||momentum>100):
    trend==MarketStructureEngine.Trend.BEARISH&&e20<e50&&close<e20&&minus>plus&&rsi<=50&&momentum<=100&&(rsi<50||momentum<100);
  }
+ // A strong opposite close beyond the previous candle extreme invalidates monitoring direction,
+ // independently of lagging EMA. This is a veto, not an opposite entry signal.
+ static boolean oppositeImpulse(boolean bull,double open,double close,double previousHigh,double previousLow,double live,Double atr){
+  if(!finitePositive(open)||!finitePositive(close)||!finitePositive(previousHigh)||!finitePositive(previousLow)||previousHigh<previousLow||!finitePositive(live)||!finitePositive(atr))return false;
+  return bull?open-close>=atr*.5&&close<previousLow&&live<previousLow:
+   close-open>=atr*.5&&close>previousHigh&&live>previousHigh;
+ }
+ private static boolean opposingPricePressure(Input in,CandleTimeframe tf,boolean bull,double live){
+  if(in==null||in.candles==null||in.indicators==null)return false;
+  CandleEngine.Snapshot snap=in.candles.get(tf);IndicatorEngine.Result ir=in.indicators.get(tf);
+  if(snap==null||snap.sourceStatus!=CandleEngine.SourceStatus.LIVE||ir==null||ir.validity!=IndicatorEngine.Validity.LIVE)return false;
+  List<Candle> bars=new ArrayList<>();
+  for(Candle c:snap.closed)if(c!=null&&!c.isOpen&&c.timeframe==tf&&c.isClosedAt(in.nowMs)&&CandleEngine.isValid(c,in.nowMs))bars.add(c);
+  bars.sort(Comparator.comparingLong(c->c.openTimeMs));
+  if(bars.size()<2)return false;
+  Candle last=bars.get(bars.size()-1),prev=bars.get(bars.size()-2);
+  if(last.openTimeMs-prev.openTimeMs!=tf.durationMs||in.nowMs-last.closeTimeMs()>tf.durationMs)return false;
+  return oppositeImpulse(bull,last.open,last.close,prev.high,prev.low,live,ir.atr14);
+ }
  // Monitoring only: reject a materially adverse live move before speaking a stale direction.
  static boolean liveDirectionRetained(boolean bull,double origin,double live,Double atr){
   if(!finitePositive(origin)||!finitePositive(live)||!finitePositive(atr))return false;
@@ -470,6 +490,7 @@ public final class MarketAlertEngine {
   IndicatorEngine.Result currentIndicator=latest.indicators.get(tf);
   if(currentIndicator==null||!liveDirectionRetained(bull,a.price,price,currentIndicator.atr14))return false;
   Input current=new Input(latest.candles,latest.indicators,latest.structures,latest.zones,latest.patterns,latest.signals,now);
+  if(opposingPricePressure(current,tf,bull,price))return false;
   if(weightedStructureEvent(tf,a.type)){
    if(scalpingStructureScore(current,tf,a.type,bull,a.timestampMs,price)<weightedThreshold(tf))return false;
    if("EARLY".equals(a.status))return alignsWithLive(a,price,now);

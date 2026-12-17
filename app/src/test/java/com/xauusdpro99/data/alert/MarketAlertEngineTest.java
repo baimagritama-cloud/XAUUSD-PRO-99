@@ -205,4 +205,13 @@ public class MarketAlertEngineTest {
   org.junit.Assert.assertTrue(choch.contains("belum memastikan reversal tren besar"));
   org.junit.Assert.assertNotEquals(bos,choch);
  }
+ @org.junit.Test public void opposingImpulseVetoIsSymmetricAndRequiresHeldBreak(){
+  org.junit.Assert.assertTrue(MarketAlertEngine.oppositeImpulse(false,3667,3674,3671,3664,3675,6d));
+  org.junit.Assert.assertFalse(MarketAlertEngine.oppositeImpulse(true,3667,3674,3671,3664,3675,6d));
+  org.junit.Assert.assertFalse(MarketAlertEngine.oppositeImpulse(false,3667,3674,3671,3664,3670,6d));
+  org.junit.Assert.assertTrue(MarketAlertEngine.oppositeImpulse(true,3674,3667,3676,3670,3666,6d));
+  org.junit.Assert.assertFalse(MarketAlertEngine.oppositeImpulse(true,3674,3667,3676,3670,3671,6d));
+  org.junit.Assert.assertFalse(MarketAlertEngine.oppositeImpulse(false,3670,3672,3671,3664,3673,6d));
+  org.junit.Assert.assertFalse(MarketAlertEngine.oppositeImpulse(false,3667,3674,3671,3664,3675,null));
+ }
 }
