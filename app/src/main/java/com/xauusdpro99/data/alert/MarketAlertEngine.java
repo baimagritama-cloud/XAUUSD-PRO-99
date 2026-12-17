@@ -314,21 +314,23 @@ public final class MarketAlertEngine {
   return bull?trend==MarketStructureEngine.Trend.BULLISH&&e20>e50&&close>e20&&plus>minus&&rsi>=50&&momentum>=100&&(rsi>50||momentum>100):
    trend==MarketStructureEngine.Trend.BEARISH&&e20<e50&&close<e20&&minus>plus&&rsi<=50&&momentum<=100&&(rsi<50||momentum<100);
  }
- private /** Recheck directional monitoring against the latest completed analysis, without recalculating on the audio thread. */
+ /** Recheck directional monitoring against the latest completed analysis, without recalculating on the audio thread. */
  public static boolean directionStillValid(Alert a,Input latest,double price,long now){
   if(a==null)return false;
   if(a.type==Type.BUY_CONFIRMED||a.type==Type.SELL_CONFIRMED||a.type==Type.TREND_SIDEWAYS)return true;
-  if(latest==null)return false;
+  if(!supportsMonitoringTimeframe(a.timeframe)||a.reason==null)return false;
   CandleTimeframe tf=CandleTimeframe.valueOf(a.timeframe);
   boolean bull=a.reason.contains("Potensi bullish"),bear=a.reason.contains("Potensi bearish");
+  if(bull&&bear){bull=a.reason.indexOf("Potensi bullish")<a.reason.indexOf("Potensi bearish");bear=!bull;}
   if(bull==bear)return false;
+  if(latest==null)return false;
   Input current=new Input(latest.candles,latest.indicators,latest.structures,latest.zones,latest.patterns,latest.signals,now);
   if(earlyFrameDirection(current,tf,bull)!=1||!confirmsDirection(current.indicators.get(tf),current.structures.get(tf),bull,price))return false;
   if(tf==CandleTimeframe.M2||tf==CandleTimeframe.M3)return scalpConfirmation(tf,earlyFrameDirection(current,CandleTimeframe.M3,bull),earlyFrameDirection(current,CandleTimeframe.M5,bull),earlyFrameDirection(current,CandleTimeframe.M15,bull));
   if(tf==CandleTimeframe.M1){IndicatorEngine.Result ir=current.indicators.get(tf);return m1Quality(ir.adx14,earlyFrameDirection(current,CandleTimeframe.M2,bull),earlyFrameDirection(current,CandleTimeframe.M3,bull),earlyFrameDirection(current,CandleTimeframe.M5,bull),ir.rsi14,bull);}
   return true;
  }
- static boolean confirmsDirection(IndicatorEngine.Result i,MarketStructureEngine.Result m,boolean bull,double close){
+ private static boolean confirmsDirection(IndicatorEngine.Result i,MarketStructureEngine.Result m,boolean bull,double close){
   return i!=null&&m!=null&&i.validity==IndicatorEngine.Validity.LIVE&&i.timeframe.equals(m.timeframe)&&i.closedBars==m.closedBars&&
    monitoringDirectionEvidence(monitoringRole(CandleTimeframe.valueOf(i.timeframe)),bull,m.trend,i.ema20,i.ema50,i.adx14,i.plusDi14,i.minusDi14,i.rsi14,i.momentum14,i.atr14,close);
  }

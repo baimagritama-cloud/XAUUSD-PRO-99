@@ -1761,3 +1761,7 @@ Run 49755007748 main job 153275530898 and candidate-history job 153275531548 suc
 
 ### 2026-12-17 — Direction revalidation at delivery (CI pending)
 - Foreground and service retain latest completed analysis input and recheck directional monitoring against current quote, closed-candle freshness, EMA/structure/oscillators and M1/M2/M3 cross-frame confirmation at dispatch and queued voice freshness. No audio-thread indicator recalculation. Trade and sideways retain existing guards. Runtime and instrumentation compatibility pending; no final APK.
+
+
+### 2026-12-17 08:43 WIB — Direction revalidation compile regression
+- Build 49951946999 and UI 49951947005: all four job logs confirm javac illegal combination of modifiers public and private at MarketAlertEngine.java:318. Insertion retained private modifier from confirmsDirection. Restore private on original method, remove stray modifier from public revalidation method. Also guard null reason/invalid timeframe and use same first-direction convention as executable target guard for correction narration. No trade hard gate changes. CI pending. Historical runs 49132703959, 49132704101, 49132569584 report success metadata; ZIP not inspected in this run. History deferred NOT PASS; no final APK.
