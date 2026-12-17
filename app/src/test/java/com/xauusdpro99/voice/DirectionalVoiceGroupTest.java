@@ -63,4 +63,13 @@ public class DirectionalVoiceGroupTest {
   assertEquals(2658d,DirectionalVoiceGroup.nearest(2649,2658,2650,true),0d);
   assertTrue(Double.isNaN(DirectionalVoiceGroup.nearest(2650,2649,2650,true)));
  }
+ @org.junit.Test public void groupedVoicePreservesCorrectionAndConflictingContext(){
+  String correction=DirectionalVoiceGroup.contextSummary(java.util.Arrays.asList("potensi koreksi terhadap tren M15",null));
+  org.junit.Assert.assertTrue(correction.contains("Potensi koreksi terhadap tren M15"));
+  org.junit.Assert.assertTrue(correction.contains("bukan konfirmasi pembalikan"));
+  String mixed=DirectionalVoiceGroup.contextSummary(java.util.Arrays.asList("searah tren M15","potensi koreksi terhadap tren M15"));
+  org.junit.Assert.assertTrue(mixed.contains("berbeda antar timeframe"));
+  org.junit.Assert.assertFalse(mixed.contains("Pergerakan searah tren M15"));
+  org.junit.Assert.assertTrue(DirectionalVoiceGroup.contextSummary(java.util.Collections.emptyList()).contains("bukan perintah entry"));
+ }
 }

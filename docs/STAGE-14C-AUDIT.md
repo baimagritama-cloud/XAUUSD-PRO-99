@@ -1753,3 +1753,7 @@ Run 49755007748 main job 153275530898 and candidate-history job 153275531548 suc
 
 ### 2026-12-17 — Foreground queued-alert ownership guard (CI pending)
 - Existing atomic SQLite claim and all-12-frame handoff tests already present in SixPageUiTest; do not duplicate. Foreground technical alert freshness and voice live-price supplier now reject when background monitoring selected or service active, including queued voice rechecks. Volatile selection flag ensures visibility. No change to quote ingestion or database dedup. Potential transition withholding while service starts is intentional to avoid old-owner delivery; actual handoff continuity and physical audio remain unverified. No final APK.
+
+
+### 2026-12-17 — Preserve correction context in grouped directional voice (CI pending)
+- Grouped and refreshed single directional speech now retains original valid-member M15/main/long-term context. Conflicting contexts are explicitly reported, correction is not called a confirmed reversal, monitoring disclaimer restored. Tests cover correction, mixed context and disclaimer. Context is captured at confirmation, not recalculated from fresh indicators at speech; existing live guards retained. No trade threshold changes. No final APK.

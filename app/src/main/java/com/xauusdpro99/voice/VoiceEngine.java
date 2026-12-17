@@ -50,10 +50,10 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   String group=DirectionalVoiceGroup.key(t,tf,confirmation,reason);
   if(group!=null)enqueueDirectional(message,group,tf,price,reason,freshness,livePrice);else enqueue(message,false,freshness,!t.contains("NEWS"));
  }
- private static final class VoiceRequest { final String message; final boolean manual,technical; final long queuedAt; String group; java.util.function.DoubleSupplier livePrice; double price,target=Double.NaN; final Set<String> frames=new LinkedHashSet<>(); String spokenFrames="UNSPECIFIED"; final List<VoiceRequest> members=new ArrayList<>(); final java.util.function.BooleanSupplier freshness; VoiceRequest(String m,boolean t,java.util.function.BooleanSupplier f,boolean tech){message=m;manual=t;freshness=f;technical=tech;queuedAt=android.os.SystemClock.elapsedRealtime();} }
+ private static final class VoiceRequest { final String message; final boolean manual,technical; final long queuedAt; String group; java.util.function.DoubleSupplier livePrice; double price,target=Double.NaN; final Set<String> frames=new LinkedHashSet<>(); String spokenFrames="UNSPECIFIED"; String directionReason; final List<VoiceRequest> members=new ArrayList<>(); final java.util.function.BooleanSupplier freshness; VoiceRequest(String m,boolean t,java.util.function.BooleanSupplier f,boolean tech){message=m;manual=t;freshness=f;technical=tech;queuedAt=android.os.SystemClock.elapsedRealtime();} }
  private void enqueueDirectional(String message,String group,String tf,double price,String reason,java.util.function.BooleanSupplier freshness,java.util.function.DoubleSupplier livePrice){
   VoiceRequest request=new VoiceRequest(message,false,freshness,true);
-  request.group=group;request.livePrice=livePrice;request.frames.add(tf);request.price=price;request.target=DirectionalVoiceGroup.target(reason);
+  request.group=group;request.directionReason=reason;request.livePrice=livePrice;request.frames.add(tf);request.price=price;request.target=DirectionalVoiceGroup.target(reason);
   handler.post(()->{
    if(closed)return;
    pruneQueue();
@@ -90,7 +90,9 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   boolean bull=request.group.contains("BULLISH");
   Set<String> frames=new LinkedHashSet<>();
   double target=Double.NaN;
+  java.util.List<String> contexts=new java.util.ArrayList<>();
   for(VoiceRequest member:valid){
+   contexts.add(member.directionReason);
    if(member==request){for(String frame:request.frames){boolean child=false;for(VoiceRequest other:request.members)if(other.frames.contains(frame))child=true;if(!child)frames.add(frame);}}
    else frames.addAll(member.frames);
    target=DirectionalVoiceGroup.nearest(target,member.target,price,bull);
@@ -98,7 +100,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   if(frames.isEmpty())return null;
   request.spokenFrames=frames.toString();
   android.util.Log.i("VoiceEngine","VOICE_GROUP_VALID_FRAMES="+frames+" original="+request.frames);
-  return DirectionalVoiceGroup.message(frames,bull,price,target);
+  return DirectionalVoiceGroup.message(frames,bull,price,target)+DirectionalVoiceGroup.contextSummary(contexts);
  }
  private boolean allowed(VoiceRequest request){
   if(request==null)return false;if(request.manual)return true;

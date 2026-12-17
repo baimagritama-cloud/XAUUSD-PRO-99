@@ -27,6 +27,21 @@ final class DirectionalVoiceGroup {
   String names=ordered.size()==1?ordered.get(0):String.join(", ",ordered.subList(0,ordered.size()-1))+" dan "+ordered.get(ordered.size()-1);
   return "Pemantauan di timeframe "+names+" mengonfirmasi arah "+(bull?"bullish":"bearish")+(ordered.size()>1?" hampir bersamaan":"")+" dari harga "+String.format(java.util.Locale.US,"%.2f",price)+(Double.isFinite(target)?", dengan potensi menuju harga "+String.format(java.util.Locale.US,"%.2f",target):", target belum terkonfirmasi")+".";
  }
+ static String contextSummary(java.util.List<String> reasons){
+  StringBuilder out=new StringBuilder();
+  for(String label:new String[]{"tren M15","tren utama","tren jangka panjang"}){
+   boolean aligned=false,correction=false;
+   for(String reason:reasons){if(reason==null)continue;
+    String lower=reason.toLowerCase(java.util.Locale.ROOT), key=label.toLowerCase(java.util.Locale.ROOT);
+    aligned|=lower.contains("searah "+key);
+    correction|=lower.contains("terhadap "+key);
+   }
+   if(aligned&&correction)out.append(" Konteks ").append(label).append(" berbeda antar timeframe.");
+   else if(correction)out.append(" Potensi koreksi terhadap ").append(label).append(", bukan konfirmasi pembalikan tren tersebut.");
+   else if(aligned)out.append(" Pergerakan searah ").append(label).append(".");
+  }
+  return out.append(" Ini informasi pemantauan, bukan perintah entry.").toString();
+ }
  static String key(String type,String tf,String status){return key(type,tf,status,null);}
  static String key(String type,String tf,String status,String reason){
   if(!"CONFIRMED".equalsIgnoreCase(status)||!MarketAlertEngine.supportsMonitoringTimeframe(tf))return null;
