@@ -1669,6 +1669,22 @@ public final class SixPageUiTest {
         device.waitForIdle();
     }
 
+    private static void selectEmaOffForEvidence(UiDevice device) {
+        String[] options={"OFF","10","20","50","100","200"};
+        for(int attempt=0;attempt<options.length;attempt++){
+            UiObject2 button=device.wait(Until.findObject(By.textStartsWith("EMA: ")),10000L);
+            assertNotNull("EMA selector missing in compact layout",button);
+            String label=button.getText();
+            int index=java.util.Arrays.asList(options).indexOf(label.substring("EMA: ".length()));
+            assertTrue("Unexpected EMA state: "+label,index>=0);
+            if(index==0)return;
+            button.click();
+            String expected="EMA: "+options[(index+1)%options.length];
+            assertTrue("EMA cycle failed: "+expected,device.wait(Until.hasObject(By.text(expected)),10000L));
+        }
+        throw new AssertionError("EMA selector did not return to OFF");
+    }
+
     private static void verifyEmaRender(UiDevice device) {
         String[] periods={"10","20","50","100","200","OFF"};
         for(int i=0;i<periods.length;i++){
@@ -2170,6 +2186,7 @@ public final class SixPageUiTest {
                     });
                     android.util.Log.i("ChartUiTest", "COMPACT_TIMEFRAME_SELECTION_VERIFIED " + tf);
                 }
+                selectEmaOffForEvidence(device);
                 click(device,"EMA: OFF");
                 verifyEmaRender(device);
                 // Renderer helper returns after a click; wait for both UI and native state.
