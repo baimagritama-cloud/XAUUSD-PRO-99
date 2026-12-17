@@ -37,6 +37,17 @@ collect_diagnostics() {
   local result="${1:-unknown}"
   set +e
   echo "Collecting emulator diagnostics (exit=$result)"
+  {
+    date -u
+    free -h
+    ps -eo pid,ppid,rss,stat,comm --sort=-rss | head -35
+    for f in memory.events memory.current memory.peak memory.max; do
+      echo "=== $f ==="
+      cat "/sys/fs/cgroup/$f" 2>/dev/null || true
+    done
+    sudo -n dmesg -T 2>/dev/null | tail -100 || true
+  } > artifacts/diagnostics/host-failure-resources.txt 2>&1
+  timeout 10 adb get-state > artifacts/diagnostics/adb-failure-state.txt 2>&1 || true
   timeout 30 adb devices -l > artifacts/diagnostics/adb-devices.txt 2>&1
   timeout 30 adb version > artifacts/diagnostics/adb-version.txt 2>&1
   timeout 30 adb shell getprop > artifacts/diagnostics/device-properties.txt 2>&1
