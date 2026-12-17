@@ -6,7 +6,7 @@ import com.xauusdpro99.voice.VoiceEngine;
 /** Native shaded assistant. Speech animation observes TTS, never generates alerts. */
 public final class RobotAssistantView extends View {
  private float smoothedLevel,gestureBlend,smoothedMouth=1f;
- private long lastFrameMs,speechStartedMs,rangeStartedMs;
+ private long lastFrameMs,speechStartedMs,rangeStartedMs,lastSpeechTransition;
  private long perfStartMs,perfDrawNs,perfMaxGapMs;
  private int perfFrames,perfSlowFrames;
  private String lastRange="";
@@ -27,7 +27,11 @@ public final class RobotAssistantView extends View {
  @Override protected void onDraw(Canvas c){
   long drawStartNs=System.nanoTime();
   super.onDraw(c);String speech=VoiceEngine.visualSpeechText();boolean talking=!speech.isEmpty();
-  if(!speech.equals(lastSpeech)){
+  long speechTransition=VoiceEngine.visualTransitionElapsedMs();
+  if(!speech.equals(lastSpeech)||speechTransition!=lastSpeechTransition){
+  lastSpeechTransition=speechTransition;
+  lastRange="";rangeStartedMs=0;smoothedMouth=1f;
+  speechStartedMs=android.os.SystemClock.uptimeMillis();
   lastSpeech=speech;
   String lower=speech.toLowerCase(java.util.Locale.ROOT);
   speechAccent=accentForSpeech(lower);
@@ -40,13 +44,14 @@ public final class RobotAssistantView extends View {
   boolean caution=talking&&expression==Expression.CAUTION;
   boolean sideways=talking&&expression==Expression.SIDEWAYS;
   long now=android.os.SystemClock.uptimeMillis();
+  boolean previouslyTalking=wasTalking;
   if(talking&&!wasTalking)speechStartedMs=now;
   if(talking!=wasTalking){long transition=VoiceEngine.visualTransitionElapsedMs();long observed=android.os.SystemClock.elapsedRealtime();if(transition>0&&observed>=transition)android.util.Log.i("RobotTiming","TTS_VISUAL_TRANSITION_OBSERVED_MS="+(observed-transition)+" talking="+talking); }
   wasTalking=talking;
   float dt=lastFrameMs==0?0:Math.min(250,now-lastFrameMs);
   if(talking){
    if(perfStartMs==0)perfStartMs=now;
-   if(wasTalking&&lastFrameMs>0){long gap=now-lastFrameMs;perfMaxGapMs=Math.max(perfMaxGapMs,gap);if(gap>50)perfSlowFrames++;}
+   if(previouslyTalking&&lastFrameMs>0){long gap=now-lastFrameMs;perfMaxGapMs=Math.max(perfMaxGapMs,gap);if(gap>50)perfSlowFrames++;}
   }else if(perfStartMs!=0){reportPerformance(now);resetPerformance();}
   lastFrameMs=now;
   gestureBlend+=(talking?1f-gestureBlend:-gestureBlend)*Math.min(1f,dt/220f);
@@ -58,7 +63,7 @@ public final class RobotAssistantView extends View {
   float gesture=gestureBlend*(.55f+.25f*smoothedLevel+.20f*(float)Math.sin(elapsed*2.4f));
   float availableWidth=getWidth()-getPaddingLeft()-getPaddingRight(),availableHeight=getHeight()-getPaddingTop()-getPaddingBottom();
   float scale=fitScale(availableWidth,availableHeight);
-  if(scale<=0)return;
+  if(scale<=0){scheduleNextFrame(talking);return;}
   c.save();c.translate(getPaddingLeft()+(availableWidth-64*scale)/2,getPaddingTop()+(availableHeight-48*scale)/2);c.scale(scale,scale);
   p.setShader(platformLight);c.drawOval(1,39,63,48,p);p.setShader(gold);c.drawOval(4,41,60,48,p);p.setColor(0xFF101720);p.setShader(null);c.drawOval(8,42,56,46,p);p.setShader(shell);c.drawRoundRect(17,29,47,45,8,8,p);p.setShader(null);p.setColor(0xFF394653);c.drawRoundRect(19,34,23,43,2,2,p);c.drawRoundRect(41,34,45,43,2,2,p);p.setShader(gold);c.drawRoundRect(22,33,42,44,4,4,p);p.setShader(null);p.setColor(0xFF080F19);c.drawRoundRect(23,34,41,43,3,3,p);p.setColor(0xFFFFD740);p.setTypeface(emblemFont);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(4.1f);c.drawText("XAUUSD",32,38,p);c.drawText("PRO 99",32,42,p);
   p.setShader(gold);
@@ -82,8 +87,7 @@ public final class RobotAssistantView extends View {
   p.setColor(accent);for(int i=0;i<7;i++){float h=1+3*smoothedLevel*(.35f+.65f*(1-Math.abs(i-3)/3f));c.drawRoundRect(24+i*2.5f,40-h,25.5f+i*2.5f,40+h,.7f,.7f,p);}
   c.restore();
   if(talking){perfFrames++;perfDrawNs+=System.nanoTime()-drawStartNs;if(now-perfStartMs>=5000){reportPerformance(now);resetPerformance();}}
-  removeCallbacks(nextFrame);
-  if(isAttachedToWindow()&&isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)postDelayed(nextFrame,talking||gestureBlend>0?33:250);
+  scheduleNextFrame(talking);
  }
  // Range callbacks approximate playback position; synthesis PCM may arrive ahead of playback.
  private void reportPerformance(long now){
@@ -120,8 +124,19 @@ public final class RobotAssistantView extends View {
   if(bull==bear)return 0xFFFFD740;
   return bull?0xFF00FF88:0xFFFF5268;
  }
+ private void scheduleNextFrame(boolean talking){
+  removeCallbacks(nextFrame);
+  if(isAttachedToWindow()&&isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)postDelayed(nextFrame,talking||gestureBlend>0?33:250);
+ }
+ @Override protected void onAttachedToWindow(){super.onAttachedToWindow();resetMotion();invalidate();}
+ @Override protected void onVisibilityChanged(View changedView,int visibility){
+  super.onVisibilityChanged(changedView,visibility);
+  if(nextFrame==null)return;
+  removeCallbacks(nextFrame);
+  if(isShown()&&visibility==VISIBLE){resetMotion();invalidate();}else resetMotion();
+ }
  @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);removeCallbacks(nextFrame);if(focused)invalidate();else resetMotion();}
  @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);if(nextFrame==null)return;removeCallbacks(nextFrame);if(visibility==VISIBLE)invalidate();else resetMotion();}
- private void resetMotion(){resetPerformance();lastFrameMs=0;smoothedMouth=1f;gestureBlend=0;smoothedLevel=0;wasTalking=false;lastRange="";rangeStartedMs=0;}
+ private void resetMotion(){lastSpeech="";lastSpeechTransition=0;expression=Expression.NEUTRAL;resetPerformance();lastFrameMs=0;smoothedMouth=1f;gestureBlend=0;smoothedLevel=0;wasTalking=false;lastRange="";rangeStartedMs=0;}
  @Override protected void onDetachedFromWindow(){removeCallbacks(nextFrame);resetMotion();super.onDetachedFromWindow();}
 }
