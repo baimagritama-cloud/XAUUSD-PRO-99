@@ -270,16 +270,19 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         digitalClock.setPadding(dp(6),dp(2),dp(6),dp(2));
         header.addView(digitalClock,wideHeader?new LinearLayout.LayoutParams(dp(200),dp(36)):new LinearLayout.LayoutParams(-1,dp(36)));
         RobotAssistantView robot=new RobotAssistantView(this);
-        if(wideHeader)header.addView(robot,new LinearLayout.LayoutParams(dp(48),dp(36)));
+        int headerWidthDp=getResources().getConfiguration().screenWidthDp;
+        int robotWidth=wideHeader&&headerWidthDp>=840?72:48;
+        if(wideHeader)header.addView(robot,new LinearLayout.LayoutParams(dp(robotWidth),dp(36)));
         else { LinearLayout clockRow=new LinearLayout(this);clockRow.setOrientation(LinearLayout.HORIZONTAL);header.removeView(digitalClock);clockRow.addView(digitalClock,new LinearLayout.LayoutParams(0,dp(36),1));clockRow.addView(robot,new LinearLayout.LayoutParams(dp(48),dp(36)));header.addView(clockRow,matchWrap()); }
         robotSpeechCaption=text("Asisten siaga",10,0xFFFFD740);
         robotSpeechCaption.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.NORMAL));
         robotSpeechCaption.setMaxLines(2);
         robotSpeechCaption.setEllipsize(android.text.TextUtils.TruncateAt.END);
         robotSpeechCaption.setGravity(Gravity.CENTER_VERTICAL);
-        robotSpeechCaption.setPadding(dp(4),0,dp(4),0);
+        robotSpeechCaption.setPadding(dp(6),dp(2),dp(6),dp(2));
+        robotSpeechCaption.setBackground(neonSurface(0xFF287D91,0xFF142431,0xFF080F1D));
         robotSpeechCaption.setOnClickListener(v->robot.performClick());
-        if(wideHeader)header.addView(robotSpeechCaption,new LinearLayout.LayoutParams(dp(100),dp(36)));
+        if(wideHeader)header.addView(robotSpeechCaption,new LinearLayout.LayoutParams(dp(headerWidthDp>=840?160:100),dp(36)));
         else header.addView(robotSpeechCaption,new LinearLayout.LayoutParams(-1,dp(28)));
         header.setBackground(neonSurface(0xFF9B771F,0xFF172233,0xFF080F1D));
         root.addView(header,matchWrap());
