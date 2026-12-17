@@ -25,8 +25,11 @@ public final class RobotAssistantView extends View {
   p.setShader(visor);c.drawRoundRect(13,8,51,32,8,8,p);p.setShader(null);
   p.setColor(talking?accent:0xFF5DEBFF);float eye=now%4200<150?1:4;
   c.drawRoundRect(20,14,26,14+eye*2,3,3,p);c.drawRoundRect(38,14,44,14+eye*2,3,3,p);
-  float mouth=talking?1+(float)(3*Math.abs(Math.sin(now/95.0))):1;
-  c.drawRoundRect(27,27-mouth,37,27+mouth,3,3,p);c.restore();
+  String range=VoiceEngine.visualSpeechRange().toLowerCase(java.util.Locale.ROOT);
+  float articulation=0;
+  if(!range.isEmpty()){int index=(int)((now/95L)%range.length());char ch=range.charAt(index);articulation=ch=='a'?3.5f:ch=='o'||ch=='u'?2.5f:ch=='i'||ch=='e'?1.8f:Character.isLetter(ch)?0.8f:0f;}
+  float mouth=talking?1+(range.isEmpty()?(float)(3*Math.abs(Math.sin(now/95.0))):articulation):1;
+  float halfWidth=talking&&articulation==2.5f?3f:5f;c.drawRoundRect(32-halfWidth,27-mouth,32+halfWidth,27+mouth,3,3,p);c.restore();
   p.setColor(accent);for(int i=0;i<7;i++){float h=talking?1+(float)(3*Math.abs(Math.sin(now/110.0+i*.8))):1;c.drawRoundRect(24+i*2.5f,40-h,25.5f+i*2.5f,40+h,.7f,.7f,p);}
   c.restore();
   if(isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)postInvalidateDelayed(talking?100:250);
