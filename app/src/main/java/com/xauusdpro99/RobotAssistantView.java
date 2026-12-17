@@ -51,7 +51,10 @@ public final class RobotAssistantView extends View {
   smoothedLevel+=(audioLevel-smoothedLevel)*Math.min(1f,dt/120f);
   if(!talking&&smoothedLevel<.01f)smoothedLevel=0f;
   float gesture=gestureBlend*(.55f+.25f*smoothedLevel+.20f*(float)Math.sin(elapsed*2.4f));
-  c.save();float scale=Math.min(getWidth()/64f,getHeight()/48f);c.translate((getWidth()-64*scale)/2,(getHeight()-48*scale)/2);c.scale(scale,scale);
+  float availableWidth=getWidth()-getPaddingLeft()-getPaddingRight(),availableHeight=getHeight()-getPaddingTop()-getPaddingBottom();
+  float scale=fitScale(availableWidth,availableHeight);
+  if(scale<=0)return;
+  c.save();c.translate(getPaddingLeft()+(availableWidth-64*scale)/2,getPaddingTop()+(availableHeight-48*scale)/2);c.scale(scale,scale);
   p.setShader(platformLight);c.drawOval(1,39,63,48,p);p.setShader(gold);c.drawOval(4,41,60,48,p);p.setColor(0xFF101720);p.setShader(null);c.drawOval(8,42,56,46,p);p.setShader(shell);c.drawRoundRect(17,29,47,45,8,8,p);p.setShader(null);p.setColor(0xFF394653);c.drawRoundRect(19,34,23,43,2,2,p);c.drawRoundRect(41,34,45,43,2,2,p);p.setShader(gold);c.drawRoundRect(22,33,42,44,4,4,p);p.setShader(null);p.setColor(0xFF080F19);c.drawRoundRect(23,34,41,43,3,3,p);p.setColor(0xFFFFD740);p.setTypeface(emblemFont);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(4.1f);c.drawText("XAUUSD",32,38,p);c.drawText("PRO 99",32,42,p);
   p.setShader(gold);
   for(int side=-1;side<=1;side+=2){c.save();c.rotate(side<0?gesture*32f:gesture*-5f,32+side*13,36);c.drawRoundRect(32+side*17-4,32,32+side*17+4,43,3,3,p);p.setShader(shell);c.drawRoundRect(32+side*17-3,33,32+side*17+3,40,3,3,p);p.setShader(null);p.setColor(0xFF243340);c.drawCircle(32+side*17,34,2.1f,p);p.setShader(gold);c.drawCircle(32+side*17,34,1.35f,p);p.setShader(shell);if(side<0&&gestureBlend>.05f){c.drawRoundRect(10,35-7*gestureBlend,13,35,1.5f,1.5f,p);}p.setShader(gold);c.restore();}
@@ -89,6 +92,10 @@ public final class RobotAssistantView extends View {
  static float mouthOpening(boolean talking,String range,long elapsed,float articulation){
   if(!talking||range==null||range.isEmpty()||elapsed<0||elapsed>=Math.min(1200L,range.length()*95L))return 1f;
   return 1f+Math.max(0f,Math.min(3.5f,articulation));
+ }
+ static float fitScale(float width,float height){
+  if(!Float.isFinite(width)||!Float.isFinite(height)||width<=0||height<=0)return 0;
+  return Math.min(width/64f,height/48f);
  }
  static int accentForSpeech(String speech){
   String lower=speech==null?"":speech.toLowerCase(java.util.Locale.ROOT);
