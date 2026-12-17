@@ -78,6 +78,21 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             else if(right>x+width)timeframeScroll.scrollTo(right-width,0);
         });
     }
+    private TextView digitalClock;
+    private Button liveChartNav;
+    private final Runnable clockPulse=new Runnable(){
+        @Override public void run(){
+            if(digitalClock!=null){
+                java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("EEE, dd MMM yyyy  HH:mm:ss 'WIB'",new java.util.Locale("id","ID"));
+                fmt.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Jakarta"));
+                digitalClock.setText(fmt.format(new java.util.Date()));
+                boolean bright=(android.os.SystemClock.uptimeMillis()/500L)%2L==0L;
+                digitalClock.setTextColor(bright?0xFFFFD740:0xFFFFC060);
+                if(liveChartNav!=null)liveChartNav.setSelected(bright);
+            }
+            timeframeHandler.postDelayed(this,500L);
+        }
+    };
     private boolean timeframeBlinkOn=true;
     private final Runnable timeframeBlink=new Runnable(){
         @Override public void run(){
@@ -164,6 +179,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
 
     @Override protected void onResume(){
         super.onResume();
+        timeframeHandler.removeCallbacks(clockPulse);
+        clockPulse.run();
         timeframeHandler.removeCallbacks(timeframeBlink);
         timeframeBlinkOn=true;
         renderTimeframeMarker();
@@ -180,6 +197,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     }
     @Override protected void onPause(){
         timeframeHandler.removeCallbacks(timeframeBlink);
+        timeframeHandler.removeCallbacks(clockPulse);
         super.onPause();
     }
     private void refreshMonitoringStatus(){
@@ -222,17 +240,28 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         title.setGravity(Gravity.CENTER_VERTICAL);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
         title.setTextColor(0xFFFFD740);
-        root.addView(title,matchWrap());
+        boolean wideHeader=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        LinearLayout header=new LinearLayout(this);
+        header.setOrientation(wideHeader?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
+        title.setTypeface(android.graphics.Typeface.create("sans-serif-condensed",android.graphics.Typeface.BOLD));
+        header.addView(title,wideHeader?new LinearLayout.LayoutParams(0,-2,1):matchWrap());
+        digitalClock=text("",12,0xFFFFD740);
+        digitalClock.setTypeface(android.graphics.Typeface.create("monospace",android.graphics.Typeface.BOLD));
+        digitalClock.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        digitalClock.setBackground(neonSurface(0xFFFFC107,0xFF18202B,0xFF080F1D));
+        digitalClock.setPadding(dp(6),dp(2),dp(6),dp(2));
+        header.addView(digitalClock,wideHeader?new LinearLayout.LayoutParams(-2,-2):matchWrap());
+        root.addView(header,matchWrap());
 
         LinearLayout nav=new LinearLayout(this);nav.setOrientation(LinearLayout.HORIZONTAL);
         android.widget.HorizontalScrollView navScroll=new android.widget.HorizontalScrollView(this);
         navScroll.setHorizontalScrollBarEnabled(false);
         navScroll.setContentDescription("MAIN_PAGE_NAVIGATION");
         String[] pageNames={"LIVE CHART","MARKET JOURNEY","INDICATOR CENTER","SIGNAL CENTER","NEWS","NOTIFICATIONS"};
-        for(int i=0;i<pageNames.length;i++){final int page=i;Button n=new Button(this);n.setText(pageNames[i]);n.setTextSize(10);styleCompactButton(n);n.setMinWidth(0);n.setPadding(dp(8),0,dp(8),0);n.setOnClickListener(v->showPage(page));nav.addView(n,new LinearLayout.LayoutParams(-2,dp(40)));}
+        for(int i=0;i<pageNames.length;i++){final int page=i;Button n=new Button(this);n.setText(pageNames[i]);n.setTextSize(10);styleCompactButton(n);if(i==0)liveChartNav=n;n.setMinWidth(0);n.setPadding(dp(8),0,dp(8),0);n.setOnClickListener(v->showPage(page));nav.addView(n,new LinearLayout.LayoutParams(-2,dp(40)));}
         navScroll.addView(nav);root.addView(navScroll,matchWrap());
 
-        price=text("--",30,0xFFFFD740);price.setTypeface(null,android.graphics.Typeface.BOLD);bidAsk=text("Bid: DATA UNAVAILABLE  •  Ask: DATA UNAVAILABLE  •  Spread: DATA UNAVAILABLE",12,0xFFB8C7D9);
+        price=text("--",30,0xFFFFD740);price.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.BOLD));bidAsk=text("Bid: DATA UNAVAILABLE  •  Ask: DATA UNAVAILABLE  •  Spread: DATA UNAVAILABLE",12,0xFFB8C7D9);
         timestamp=text("Timestamp: menunggu data",10,0xFF91A2B8);
         status=text("DISCONNECTED",12,0xFFFFC857);source=text("Sumber: BiQuote",10,0xFF91A2B8);
         candleSummary=text("OHLC: menunggu data",10,0xFFB8C7D9);
@@ -629,6 +658,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             edge=0xFF00E5FF;top=0xFF125667;bottom=0xFF082C39;
         }
         android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();
+        if(label.equals("LIVE CHART")){
+            states.addState(new int[]{android.R.attr.state_selected},neonSurface(0xFFFFF078,0xFF8A5700,0xFF493000));
+        }
         if(label.matches("M[1235]|M15|M30|H1|H4|H8|H12|D1|W1")){
             states.addState(new int[]{android.R.attr.state_selected},neonSurface(0xFFFFD740,0xFF654400,0xFF382000));
         }
@@ -636,7 +668,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         button.setBackground(new android.graphics.drawable.RippleDrawable(
             android.content.res.ColorStateList.valueOf(0x44FFFFFF),states,null));
         button.setTextColor(0xFFFFFFFF);
-        button.setTypeface(null,android.graphics.Typeface.BOLD);
+        button.setTypeface(android.graphics.Typeface.create("sans-serif-condensed",android.graphics.Typeface.BOLD));
         button.setGravity(Gravity.CENTER);
         button.setMinHeight(0);
         button.setMinimumHeight(0);
@@ -1341,6 +1373,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         newsExecutor.shutdownNow();
         if (notificationCenter != null) notificationCenter.close();
         if (signalDecisionStore != null) signalDecisionStore.close();
+        timeframeHandler.removeCallbacks(clockPulse);
         super.onDestroy();
     }
 

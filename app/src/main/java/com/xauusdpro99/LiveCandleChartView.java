@@ -25,7 +25,38 @@ public final class LiveCandleChartView extends View {
         public final String label;
         public Zone(double lower,double upper,boolean demand,String label){this.lower=lower;this.upper=upper;this.demand=demand;this.label=label;}
     }
-    private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
+    private final Paint borderPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path borderPath=new Path(), borderSegment=new Path();
+    private final android.graphics.PathMeasure borderMeasure=new android.graphics.PathMeasure();
+    private void drawRunningBorder(Canvas canvas,float left,float top,float right,float bottom){
+        borderPath.reset();
+        borderPath.addRoundRect(new RectF(left,top,right,bottom),dp(5),dp(5),Path.Direction.CW);
+        borderPaint.setStyle(Paint.Style.STROKE);
+        borderPaint.setStrokeWidth(dp(1));
+        borderPaint.setColor(0xFF9C771F);
+        canvas.drawPath(borderPath,borderPaint);
+        borderMeasure.setPath(borderPath,true);
+        float length=borderMeasure.getLength();
+        if(length<=0)return;
+        float start=length*(android.os.SystemClock.uptimeMillis()%4000L)/4000f;
+        float end=start+length*.12f;
+        borderSegment.reset();
+        borderMeasure.getSegment(start,Math.min(end,length),borderSegment,true);
+        if(end>length)borderMeasure.getSegment(0,end-length,borderSegment,true);
+        borderPaint.setStrokeCap(Paint.Cap.ROUND);
+        borderPaint.setStrokeWidth(dp(3));
+        borderPaint.setColor(0x66FFB300);
+        canvas.drawPath(borderSegment,borderPaint);
+        borderPaint.setStrokeWidth(dp(1.5f));
+        borderPaint.setColor(0xFFFFE66D);
+        canvas.drawPath(borderSegment,borderPaint);
+        if(isShown()&&hasWindowFocus())postInvalidateDelayed(50L);
+    }
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(focused)invalidate();
+    }
     private List<Candle> candles=Collections.emptyList();
     private List<Zone> zones=Collections.emptyList();
     private double support=Double.NaN,resistance=Double.NaN;
@@ -78,7 +109,7 @@ public final class LiveCandleChartView extends View {
         if(p.measureText(header)>w-left-dp(4))header=timeframe+" | "+candles.size()+" BARS";
         c.drawText(header,left,dp(13),p);
         for(int i=0;i<=4;i++){float y=top+plotH*i/4f;p.setColor(grid);p.setStrokeWidth(1);c.drawLine(left,y,right,y,p);}
-        if(candles.isEmpty()){p.setColor(0xFFB9C7D8);p.setTextSize(14);c.drawText("DATA UNAVAILABLE — menunggu OHLC",left+8,top+plotH/2,p);return;}
+        if(candles.isEmpty()){p.setColor(0xFFB9C7D8);p.setTextSize(14);c.drawText("DATA UNAVAILABLE — menunggu OHLC",left+8,top+plotH/2,p);drawRunningBorder(c,left,top,right,bottom);return;}
         int end=Math.max(0,candles.size()-panBars),start=Math.max(0,end-visibleBars);if(end<=start)end=Math.min(candles.size(),start+1);
         double min=Double.MAX_VALUE,max=-Double.MAX_VALUE;
         for(int i=start;i<end;i++){Candle b=candles.get(i);min=Math.min(min,b.low);max=Math.max(max,b.high);}
@@ -100,6 +131,7 @@ public final class LiveCandleChartView extends View {
         for(int i=start;i<end;i++){Candle b=candles.get(i);float x=left+(i-start+.5f)*step;float yh=map(b.high,min,max,top,bottom),yl=map(b.low,min,max,top,bottom),yo=map(b.open,min,max,top,bottom),yc=map(b.close,min,max,top,bottom);int color=b.close>=b.open?up:down;p.setColor(color);p.setStrokeWidth(1.2f);c.drawLine(x,yh,x,yl,p);p.setStyle(Paint.Style.FILL);c.drawRect(x-body/2,Math.min(yo,yc),x+body/2,Math.max(Math.max(yo,yc),Math.min(yo,yc)+1),p);}
         c.save();c.clipRect(left,top,right,bottom);drawEma(c,start,end,left,step,min,max,top,bottom);c.restore();
         p.setColor(0xFF9AA9BC);p.setTextSize(dp(9));SimpleDateFormat fmt=new SimpleDateFormat("MM-dd HH:mm",Locale.US);fmt.setTimeZone(TimeZone.getTimeZone("UTC"));float lastRight=-1;for(int j=0;j<3;j++){int i=start+(end-start-1)*j/2;String t=fmt.format(new Date(candles.get(i).openTimeMs));float x=Math.max(left,Math.min(right-p.measureText(t),left+(i-start+.5f)*step-p.measureText(t)/2));if(x>lastRight+dp(3)){c.drawText(t,x,bottom+dp(12),p);lastRight=x+p.measureText(t);}}c.drawText("UTC | "+(end-start)+"/"+candles.size()+" bars",left,bottom+dp(23),p);if(!fullLabels.isEmpty())drawLevelFooter(c,right,bottom);
+        drawRunningBorder(c,left,top,right,bottom);
     }
     private void drawLevelFooter(Canvas c,float right,float bottom){
         p.setColor(0xFFB9C7D8);p.setTextSize(dp(9));
