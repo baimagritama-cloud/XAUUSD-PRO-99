@@ -59,7 +59,7 @@ public final class RobotAssistantView extends View {
   if(!talking){lastRange="";rangeStartedMs=now;}
   float articulation=0;
   if(!range.isEmpty()){int index=(int)Math.min(range.length()-1,Math.max(0L,now-rangeStartedMs)/95L);char ch=range.charAt(index);articulation=ch=='a'?3.5f:ch=='o'||ch=='u'?2.5f:ch=='i'||ch=='e'?1.8f:Character.isLetter(ch)?0.8f:0f;}
-  float mouth=talking?1+(range.isEmpty()?(float)(3*Math.abs(Math.sin(Math.max(0L,now-speechStartedMs)/95.0))):articulation):1;
+  float mouth=mouthOpening(talking,range,now-rangeStartedMs,articulation);
   smoothedMouth+=(mouth-smoothedMouth)*Math.min(1f,dt/65f);
   if(!talking)smoothedMouth=1f;
   float halfWidth=talking&&articulation==2.5f?3f:5f;c.drawRoundRect(32-halfWidth,27-smoothedMouth,32+halfWidth,27+smoothedMouth,3,3,p);c.restore();
@@ -68,6 +68,11 @@ public final class RobotAssistantView extends View {
   c.restore();
   removeCallbacks(nextFrame);
   if(isAttachedToWindow()&&isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)postDelayed(nextFrame,talking||gestureBlend>0?33:250);
+ }
+ // Range callbacks approximate playback position; synthesis PCM may arrive ahead of playback.
+ static float mouthOpening(boolean talking,String range,long elapsed,float articulation){
+  if(!talking||range==null||range.isEmpty()||elapsed<0||elapsed>=Math.min(1200L,range.length()*95L))return 1f;
+  return 1f+Math.max(0f,Math.min(3.5f,articulation));
  }
  static int accentForSpeech(String speech){
   String lower=speech==null?"":speech.toLowerCase(java.util.Locale.ROOT);
