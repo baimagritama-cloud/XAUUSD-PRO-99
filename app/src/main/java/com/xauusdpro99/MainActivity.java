@@ -624,7 +624,27 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
 
     private LinearLayout scrollPage(){LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(8,8,8,20);return content;}
     private void addPage(View page){appPages.add(page);pageHost.addView(page,new LinearLayout.LayoutParams(-1,-1));}
-    private void addScrollPage(LinearLayout content){ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.addView(content);LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.addView(scroll,new LinearLayout.LayoutParams(-1,-1));addPage(page);}
+    private void addScrollPage(LinearLayout content){
+        int[] accents={0xFFFFC107,0xFF28A9FF,0xFFC471FF,0xFF56EF72,0xFFFF526B,0xFF28A9FF};
+        int accent=accents[Math.min(appPages.size(),accents.length-1)];
+        content.setBackgroundColor(0xFF080F1D);
+        for(int i=0;i<content.getChildCount();i++){
+            View child=content.getChildAt(i);
+            if(child instanceof Button){
+                Button button=(Button)child;
+                button.setBackground(neonSurface(accent,0xFF18283C,0xFF0C1523));
+                button.setTextColor(0xFFEAF2FF);
+                button.setTypeface(premiumFont(false));
+                button.setPaintFlags(button.getPaintFlags()|android.graphics.Paint.ANTI_ALIAS_FLAG|android.graphics.Paint.SUBPIXEL_TEXT_FLAG);
+            }else if(child instanceof TextView){
+                TextView label=(TextView)child;
+                if(label.getTextSize()>=15*getResources().getDisplayMetrics().scaledDensity&&label.getText().length()<64){
+                    label.setTextColor(accent);
+                    label.setTypeface(premiumFont(false));
+                }
+            }
+        }
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.addView(content);LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.addView(scroll,new LinearLayout.LayoutParams(-1,-1));addPage(page);}
     private void showPage(int index){for(int i=0;i<appPages.size();i++)appPages.get(i).setVisibility(i==index?View.VISIBLE:View.GONE);if(index==0)revealSelectedTimeframe();}
     // Display-only historical context. Never feed these results to scoring or alerts.
     private String historicalJourneyContext(Map<CandleTimeframe,CandleEngine.Snapshot> snapshots){
