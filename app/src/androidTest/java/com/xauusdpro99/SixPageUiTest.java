@@ -2859,6 +2859,27 @@ public final class SixPageUiTest {
         android.util.Log.i("SettingsUiAudit","Battery explanation, system settings navigation and unchanged exemption verified");
     }
 
+    private static void closeSessionDialog(UiDevice device,boolean save) {
+        String label=save?"SIMPAN":"BATAL";
+        String resource=save?"button1":"button2";
+        androidx.test.uiautomator.Configurator config=androidx.test.uiautomator.Configurator.getInstance();
+        long oldIdle=config.getWaitForIdleTimeout();
+        try {
+            config.setWaitForIdleTimeout(0L);
+            assertTrue("Session dialog missing before "+label,device.wait(Until.hasObject(By.text("Pilih notifikasi sesi")),15000L));
+            UiObject2 button=device.wait(Until.findObject(By.res("android",resource).text(label)),15000L);
+            assertNotNull("Session dialog button missing: "+label,button);
+            assertTrue("Session dialog button disabled: "+label,button.isEnabled()&&button.isClickable());
+            android.graphics.Rect bounds=button.getVisibleBounds();
+            assertTrue("Session dialog button invisible: "+label,bounds.width()>0&&bounds.height()>0);
+            android.util.Log.i("SettingsUiAudit","SESSION_DIALOG_TOUCH "+label+" bounds="+bounds);
+            assertTrue("Session dialog touch failed: "+label,device.click(bounds.centerX(),bounds.centerY()));
+            assertTrue("Session dialog not closed after "+label,device.wait(Until.gone(By.text("Pilih notifikasi sesi")),30000L));
+        } finally {
+            config.setWaitForIdleTimeout(oldIdle);
+        }
+    }
+
     private static void auditSessionSettingsCancel(UiDevice device) {
         String control="PENGATURAN SESI & AKTIVITAS BESAR";
         findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
@@ -2868,11 +2889,11 @@ public final class SixPageUiTest {
         boolean before=item.isChecked();
         item.click();
         assertTrue("Session option did not toggle",device.wait(Until.hasObject(By.text("Sydney").checked(!before)),5000L));
-        click(device,"BATAL");
+        closeSessionDialog(device,false);
         assertTrue("Session dialog not closed",device.wait(Until.gone(By.text("Pilih notifikasi sesi")),10000L));
         findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
         assertTrue("Cancelled session selection leaked",device.wait(Until.hasObject(By.text("Sydney").checked(before)),10000L));
-        click(device,"BATAL");
+        closeSessionDialog(device,false);
         assertTrue("Session dialog not closed after reopen",device.wait(Until.gone(By.text("Pilih notifikasi sesi")),10000L));
         android.util.Log.i("SettingsUiAudit","Session selection cancel and reopen verified");
         // Disable-only save exercise: never enable an alert that was initially disabled.
@@ -2885,12 +2906,12 @@ public final class SixPageUiTest {
             UiObject2 saveItem=device.wait(Until.findObject(By.text("Sydney")),10000L);
             assertTrue("Session save option missing",saveItem!=null&&saveItem.isChecked()==before);
             if(before)saveItem.click();
-            click(device,"SIMPAN");
+            closeSessionDialog(device,true);
             assertTrue("Session save dialog not closed",device.wait(Until.gone(By.text("Pilih notifikasi sesi")),10000L));
             assertTrue("Session save not stored",prefs.contains(key)&&!prefs.getBoolean(key,true));
             findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
             assertTrue("Saved session state not rendered",device.wait(Until.hasObject(By.text("Sydney").checked(false)),10000L));
-            click(device,"BATAL");
+            closeSessionDialog(device,false);
             android.util.Log.i("SettingsUiAudit","Session save and reopen verified; changed="+before);
         } finally {
             android.content.SharedPreferences.Editor restore=prefs.edit();
