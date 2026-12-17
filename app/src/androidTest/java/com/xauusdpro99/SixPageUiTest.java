@@ -35,6 +35,47 @@ public final class SixPageUiTest {
     };
 
     @Test
+    public void premiumResolutionEvidence() throws Exception {
+        UiDevice d=device();
+        File out=new File(outputDirectory(),"premium-resolution");
+        assertTrue(out.isDirectory()||out.mkdirs());
+        String[] sizes={"720x1280","1440x2560","2160x3840"};
+        String originalSize=d.executeShellCommand("wm size");
+        String originalDensity=d.executeShellCommand("wm density");
+        try {
+            for(String size:sizes){
+                d.executeShellCommand("wm size "+size);
+                d.executeShellCommand("wm density "+(size.startsWith("720")?160:size.startsWith("1440")?320:480));
+                String[] dimensions=size.split("x");
+                for(boolean portrait:new boolean[]{true,false}){
+                    launchApp(d,portrait);
+                    UiObject2 chart=d.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),15000L);
+                    assertNotNull("Chart missing "+size,chart);
+                    assertTrue("Chart bounds empty "+size,chart.getVisibleBounds().height()>0&&chart.getVisibleBounds().width()>0);
+                    String name=size+"_"+(portrait?"portrait":"landscape");
+                    File png=new File(out,name+".png");
+                    assertTrue("Screenshot failed "+name,d.takeScreenshot(png));
+                    android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();
+                    opts.inJustDecodeBounds=true;
+                    android.graphics.BitmapFactory.decodeFile(png.getAbsolutePath(),opts);
+                    assertEquals(name,Integer.parseInt(dimensions[portrait?0:1]),opts.outWidth);
+                    assertEquals(name,Integer.parseInt(dimensions[portrait?1:0]),opts.outHeight);
+                    d.dumpWindowHierarchy(new File(out,name+".xml"));
+                }
+            }
+        } finally {
+            restoreDisplayOverride(d,"size",originalSize,"Override size:");
+            restoreDisplayOverride(d,"density",originalDensity,"Override density:");
+            d.unfreezeRotation();
+        }
+    }
+    private static void restoreDisplayOverride(UiDevice d,String kind,String output,String prefix) throws Exception {
+        String value="reset";
+        for(String line:output.split("\\n"))if(line.trim().startsWith(prefix))value=line.trim().substring(prefix.length()).trim();
+        d.executeShellCommand("wm "+kind+" "+value);
+    }
+
+    @Test
     public void atomicNotificationClaimAcrossHelpers() throws Exception {
         Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
         String key="TEST ONLY — atomic notification "+java.util.UUID.randomUUID();

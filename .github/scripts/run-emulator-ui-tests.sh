@@ -379,6 +379,8 @@ run_orchestrated stage6-8-signal-atomic atomicDecisionAcrossIndependentHelpers c
 wait_for_stable_framework stage6-8-signal-rollback
 run_orchestrated stage6-8-signal-rollback atomicRollbackDoesNotConsumeEligibility com.xauusdpro99.data.signal.SignalDecisionStoreTest
 wait_for_stable_framework stage6-8-notification-atomic
+run_orchestrated premium-resolution premiumResolutionEvidence com.xauusdpro99.SixPageUiTest
+export_instrumentation_evidence
 run_orchestrated stage6-8-notification-atomic atomicNotificationClaimAcrossHelpers com.xauusdpro99.SixPageUiTest
 wait_for_stable_framework stage6-8-notification-replay
 run_orchestrated stage6-8-notification-replay notificationReplayAfterNewerEventAndReopen com.xauusdpro99.SixPageUiTest
