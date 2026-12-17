@@ -393,7 +393,7 @@ public final class MarketMonitoringService extends Service
         if(visual)notifications.show(this,id,title,message);
         if(audio)voice.speakAlert("INSTITUTIONAL_ACTIVITY","M5",bar.close,message,"INFO",fresh,this::voiceMarketFresh);
     }
-    private synchronized boolean voiceMarketFresh(){BiquoteTick t=latestTick;long at=latestTickAt,now=System.currentTimeMillis();return connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable&&!stopping&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&(t.quoteAgeSeconds==null||(Double.isFinite(t.quoteAgeSeconds)&&t.quoteAgeSeconds>=0&&t.quoteAgeSeconds<=15))&&at>0&&now>=at&&now-at<=15000L;}
+    private synchronized boolean voiceMarketFresh(){BiquoteTick t=latestTick;long at=latestTickAt,now=System.currentTimeMillis();return connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable&&!stopping&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&MarketAlertEngine.quoteFreshForAlert(t.quoteAgeSeconds,at,now);}
     private void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh){deliverMarketEvents(events,fresh,currentMarketEpoch());}
     private synchronized double livePriceForAlert(MarketAlertEngine.Alert a){return alertLive(a)?latestTick.mid:Double.NaN;}
     private synchronized boolean alertLive(MarketAlertEngine.Alert a){BiquoteTick t=latestTick;return voiceMarketFresh()&&t!=null&&MarketAlertEngine.alignsWithExecutableTarget(a,t.mid,t.bid,t.ask,t.spread,System.currentTimeMillis());}

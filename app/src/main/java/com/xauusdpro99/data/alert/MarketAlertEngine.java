@@ -42,6 +42,12 @@ public final class MarketAlertEngine {
    default:return true;
   }
  }
+ /** Provider age at receipt plus local residence time; unknown provider age retains receipt-only policy. */
+ public static boolean quoteFreshForAlert(Double providerAgeSeconds,long receivedAt,long now){
+  if(receivedAt<=0||now<receivedAt||now-receivedAt>15000L)return false;
+  if(providerAgeSeconds==null)return true;
+  return Double.isFinite(providerAgeSeconds)&&providerAgeSeconds>=0&&providerAgeSeconds<=15d&&(now-receivedAt)+providerAgeSeconds*1000d<=15000d;
+ }
  public static boolean alignsWithLive(Alert a,double mid,long now){
   if(!supportsPublication(a)||!Double.isFinite(mid)||mid<=0||a.timestampMs<=0||now<a.timestampMs)return false;
   if(now-a.timestampMs>CandleTimeframe.valueOf(a.timeframe).durationMs)return false;

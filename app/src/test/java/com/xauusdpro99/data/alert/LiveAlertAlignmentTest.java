@@ -50,4 +50,14 @@ public class LiveAlertAlignmentTest {
   org.junit.Assert.assertFalse(MarketAlertEngine.alignsWithExecutableTarget(up,100,null,null,null,1000));
   org.junit.Assert.assertTrue(MarketAlertEngine.alignsWithExecutableTarget(up,100,99.75,100.25,null,1000));
  }
+ @org.junit.Test public void combinedQuoteAgeNeverExceedsFifteenSeconds(){
+  org.junit.Assert.assertTrue(MarketAlertEngine.quoteFreshForAlert(10d,1000,6000));
+  org.junit.Assert.assertFalse(MarketAlertEngine.quoteFreshForAlert(10d,1000,6001));
+  org.junit.Assert.assertTrue(MarketAlertEngine.quoteFreshForAlert(null,1000,16000));
+  org.junit.Assert.assertFalse(MarketAlertEngine.quoteFreshForAlert(null,1000,16001));
+  org.junit.Assert.assertFalse(MarketAlertEngine.quoteFreshForAlert(Double.NaN,1000,1000));
+  org.junit.Assert.assertFalse(MarketAlertEngine.quoteFreshForAlert(-1d,1000,1000));
+  org.junit.Assert.assertFalse(MarketAlertEngine.quoteFreshForAlert(0d,1000,999));
+  org.junit.Assert.assertFalse(MarketAlertEngine.quoteFreshForAlert(0d,0,1000));
+ }
 }

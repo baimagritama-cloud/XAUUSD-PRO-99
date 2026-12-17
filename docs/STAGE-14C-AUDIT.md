@@ -1745,3 +1745,7 @@ Run 49755007748 main job 153275530898 and candidate-history job 153275531548 suc
 
 ### 2026-12-17 — All-frame alert distribution diagnostics (CI pending)
 - Record narration candidates, publication rejection, M1 quality/persistence, cross origin, stale event, live bounds, cooldown, and accepted type in existing per-frame audit. Actual OHLC replay emits explicit distribution for every one of 12 frames including empty counts. Counts describe engine decisions, not audible deliveries or independent opportunities; no thresholds changed. Runtime distribution and calibration pending CI logs. No final APK.
+
+
+### 2026-12-17 — Shared effective quote age for alert delivery (CI pending)
+- Foreground and background voice-market freshness use shared provider age at receipt plus local elapsed residence, maximum 15 seconds. Missing provider age retains existing receipt-only fallback. Boundary, invalid age, future receipt and missing receipt tests added. No changes to SignalR ingestion, indicator thresholds or trade scoring. Assumes provider quoteAgeSeconds describes age at receipt; actual provider timing and emulator acceptance pending. Existing database claim retained; no new dedup mechanism. No final APK.
