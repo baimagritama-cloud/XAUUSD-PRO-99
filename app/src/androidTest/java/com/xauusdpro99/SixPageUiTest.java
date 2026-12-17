@@ -1949,6 +1949,19 @@ public final class SixPageUiTest {
             assertTrue("Repeated speech did not start",com.xauusdpro99.voice.VoiceEngine.visualSpeechText().contains("Tes suara"));
             assertTrue("Repeated speech transition not refreshed",com.xauusdpro99.voice.VoiceEngine.visualTransitionElapsedMs()>previousTransition);
             assertTrue(d.takeScreenshot(new File(out,"repeated-speech.png")));
+            for(String page:PAGES){
+                UiObject2 nav=d.wait(Until.findObject(By.text(page)),15000L);
+                assertNotNull("Navigation missing during robot audit: "+page,nav);
+                nav.click();
+                assertEquals("Navigation left app: "+page,PACKAGE,d.getCurrentPackageName());
+                assertTrue(d.takeScreenshot(new File(out,"navigation-"+page.toLowerCase(java.util.Locale.ROOT).replace(' ','-')+".png")));
+            }
+            UiObject2 liveNav=d.wait(Until.findObject(By.text("LIVE CHART")),15000L);
+            assertNotNull("Return to Live Chart unavailable",liveNav);
+            liveNav.click();
+            assertNotNull("Chart missing after robot navigation",d.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),30000L));
+            assertTrue(d.takeScreenshot(new File(out,"navigation-return-live.png")));
+
 
         } finally {
             InstrumentationRegistry.getInstrumentation().runOnMainSync(()->ref.get().shutdown());
