@@ -19,7 +19,8 @@ jobs:
       matrix:
         scope: [main, candidate-history]
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    # Allow full instrumentation and diagnostic upload on slow hosted emulators.
+    timeout-minutes: 90
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
