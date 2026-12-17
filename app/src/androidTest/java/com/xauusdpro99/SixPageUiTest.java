@@ -1939,6 +1939,17 @@ public final class SixPageUiTest {
             writePremiumEvidence(out,"gesture-cpu.txt",d.executeShellCommand("dumpsys cpuinfo"));
             writePremiumEvidence(out,"gesture-memory.txt",d.executeShellCommand("dumpsys meminfo "+PACKAGE));
             assertTrue(d.takeScreenshot(new File(out,"after-gestures.png")));
+            deadline=android.os.SystemClock.elapsedRealtime()+45000L;
+            while(!com.xauusdpro99.voice.VoiceEngine.visualSpeechText().isEmpty()&&android.os.SystemClock.elapsedRealtime()<deadline)android.os.SystemClock.sleep(50L);
+            assertTrue("Previous speech did not clear",com.xauusdpro99.voice.VoiceEngine.visualSpeechText().isEmpty());
+            long previousTransition=com.xauusdpro99.voice.VoiceEngine.visualTransitionElapsedMs();
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->ref.get().testVoice());
+            deadline=android.os.SystemClock.elapsedRealtime()+30000L;
+            while((!com.xauusdpro99.voice.VoiceEngine.visualSpeechText().contains("Tes suara")||com.xauusdpro99.voice.VoiceEngine.visualTransitionElapsedMs()<=previousTransition)&&android.os.SystemClock.elapsedRealtime()<deadline)android.os.SystemClock.sleep(50L);
+            assertTrue("Repeated speech did not start",com.xauusdpro99.voice.VoiceEngine.visualSpeechText().contains("Tes suara"));
+            assertTrue("Repeated speech transition not refreshed",com.xauusdpro99.voice.VoiceEngine.visualTransitionElapsedMs()>previousTransition);
+            assertTrue(d.takeScreenshot(new File(out,"repeated-speech.png")));
+
         } finally {
             InstrumentationRegistry.getInstrumentation().runOnMainSync(()->ref.get().shutdown());
         }
