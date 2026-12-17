@@ -1765,3 +1765,7 @@ Run 49755007748 main job 153275530898 and candidate-history job 153275531548 suc
 
 ### 2026-12-17 08:43 WIB — Direction revalidation compile regression
 - Build 49951946999 and UI 49951947005: all four job logs confirm javac illegal combination of modifiers public and private at MarketAlertEngine.java:318. Insertion retained private modifier from confirmsDirection. Restore private on original method, remove stray modifier from public revalidation method. Also guard null reason/invalid timeframe and use same first-direction convention as executable target guard for correction narration. No trade hard gate changes. CI pending. Historical runs 49132703959, 49132704101, 49132569584 report success metadata; ZIP not inspected in this run. History deferred NOT PASS; no final APK.
+
+
+### 2026-12-17 — Live Chart text levels
+- Selected timeframe indicator text includes existing chart swing Support/Resistance for all 12 TF; D1 adds daily pivot and S1–S3/R1–R3. Missing levels show --; existing provenance retained. No audio or trading changes. Compact layout and CI pending.

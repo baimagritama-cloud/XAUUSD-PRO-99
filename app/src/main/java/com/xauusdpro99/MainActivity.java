@@ -590,10 +590,14 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     }
     private void updateChartIndicatorLabel(){
         if(chartIndicatorLabel==null)return;CandleEngine.Snapshot snap=latestSnapshots.get(selectedTimeframe);
-        if(snap==null){chartIndicatorLabel.setText(selectedChartIndicator+": DATA UNAVAILABLE");return;}
+        if(snap==null){chartIndicatorLabel.setText(selectedChartIndicator+": DATA UNAVAILABLE | "+selectedTimeframe.name()+" Support: -- | Resistance: --"+(selectedTimeframe==CandleTimeframe.D1?" | Pivot harian: --":""));return;}
         IndicatorEngine.Result r=new IndicatorEngine().calculateForChart(snap,latestSnapshots.get(CandleTimeframe.D1),System.currentTimeMillis());
         Double v="MOM14".equals(selectedChartIndicator)?r.momentum14:"ADX14".equals(selectedChartIndicator)?r.adx14:"ATR14".equals(selectedChartIndicator)?r.atr14:r.rsi14;
-        chartIndicatorLabel.setText(selectedChartIndicator+" • "+fmt(v)+" • "+(connectionStatus==BiquoteConnectionEngine.Status.LIVE?r.validity:"STALE")+" • "+(connectionStatus==BiquoteConnectionEngine.Status.LIVE?snap.sourceStatus:"NOT LIVE"));
+        String levels=" | "+selectedTimeframe.name()+" Support: "+(r.swingSupports.isEmpty()?"--":fmt(r.swingSupports.get(r.swingSupports.size()-1)))+" | Resistance: "+(r.swingResistances.isEmpty()?"--":fmt(r.swingResistances.get(r.swingResistances.size()-1)));
+        if(selectedTimeframe==CandleTimeframe.D1)levels+=" | Pivot harian: "+fmt(r.pivot)+" | S1: "+fmt(r.s1)+" | S2: "+fmt(r.s2)+" | S3: "+fmt(r.s3)+" | R1: "+fmt(r.r1)+" | R2: "+fmt(r.r2)+" | R3: "+fmt(r.r3);
+        chartIndicatorLabel.setText(selectedChartIndicator+" • "+fmt(v)+" • "+(connectionStatus==BiquoteConnectionEngine.Status.LIVE?r.validity:"STALE")+" • "+(connectionStatus==BiquoteConnectionEngine.Status.LIVE?snap.sourceStatus:"NOT LIVE")+levels);
+        chartIndicatorLabel.setMaxLines(Integer.MAX_VALUE);
+        chartIndicatorLabel.setEllipsize(null);
     }
 
     private int dp(int value) {
