@@ -243,10 +243,10 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         boolean wideHeader=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         LinearLayout header=new LinearLayout(this);
         header.setOrientation(wideHeader?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
-        title.setTypeface(android.graphics.Typeface.create("sans-serif-condensed",android.graphics.Typeface.BOLD));
+        title.setTypeface(premiumFont(true));
         header.addView(title,wideHeader?new LinearLayout.LayoutParams(0,-2,1):matchWrap());
         digitalClock=text("",12,0xFFFFD740);
-        digitalClock.setTypeface(android.graphics.Typeface.create("monospace",android.graphics.Typeface.BOLD));
+        digitalClock.setTypeface(premiumFont(true));
         digitalClock.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         digitalClock.setBackground(neonSurface(0xFFFFC107,0xFF18202B,0xFF080F1D));
         digitalClock.setPadding(dp(6),dp(2),dp(6),dp(2));
@@ -261,7 +261,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         for(int i=0;i<pageNames.length;i++){final int page=i;Button n=new Button(this);n.setText(pageNames[i]);n.setTextSize(10);styleCompactButton(n);if(i==0)liveChartNav=n;n.setMinWidth(0);n.setPadding(dp(8),0,dp(8),0);n.setOnClickListener(v->showPage(page));nav.addView(n,new LinearLayout.LayoutParams(-2,dp(40)));}
         navScroll.addView(nav);root.addView(navScroll,matchWrap());
 
-        price=text("--",30,0xFFFFD740);price.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.BOLD));bidAsk=text("Bid: DATA UNAVAILABLE  •  Ask: DATA UNAVAILABLE  •  Spread: DATA UNAVAILABLE",12,0xFFB8C7D9);
+        price=text("--",30,0xFFFFD740);price.setTypeface(premiumFont(true));bidAsk=text("Bid: DATA UNAVAILABLE  •  Ask: DATA UNAVAILABLE  •  Spread: DATA UNAVAILABLE",12,0xFFB8C7D9);
         timestamp=text("Timestamp: menunggu data",10,0xFF91A2B8);
         status=text("DISCONNECTED",12,0xFFFFC857);source=text("Sumber: BiQuote",10,0xFF91A2B8);
         candleSummary=text("OHLC: menunggu data",10,0xFFB8C7D9);
@@ -678,6 +678,15 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         };
         icon.setBounds(0,0,dp(15),dp(15));return icon;
     }
+    private android.graphics.Typeface orbitronFont, rajdhaniFont;
+    private android.graphics.Typeface premiumFont(boolean display){
+        if(display){
+            if(orbitronFont==null)orbitronFont=android.graphics.Typeface.create(android.graphics.Typeface.createFromAsset(getAssets(),"fonts/Orbitron.ttf"),android.graphics.Typeface.BOLD);
+            return orbitronFont;
+        }
+        if(rajdhaniFont==null)rajdhaniFont=android.graphics.Typeface.createFromAsset(getAssets(),"fonts/Rajdhani-Bold.ttf");
+        return rajdhaniFont;
+    }
     private void styleCompactButton(Button button) {
         String label=button.getText().toString();
         int edge=0xFF28A9FF, top=0xFF123D70, bottom=0xFF071D42;
@@ -706,7 +715,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         android.graphics.drawable.Drawable icon=controlIcon(label,edge);
         if(icon!=null){button.setCompoundDrawables(icon,null,null,null);button.setCompoundDrawablePadding(dp(3));}
         button.setPaintFlags(button.getPaintFlags()|android.graphics.Paint.ANTI_ALIAS_FLAG|android.graphics.Paint.SUBPIXEL_TEXT_FLAG);
-        button.setTypeface(android.graphics.Typeface.create("sans-serif-condensed",android.graphics.Typeface.BOLD));
+        button.setTypeface(premiumFont(false));
         button.setGravity(Gravity.CENTER);
         button.setMinHeight(0);
         button.setMinimumHeight(0);
