@@ -1569,12 +1569,23 @@ public final class SixPageUiTest {
 
         // Wait for a stable app-owned navigation element, not the REFRESH button.
         // The latter can be absent from the accessibility tree during first-frame/layout work.
-        boolean packageVisible = device.wait(Until.hasObject(By.pkg(PACKAGE)), 60_000L);
-        boolean mainUiReady = device.wait(Until.hasObject(By.text("LIVE CHART")), 60_000L);
+        boolean packageVisible = false, mainUiReady = false;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            packageVisible = device.wait(Until.hasObject(By.pkg(PACKAGE)), 60_000L);
+            mainUiReady = device.wait(Until.hasObject(By.text("LIVE CHART")), 60_000L);
+            if (packageVisible && mainUiReady && PACKAGE.equals(device.getCurrentPackageName())) break;
+            android.util.Log.w("ChartUiTest", "STARTUP_NOT_READY attempt=" + attempt + "; foreground=" + device.getCurrentPackageName());
+            if (attempt == 0 && !PACKAGE.equals(device.getCurrentPackageName())) {
+                device.wakeUp();
+                device.executeShellCommand("wm dismiss-keyguard");
+                android.util.Log.i("ChartUiTest", "STARTUP_RELAUNCH " + device.executeShellCommand("am start -W -n " + PACKAGE + "/.MainActivity"));
+                awaitOrientation(device, portrait);
+            } else break;
+        }
         assertTrue("MainActivity did not reach its first usable UI; packageVisible="
             + packageVisible + "; liveChartTab=" + mainUiReady
             + "; foreground=" + device.getCurrentPackageName(),
-            packageVisible && mainUiReady);
+            packageVisible && mainUiReady && PACKAGE.equals(device.getCurrentPackageName()));
     }
 
     // UiDevice rotation requests are asynchronous; verify the actual display and
