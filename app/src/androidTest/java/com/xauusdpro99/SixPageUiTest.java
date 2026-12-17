@@ -1847,6 +1847,36 @@ public final class SixPageUiTest {
         android.util.Log.i("ChartUiTest","Label tap, drag and pinch dialog safety verified");
     }
 
+    @Test public void premiumRobotVoiceEvidence() throws Exception {
+        UiDevice d=device();
+        launchApp(d,true);
+        File out=new File(outputDirectory(),"premium-robot-voice");
+        assertTrue(out.isDirectory()||out.mkdirs());
+        android.content.Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        java.util.concurrent.atomic.AtomicReference<com.xauusdpro99.voice.VoiceEngine> ref=new java.util.concurrent.atomic.AtomicReference<>();
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->ref.set(new com.xauusdpro99.voice.VoiceEngine(context,status->android.util.Log.i("RobotVoiceAudit",status))));
+        try {
+            long deadline=android.os.SystemClock.elapsedRealtime()+30000L;
+            while(!ref.get().isReady()&&android.os.SystemClock.elapsedRealtime()<deadline)android.os.SystemClock.sleep(100L);
+            assertTrue("Robot TTS not ready",ref.get().isReady());
+            d.executeShellCommand("dumpsys gfxinfo "+PACKAGE+" reset");
+            android.os.SystemClock.sleep(3000L);
+            writePremiumEvidence(out,"idle-gfxinfo.txt",d.executeShellCommand("dumpsys gfxinfo "+PACKAGE));
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->ref.get().testVoice());
+            deadline=android.os.SystemClock.elapsedRealtime()+30000L;
+            while(!com.xauusdpro99.voice.VoiceEngine.visualSpeechText().contains("Tes suara")&&android.os.SystemClock.elapsedRealtime()<deadline)android.os.SystemClock.sleep(50L);
+            assertTrue("Actual test speech callback missing",com.xauusdpro99.voice.VoiceEngine.visualSpeechText().contains("Tes suara"));
+            d.executeShellCommand("dumpsys gfxinfo "+PACKAGE+" reset");
+            assertTrue(d.takeScreenshot(new File(out,"speaking.png")));
+            android.os.SystemClock.sleep(1000L);
+            writePremiumEvidence(out,"speaking-gfxinfo.txt",d.executeShellCommand("dumpsys gfxinfo "+PACKAGE));
+        } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->ref.get().shutdown());
+        }
+        assertFalse("Cancelled test speech still visible",com.xauusdpro99.voice.VoiceEngine.visualSpeechText().contains("Tes suara"));
+        assertTrue(d.takeScreenshot(new File(out,"after-stop.png")));
+    }
+
     @Test public void premiumAllTimeframeVisualEvidence() throws Exception {
         UiDevice d=device();
         File out=new File(outputDirectory(),"premium-timeframes");

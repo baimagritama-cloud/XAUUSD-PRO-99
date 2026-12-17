@@ -392,6 +392,7 @@ run_orchestrated stage6-8-signal-rollback atomicRollbackDoesNotConsumeEligibilit
 wait_for_stable_framework stage6-8-notification-atomic
 run_orchestrated premium-resolution premiumResolutionEvidence com.xauusdpro99.SixPageUiTest
 run_orchestrated premium-timeframes premiumAllTimeframeVisualEvidence com.xauusdpro99.SixPageUiTest
+run_orchestrated premium-robot-voice premiumRobotVoiceEvidence com.xauusdpro99.SixPageUiTest
 export_instrumentation_evidence
 run_orchestrated stage6-8-notification-atomic atomicNotificationClaimAcrossHelpers com.xauusdpro99.SixPageUiTest
 wait_for_stable_framework stage6-8-notification-replay
