@@ -128,7 +128,28 @@ public final class LiveCandleChartView extends View {
             if(i<demandZones.size())zoneLabel(c,demandZones.get(i),right,min,max,top,bottom);
         }
         float step=plotW/Math.max(1,(end-start));float body=Math.max(0.5f,Math.min(8f,step*.62f));
-        for(int i=start;i<end;i++){Candle b=candles.get(i);float x=left+(i-start+.5f)*step;float yh=map(b.high,min,max,top,bottom),yl=map(b.low,min,max,top,bottom),yo=map(b.open,min,max,top,bottom),yc=map(b.close,min,max,top,bottom);int color=b.close>=b.open?up:down;p.setColor(color);p.setStrokeWidth(1.2f);c.drawLine(x,yh,x,yl,p);p.setStyle(Paint.Style.FILL);c.drawRect(x-body/2,Math.min(yo,yc),x+body/2,Math.max(Math.max(yo,yc),Math.min(yo,yc)+1),p);}
+        for(int i=start;i<end;i++){
+            Candle b=candles.get(i);
+            float x=left+(i-start+.5f)*step;
+            float yh=map(b.high,min,max,top,bottom),yl=map(b.low,min,max,top,bottom),yo=map(b.open,min,max,top,bottom),yc=map(b.close,min,max,top,bottom);
+            boolean bullish=b.close>=b.open;
+            int color=bullish?0xFF00DA76:0xFFFF3858;
+            float y0=Math.min(yo,yc),y1=Math.max(Math.max(yo,yc),y0+1);
+            boolean latest=i==candles.size()-1;
+            float glow=Math.min(step*.22f,latest?4f:2.5f);
+            p.setStyle(Paint.Style.FILL);
+            // Bounded translucent layers avoid per-candle blur allocations and preserve spacing.
+            if(glow>=.6f){
+                for(int layer=2;layer>=1;layer--){
+                    float spread=glow*layer/2f;
+                    p.setColor((color&0x00FFFFFF)|((latest?(layer==2?32:72):(layer==2?18:42))<<24));
+                    c.drawRect(x-body/2-spread,y0-spread,x+body/2+spread,y1+spread,p);
+                }
+            }
+            p.setColor(bullish?0xFF70FFB5:0xFFFF8798);
+            p.setStrokeWidth(1.2f);c.drawLine(x,yh,x,yl,p);
+            p.setColor(color);c.drawRect(x-body/2,y0,x+body/2,y1,p);
+        }
         c.save();c.clipRect(left,top,right,bottom);drawEma(c,start,end,left,step,min,max,top,bottom);c.restore();
         p.setColor(0xFF9AA9BC);p.setTextSize(dp(9));SimpleDateFormat fmt=new SimpleDateFormat("MM-dd HH:mm",Locale.US);fmt.setTimeZone(TimeZone.getTimeZone("UTC"));float lastRight=-1;for(int j=0;j<3;j++){int i=start+(end-start-1)*j/2;String t=fmt.format(new Date(candles.get(i).openTimeMs));float x=Math.max(left,Math.min(right-p.measureText(t),left+(i-start+.5f)*step-p.measureText(t)/2));if(x>lastRight+dp(3)){c.drawText(t,x,bottom+dp(12),p);lastRight=x+p.measureText(t);}}c.drawText("UTC | "+(end-start)+"/"+candles.size()+" bars",left,bottom+dp(23),p);if(!fullLabels.isEmpty())drawLevelFooter(c,right,bottom);
         drawRunningBorder(c,left,top,right,bottom);
