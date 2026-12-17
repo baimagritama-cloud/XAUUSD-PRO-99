@@ -1963,6 +1963,26 @@ public final class SixPageUiTest {
             liveNav.click();
             assertNotNull("Chart missing after robot navigation",d.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),30000L));
             assertTrue(d.takeScreenshot(new File(out,"navigation-return-live.png")));
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->ref.get().testVoice());
+            deadline=android.os.SystemClock.elapsedRealtime()+45000L;
+            while(!com.xauusdpro99.voice.VoiceEngine.visualFrame().text.contains("Tes suara")&&android.os.SystemClock.elapsedRealtime()<deadline)android.os.SystemClock.sleep(20L);
+            assertTrue("No active TTS to interrupt",com.xauusdpro99.voice.VoiceEngine.visualFrame().text.contains("Tes suara"));
+            long stopRequest=android.os.SystemClock.elapsedRealtime();
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->ref.get().shutdown());
+            long stopDeadline=android.os.SystemClock.elapsedRealtime()+3000L;
+            while(com.xauusdpro99.voice.VoiceEngine.visualFrame().text.contains("Tes suara")&&android.os.SystemClock.elapsedRealtime()<stopDeadline)android.os.SystemClock.sleep(20L);
+            com.xauusdpro99.voice.VoiceEngine.VisualFrame stopped=com.xauusdpro99.voice.VoiceEngine.visualFrame();
+            assertFalse("Interrupted utterance still displayed",stopped.text.contains("Tes suara"));
+            if(stopped.text.isEmpty()){
+                assertEquals("Idle range not cleared","",stopped.range);
+                assertEquals("Idle level not cleared",0f,stopped.level,0f);
+                assertEquals("Idle revision not cleared",0L,stopped.revision);
+            }
+            writePremiumEvidence(out,"interrupt-latency.txt","stop_request_to_visual_clear_ms="+(android.os.SystemClock.elapsedRealtime()-stopRequest));
+            android.os.SystemClock.sleep(500L);
+            assertFalse("Interrupted utterance replayed",com.xauusdpro99.voice.VoiceEngine.visualFrame().text.contains("Tes suara"));
+            assertTrue(d.takeScreenshot(new File(out,"interrupted-speech.png")));
+
 
 
         } finally {
