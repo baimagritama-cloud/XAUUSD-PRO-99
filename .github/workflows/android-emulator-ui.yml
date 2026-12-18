@@ -19,8 +19,9 @@ jobs:
       matrix:
         scope: [main, candidate-history, premium-resolution]
     runs-on: ubuntu-24.04
-    # Allow full instrumentation and diagnostic upload on slow hosted emulators.
-    timeout-minutes: 90
+    # Main includes full instrumentation, reboot, evidence upload, and runner cleanup.
+    # Keep the same bounded individual probes; allow headroom after a slow successful run.
+    timeout-minutes: ${{ matrix.scope == 'main' && 110 || 90 }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
