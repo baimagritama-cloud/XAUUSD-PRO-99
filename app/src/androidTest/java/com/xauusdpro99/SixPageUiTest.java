@@ -658,47 +658,43 @@ public final class SixPageUiTest {
 
     @Test public void landscapeNotificationSettingsAudit() throws Exception {
         UiDevice device=device();
-        launchApp(device,false);
-        openNotificationPage(device);
-        android.content.SharedPreferences notificationPrefs=InstrumentationRegistry.getInstrumentation().getTargetContext().getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
-        boolean initial=notificationPrefs.getBoolean("notifications_enabled",true);
-        String original="NOTIFIKASI: "+(initial?"AKTIF":"NONAKTIF");
-        String changed="NOTIFIKASI: "+(initial?"NONAKTIF":"AKTIF");
-        try{
-            findSettingsControl(device,By.pkg(PACKAGE).text(original),original).click();
-            assertTrue("Notification toggle label",device.wait(Until.hasObject(By.text(changed)),10000L));
-            assertTrue("Notification toggle preference",notificationPrefs.getBoolean("notifications_enabled",true)!=initial);
-        }finally{
-            if(notificationPrefs.getBoolean("notifications_enabled",true)!=initial)
-                findSettingsControl(device,By.pkg(PACKAGE).text(changed),changed).click();
-        }
-        assertTrue("Notification toggle restore label",device.wait(Until.hasObject(By.text(original)),10000L));
-        assertTrue("Notification toggle restore preference",notificationPrefs.getBoolean("notifications_enabled",true)==initial);
-        android.util.Log.i("SettingsUiAudit","NOTIFICATION_MASTER_TOGGLE_RESTORE_VERIFIED");
-        android.util.Log.i("SettingsUiAudit","BEGIN auditCooldownSettings");
-                auditCooldownSettings(device);
-        android.util.Log.i("SettingsUiAudit","BEGIN auditNotificationHistory");
-        // A real market heads-up intercepted the history row tap in emulator #896.
-        // Isolate only the OS overlay for this UI audit; keep live ingestion and delivery enabled.
-        String headsUp=device.executeShellCommand("settings get global heads_up_notifications_enabled").trim();
-        try{
-            device.executeShellCommand("settings put global heads_up_notifications_enabled 0");
-            assertTrue("Cannot isolate heads-up overlay","0".equals(device.executeShellCommand("settings get global heads_up_notifications_enabled").trim()));
+        // #904 and #905 show live heads-up overlays obscuring dialog interactions.
+        // Suppress only the emulator-wide heads-up overlay for this entire settings audit.
+        // Live ingestion, notification records, tray delivery and voice remain enabled.
+        try(HeadsUpIsolation isolation=new HeadsUpIsolation(device)){
+            launchApp(device,false);
+            openNotificationPage(device);
+            android.content.SharedPreferences notificationPrefs=InstrumentationRegistry.getInstrumentation().getTargetContext().getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
+            boolean initial=notificationPrefs.getBoolean("notifications_enabled",true);
+            String original="NOTIFIKASI: "+(initial?"AKTIF":"NONAKTIF");
+            String changed="NOTIFIKASI: "+(initial?"NONAKTIF":"AKTIF");
+            try{
+                tapFreshSettingsControl(device,By.pkg(PACKAGE).text(original),original);
+                assertTrue("Notification toggle label",device.wait(Until.hasObject(By.text(changed)),10000L));
+                assertTrue("Notification toggle preference",notificationPrefs.getBoolean("notifications_enabled",true)!=initial);
+            }finally{
+                if(notificationPrefs.getBoolean("notifications_enabled",true)!=initial)
+                    tapFreshSettingsControl(device,By.pkg(PACKAGE).text(changed),changed);
+            }
+            assertTrue("Notification toggle restore label",device.wait(Until.hasObject(By.text(original)),10000L));
+            assertTrue("Notification toggle restore preference",notificationPrefs.getBoolean("notifications_enabled",true)==initial);
+            android.util.Log.i("SettingsUiAudit","NOTIFICATION_MASTER_TOGGLE_RESTORE_VERIFIED");
+            android.util.Log.i("SettingsUiAudit","BEGIN auditCooldownSettings");
+            auditCooldownSettings(device);
+            android.util.Log.i("SettingsUiAudit","BEGIN auditNotificationHistory");
             auditNotificationHistory(device);
-        }finally{
-            device.executeShellCommand("null".equals(headsUp)?"settings delete global heads_up_notifications_enabled":"settings put global heads_up_notifications_enabled "+headsUp);
-            assertTrue("Heads-up setting not restored",headsUp.equals(device.executeShellCommand("settings get global heads_up_notifications_enabled").trim()));
+            android.util.Log.i("SettingsUiAudit","BEGIN auditVoiceChoices");
+            auditVoiceChoices(device);
+            android.util.Log.i("SettingsUiAudit","BEGIN auditSessionSettingsCancel");
+            auditSessionSettingsCancel(device);
+            android.util.Log.i("SettingsUiAudit","BEGIN auditBatterySettings");
+            auditBatterySettings(device);
+            android.util.Log.i("SettingsUiAudit","BEGIN auditMonitoringLog");
+            auditMonitoringLog(device);
+            android.util.Log.i("SettingsUiAudit","BEGIN auditDialog");
+            auditDialog(device,"RIWAYAT SUARA","Riwayat Suara (50 terakhir)","TUTUP");
         }
-        android.util.Log.i("SettingsUiAudit","BEGIN auditVoiceChoices");
-                auditVoiceChoices(device);
-        android.util.Log.i("SettingsUiAudit","BEGIN auditSessionSettingsCancel");
-                auditSessionSettingsCancel(device);
-        android.util.Log.i("SettingsUiAudit","BEGIN auditBatterySettings");
-                auditBatterySettings(device);
-        android.util.Log.i("SettingsUiAudit","BEGIN auditMonitoringLog");
-                auditMonitoringLog(device);
-        android.util.Log.i("SettingsUiAudit","BEGIN auditDialog");
-                auditDialog(device,"RIWAYAT SUARA","Riwayat Suara (50 terakhir)","TUTUP");
+        android.util.Log.i("SettingsUiAudit","LANDSCAPE_SETTINGS_OVERLAY_ISOLATION_RESTORED");
     }
 
     @Test
@@ -3287,7 +3283,10 @@ public final class SixPageUiTest {
         assertTrue("Sydney option missing",item!=null&&item.isCheckable());
         boolean before=item.isChecked();
         item.click();
-        assertTrue("Session option did not toggle",device.wait(Until.hasObject(By.text("Sydney").checked(!before)),5000L));
+        if(!device.wait(Until.hasObject(By.pkg(PACKAGE).text("Sydney").checked(!before)),10000L)){
+            captureSettingsFailure(device,"session_toggle_failure");
+            org.junit.Assert.fail("Session option did not toggle");
+        }
         closeSessionDialog(device,false);
         assertTrue("Session dialog not closed",device.wait(Until.gone(By.text("Pilih notifikasi sesi")),10000L));
         findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
@@ -3741,7 +3740,12 @@ public final class SixPageUiTest {
         UiObject2 input=device.wait(Until.findObject(By.clazz("android.widget.EditText")),10000L);
         assertTrue("Cooldown input missing",input!=null);
         input.setText("1441");
-        click(device,"BATAL");
+        tapFreshSettingsControl(device,By.pkg(PACKAGE).text("BATAL"),"BATAL");
+        // In #905 the modal was still visible with 1441; a preference check alone cannot prove CANCEL.
+        if(!device.wait(Until.gone(By.clazz("android.widget.EditText")),10000L)){
+            captureSettingsFailure(device,"cooldown_cancel_failure");
+            org.junit.Assert.fail("Cooldown cancel dialog not closed");
+        }
         assertTrue("Canceled cooldown changed preference",prefs.getInt("cooldown_minutes",5)==original);
         // Exercise actual save and restore; retain the primary failure if cleanup also fails.
         int proposed=original==1440?1439:original+1;
@@ -3764,7 +3768,8 @@ public final class SixPageUiTest {
                     assertTrue("Cooldown cleanup dialog not closed",device.wait(Until.gone(By.clazz("android.widget.EditText")),10000L));
                 }
                 int current=prefs.getInt("cooldown_minutes",5);
-                saveCooldownThroughUi(device,prefs,current,original);
+                if(current!=original)saveCooldownThroughUi(device,prefs,current,original);
+                else findSettingsControl(device,By.pkg(PACKAGE).text(control),control);
             } catch (Exception | AssertionError cleanup) {
                 if(primary!=null)primary.addSuppressed(cleanup);else throw cleanup;
             }
@@ -3893,7 +3898,7 @@ public final class SixPageUiTest {
 
     private static void saveCooldownThroughUi(UiDevice device, android.content.SharedPreferences prefs,int current,int desired) throws Exception {
         String control="COOLDOWN: "+current+" MENIT";
-        findSettingsControl(device,By.pkg(PACKAGE).text(control),control).click();
+        tapFreshSettingsControl(device,By.pkg(PACKAGE).text(control),control);
         UiObject2 input=device.wait(Until.findObject(By.clazz("android.widget.EditText")),10000L);
         assertTrue("Cooldown input missing",input!=null);
         input.setText(Integer.toString(desired));
@@ -3914,6 +3919,13 @@ public final class SixPageUiTest {
         assertTrue("Cooldown preference mismatch: desired="+desired+" actual="+actual,actual==desired);
         String expected="COOLDOWN: "+desired+" MENIT";
         findSettingsControl(device,By.pkg(PACKAGE).text(expected),expected);
+    }
+
+    private static void captureSettingsFailure(UiDevice device,String label){
+        File output=outputDirectory();
+        device.takeScreenshot(new File(output,label+".png"));
+        try{device.dumpWindowHierarchy(new File(output,label+".xml"));}
+        catch(Exception ex){android.util.Log.w("SettingsUiAudit","Failure hierarchy capture failed "+label,ex);}
     }
 
     // Dialog dismissal or live updates may invalidate the accessibility node.
