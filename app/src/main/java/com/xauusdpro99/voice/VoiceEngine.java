@@ -15,6 +15,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  public static long visualTransitionElapsedMs(){return visualTransitionMs;}
  public static String visualSpeechText(){for(String value:visualSpeech.values())return value;return "";}
  private static final Object visualLock=new Object();
+ private static final VoiceDeliveryPolicy.PlaybackLease playbackLease=new VoiceDeliveryPolicy.PlaybackLease();
  private static String visualActiveId;
  public static final class VisualFrame {
   public final String text,range; public final float level; public final long transition,revision;
@@ -70,7 +71,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  public boolean isReady(){return ready&&!closed; }
  /** Does not inspect the main-thread queue from the monitoring worker. */
  public static boolean needsPopupSoundFallback(boolean enabled,VoiceEngine engine){
-  return VoiceDeliveryPolicy.popupFallback(enabled,engine!=null&&engine.isReady(),engine!=null&&(engine.speaking||engine.queuedDepth>0||engine.pendingPosts.get()>0));
+  return VoiceDeliveryPolicy.popupFallback(enabled,engine!=null&&engine.isReady(),engine!=null&&(engine.speaking||engine.queuedDepth>0||engine.pendingPosts.get()>0||playbackLease.busyFor(engine)));
  }
  private void submit(Runnable work){
   pendingPosts.incrementAndGet();
@@ -162,7 +163,22 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   }
   queue.remove(best);return best;
  }
- private void playNext(){if(!ready||speaking||queue.isEmpty()||closed)return;pruneQueue();do{activeRequest=pollPrioritized();}while(activeRequest!=null&&(expiredBeforeStart(activeRequest)||!allowed(activeRequest)));queuedDepth=queue.size();if(activeRequest==null)return;speaking=true;firstSpeechRequested=false;pass=1;firstDoneElapsed=0;playPass();}
+ private boolean playbackRetryScheduled;
+ private void retryPlayback(){
+  if(playbackRetryScheduled||closed)return;
+  playbackRetryScheduled=true;
+  handler.postDelayed(()->{playbackRetryScheduled=false;playNext();},100L);
+ }
+ private void playNext(){
+  if(!ready||speaking||closed)return;
+  pruneQueue();
+  if(queue.isEmpty()){playbackLease.release(this);return;}
+  if(!playbackLease.acquire(this)){retryPlayback();return;}
+  do{activeRequest=pollPrioritized();}while(activeRequest!=null&&(expiredBeforeStart(activeRequest)||!allowed(activeRequest)));
+  queuedDepth=queue.size();
+  if(activeRequest==null){playbackLease.release(this);return;}
+  speaking=true;firstSpeechRequested=false;pass=1;firstDoneElapsed=0;playPass();
+ }
  private void complete(String id,boolean success){
   if(closed||!speaking||!Objects.equals(activeId,id))return;
   clearVisual(id);
@@ -182,7 +198,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   if(remaining<=0){playPass();return;}
   handler.postDelayed(()->awaitRepeat(request,completedAt),Math.min(250L,remaining));
  }
- private void finishSession(){if(activeId!=null){clearVisual(activeId);ttsRequestedAt.remove(activeId);ttsFrameLabels.remove(activeId);ttsEnqueuedAt.remove(activeId);ttsExposureCallbacks.remove(activeId);}activeId=null;activeRequest=null;speaking=false;playNext();}
+ private void finishSession(){if(activeId!=null){clearVisual(activeId);ttsRequestedAt.remove(activeId);ttsFrameLabels.remove(activeId);ttsEnqueuedAt.remove(activeId);ttsExposureCallbacks.remove(activeId);}activeId=null;activeRequest=null;speaking=false;playbackLease.release(this);playNext();}
  private void playPass(){
   if(closed||tts==null||!allowed(activeRequest)){finishSession();return;}
   if(pass==1&&expiredBeforeStart(activeRequest)){finishSession();return;}
@@ -276,5 +292,5 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   prefs.edit().putString("entries",out.toString()).apply();
  }
  private void update(String s){status=s;if(listener!=null)listener.onVoiceStatus(s);}
- public void shutdown(){closed=true;synchronized(visualLock){for(String id:new java.util.ArrayList<>(visualPending.keySet()))clearVisual(id);}handler.removeCallbacksAndMessages(null);queue.clear();ttsRequestedAt.clear();ttsFrameLabels.clear();ttsEnqueuedAt.clear();ttsExposureCallbacks.clear();if(emergencyTrack!=null){emergencyTrack.release();emergencyTrack=null;}if(bell!=null)bell.release();if(tts!=null){tts.stop();tts.shutdown();tts=null;}}
+ public void shutdown(){closed=true;synchronized(visualLock){for(String id:new java.util.ArrayList<>(visualPending.keySet()))clearVisual(id);}handler.removeCallbacksAndMessages(null);queue.clear();ttsRequestedAt.clear();ttsFrameLabels.clear();ttsEnqueuedAt.clear();ttsExposureCallbacks.clear();if(emergencyTrack!=null){emergencyTrack.release();emergencyTrack=null;}if(bell!=null)bell.release();try{if(tts!=null){tts.stop();tts.shutdown();tts=null;}}finally{playbackLease.release(this);}}
 }
