@@ -25,7 +25,7 @@ final class DirectionalVoiceGroup {
   java.util.List<String> ordered=new java.util.ArrayList<>();
   for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values())if(frames.contains(tf.name()))ordered.add(tf.name());
   String names=ordered.size()==1?ordered.get(0):String.join(", ",ordered.subList(0,ordered.size()-1))+" dan "+ordered.get(ordered.size()-1);
-  return "Pemantauan di timeframe "+names+" mengonfirmasi arah "+(bull?"bullish":"bearish")+(ordered.size()>1?" hampir bersamaan":"")+" dari harga "+String.format(java.util.Locale.US,"%.2f",price)+(Double.isFinite(target)?", dengan potensi menuju harga "+String.format(java.util.Locale.US,"%.2f",target):", target belum terkonfirmasi")+".";
+  return "Pemantauan, bukan sinyal entry. Pemantauan di timeframe "+names+" mengonfirmasi arah "+(bull?"bullish":"bearish")+" lokal"+(ordered.size()>1?" hampir bersamaan":"")+" dari harga "+String.format(java.util.Locale.US,"%.2f",price)+(Double.isFinite(target)?", dengan potensi menuju harga "+String.format(java.util.Locale.US,"%.2f",target):", target belum terkonfirmasi")+".";
  }
  static String contextSummary(java.util.List<String> reasons){
   StringBuilder out=new StringBuilder();

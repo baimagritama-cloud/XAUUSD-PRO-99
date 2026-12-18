@@ -214,4 +214,22 @@ public class MarketAlertEngineTest {
   org.junit.Assert.assertFalse(MarketAlertEngine.oppositeImpulse(false,3670,3672,3671,3664,3673,6d));
   org.junit.Assert.assertFalse(MarketAlertEngine.oppositeImpulse(false,3667,3674,3671,3664,3675,null));
  }
+ @Test public void scalpCounterEvidenceRejectsKnownOppositionNotMissingEvidence(){
+  com.xauusdpro99.data.candle.CandleTimeframe[] core={com.xauusdpro99.data.candle.CandleTimeframe.M3,com.xauusdpro99.data.candle.CandleTimeframe.M5,com.xauusdpro99.data.candle.CandleTimeframe.M15};
+  for(com.xauusdpro99.data.candle.CandleTimeframe tf:core){
+   assertTrue(MarketAlertEngine.scalpCounterEvidence(tf,1,true));
+   assertFalse(MarketAlertEngine.scalpCounterEvidence(tf,0,false));
+   assertFalse(MarketAlertEngine.scalpCounterEvidence(tf,1,false));
+  }
+  assertTrue(MarketAlertEngine.scalpCounterEvidence(core[0],-1,false));
+  assertTrue(MarketAlertEngine.scalpCounterEvidence(core[1],-1,false));
+  assertFalse(MarketAlertEngine.scalpCounterEvidence(core[2],-1,false));
+  assertFalse(MarketAlertEngine.scalpCounterEvidence(com.xauusdpro99.data.candle.CandleTimeframe.H1,-1,true));
+ }
+ @Test public void replayDirectionUsesFirstNarratedDirectionAndExcludesZoneInformation(){
+  assertEquals(-1,MarketAlertEngine.alertDirection(new MarketAlertEngine.Alert(MarketAlertEngine.Type.BOS,"M5",100,1,"CONFIRMED","Potensi bearish; Potensi bullish","invalid")));
+  assertEquals(1,MarketAlertEngine.alertDirection(new MarketAlertEngine.Alert(MarketAlertEngine.Type.CHOCH,"M3",100,1,"EARLY","Potensi bullish","invalid")));
+  assertEquals(0,MarketAlertEngine.alertDirection(new MarketAlertEngine.Alert(MarketAlertEngine.Type.DEMAND_TOUCHED,"M5",100,1,"INFO","Potensi bullish","invalid")));
+  assertEquals(-1,MarketAlertEngine.alertDirection(new MarketAlertEngine.Alert(MarketAlertEngine.Type.SELL_CONFIRMED,"M5",100,1,"CONFIRMED","score","invalid")));
+ }
 }

@@ -72,4 +72,9 @@ public class DirectionalVoiceGroupTest {
   org.junit.Assert.assertFalse(mixed.contains("Pergerakan searah tren M15"));
   org.junit.Assert.assertTrue(DirectionalVoiceGroup.contextSummary(java.util.Collections.emptyList()).contains("bukan perintah entry"));
  }
+ @org.junit.Test public void groupedSpeechLabelsMonitoringBeforeDirection(){
+  String message=DirectionalVoiceGroup.message(java.util.Collections.singleton("M5"),false,2650,2640);
+  org.junit.Assert.assertTrue(message.startsWith("Pemantauan, bukan sinyal entry."));
+  org.junit.Assert.assertTrue(message.contains("bearish lokal"));
+ }
 }

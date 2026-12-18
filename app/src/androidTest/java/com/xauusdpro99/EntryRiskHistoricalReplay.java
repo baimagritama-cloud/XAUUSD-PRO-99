@@ -240,23 +240,34 @@ final class EntryRiskHistoricalReplay {
       finalMove<0?(firstMove<0&&secondMove<0?"SUSTAINED_OPPOSITE":"OPPOSITE_AT_HORIZON"):"FLAT";
     trendPathOutcomes.merge(key+path,1,Integer::sum);
    }
-   List<CandlePatternEngine.PriceZone> zones=new ArrayList<>();
-   for(SupplyDemandEngine.Result result:z.values())for(SupplyDemandEngine.Zone zone:result.activeZones())
-    zones.add(new CandlePatternEngine.PriceZone(zone.type==SupplyDemandEngine.ZoneType.DEMAND?CandlePatternEngine.ZoneType.DEMAND:CandlePatternEngine.ZoneType.SUPPLY,zone.lower,zone.upper,zone.label));
-   for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.M1,CandleTimeframe.M2,CandleTimeframe.M3,CandleTimeframe.M5})
-    p.put(tf,new CandlePatternEngine().detect(c.get(tf),new CandlePatternEngine.Context(i.get(tf),i.get(CandleTimeframe.M15),zones),now));
+   // Match production per-timeframe zone context and higher indicator, including M15 patterns.
+   for(CandleTimeframe tf:CandleTimeframe.values()){
+    List<CandlePatternEngine.PriceZone> zones=new ArrayList<>();
+    SupplyDemandEngine.Result perFrame=z.get(tf);
+    if(perFrame!=null)for(SupplyDemandEngine.Zone zone:perFrame.activeZones())
+     zones.add(new CandlePatternEngine.PriceZone(zone.type==SupplyDemandEngine.ZoneType.DEMAND?CandlePatternEngine.ZoneType.DEMAND:CandlePatternEngine.ZoneType.SUPPLY,zone.lower,zone.upper,zone.label));
+    CandleTimeframe higher=null;
+    switch(tf){
+     case M1:case M2:case M3:case M5:case M15:higher=CandleTimeframe.H1;break;
+     case M30:case H1:higher=CandleTimeframe.H4;break;
+     case H4:case H8:case H12:higher=CandleTimeframe.D1;break;
+     default:break;
+    }
+    if(c.get(tf)!=null)p.put(tf,new CandlePatternEngine().detect(c.get(tf),new CandlePatternEngine.Context(i.get(tf),higher==null?null:i.get(higher),zones),now));
+   }
    // Zero spread close proxy isolates arithmetic; never evidence of actual bid/ask.
    SignalScoringEngine.Input input=new SignalScoringEngine.Input(c,i,m,z,p,true,true,now,now,price,price,0,SignalScoringEngine.DEFAULT_MAX_SPREAD);
    List<SignalScoringEngine.Result> replayScores=new SignalScoringEngine().evaluate(input);
-   for(com.xauusdpro99.data.alert.MarketAlertEngine.Alert alert:replayAlerts.evaluate(
-     new com.xauusdpro99.data.alert.MarketAlertEngine.Input(c,i,m,z,p,replayScores,now))){
+   com.xauusdpro99.data.alert.MarketAlertEngine.Input replayAlertInput=new com.xauusdpro99.data.alert.MarketAlertEngine.Input(c,i,m,z,p,replayScores,now);
+   for(com.xauusdpro99.data.alert.MarketAlertEngine.Alert alert:replayAlerts.evaluate(replayAlertInput)){
     if(!com.xauusdpro99.data.alert.MarketAlertEngine.supportsPublication(alert))continue;
     String type=alert.type.name(),key=alert.timeframe+":"+type+":";
-    if(!com.xauusdpro99.data.alert.MarketAlertEngine.alignsWithLive(alert,price,now)){
+    if(!com.xauusdpro99.data.alert.MarketAlertEngine.directionStillValid(alert,replayAlertInput,price,now)||
+       !com.xauusdpro99.data.alert.MarketAlertEngine.alignsWithExecutableTarget(alert,price,price,price,0d,now)){
      alertOutcomes.merge(key+"WITHHELD_CLOSE_PROXY",1,Integer::sum);continue;
     }
-    boolean bull=type.equals("EMA_BULLISH_CROSSOVER")||type.equals("TREND_BULLISH_CONTINUATION")||type.equals("BULLISH_REVERSAL_CONFIRMED")||type.equals("BUY_CONFIRMED");
-    boolean bear=type.equals("EMA_BEARISH_CROSSOVER")||type.equals("TREND_BEARISH_CONTINUATION")||type.equals("BEARISH_REVERSAL_CONFIRMED")||type.equals("SELL_CONFIRMED");
+    int alertDirection=com.xauusdpro99.data.alert.MarketAlertEngine.alertDirection(alert);
+    boolean bull=alertDirection==1,bear=alertDirection==-1;
     if(!bull&&!bear){alertOutcomes.merge(key+"NON_DIRECTIONAL_SCOPE",1,Integer::sum);continue;}
     if("M3".equals(alert.timeframe)||"M5".equals(alert.timeframe)||"M15".equals(alert.timeframe)){
      String scalpKey=alert.timeframe+":"+(bull?"BULLISH":"BEARISH")+":"+type+":";
@@ -452,7 +463,7 @@ final class EntryRiskHistoricalReplay {
   android.util.Log.i("RiskReplay","RISK_REPLAY_TARGET_PROVENANCE checked="+provenanceChecked);
   android.util.Log.i("RiskReplay","RISK_REPLAY_BLOCKED_GEOMETRY checked="+blockedGeometryChecked+" NOT_ENTRY_ACCEPTANCE");
   android.util.Log.i("RiskReplay","ALERT_DIRECTION_REPLAY_CLOSE_PROXY conflictEvents="+conflictingEvents.size()+" evaluatedEventKeys="+directionByEvent.size()+" scope=explicit_direction_types ");
-  android.util.Log.i("RiskReplay","ALERT_DIRECTION_REPLAY_CLOSE_PROXY "+alertOutcomes+" engine_output_only; not actual delivery");
+  android.util.Log.i("RiskReplay","ALERT_DIRECTION_REPLAY_CLOSE_PROXY "+alertOutcomes+" production_direction_and_target_filters; zero spread close proxy; not actual delivery");
   android.util.Log.i("RiskReplay","TARGET_REPLAY_30M_CLOSE_PROXY "+targetOutcomes+" acceptedPlans="+(counts.get(SignalScoringEngine.Direction.BUY)+counts.get(SignalScoringEngine.Direction.SELL))+" not executable quote or trade winrate");
   android.util.Log.i("RiskReplay","BREAKOUT_REPLAY_THREE_BAR_PROXY "+breakoutOutcomes+" diagnostic_only");
   android.util.Log.i("RiskReplay","TREND_REPLAY_THREE_BAR_PROXY "+trendPathOutcomes+" diagnostic_only; not confirmed reversal or trade winrate");

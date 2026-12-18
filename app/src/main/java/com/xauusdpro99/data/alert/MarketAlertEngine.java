@@ -62,9 +62,7 @@ public final class MarketAlertEngine {
   if(!"M3".equals(a.timeframe)&&!"M5".equals(a.timeframe)&&!"M15".equals(a.timeframe))return true;
   if(a.type==Type.BUY_CONFIRMED||a.type==Type.SELL_CONFIRMED)return true;
   if(a.reason==null)return true;
-  boolean bull=a.reason.contains("Potensi bullish"),bear=a.reason.contains("Potensi bearish");
-  // The first direction in the narration is the local direction; correction context may mention the opposite.
-  if(bull&&bear){bull=a.reason.indexOf("Potensi bullish")<a.reason.indexOf("Potensi bearish");bear=!bull;}
+  int direction=alertDirection(a);boolean bull=direction==1,bear=direction==-1;
   java.util.regex.Matcher matcher=java.util.regex.Pattern.compile("Target berikutnya: ([0-9]+(?:[.][0-9]+)?)").matcher(a.reason);
   if(bull==bear||!matcher.find())return true;
   double target=Double.parseDouble(matcher.group(1));
@@ -76,6 +74,17 @@ public final class MarketAlertEngine {
   double executable=bull?(finitePositive(ask)?ask:mid+cost/2):(finitePositive(bid)?bid:mid-cost/2);
   return finitePositive(executable)&&(bull?target-executable:executable-target)>cost;
  }
+ /** First narrated local direction; zero is non-directional. */
+ public static int alertDirection(Alert a){
+  if(a==null||a.type==null||isZoneInformation(a.type)||a.type==Type.TREND_SIDEWAYS||a.type==Type.NEWS_ALERT)return 0;
+  if(a.type==Type.BUY_CONFIRMED)return 1;
+  if(a.type==Type.SELL_CONFIRMED)return -1;
+  if(a.reason==null)return 0;
+  int bull=a.reason.indexOf("Potensi bullish"),bear=a.reason.indexOf("Potensi bearish");
+  if(bull<0&&bear<0)return 0;
+  return bear<0||(bull>=0&&bull<bear)?1:-1;
+ }
+ public static boolean isTradeAlert(Type type){return type==Type.BUY_CONFIRMED||type==Type.SELL_CONFIRMED;}
  public static boolean isZoneInformation(Type type){return type==Type.SUPPLY_TOUCHED||type==Type.DEMAND_TOUCHED;}
  static boolean insideZone(double price,double lower,double upper){
   return finitePositive(price)&&finitePositive(lower)&&finitePositive(upper)&&lower<upper&&price>=lower&&price<=upper;
@@ -285,6 +294,7 @@ public final class MarketAlertEngine {
     if(bull==bear){audit(frame,"DIRECTION_REJECTED");continue;}
     if(structure!=null&&MarketStructureEngine.transitionOpposes(structure.transition,bull)){audit(frame,"STRUCTURE_TRANSITION_OPPOSES");continue;}
     if(opposingPricePressure(in,frame,bull,a.price)){audit(frame,"OPPOSING_PRICE_PRESSURE");continue;}
+     if(scalpCounterEvidence(in,frame,bull,a.price)){audit(frame,"SCALP_COUNTER_EVIDENCE");continue;}
     boolean weighted=weightedStructureEvent(frame,a.type);
     if(weighted){
      weightedScore=scalpingStructureScore(in,frame,a.type,bull,a.timestampMs,a.price);
@@ -472,6 +482,17 @@ public final class MarketAlertEngine {
   if(last.openTimeMs-prev.openTimeMs!=tf.durationMs||in.nowMs-last.closeTimeMs()>tf.durationMs)return false;
   return oppositeImpulse(bull,last.open,last.close,prev.high,prev.low,live,ir.atr14);
  }
+ // Known opposing M15 direction defeats M3/M5 monitoring; a fresh strong
+ // opposing M1 impulse vetoes M3/M5/M15 while price holds beyond the broken level.
+ // Missing M15/M1 evidence alone is not a new rejection. Zone information is independent.
+ static boolean scalpCounterEvidence(CandleTimeframe tf,int m15,boolean oppositeM1){
+  return (tf==CandleTimeframe.M3||tf==CandleTimeframe.M5)?m15==-1||oppositeM1:tf==CandleTimeframe.M15&&oppositeM1;
+ }
+ private static boolean scalpCounterEvidence(Input in,CandleTimeframe tf,boolean bull,double live){
+  if(tf!=CandleTimeframe.M3&&tf!=CandleTimeframe.M5&&tf!=CandleTimeframe.M15)return false;
+  int m15=tf==CandleTimeframe.M15?0:earlyFrameDirection(in,CandleTimeframe.M15,bull);
+  return scalpCounterEvidence(tf,m15,opposingPricePressure(in,CandleTimeframe.M1,bull,live));
+ }
  // Monitoring only: reject a materially adverse live move before speaking a stale direction.
  static boolean liveDirectionRetained(boolean bull,double origin,double live,Double atr){
   if(!finitePositive(origin)||!finitePositive(live)||!finitePositive(atr))return false;
@@ -484,16 +505,15 @@ public final class MarketAlertEngine {
   if(a.type==Type.BUY_CONFIRMED||a.type==Type.SELL_CONFIRMED||a.type==Type.TREND_SIDEWAYS)return true;
   if(!supportsMonitoringTimeframe(a.timeframe)||a.reason==null)return false;
   CandleTimeframe tf=CandleTimeframe.valueOf(a.timeframe);
-  boolean bull=a.reason.contains("Potensi bullish"),bear=a.reason.contains("Potensi bearish");
-  if(bull&&bear){bull=a.reason.indexOf("Potensi bullish")<a.reason.indexOf("Potensi bearish");bear=!bull;}
-  if(bull==bear)return false;
+  int direction=alertDirection(a);if(direction==0)return false;
+  boolean bull=direction==1;
   if(latest==null||latest.indicators==null||latest.structures==null||latest.candles==null||!alignsWithLive(a,price,now))return false;
   IndicatorEngine.Result currentIndicator=latest.indicators.get(tf);
   if(currentIndicator==null||!liveDirectionRetained(bull,a.price,price,currentIndicator.atr14))return false;
   Input current=new Input(latest.candles,latest.indicators,latest.structures,latest.zones,latest.patterns,latest.signals,now);
   MarketStructureEngine.Result currentStructure=current.structures.get(tf);
   if(currentStructure==null||MarketStructureEngine.transitionOpposes(currentStructure.transition,bull))return false;
-  if(opposingPricePressure(current,tf,bull,price))return false;
+  if(opposingPricePressure(current,tf,bull,price)||scalpCounterEvidence(current,tf,bull,price))return false;
   if(weightedStructureEvent(tf,a.type)){
    if(scalpingStructureScore(current,tf,a.type,bull,a.timestampMs,price)<weightedThreshold(tf))return false;
    if("EARLY".equals(a.status))return alignsWithLive(a,price,now);
