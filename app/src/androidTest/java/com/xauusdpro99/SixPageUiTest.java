@@ -1531,14 +1531,15 @@ public final class SixPageUiTest {
                         for(double extreme:new double[]{bar.high,bar.low}){
                             float y=bottom-(float)((extreme-lo)/(hi-lo))*(bottom-top);
                             boolean bright=false;
-                            // Anti-aliasing can place the core across adjacent pixels. Check its tinted bright center, not the wick alone.
+                            // Check the neutral-white center, allowing antialias blending with the wick in dense views.
                             for(int yy=Math.max(0,(int)y-1);yy<=Math.min(h-1,(int)y+1);yy++)
                                 for(int xx=Math.max(0,(int)x-1);xx<=Math.min(w-1,(int)x+1);xx++){
                                     int pixel=bitmap.getPixel(xx,yy);
                                     int r=android.graphics.Color.red(pixel),g=android.graphics.Color.green(pixel),b=android.graphics.Color.blue(pixel);
-                                    if(j%2==0?g>=180&&r>120&&b>=145:r>=190&&g>148&&b>=150)bright=true;
+                                    int min=Math.min(r,Math.min(g,b)),max=Math.max(r,Math.max(g,b));
+                                    if(count==20?min>=230&&max-min<=15:min>=150&&max-min<=65)bright=true;
                                 }
-                            assertTrue("Missing bright "+(j%2==0?"bullish":"bearish")+" candle tip at "+count+" bars y="+y,bright);
+                            assertTrue("Missing white light on "+(j%2==0?"bullish":"bearish")+" candle tip at "+count+" bars y="+y,bright);
                         }
                     }
                     File debug=new File(outputDirectory(),"debug");

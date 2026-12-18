@@ -169,19 +169,16 @@ public final class LiveCandleChartView extends View {
             Candle b=candles.get(i);
             float x=left+(i-start+.5f)*step;
             float high=map(b.high,min,max,top,bottom),low=map(b.low,min,max,top,bottom);
-            boolean bullish=b.close>=b.open;
-            int tint=bullish?0x0000F799:0x00FF4968;
-            int shine=bullish?0xFFCFFFF0:0xFFFFD5DF;
             int alpha=CandleTipGlowStyle.haloAlpha(i,phase);
-            drawCandleTip(c,x,high,radius,core,tint,shine,alpha);
-            drawCandleTip(c,x,low,radius,core,tint,shine,alpha);
+            drawCandleTip(c,x,high,radius,core,alpha);
+            drawCandleTip(c,x,low,radius,core,alpha);
         }
     }
-    private void drawCandleTip(Canvas c,float x,float y,float radius,float core,int tint,int shine,int alpha){
-        // Two translucent layers plus a bright persistent center; no shadow/blur allocation per candle.
-        p.setColor(tint|(alpha<<24));c.drawCircle(x,y,radius,p);
-        if(radius*.67f>core){p.setColor(tint|(Math.min(230,alpha+76)<<24));c.drawCircle(x,y,radius*.67f,p);}
-        p.setColor(shine);c.drawCircle(x,y,core,p);
+    private void drawCandleTip(Canvas c,float x,float y,float radius,float core,int alpha){
+        // White-only light at both tips; green/red candle body and wick colors remain untouched.
+        p.setColor(CandleTipGlowStyle.haloColor(alpha));c.drawCircle(x,y,radius,p);
+        if(radius*.67f>core){p.setColor(CandleTipGlowStyle.haloColor(Math.min(230,alpha+76)));c.drawCircle(x,y,radius*.67f,p);}
+        p.setColor(CandleTipGlowStyle.coreColor());c.drawCircle(x,y,core,p);
         tipGlowCount++;
     }
     private void drawLevelFooter(Canvas c,float right,float bottom){

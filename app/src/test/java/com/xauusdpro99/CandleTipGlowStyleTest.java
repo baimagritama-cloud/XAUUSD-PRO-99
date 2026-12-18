@@ -10,6 +10,14 @@ public class CandleTipGlowStyleTest {
             assertTrue(CandleTipGlowStyle.coreRadius(r)>=.95f);
         }
     }
+    @Test public void highAndLowUseOnlyWhiteLightAtEveryAlpha(){
+        assertEquals(0xFFFFFFFF,CandleTipGlowStyle.coreColor());
+        for(int alpha=0;alpha<=255;alpha++){
+            int color=CandleTipGlowStyle.haloColor(alpha);
+            assertEquals(0x00FFFFFF,color&0x00FFFFFF);
+            assertEquals(alpha,color>>>24);
+        }
+    }
     @Test public void glowPulseDoesNotDisappear(){
         int low=255,high=0;
         for(int i=0;i<300;i++)for(long ms=0;ms<1800;ms+=100){
