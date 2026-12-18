@@ -1513,10 +1513,28 @@ public final class SixPageUiTest {
         }while(android.os.SystemClock.elapsedRealtime()<deadline);
         assertEquals("Native navigation order",expected,actual);
     }
+    private static UiObject2 awaitFloatingMenu(UiDevice device,String page){
+        long deadline=android.os.SystemClock.elapsedRealtime()+15000L;
+        do{
+            UiObject2 layer=device.findObject(By.desc("MAIN_PAGE_FLOATING_NAVIGATION"));
+            UiObject2 button=layer==null?null:layer.findObject(By.text(page));
+            if(button!=null)return button;
+            android.os.SystemClock.sleep(150L);
+        }while(android.os.SystemClock.elapsedRealtime()<deadline);
+        throw new AssertionError("Floating menu unavailable: "+page);
+    }
     private static void verifyLandscapeNavigationReorder(UiDevice device) throws Exception{
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         android.content.SharedPreferences prefs=context.getSharedPreferences(LandscapeNavigationController.PREFS,Context.MODE_PRIVATE);
         String saved=prefs.getString(LandscapeNavigationController.ORDER,null);
+        String[] savedFloating=new String[PAGES.length];
+        boolean hadFloating=false;
+        android.content.SharedPreferences.Editor clear=prefs.edit();
+        for(int i=0;i<PAGES.length;i++){
+            String key=LandscapeNavigationController.FLOAT_PREFIX+i;
+            savedFloating[i]=prefs.getString(key,null);hadFloating|=savedFloating[i]!=null;clear.remove(key);
+        }
+        assertTrue("Isolate floating layout fixture",clear.commit());
         int[] initial=NavigationOrder.decode(saved);
         String initialOrder=NavigationOrder.encode(initial);
         String changed=NavigationOrder.encode(NavigationOrder.move(initial,0,1));
@@ -1524,6 +1542,7 @@ public final class SixPageUiTest {
         try{
             device.executeShellCommand("settings put global heads_up_notifications_enabled 0");
             assertEquals("0",device.executeShellCommand("settings get global heads_up_notifications_enabled").trim());
+            if(hadFloating){awaitOrientation(device,true);awaitOrientation(device,false);}
             awaitNavigationOrder(true,initialOrder);
             UiObject2 strip=device.wait(Until.findObject(By.desc("MAIN_PAGE_NAVIGATION")),10000L);
             assertNotNull("Landscape navigation missing",strip);
@@ -1534,45 +1553,73 @@ public final class SixPageUiTest {
             assertTrue("Real long-press drag failed",device.drag(from.centerX(),from.centerY(),to.centerX(),to.centerY(),40));
             awaitNavigationOrder(true,changed);
             assertEquals("Landscape order persisted to settings",changed,prefs.getString(LandscapeNavigationController.ORDER,null));
-            // Direct rearrangement mode: ordinary touch swipe, no native long-press.
+            // Free placement is a real two-axis touch gesture, including outside the navigation bar.
             UiObject2 edit=device.wait(Until.findObject(By.desc("ATUR NAVIGASI")),5000L);
-            assertNotNull("Landscape edit control unavailable",edit);edit.click();
-            assertNotNull("Edit mode not enabled",device.wait(Until.findObject(By.desc("SELESAI ATUR NAVIGASI")),5000L));
+            assertNotNull(edit);edit.click();
+            assertNotNull(device.wait(Until.findObject(By.desc("SELESAI ATUR NAVIGASI")),5000L));
+            String first=PAGES[initial[0]],second=PAGES[initial[1]];
+            int screenW=device.getDisplayWidth(),screenH=device.getDisplayHeight();
             strip=device.wait(Until.findObject(By.desc("MAIN_PAGE_NAVIGATION")),5000L);
-            b=strip.findObject(By.text(PAGES[initial[0]]));a=strip.findObject(By.text(PAGES[initial[1]]));
-            assertNotNull(a);assertNotNull(b);
-            from=b.getVisibleBounds();to=a.getVisibleBounds();
-            assertTrue("Direct swipe right to left failed",device.swipe(from.centerX(),from.centerY(),to.centerX(),to.centerY(),12));
-            awaitNavigationOrder(true,initialOrder);
+            a=strip.findObject(By.text(first));assertNotNull(a);from=a.getVisibleBounds();
+            int originalY=from.centerY();
+            assertTrue("Move menu from strip into screen",device.swipe(from.centerX(),from.centerY(),screenW/4,screenH*3/5,25));
+            UiObject2 floatingFirst=awaitFloatingMenu(device,first);
+            android.graphics.Rect firstBounds=floatingFirst.getVisibleBounds();
+            assertTrue("Must move vertically out of dock",firstBounds.centerY()>originalY+from.height());
+            String firstKey=LandscapeNavigationController.FLOAT_PREFIX+initial[0];
+            String secondKey=LandscapeNavigationController.FLOAT_PREFIX+initial[1];
+            String firstPosition=prefs.getString(firstKey,null);assertNotNull("Floating position persisted",firstPosition);
             strip=device.wait(Until.findObject(By.desc("MAIN_PAGE_NAVIGATION")),5000L);
-            a=strip.findObject(By.text(PAGES[initial[0]]));b=strip.findObject(By.text(PAGES[initial[1]]));
-            assertNotNull(a);assertNotNull(b);
-            from=a.getVisibleBounds();to=b.getVisibleBounds();
-            assertTrue("Direct swipe left to right failed",device.swipe(from.centerX(),from.centerY(),to.centerX(),to.centerY(),12));
-            awaitNavigationOrder(true,changed);
-            assertEquals("Direct move persisted",changed,prefs.getString(LandscapeNavigationController.ORDER,null));
+            b=strip.findObject(By.text(second));assertNotNull(b);from=b.getVisibleBounds();
+            assertTrue("Move second menu independently",device.swipe(from.centerX(),from.centerY(),screenW*3/4,screenH*3/4,25));
+            UiObject2 floatingSecond=awaitFloatingMenu(device,second);
+            assertTrue("Menus must have distinct positions",floatingSecond.getVisibleBounds().centerX()>firstBounds.centerX());
+            String secondPosition=prefs.getString(secondKey,null);assertNotNull(secondPosition);
+            // Move the already floating first menu to a distinct second location.
+            from=awaitFloatingMenu(device,first).getVisibleBounds();
+            assertTrue("Move a floating menu again",device.swipe(from.centerX(),from.centerY(),screenW/2,screenH*2/5,25));
+            android.graphics.Rect movedBounds=awaitFloatingMenu(device,first).getVisibleBounds();
+            assertTrue("Both axes must change",Math.abs(movedBounds.centerX()-from.centerX())>from.width()/3
+                    &&Math.abs(movedBounds.centerY()-from.centerY())>from.height()/2);
+            String updated=prefs.getString(firstKey,null);
+            assertNotNull(updated);assertFalse("Changed coordinate not persisted",firstPosition.equals(updated));
+            assertEquals("Other menu must remain independent",secondPosition,prefs.getString(secondKey,null));
             UiObject2 done=device.wait(Until.findObject(By.desc("SELESAI ATUR NAVIGASI")),5000L);
             assertNotNull(done);done.click();
-            assertNotNull("Normal navigation mode not restored",device.wait(Until.findObject(By.desc("ATUR NAVIGASI")),5000L));
-            android.util.Log.i("ChartUiTest","LANDSCAPE_NAV_DIRECT_TOUCH_BOTH_DIRECTIONS_VERIFIED");
-            // Clicking moved boxes still opens the original underlying pages.
-            clickRobotNavigation(device,PAGES[initial[0]]);assertRobotPageSelected(PAGES[initial[0]]);
-            clickRobotNavigation(device,PAGES[initial[1]]);assertRobotPageSelected(PAGES[initial[1]]);
+            awaitFloatingMenu(device,first).click();assertRobotPageSelected(first);
+            awaitFloatingMenu(device,second).click();assertRobotPageSelected(second);
             awaitOrientation(device,true);
             awaitNavigationOrder(false,NavigationOrder.encode(NavigationOrder.defaults()));
             org.junit.Assert.assertNull("Portrait must not expose edit mode",device.findObject(By.desc("ATUR NAVIGASI")));
+            org.junit.Assert.assertNull("Portrait must not expose floating overlay",device.findObject(By.desc("MAIN_PAGE_FLOATING_NAVIGATION")));
             awaitOrientation(device,false);
+            awaitFloatingMenu(device,first);awaitFloatingMenu(device,second);
+            assertEquals("First position restored across rotation",updated,prefs.getString(firstKey,null));
+            assertEquals("Second position restored across rotation",secondPosition,prefs.getString(secondKey,null));
+            android.graphics.Rect restored=awaitFloatingMenu(device,first).getVisibleBounds();
+            assertTrue("Restored screen position",Math.abs(restored.centerX()-movedBounds.centerX())<=from.width()/2
+                    &&Math.abs(restored.centerY()-movedBounds.centerY())<=from.height());
+            edit=device.wait(Until.findObject(By.desc("ATUR NAVIGASI")),5000L);assertNotNull(edit);edit.click();
+            UiObject2 reset=device.wait(Until.findObject(By.desc("RESET POSISI NAVIGASI")),5000L);
+            assertNotNull("Reset control accessible even with floating buttons",reset);reset.click();
             awaitNavigationOrder(true,changed);
+            org.junit.Assert.assertNull(prefs.getString(firstKey,null));org.junit.Assert.assertNull(prefs.getString(secondKey,null));
+            done=device.wait(Until.findObject(By.desc("SELESAI ATUR NAVIGASI")),5000L);assertNotNull(done);done.click();
+            clickRobotNavigation(device,first);assertRobotPageSelected(first);
+            android.util.Log.i("ChartUiTest","LANDSCAPE_NAV_FREE_POSITION_2D_PERSISTENCE_AND_RESET_VERIFIED");
             android.util.Log.i("ChartUiTest","LANDSCAPE_NAV_DRAG_PERSISTENCE_AND_PORTRAIT_DEFAULT_VERIFIED");
         }finally{
             android.content.SharedPreferences.Editor editor=prefs.edit();
             if(saved==null)editor.remove(LandscapeNavigationController.ORDER);else editor.putString(LandscapeNavigationController.ORDER,saved);
+            for(int i=0;i<PAGES.length;i++){
+                String key=LandscapeNavigationController.FLOAT_PREFIX+i;
+                if(savedFloating[i]==null)editor.remove(key);else editor.putString(key,savedFloating[i]);
+            }
             assertTrue("Restore navigation preferences",editor.commit());
             try{
-                awaitOrientation(device,true);
-                awaitOrientation(device,false);
-                awaitNavigationOrder(true,initialOrder);
-                clickRobotNavigation(device,"LIVE CHART");assertRobotPageSelected("LIVE CHART");
+                awaitOrientation(device,true);awaitOrientation(device,false);
+                if(!hadFloating)awaitNavigationOrder(true,initialOrder);
+                if(!hadFloating){clickRobotNavigation(device,"LIVE CHART");assertRobotPageSelected("LIVE CHART");}
             }finally{
                 device.executeShellCommand("null".equals(headsUp)?"settings delete global heads_up_notifications_enabled":"settings put global heads_up_notifications_enabled "+headsUp);
                 assertEquals("Heads-up restore",headsUp,device.executeShellCommand("settings get global heads_up_notifications_enabled").trim());

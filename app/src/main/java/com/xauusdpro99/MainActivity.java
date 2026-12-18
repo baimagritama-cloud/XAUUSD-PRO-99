@@ -319,14 +319,21 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         String[] pageNames={"LIVE CHART","MARKET JOURNEY","INDICATOR CENTER","SIGNAL CENTER","NEWS","NOTIFICATIONS"};
         for(int i=0;i<pageNames.length;i++){final int page=i;Button n=new Button(this);n.setText(pageNames[i]);n.setTextSize(10);styleCompactButton(n);if(i==0)liveChartNav=n;n.setMinWidth(0);n.setPadding(dp(8),0,dp(8),0);n.setOnClickListener(v->showPage(page));nav.addView(n,new LinearLayout.LayoutParams(-2,dp(40)));}
         navScroll.addView(nav);
+        android.widget.FrameLayout landscapeContainer=wideHeader?new android.widget.FrameLayout(this):null;
+        android.widget.FrameLayout floatingNav=wideHeader?new android.widget.FrameLayout(this):null;
         if(wideHeader){
             LinearLayout navBar=new LinearLayout(this);navBar.setOrientation(LinearLayout.HORIZONTAL);
             Button editNav=new Button(this);editNav.setText("ATUR");editNav.setTextSize(10);
             styleCompactButton(editNav);editNav.setMinWidth(0);editNav.setMinimumWidth(0);
             editNav.setPadding(dp(3),0,dp(3),0);editNav.setContentDescription("ATUR NAVIGASI");
+            Button resetNav=new Button(this);resetNav.setText("RESET");resetNav.setTextSize(10);
+            styleCompactButton(resetNav);resetNav.setMinWidth(0);resetNav.setMinimumWidth(0);
+            resetNav.setPadding(dp(3),0,dp(3),0);resetNav.setContentDescription("RESET POSISI NAVIGASI");resetNav.setVisibility(View.GONE);
             navBar.addView(navScroll,new LinearLayout.LayoutParams(0,dp(40),1));
+            navBar.addView(resetNav,new LinearLayout.LayoutParams(dp(66),dp(40)));
             navBar.addView(editNav,new LinearLayout.LayoutParams(dp(66),dp(40)));
-            new LandscapeNavigationController(nav,navScroll,getSharedPreferences(LandscapeNavigationController.PREFS,MODE_PRIVATE)).install(editNav);
+            floatingNav.setContentDescription("MAIN_PAGE_FLOATING_NAVIGATION");
+            new LandscapeNavigationController(nav,navScroll,floatingNav,getSharedPreferences(LandscapeNavigationController.PREFS,MODE_PRIVATE)).install(editNav,resetNav);
             root.addView(navBar,matchWrap());
         }else root.addView(navScroll,matchWrap());
 
@@ -572,7 +579,11 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         notificationPage.addView(text("RIWAYAT ALERT PASAR",15,0xFFFFFFFF),matchWrap());notificationPage.addView(alertSummary,matchWrap());
         notificationPage.addView(text("LOG KONEKSI",15,0xFFFFFFFF),matchWrap());notificationPage.addView(log,matchWrap());addScrollPage(notificationPage);
         showPage(0);
-        setContentView(root);
+        if(wideHeader){
+            landscapeContainer.addView(root,new android.widget.FrameLayout.LayoutParams(-1,-1));
+            landscapeContainer.addView(floatingNav,new android.widget.FrameLayout.LayoutParams(-1,-1));
+            setContentView(landscapeContainer);
+        }else setContentView(root);
         restoreChartHistoryOnCreate();
         requestNotificationPermission();
         if(backgroundMonitoring){
