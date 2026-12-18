@@ -822,7 +822,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             states.addState(new int[]{android.R.attr.state_selected},neonSurface(0xFFFFD740,0xFF654400,0xFF382000));
         }
         states.addState(new int[]{},neonSurface(edge,top,bottom));
-        button.setBackground(new android.graphics.drawable.RippleDrawable(
+        if(button instanceof TimeframeTrendButton)((TimeframeTrendButton)button).applyTrendBackground();
+        else button.setBackground(new android.graphics.drawable.RippleDrawable(
             android.content.res.ColorStateList.valueOf(0x44FFFFFF),states,null));
         button.setTextColor(0xFFFFFFFF);
         android.graphics.drawable.Drawable icon=controlIcon(label,edge);

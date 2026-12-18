@@ -1612,14 +1612,27 @@ public final class SixPageUiTest {
                     sample.setTrend(state);
                     sample.draw(new android.graphics.Canvas(img));
                     assertEquals("M15",sample.getText().toString());
-                    assertEquals(state.equals("belum terkonfirmasi")?"belum pasti":state,sample.badgeText());
+                    assertEquals(state.equals("belum terkonfirmasi")?"Belum pasti":Character.toUpperCase(state.charAt(0))+state.substring(1),sample.badgeText());
                     assertTrue("Status overlaps timeframe text or is clipped "+state,sample.badgeFits());
                     colors.add(sample.badgeColor());
+                    // Sample the interior fill (away from the text/border) for active and inactive states.
+                    for(boolean selected:new boolean[]{false,true}){
+                        sample.setSelected(selected);
+                        img.eraseColor(android.graphics.Color.TRANSPARENT);
+                        sample.draw(new android.graphics.Canvas(img));
+                        int pixel=img.getPixel(Math.round(12*density),Math.round(20*density));
+                        int red=android.graphics.Color.red(pixel),green=android.graphics.Color.green(pixel),blue=android.graphics.Color.blue(pixel);
+                        if(state.equals("bullish"))assertTrue("Bullish button fill not green, selected="+selected,green>red&&green>blue);
+                        else if(state.equals("bearish"))assertTrue("Bearish button fill not red, selected="+selected,red>green&&red>blue);
+                        else if(state.equals("sideways"))assertTrue("Sideways button not amber",red>blue&&green>blue);
+                        else assertTrue("Unknown state not blue",blue>red&&blue>green);
+                    }
                 }
                 assertEquals("Each trend state distinct color",4,colors.size());
-                if(android.os.Build.VERSION.SDK_INT>=30)assertEquals("Trend belum terkonfirmasi",String.valueOf(sample.getStateDescription()));
+                if(android.os.Build.VERSION.SDK_INT>=30)assertEquals("Trend Belum terkonfirmasi",String.valueOf(sample.getStateDescription()));
             }finally{img.recycle();}
             android.util.Log.i("ChartUiTest","ALL_12_TIMEFRAME_TREND_BADGES_VERIFIED");
+            android.util.Log.i("ChartUiTest","TIMEFRAME_TREND_BACKGROUND_COLORS_VERIFIED");
         });
     }
 

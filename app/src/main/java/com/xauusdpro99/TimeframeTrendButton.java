@@ -11,8 +11,7 @@ import android.widget.Button;
 final class TimeframeTrendButton extends Button {
     private final String timeframe;
     private final Paint trendPaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
-    private String trend="belum terkonfirmasi";
-    private String badge="belum pasti";
+    private TimeframeTrendPalette palette=TimeframeTrendPalette.UNKNOWN;
     private float badgeBaseline;
     TimeframeTrendButton(Context c,String timeframe){
         super(c);
@@ -20,48 +19,57 @@ final class TimeframeTrendButton extends Button {
         setText(timeframe);
         trendPaint.setTypeface(Typeface.create(Typeface.DEFAULT,Typeface.BOLD));
         updateDescription();
+        applyTrendBackground();
     }
     void setTrend(String value){
-        String next;
-        switch(value==null?"":value){
-            case "bullish":case "bearish":case "sideways":next=value;break;
-            default:next="belum terkonfirmasi";
-        }
-        if(trend.equals(next))return;
-        trend=next;badge=trend.equals("belum terkonfirmasi")?"belum pasti":trend;
+        TimeframeTrendPalette next=TimeframeTrendPalette.from(value);
+        if(palette==next)return;
+        palette=next;
         updateDescription();
+        applyTrendBackground();
         invalidate();
     }
     private void updateDescription(){
-        if(Build.VERSION.SDK_INT>=30)setStateDescription("Trend "+trend);
-        else setContentDescription(timeframe+", trend "+trend);
+        if(Build.VERSION.SDK_INT>=30)setStateDescription("Trend "+palette.accessible);
+        else setContentDescription(timeframe+", trend "+palette.accessible);
     }
-    String trendLabel(){return trend;}
-    String badgeText(){return badge;}
-    int badgeColor(){
-        switch(trend){
-            case "bullish":return 0xFF70FFB5;
-            case "bearish":return 0xFFFFA2AC;
-            case "sideways":return 0xFFFFE17A;
-            default:return 0xFFCCD6E5;
-        }
+    String trendLabel(){return palette.label;}
+    String badgeText(){return palette.badge;}
+    int badgeColor(){return palette.badgeColor;}
+    void applyTrendBackground(){
+        // Only the selected outline is gold; the fill always retains the current market state.
+        int l=getPaddingLeft(),t=getPaddingTop(),r=getPaddingRight(),b=getPaddingBottom();
+        android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_selected},surface(true));
+        states.addState(new int[]{},surface(false));
+        setBackgroundTintList(null);
+        setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x44FFFFFF),states,null));
+        setPadding(l,t,r,b);
+    }
+    private android.graphics.drawable.GradientDrawable surface(boolean selected){
+        android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,new int[]{palette.top,palette.bottom});
+        d.setCornerRadius(dp(7));
+        d.setStroke(Math.round(dp(2)),palette.border(selected));
+        return d;
     }
     private float dp(float n){return n*getResources().getDisplayMetrics().density;}
     @Override protected void onDraw(Canvas canvas){
         super.onDraw(canvas);
         trendPaint.setTextSize(10f*getResources().getDisplayMetrics().scaledDensity);
         float width=Math.max(1,getWidth()-dp(8));
-        float measured=trendPaint.measureText(badge);
+        float measured=trendPaint.measureText(palette.badge);
         if(measured>width)trendPaint.setTextSize(trendPaint.getTextSize()*width/measured);
         // Reserve the lower row inside the existing 40dp button, independent of selected marker.
         if(trendPaint.getTextSize()>dp(11))trendPaint.setTextSize(dp(11));
         trendPaint.setColor(badgeColor());
         trendPaint.setTextAlign(Paint.Align.CENTER);
         badgeBaseline=getHeight()-dp(4)-trendPaint.descent();
-        canvas.drawText(badge,getWidth()/2f,badgeBaseline,trendPaint);
+        canvas.drawText(palette.badge,getWidth()/2f,badgeBaseline,trendPaint);
     }
     boolean badgeFits(){
-        return badgeBaseline>0&&trendPaint.measureText(badge)<=getWidth()-dp(7)&&
+        return badgeBaseline>0&&trendPaint.measureText(palette.badge)<=getWidth()-dp(7)&&
                 badgeBaseline+trendPaint.descent()<=getHeight()&&
                 badgeBaseline+trendPaint.ascent()>=getBaseline()+getPaint().descent();
     }
