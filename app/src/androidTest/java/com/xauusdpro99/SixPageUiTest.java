@@ -1612,7 +1612,7 @@ public final class SixPageUiTest {
                     sample.setTrend(state);
                     sample.draw(new android.graphics.Canvas(img));
                     assertEquals("M15",sample.getText().toString());
-                    assertEquals(state.equals("belum terkonfirmasi")?"Belum pasti":Character.toUpperCase(state.charAt(0))+state.substring(1),sample.badgeText());
+                    assertEquals(state.equals("belum terkonfirmasi")?"MIXED":state.toUpperCase(java.util.Locale.ROOT),sample.badgeText());
                     assertTrue("Status overlaps timeframe text or is clipped "+state,sample.badgeFits());
                     colors.add(sample.badgeColor());
                     // Sample the interior fill (away from the text/border) for active and inactive states.
@@ -1629,7 +1629,7 @@ public final class SixPageUiTest {
                     }
                 }
                 assertEquals("Each trend state distinct color",4,colors.size());
-                if(android.os.Build.VERSION.SDK_INT>=30)assertEquals("Trend Belum terkonfirmasi",String.valueOf(sample.getStateDescription()));
+                if(android.os.Build.VERSION.SDK_INT>=30)assertEquals("Trend MIXED, belum terkonfirmasi",String.valueOf(sample.getStateDescription()));
             }finally{img.recycle();}
             android.util.Log.i("ChartUiTest","ALL_12_TIMEFRAME_TREND_BADGES_VERIFIED");
             android.util.Log.i("ChartUiTest","TIMEFRAME_TREND_BACKGROUND_COLORS_VERIFIED");

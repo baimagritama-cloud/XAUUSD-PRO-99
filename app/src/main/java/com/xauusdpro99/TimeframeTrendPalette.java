@@ -2,10 +2,10 @@ package com.xauusdpro99;
 
 /** Visual palette only. Canonical analysis direction remains lowercase and unchanged. */
 enum TimeframeTrendPalette {
-    BULLISH("bullish","Bullish","Bullish",0xFF56EF72,0xFF167A3C,0xFF0B3B21,0xFFDBFFE8),
-    BEARISH("bearish","Bearish","Bearish",0xFFFF657B,0xFFB82C42,0xFF581725,0xFFFFE5E8),
-    SIDEWAYS("sideways","Sideways","Sideways",0xFFFFD166,0xFF785708,0xFF392A0B,0xFFFFEDB2),
-    UNKNOWN("belum terkonfirmasi","Belum pasti","Belum terkonfirmasi",0xFF28A9FF,0xFF123D70,0xFF071D42,0xFFCCD6E5);
+    BULLISH("bullish","BULLISH","Bullish",0xFF56EF72,0xFF167A3C,0xFF0B3B21,0xFFDBFFE8),
+    BEARISH("bearish","BEARISH","Bearish",0xFFFF657B,0xFFB82C42,0xFF581725,0xFFFFE5E8),
+    SIDEWAYS("sideways","SIDEWAYS","Sideways",0xFFFFD166,0xFF785708,0xFF392A0B,0xFFFFEDB2),
+    UNKNOWN("belum terkonfirmasi","MIXED","MIXED, belum terkonfirmasi",0xFF28A9FF,0xFF123D70,0xFF071D42,0xFFCCD6E5);
 
     final String label,badge,accessible;
     final int edge,top,bottom,badgeColor;
