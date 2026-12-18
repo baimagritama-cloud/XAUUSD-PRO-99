@@ -60,6 +60,18 @@ collect_diagnostics() {
     done
     sudo -n dmesg -T 2>/dev/null | tail -100 || true
   } > artifacts/diagnostics/host-failure-resources.txt 2>&1
+  # Capture native emulator crash metadata before ADB-dependent diagnostics.
+  {
+    date -u
+    timeout 15 emulator -version || true
+    timeout 15 coredumpctl --no-pager list qemu-system-x86_64 || true
+    timeout 15 sudo -n journalctl -k --no-pager -n 150 || true
+    for dir in /tmp/android-runner /var/crash; do
+      if [[ -d "$dir" ]]; then
+        timeout 15 find "$dir" -maxdepth 3 -type f -printf '%TY-%Tm-%Td %TH:%TM:%TS %s %p\n' || true
+      fi
+    done
+  } > artifacts/diagnostics/native-emulator-crash-metadata.txt 2>&1
   timeout 10 adb get-state > artifacts/diagnostics/adb-failure-state.txt 2>&1 || true
   timeout 30 adb devices -l > artifacts/diagnostics/adb-devices.txt 2>&1
   timeout 30 adb version > artifacts/diagnostics/adb-version.txt 2>&1

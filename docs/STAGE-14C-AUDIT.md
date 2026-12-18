@@ -1790,3 +1790,7 @@ Run 49755007748 main job 153275530898 and candidate-history job 153275531548 suc
 ### 2026-12-18 03:22 WIB — landscape emulator disappearance
 - HEAD 6ea73f39: Build 50131133287 SUCCESS; UI 50131133238 FAILURE. Job 154578453645 log reviewed: framework stable, stage1 started 18:57:04 UTC, emulator-5554 not found at 18:58:25, exit 255 and console port 5554 refused. Renderer switch did not resolve failure. Root cause (host OOM, emulator crash or other termination) remains unproven.
 - Add host-only five-second process and cgroup memory sampling during existing live evidence capture, without ADB polling or changes to test assertions, renderer or market logic. Existing exit cleanup stops sampler. CI pending. Gates 10/12 remain open; no screenshot visual acceptance or final APK.
+
+### 2026-12-18 07:22 WIB — native emulator failure evidence
+- HEAD 5b029d34: Build 50149183910 SUCCESS; UI 50149183896 FAILURE. Job 154641911696 log rechecked: emulator 37.3.10 reports crash database /tmp/android-runner/emu-crash-37.3.10.db; framework stable, landscape instrumentation starts 20:27:39 UTC, exit 255 and console port refused at 20:29:13 UTC. Crash database initialization alone does not prove native crash. Root cause remains open.
+- Add bounded host-only emulator version, coredump listing, kernel journal and crash-file metadata collection before ADB diagnostics. No raw crash dumps exported, no test assertions or production code changed. CI pending; gates 10/12 open; screenshot acceptance not established.
