@@ -490,6 +490,7 @@ public final class SixPageUiTest {
         launchApp(device, false);
         verifyCompactChartRendering();
         verifyCandleTipGlowPixels();
+        verifyTimeframeTrendButtons();
         exerciseChartControls(device);
         captureAllPages(device, output, "landscape");
         assertScreenshots(output, "landscape");
@@ -1455,6 +1456,52 @@ public final class SixPageUiTest {
     }
 
     // The actual chart draws an isolated bitmap; fixture bars are never used by the live engine.
+    private static void verifyTimeframeTrendButtons(){
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            MainActivity owner=null;
+            for(Activity a:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED))if(a instanceof MainActivity){owner=(MainActivity)a;break;}
+            assertNotNull("Main activity missing",owner);
+            try{
+                java.lang.reflect.Field field=MainActivity.class.getDeclaredField("timeframeButtons");
+                field.setAccessible(true);
+                java.util.Map<?,?> buttons=(java.util.Map<?,?>)field.get(owner);
+                assertEquals("All 12 timeframe controls",12,buttons.size());
+                for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values()){
+                    Object control=buttons.get(tf);
+                    assertTrue("Missing trend row "+tf,control instanceof TimeframeTrendButton);
+                    TimeframeTrendButton button=(TimeframeTrendButton)control;
+                    assertEquals("Exact tap label preserved",tf.name(),button.getText().toString());
+                    assertTrue("Invalid trend label "+tf,java.util.Arrays.asList("bullish","bearish","sideways","belum terkonfirmasi").contains(button.trendLabel()));
+                    assertTrue("Button must remain clickable "+tf,button.isEnabled()&&button.isClickable());
+                }
+            }catch(ReflectiveOperationException ex){throw new AssertionError(ex);}
+            // Isolated native row fixture: all four states and exact label, no fake market injection.
+            Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+            float density=context.getResources().getDisplayMetrics().density;
+            TimeframeTrendButton sample=new TimeframeTrendButton(context,"M15");
+            sample.setTextSize(11);sample.setIncludeFontPadding(false);sample.setGravity(android.view.Gravity.CENTER);
+            sample.setPadding(Math.round(5*density),0,Math.round(5*density),Math.round(14*density));
+            int w=Math.round(74*density),h=Math.round(40*density);
+            sample.measure(android.view.View.MeasureSpec.makeMeasureSpec(w,android.view.View.MeasureSpec.EXACTLY),android.view.View.MeasureSpec.makeMeasureSpec(h,android.view.View.MeasureSpec.EXACTLY));
+            sample.layout(0,0,w,h);
+            android.graphics.Bitmap img=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);
+            try{
+                java.util.Set<Integer> colors=new java.util.HashSet<>();
+                for(String state:new String[]{"bullish","bearish","sideways","belum terkonfirmasi"}){
+                    sample.setTrend(state);
+                    sample.draw(new android.graphics.Canvas(img));
+                    assertEquals("M15",sample.getText().toString());
+                    assertEquals(state.equals("belum terkonfirmasi")?"belum pasti":state,sample.badgeText());
+                    assertTrue("Status overlaps timeframe text or is clipped "+state,sample.badgeFits());
+                    colors.add(sample.badgeColor());
+                }
+                assertEquals("Each trend state distinct color",4,colors.size());
+                if(android.os.Build.VERSION.SDK_INT>=30)assertEquals("Trend belum terkonfirmasi",String.valueOf(sample.getStateDescription()));
+            }finally{img.recycle();}
+            android.util.Log.i("ChartUiTest","ALL_12_TIMEFRAME_TREND_BADGES_VERIFIED");
+        });
+    }
+
     private static void verifyCandleTipGlowPixels(){
         InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
             Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();

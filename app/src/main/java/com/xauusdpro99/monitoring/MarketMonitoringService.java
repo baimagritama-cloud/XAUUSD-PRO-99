@@ -68,6 +68,12 @@ public final class MarketMonitoringService extends Service
         MarketMonitoringService service=activeInstance;
         return service==null || service.stopping ? Collections.emptyMap() : service.snapshots;
     }
+    /** The UI reads the last completed analysis from the actual monitoring owner; never recomputes signals. */
+    public static MarketAlertEngine.Input currentTrendAnalysis(){
+        MarketMonitoringService service=activeInstance;
+        if(service==null||service.stopping||!service.networkAvailable||service.connection!=BiquoteConnectionEngine.Status.LIVE)return null;
+        return service.latestAlertAnalysis;
+    }
     private volatile Long latestSourceAt;
     private volatile BiquoteTick latestTick;
     private volatile long latestTickAt;

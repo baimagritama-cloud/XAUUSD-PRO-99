@@ -12,6 +12,7 @@ public class MonitoringTrendContextTest {
     private static final long NOW=1797552000000L+90000L;
     private static CandleEngine.Snapshot snapshot(CandleTimeframe tf,int direction,int count){
         long end=NOW-NOW%tf.durationMs;
+        while(!tf.isAligned(end))end-=86_400_000L;
         List<Candle> bars=new ArrayList<>();
         for(int j=0;j<count;j++){
             long open=end-(count-j)*tf.durationMs;
@@ -20,7 +21,8 @@ public class MonitoringTrendContextTest {
             bars.add(new Candle("XAUUSD",tf,open,center,Math.max(close,center)+1,Math.min(close,center)-1,close,1,1,false,"BiQuote OHLC REST",NOW));
         }
         CandleEngine engine=new CandleEngine(tf);
-        engine.replaceFromServer(bars,NOW,"BiQuote OHLC REST");
+        if(tf.nativeSupported)engine.replaceFromServer(bars,NOW,"BiQuote OHLC REST");
+        else engine.replaceAggregated(bars,NOW,"test aggregate");
         return engine.snapshot(NOW);
     }
     private static MarketAlertEngine.Input input(CandleEngine.Snapshot... snaps){
@@ -44,6 +46,17 @@ public class MonitoringTrendContextTest {
         assertEquals("Trend H1 bearish, H4 belum terkonfirmasi, D1 belum terkonfirmasi.",MonitoringTrendContext.summary(MarketAlertEngine.Type.DEMAND_TOUCHED,in,NOW));
         assertEquals("Trend H1 belum terkonfirmasi, H4 belum terkonfirmasi, D1 belum terkonfirmasi.",MonitoringTrendContext.summary(MarketAlertEngine.Type.RETEST,in,NOW+2*CandleTimeframe.H1.durationMs));
         assertEquals("belum terkonfirmasi",MonitoringTrendContext.label(in,CandleTimeframe.H1,NOW-1));
+    }
+    @Test public void everyTimeframeHasIndependentLabelWithoutPromotingStaleWeeklyData(){
+        for(CandleTimeframe tf:CandleTimeframe.values()){
+            for(int direction:new int[]{-1,0,1}){
+                MarketAlertEngine.Input in=input(snapshot(tf,direction,90));
+                String expected=tf==CandleTimeframe.W1?"belum terkonfirmasi":direction<0?"bearish":direction>0?"bullish":"sideways";
+                assertEquals(tf.name()+" direction "+direction,expected,MonitoringTrendContext.label(in,tf,NOW));
+                assertEquals("belum terkonfirmasi",MonitoringTrendContext.label(in,tf,NOW+tf.durationMs+1));
+            }
+            assertEquals("belum terkonfirmasi",MonitoringTrendContext.label(null,tf,NOW));
+        }
     }
     @Test public void scopeIncludesPriceMonitoringAndExcludesTradesAndNews(){
         for(MarketAlertEngine.Type type:MarketAlertEngine.Type.values()){

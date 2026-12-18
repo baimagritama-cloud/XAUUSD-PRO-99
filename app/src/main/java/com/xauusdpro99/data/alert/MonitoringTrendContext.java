@@ -16,8 +16,9 @@ public final class MonitoringTrendContext {
         if(!applies(type))return "";
         return "Trend H1 "+label(input,CandleTimeframe.H1,now)+", H4 "+label(input,CandleTimeframe.H4,now)+", D1 "+label(input,CandleTimeframe.D1,now)+".";
     }
-    static String label(MarketAlertEngine.Input in,CandleTimeframe tf,long now){
-        if(in==null||in.candles==null||in.indicators==null||in.structures==null||
+    /** Same informational per-frame classifier for notification context and chart columns. */
+    public static String label(MarketAlertEngine.Input in,CandleTimeframe tf,long now){
+        if(tf==null||in==null||in.candles==null||in.indicators==null||in.structures==null||
            in.nowMs<=0||now<in.nowMs||now-in.nowMs>tf.durationMs)return "belum terkonfirmasi";
         CandleEngine.Snapshot snap=in.candles.get(tf);
         IndicatorEngine.Result i=in.indicators.get(tf);

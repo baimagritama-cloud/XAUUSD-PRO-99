@@ -131,6 +131,17 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             button.setCompoundDrawables(dot,null,null,null);
         }
     }
+    private void renderTimeframeTrends(){
+        MarketAlertEngine.Input source=null;
+        if(connectionStatus==BiquoteConnectionEngine.Status.LIVE){
+            source=backgroundMonitoring||MarketMonitoringService.isActive()?MarketMonitoringService.currentTrendAnalysis():latestAlertAnalysis;
+        }
+        long now=System.currentTimeMillis();
+        for(Map.Entry<CandleTimeframe,Button> entry:timeframeButtons.entrySet()){
+            if(entry.getValue() instanceof TimeframeTrendButton)
+                ((TimeframeTrendButton)entry.getValue()).setTrend(MonitoringTrendContext.label(source,entry.getKey(),now));
+        }
+    }
     private String selectedEma="OFF",selectedChartIndicator="RSI14";
     private TextView chartIndicatorLabel;
     private volatile BiquoteConnectionEngine.Status connectionStatus = BiquoteConnectionEngine.Status.DISCONNECTED;
@@ -144,7 +155,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             updateChartFromSnapshots();
             indicatorSummary.setText(buildIndicatorSummary(serviceData,null));
         }
-    }renderZonePosition();timeframeHandler.postDelayed(this,1000L);}};
+    }renderTimeframeTrends();renderZonePosition();timeframeHandler.postDelayed(this,1000L);}};
     private volatile BiquoteTick latestTick;
     private volatile long latestQuoteReceivedAtMs;
     private static final class QuoteObservation {
@@ -198,6 +209,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         timeframeBlinkOn=true;
         renderTimeframeMarker();
         timeframeHandler.postDelayed(timeframeBlink,600L);
+        renderTimeframeTrends();
         if(monitoringPrefs!=null && (!backgroundMonitoring || !MarketMonitoringService.isActive())){
             try {
                 MarketMonitoringService.start(this);
@@ -366,7 +378,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         timeframeScroll=tfScroll;
         tfScroll.setContentDescription("CHART_TIMEFRAME_NAVIGATION");
         tfScroll.addOnLayoutChangeListener((v,l,top,r,b,ol,ot,or,ob)->{if(r-l!=or-ol)revealSelectedTimeframe();});
-        for(CandleTimeframe tf:CandleTimeframe.values()){final CandleTimeframe choice=tf;Button t=new Button(this);t.setText(tf.name());t.setTextSize(10);styleCompactButton(t);t.setMinWidth(0);t.setPadding(dp(6),0,dp(6),0);t.setMinWidth(dp(48));t.setOnClickListener(v->{selectedTimeframe=choice;timeframeBlinkOn=true;renderTimeframeMarker();revealSelectedTimeframe();updateChartFromSnapshots();});timeframeButtons.put(tf,t);tfRow.addView(t,new LinearLayout.LayoutParams(-2,dp(40)));}
+        for(CandleTimeframe tf:CandleTimeframe.values()){final CandleTimeframe choice=tf;TimeframeTrendButton t=new TimeframeTrendButton(this,tf.name());t.setTextSize(11);styleCompactButton(t);t.setMinWidth(0);t.setMinimumWidth(0);t.setIncludeFontPadding(false);t.setPadding(dp(5),0,dp(5),dp(14));t.setOnClickListener(v->{selectedTimeframe=choice;timeframeBlinkOn=true;renderTimeframeMarker();revealSelectedTimeframe();updateChartFromSnapshots();});timeframeButtons.put(tf,t);tfRow.addView(t,new LinearLayout.LayoutParams(dp(74),dp(40)));}
         renderTimeframeMarker();
         tfScroll.addView(tfRow);
         if(landscape){
@@ -1109,6 +1121,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             signalSummary.setText(analysisStamp+"Harga evaluasi sinyal: "+fmt(tick==null?Double.NaN:tick.mid)+" | waktu quote: "+signalQuoteAt+" (epoch ms)\n"+signals.toString());
             long alertEvalStart=android.os.SystemClock.elapsedRealtimeNanos();
             latestAlertAnalysis=new MarketAlertEngine.Input(snapshots, indicatorResults, structureResults, supplyResults, patternResults, scoredResults, System.currentTimeMillis());
+            renderTimeframeTrends();
             java.util.List<MarketAlertEngine.Alert> alerts = marketAlertEngine.evaluate(latestAlertAnalysis);
             long alertConfirmedAt=android.os.SystemClock.elapsedRealtimeNanos();
             android.util.Log.i("AlertTiming","ALERT_ANALYSIS_PIPELINE_NS="+(alertConfirmedAt-analysisPipelineStart)+" owner=activity events="+alerts.size());
