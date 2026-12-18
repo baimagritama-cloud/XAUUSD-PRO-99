@@ -22,15 +22,19 @@ public final class CandleForecastAudit {
         DISK.execute(()->{try{latest=next.latest();}catch(RuntimeException e){Log.e("CandleForecast","FORECAST_READ_FAILED",e);}});
     }
     /** Invoked on a completed analysis, not on each tick. Future running OHLC never enters the forecast. */
-    public static void observe(MarketAlertEngine.Input input,boolean live,long now){
+    public static void observe(MarketAlertEngine.Input input,boolean live,long now){observe(input,live,now,null);}
+    public static void observe(MarketAlertEngine.Input input,boolean live,long now,Consumer<CandleForecastEngine.Forecast> onInserted){
         CandleForecastStore current=store;
         if(current==null||input==null||input.candles==null)return;
         try{
             List<CandleForecastEngine.Forecast> predictions=CandleForecastEngine.evaluate(input,now,live);
             DISK.execute(()->{
                 try{
-                    current.apply(input.candles,predictions,now,System.currentTimeMillis());
+                    List<CandleForecastEngine.Forecast> inserted=current.apply(input.candles,predictions,now,System.currentTimeMillis());
                     latest=current.latest();
+                    if(onInserted!=null)for(CandleForecastEngine.Forecast f:inserted){
+                        try{onInserted.accept(f);}catch(RuntimeException e){Log.w("CandleForecast","FORECAST_VOICE_DISPATCH_FAILED",e);}
+                    }
                 }catch(RuntimeException e){Log.e("CandleForecast","FORECAST_WRITE_FAILED",e);}
             });
         }catch(RejectedExecutionException e){Log.w("CandleForecast","FORECAST_QUEUE_FULL",e);}

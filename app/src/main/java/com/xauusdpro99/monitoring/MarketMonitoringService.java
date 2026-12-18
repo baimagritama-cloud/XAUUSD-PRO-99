@@ -10,6 +10,7 @@ import com.xauusdpro99.data.alert.MarketAlertEngine;
 import com.xauusdpro99.data.alert.MonitoringTrendContext;
 import com.xauusdpro99.data.alert.MarketAlertOutcomeAudit;
 import com.xauusdpro99.data.prediction.CandleForecastAudit;
+import com.xauusdpro99.data.prediction.CandleForecastEngine;
 import com.xauusdpro99.data.candle.*;
 import com.xauusdpro99.data.connection.*;
 import com.xauusdpro99.data.indicator.IndicatorEngine;
@@ -374,7 +375,7 @@ public final class MarketMonitoringService extends Service
                 if(confirmedWallMs>=quoteAt)android.util.Log.i("AlertTiming","LIVE_QUOTE_RECEIPT_AGE_AT_CONFIRM_MS="+(confirmedWallMs-quoteAt)+" owner=service events="+events.size()+" quote_received_ms="+quoteAt);
             }
             deliverMarketEvents(events,fresh,epoch,alertConfirmedAt);
-            if(epoch==currentMarketEpoch())CandleForecastAudit.observe(latestAlertAnalysis,voiceMarketFresh(),System.currentTimeMillis());
+            if(epoch==currentMarketEpoch())CandleForecastAudit.observe(latestAlertAnalysis,voiceMarketFresh(),System.currentTimeMillis(),this::speakCandleForecast);
             deliverInstitutionalActivity(data.get(CandleTimeframe.M5),fresh,now,epoch);
             write("monitoring_status","CANDLES_UPDATED "+data.size()+" TF | alerts="+events.size());
         }catch(Throwable ex){log("MONITOR PIPELINE ERROR: "+ex.getClass().getSimpleName()+" "+ex.getMessage());}
@@ -419,6 +420,15 @@ public final class MarketMonitoringService extends Service
     private synchronized boolean voiceMarketFresh(){BiquoteTick t=latestTick;long at=latestTickAt,now=System.currentTimeMillis();return connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable&&!stopping&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&MarketAlertEngine.quoteFreshForAlert(t.quoteAgeSeconds,at,now);}
     private void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh){deliverMarketEvents(events,fresh,currentMarketEpoch());}
     private synchronized double livePriceForAlert(MarketAlertEngine.Alert a){return alertLive(a)?latestTick.mid:Double.NaN;}
+    private synchronized double forecastVoicePrice(CandleForecastEngine.Forecast f){
+        BiquoteTick t=latestTick;
+        if(!voiceMarketFresh()||t==null||voiceSettings==null||!voiceSettings.getBoolean("voice_enabled",true))return Double.NaN;
+        return CandleForecastEngine.voiceTargetValid(f,t.bid,t.ask,t.spread,System.currentTimeMillis())?t.mid:Double.NaN;
+    }
+    private synchronized void speakCandleForecast(CandleForecastEngine.Forecast f){
+        if(voice!=null&&Double.isFinite(forecastVoicePrice(f)))
+            voice.speakForecast(f,()->Double.isFinite(forecastVoicePrice(f)),()->forecastVoicePrice(f));
+    }
     private volatile MarketAlertEngine.Input latestAlertAnalysis;
     private synchronized boolean alertLive(MarketAlertEngine.Alert a){BiquoteTick t=latestTick;return voiceMarketFresh()&&t!=null&&MarketAlertEngine.directionStillValid(a,latestAlertAnalysis,t.mid,System.currentTimeMillis())&&MarketAlertEngine.alignsWithExecutableTarget(a,t.mid,t.bid,t.ask,t.spread,System.currentTimeMillis());}
     private synchronized void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh,long epoch){deliverMarketEvents(events,fresh,epoch,0L);}

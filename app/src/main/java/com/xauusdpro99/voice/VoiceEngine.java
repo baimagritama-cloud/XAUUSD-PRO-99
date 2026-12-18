@@ -88,6 +88,16 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   String group=DirectionalVoiceGroup.key(t,tf,confirmation,reason);
   if(group!=null)enqueueDirectional(message,group,tf,price,reason,freshness,livePrice,exposureStart,trendContext);else enqueue(message,false,freshness,!t.contains("NEWS"),exposureStart,trendContext);
  }
+ public void speakForecast(com.xauusdpro99.data.prediction.CandleForecastEngine.Forecast forecast,java.util.function.BooleanSupplier freshness,java.util.function.DoubleSupplier livePrice){
+  if(closed||initFailed||forecast==null||freshness==null||livePrice==null||!Double.isFinite(forecast.targetPrice))return;
+  boolean bull=forecast.direction==com.xauusdpro99.data.prediction.CandleForecastEngine.Direction.BULLISH;
+  if(!bull&&forecast.direction!=com.xauusdpro99.data.prediction.CandleForecastEngine.Direction.BEARISH)return;
+  String frame=forecast.frame.name();
+  String message=DirectionalVoiceGroup.forecastMessage(java.util.Collections.singleton(frame),bull,forecast.targetPrice);
+  if(message==null)return;
+  enqueueDirectional(message,bull?"FORECAST_BULLISH":"FORECAST_BEARISH",frame,Double.NaN,
+          "Target berikutnya: "+String.format(Locale.US,"%.2f",forecast.targetPrice),freshness,livePrice,null,null);
+ }
  private static final class VoiceRequest { final String message; final boolean manual,technical; final long queuedAt; String group; java.util.function.DoubleSupplier livePrice; double price,target=Double.NaN; final Set<String> frames=new LinkedHashSet<>(); String spokenFrames="UNSPECIFIED"; String directionReason; java.util.function.Supplier<String> trendContext; java.util.function.LongConsumer exposureStart; List<java.util.function.LongConsumer> spokenExposures=new ArrayList<>(); final List<VoiceRequest> members=new ArrayList<>(); final java.util.function.BooleanSupplier freshness; VoiceRequest(String m,boolean t,java.util.function.BooleanSupplier f,boolean tech){message=m;manual=t;freshness=f;technical=tech;queuedAt=android.os.SystemClock.elapsedRealtime();} }
  private void enqueueDirectional(String message,String group,String tf,double price,String reason,java.util.function.BooleanSupplier freshness,java.util.function.DoubleSupplier livePrice,java.util.function.LongConsumer exposureStart,java.util.function.Supplier<String> trendContext){
   VoiceRequest request=new VoiceRequest(message,false,freshness,true);
@@ -124,7 +134,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   for(VoiceRequest member:valid){
    try{double candidate=member.livePrice==null?Double.NaN:member.livePrice.getAsDouble();if(Double.isFinite(candidate)&&candidate>0){price=candidate;break;}}catch(RuntimeException ignored){}
   }
-  if(!Double.isFinite(price)||price<=0){if(request.members.isEmpty()&&memberFresh(request)){if(request.exposureStart!=null)request.spokenExposures.add(request.exposureStart);return IndonesianAlertSpeech.withTrendContext(request.message,request.trendContext);}return null;}
+  if(!Double.isFinite(price)||price<=0){if(DirectionalVoiceGroup.isForecast(request.group))return null;if(request.members.isEmpty()&&memberFresh(request)){if(request.exposureStart!=null)request.spokenExposures.add(request.exposureStart);return IndonesianAlertSpeech.withTrendContext(request.message,request.trendContext);}return null;}
   boolean bull=request.group.contains("BULLISH");
   Set<String> frames=new LinkedHashSet<>();
   double target=Double.NaN;
@@ -139,6 +149,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   if(frames.isEmpty())return null;
   request.spokenFrames=frames.toString();
   android.util.Log.i("VoiceEngine","VOICE_GROUP_VALID_FRAMES="+frames+" original="+request.frames);
+  if(DirectionalVoiceGroup.isForecast(request.group))return DirectionalVoiceGroup.forecastMessage(frames,bull,target);
   java.util.function.Supplier<String> context=null;
   for(VoiceRequest member:valid)if(member.trendContext!=null){context=member.trendContext;break;}
   return IndonesianAlertSpeech.withTrendContext(DirectionalVoiceGroup.message(frames,bull,price,target)+DirectionalVoiceGroup.contextSummary(contexts),context);
@@ -163,7 +174,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   VoiceRequest first=queue.peek();if(first==null||first.group==null)return queue.poll();
   VoiceRequest best=first;
   for(VoiceRequest candidate:queue){if(candidate.group==null)break;
-   if(DirectionalVoiceGroup.prefer(candidate.frames,best.frames))best=candidate;
+   if(DirectionalVoiceGroup.preferGroup(candidate.group,candidate.frames,best.group,best.frames))best=candidate;
   }
   queue.remove(best);return best;
  }

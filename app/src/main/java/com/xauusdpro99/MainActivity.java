@@ -30,6 +30,7 @@ import com.xauusdpro99.data.alert.MarketAlertEngine;
 import com.xauusdpro99.data.alert.MonitoringTrendContext;
 import com.xauusdpro99.data.alert.MarketAlertOutcomeAudit;
 import com.xauusdpro99.data.prediction.CandleForecastAudit;
+import com.xauusdpro99.data.prediction.CandleForecastEngine;
 import com.xauusdpro99.data.connection.BiquoteTick;
 import com.xauusdpro99.data.candle.Candle;
 import com.xauusdpro99.data.candle.CandleEngine;
@@ -1162,7 +1163,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }
             alertText.append("Persilangan EMA dan pemantauan arah: M1–W1 | pola candle: M5–W1 | cooldown ").append(cooldownMinutes).append(" menit.");
             alertSummary.setText(alertText.toString());
-            if(!backgroundMonitoring&&!MarketMonitoringService.isActive())CandleForecastAudit.observe(latestAlertAnalysis,voiceMarketFresh(),System.currentTimeMillis());
+            if(!backgroundMonitoring&&!MarketMonitoringService.isActive())CandleForecastAudit.observe(latestAlertAnalysis,voiceMarketFresh(),System.currentTimeMillis(),f->runOnUiThread(()->speakCandleForecast(f)));
 
             StringBuilder riskText = new StringBuilder("ENTRY / STOP LOSS / TAKE PROFIT — LEVEL TEKNIS AKTUAL\n");
             for (SignalScoringEngine.Result scored : scoredResults) {
@@ -1511,6 +1512,16 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
 
     private boolean voiceMarketFresh(){return voiceMarketFresh(quoteObservation);}
     private boolean voiceMarketFresh(QuoteObservation o){BiquoteTick t=o==null?null:o.tick;long at=o==null?0:o.receivedAt,now=System.currentTimeMillis();return connectionStatus==BiquoteConnectionEngine.Status.LIVE&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&MarketAlertEngine.quoteFreshForAlert(t.quoteAgeSeconds,at,now);}
+    private double forecastVoicePrice(CandleForecastEngine.Forecast f){
+        QuoteObservation o=quoteObservation;
+        if(isFinishing()||isDestroyed()||backgroundMonitoring||MarketMonitoringService.isActive()||!voiceEnabled||!voiceMarketFresh(o))return Double.NaN;
+        BiquoteTick t=o.tick;
+        return CandleForecastEngine.voiceTargetValid(f,t.bid,t.ask,t.spread,System.currentTimeMillis())?t.mid:Double.NaN;
+    }
+    private void speakCandleForecast(CandleForecastEngine.Forecast f){
+        if(voiceEngine!=null&&Double.isFinite(forecastVoicePrice(f)))
+            voiceEngine.speakForecast(f,()->Double.isFinite(forecastVoicePrice(f)),()->forecastVoicePrice(f));
+    }
     private volatile MarketAlertEngine.Input latestAlertAnalysis;
     private boolean alertLive(MarketAlertEngine.Alert a){QuoteObservation o=quoteObservation;return !backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceMarketFresh(o)&&MarketAlertEngine.directionStillValid(a,latestAlertAnalysis,o.tick.mid,System.currentTimeMillis())&&MarketAlertEngine.alignsWithExecutableTarget(a,o.tick.mid,o.tick.bid,o.tick.ask,o.tick.spread,System.currentTimeMillis());}
     private void deliverAlert(MarketAlertEngine.Alert a,boolean fresh,long confirmedAtNs){if(!fresh||!alertLive(a))return;if(a==null||!MarketAlertEngine.supportsPublication(a))return;boolean typeOn=enabledAlertTypes.contains(a.type.name());if(MarketAlertEngine.isZoneInformation(a.type)){if(!typeOn)return;}else if(!notificationPolicy.accept(a.type.name(),a.timeframe,System.currentTimeMillis(),fresh,typeOn,cooldownMinutes))return;

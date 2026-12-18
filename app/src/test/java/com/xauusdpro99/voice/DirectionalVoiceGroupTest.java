@@ -89,4 +89,15 @@ public class DirectionalVoiceGroupTest {
   assertTrue(DirectionalVoiceGroup.contextSummary(java.util.Arrays.asList(reason,reason)).contains("H1 tekanan turun, harga di atas high, respons naik"));
   assertTrue(DirectionalVoiceGroup.contextSummary(java.util.Arrays.asList(reason,"Referensi candle 1: H1 tekanan naik; akhir")).contains("Referensi candle satu berbeda"));
  }
+ @Test public void forecastVoiceIsDistinctGroupedTargetedAndLowerPriority(){
+  java.util.Set<String> frames=new java.util.LinkedHashSet<>(java.util.Arrays.asList("M5","M3"));
+  String msg=DirectionalVoiceGroup.forecastMessage(frames,true,2670.25);
+  assertTrue(msg.contains("prediksi candle berikutnya di M tiga dan M lima, potensi bullish ke harga 2670.25"));
+  assertTrue(msg.contains("bukan sinyal entry"));
+  assertNull(DirectionalVoiceGroup.forecastMessage(frames,true,Double.NaN));
+  assertFalse(DirectionalVoiceGroup.canMerge("BULLISH","FORECAST_BULLISH",java.util.Collections.singleton("M3"),"M5",100));
+  assertTrue(DirectionalVoiceGroup.canMerge("FORECAST_BULLISH","FORECAST_BULLISH",java.util.Collections.singleton("M3"),"M5",100));
+  assertTrue(DirectionalVoiceGroup.preferGroup("BULLISH",java.util.Collections.singleton("H4"),"FORECAST_BULLISH",frames));
+  assertFalse(DirectionalVoiceGroup.preferGroup("FORECAST_BULLISH",frames,"BULLISH",java.util.Collections.singleton("H4")));
+ }
 }

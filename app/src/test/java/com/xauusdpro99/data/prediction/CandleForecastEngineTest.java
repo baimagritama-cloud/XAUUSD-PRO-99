@@ -65,6 +65,25 @@ public class CandleForecastEngineTest {
         assertTrue(CandleForecastEngine.evaluate(in,NOW-1,true).isEmpty());
         assertTrue(CandleForecastEngine.evaluate(null,NOW,true).isEmpty());
     }
+    @Test public void targetIsNearestObservedLevelWithinOneAtrNotFabricated(){
+        List<Double> levels=Arrays.asList(95d,99d,100d,100.01d,101d,102d,105d);
+        assertEquals(101d,CandleForecastEngine.nearestTechnicalTarget(CandleForecastEngine.Direction.BULLISH,100,3,levels),0);
+        assertEquals(99d,CandleForecastEngine.nearestTechnicalTarget(CandleForecastEngine.Direction.BEARISH,100,3,levels),0);
+        assertTrue(Double.isNaN(CandleForecastEngine.nearestTechnicalTarget(CandleForecastEngine.Direction.BULLISH,100,3,Arrays.asList(99d,105d))));
+        assertTrue(Double.isNaN(CandleForecastEngine.nearestTechnicalTarget(CandleForecastEngine.Direction.MIXED,100,3,levels)));
+    }
+    @Test public void targetVoiceRejectsReachedCrossedMissingOrExpiredQuote(){
+        CandleTimeframe tf=CandleTimeframe.M5;long start=NOW-NOW%tf.durationMs;
+        CandleForecastEngine.Forecast up=new CandleForecastEngine.Forecast(tf,start,NOW,CandleForecastEngine.Direction.BULLISH,4,0,"fixture",102);
+        CandleForecastEngine.Forecast down=new CandleForecastEngine.Forecast(tf,start,NOW,CandleForecastEngine.Direction.BEARISH,0,4,"fixture",98);
+        assertTrue(CandleForecastEngine.voiceTargetValid(up,100d,100.2d,.2d,NOW));
+        assertTrue(CandleForecastEngine.voiceTargetValid(down,100d,100.2d,.2d,NOW));
+        assertFalse(CandleForecastEngine.voiceTargetValid(up,101.8d,102d,.2d,NOW));
+        assertFalse(CandleForecastEngine.voiceTargetValid(down,98d,98.2d,.2d,NOW));
+        assertFalse(CandleForecastEngine.voiceTargetValid(up,100.2d,100d,.2d,NOW));
+        assertFalse(CandleForecastEngine.voiceTargetValid(up,null,100d,.2d,NOW));
+        assertFalse(CandleForecastEngine.voiceTargetValid(up,100d,100.2d,.2d,start+31000));
+    }
     @Test public void mixedIsAbstentionAndDojiHasExplicitDefinition(){
         assertEquals(CandleForecastEngine.Direction.MIXED,CandleForecastEngine.choose(2,2,1,1,-1,0,25,MarketStructureEngine.Trend.BULLISH));
         assertEquals(CandleForecastEngine.Direction.DOJI,CandleForecastEngine.choose(0,0,0,0,0,2,15,MarketStructureEngine.Trend.CONSOLIDATION));

@@ -464,6 +464,8 @@ run_orchestrated stage-candle-forecast-dialog nextCandleForecastAuditDialog com.
 wait_for_stable_framework stage6-8-notification-atomic
 # HD/FHD/QHD/4K runs on its own clean emulator scope; see the matrix.
 run_orchestrated voice-lease-concurrent concurrentManualEnginesSpeakSequentially com.xauusdpro99.SixPageUiTest
+wait_for_stable_framework forecast-target-voice
+run_orchestrated forecast-target-voice forecastVoiceGroupsTargetAndUsesActualCallback com.xauusdpro99.SixPageUiTest
 run_orchestrated premium-timeframes premiumAllTimeframeVisualEvidence com.xauusdpro99.SixPageUiTest
 run_orchestrated premium-robot-voice premiumRobotVoiceEvidence com.xauusdpro99.SixPageUiTest
 export_instrumentation_evidence

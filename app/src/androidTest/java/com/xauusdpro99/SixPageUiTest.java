@@ -2206,6 +2206,50 @@ public final class SixPageUiTest {
         }
     }
 
+    @Test public void forecastVoiceGroupsTargetAndUsesActualCallback() throws Exception {
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences prefs=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
+        android.content.SharedPreferences history=context.getSharedPreferences("voice_history",Context.MODE_PRIVATE);
+        boolean had=prefs.contains("voice_enabled"),original=prefs.getBoolean("voice_enabled",true);
+        String oldHistory=history.getString("entries",null);
+        java.util.concurrent.atomic.AtomicReference<com.xauusdpro99.voice.VoiceEngine> ref=new java.util.concurrent.atomic.AtomicReference<>();
+        try{
+            // Dedicated isolated TTS fixture: no Activity or live service owns its test voice.
+            com.xauusdpro99.monitoring.MarketMonitoringService.stop(context);
+            long deadline=android.os.SystemClock.elapsedRealtime()+15000L;
+            while(com.xauusdpro99.monitoring.MarketMonitoringService.isActive()&&android.os.SystemClock.elapsedRealtime()<deadline)android.os.SystemClock.sleep(100L);
+            assertFalse("Live service must not compete with explicit TTS fixture",com.xauusdpro99.monitoring.MarketMonitoringService.isActive());
+            assertTrue(prefs.edit().putBoolean("voice_enabled",true).commit());
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->ref.set(new com.xauusdpro99.voice.VoiceEngine(context,status->android.util.Log.i("ForecastVoiceAudit",status))));
+            deadline=android.os.SystemClock.elapsedRealtime()+30000L;
+            while(!ref.get().isReady()&&android.os.SystemClock.elapsedRealtime()<deadline)android.os.SystemClock.sleep(100L);
+            assertTrue("Forecast TTS engine not ready",ref.get().isReady());
+            long now=System.currentTimeMillis();
+            com.xauusdpro99.data.prediction.CandleForecastEngine.Forecast a=new com.xauusdpro99.data.prediction.CandleForecastEngine.Forecast(com.xauusdpro99.data.candle.CandleTimeframe.M3,now,now,com.xauusdpro99.data.prediction.CandleForecastEngine.Direction.BULLISH,4,0,"test fixture",2001.23);
+            com.xauusdpro99.data.prediction.CandleForecastEngine.Forecast b=new com.xauusdpro99.data.prediction.CandleForecastEngine.Forecast(com.xauusdpro99.data.candle.CandleTimeframe.M5,now,now,com.xauusdpro99.data.prediction.CandleForecastEngine.Direction.BULLISH,4,0,"test fixture",2002.34);
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{ref.get().speakForecast(a,()->true,()->2000d);ref.get().speakForecast(b,()->true,()->2000d);});
+            deadline=android.os.SystemClock.elapsedRealtime()+60000L;
+            String spoken="";
+            while(android.os.SystemClock.elapsedRealtime()<deadline){
+                spoken=com.xauusdpro99.voice.VoiceEngine.visualSpeechText();
+                if(spoken.contains("prediksi candle berikutnya di M tiga dan M lima"))break;
+                android.os.SystemClock.sleep(50L);
+            }
+            assertTrue("Actual grouped TTS callback missing: "+spoken,spoken.contains("prediksi candle berikutnya di M tiga dan M lima, potensi bullish ke harga 2001.23"));
+            assertTrue("Prediksi was not distinguished from trade",spoken.contains("bukan sinyal entry"));
+            assertTrue("Actual TTS start callback missing",ref.get().getLastTtsStartLatencyMs()>=0);
+            android.util.Log.i("ForecastVoiceAudit","FORECAST_GROUPED_TARGET_TTS_CALLBACK_VERIFIED; acoustic output not asserted");
+        }finally{
+            if(ref.get()!=null)InstrumentationRegistry.getInstrumentation().runOnMainSync(()->ref.get().shutdown());
+            android.content.SharedPreferences.Editor edit=prefs.edit();
+            if(had)edit.putBoolean("voice_enabled",original);else edit.remove("voice_enabled");
+            assertTrue(edit.commit());
+            android.content.SharedPreferences.Editor restore=history.edit();
+            if(oldHistory==null)restore.remove("entries");else restore.putString("entries",oldHistory);
+            assertTrue(restore.commit());
+        }
+    }
+
     @Test public void concurrentManualEnginesSpeakSequentially() throws Exception {
         withoutAutomaticVoice(()->{
             Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();

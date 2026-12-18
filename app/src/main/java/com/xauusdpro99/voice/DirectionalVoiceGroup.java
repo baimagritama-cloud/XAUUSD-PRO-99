@@ -10,6 +10,11 @@ final class DirectionalVoiceGroup {
   return 0;
  }
  static boolean prefer(java.util.Set<String> candidate,java.util.Set<String> current){return priority(candidate)>priority(current);}
+ static boolean isForecast(String key){return key!=null&&key.startsWith("FORECAST_");}
+ static boolean preferGroup(String candidate,java.util.Set<String> candidateFrames,String current,java.util.Set<String> currentFrames){
+  if(isForecast(candidate)!=isForecast(current))return !isForecast(candidate); // actual monitoring outranks prediction
+  return prefer(candidateFrames,currentFrames);
+ }
  static double target(String reason){
   if(reason==null)return Double.NaN;
   java.util.regex.Matcher m=java.util.regex.Pattern.compile("Target berikutnya: ([0-9]+(?:[.][0-9]+)?)").matcher(reason);
@@ -26,6 +31,14 @@ final class DirectionalVoiceGroup {
   for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values())if(frames.contains(tf.name()))ordered.add(tf.name());
   String names=ordered.size()==1?ordered.get(0):String.join(", ",ordered.subList(0,ordered.size()-1))+" dan "+ordered.get(ordered.size()-1);
   return "Pemantauan, bukan sinyal entry. Pemantauan di timeframe "+names+" mengonfirmasi arah "+(bull?"bullish":"bearish")+" lokal"+(ordered.size()>1?" hampir bersamaan":"")+" dari harga "+String.format(java.util.Locale.US,"%.2f",price)+(Double.isFinite(target)?", dengan potensi menuju harga "+String.format(java.util.Locale.US,"%.2f",target):", target belum terkonfirmasi")+".";
+ }
+ static String forecastMessage(java.util.Set<String> frames,boolean bull,double target){
+  if(!Double.isFinite(target)||target<=0||frames.isEmpty())return null;
+  java.util.List<String> ordered=new java.util.ArrayList<>();
+  for(String tf:new String[]{"M3","M5","M15"})if(frames.contains(tf))ordered.add(tf);
+  if(ordered.isEmpty())return null;
+  String names=ordered.size()==1?ordered.get(0):String.join(", ",ordered.subList(0,ordered.size()-1))+" dan "+ordered.get(ordered.size()-1);
+  return IndonesianAlertSpeech.normalize("Prediksi candle berikutnya di "+names+", potensi "+(bull?"bullish":"bearish")+" ke harga "+String.format(java.util.Locale.US,"%.2f",target)+". Bukan sinyal entry.");
  }
  static String contextSummary(java.util.List<String> reasons){
   StringBuilder out=new StringBuilder();

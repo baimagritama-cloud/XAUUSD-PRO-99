@@ -20,7 +20,12 @@ public final class CandleForecastEngine {
         public final Direction direction;
         public final String evidence;
         public final int bullish,bearish;
+        public final double targetPrice;
         Forecast(CandleTimeframe frame,long targetOpen,long generatedAt,Direction direction,int bullish,int bearish,String evidence){
+            this(frame,targetOpen,generatedAt,direction,bullish,bearish,evidence,Double.NaN);
+        }
+        public Forecast(CandleTimeframe frame,long targetOpen,long generatedAt,Direction direction,int bullish,int bearish,String evidence,double targetPrice){
+            this.targetPrice=targetPrice;
             this.frame=frame;this.targetOpen=targetOpen;this.generatedAt=generatedAt;this.direction=direction;
             this.bullish=bullish;this.bearish=bearish;this.evidence=evidence;
         }
@@ -101,7 +106,42 @@ public final class CandleForecastEngine {
         notes.append("; H1 ").append(h1>0?"bullish":h1<0?"bearish":"belum terkonfirmasi").append(", H4 ").append(h4>0?"bullish":h4<0?"bearish":"belum terkonfirmasi");
         if(direction==Direction.DOJI)notes.append("; dua atau lebih doji dan ADX lemah");
         if(direction==Direction.MIXED)notes.append("; tidak memberi prediksi arah");
-        return new Forecast(tf,target,now,direction,bull,bear,notes.toString());
+        double technicalTarget=technicalTarget(direction,last.close,i.atr14,i,in.zones==null?null:in.zones.get(tf),target,now);
+        return new Forecast(tf,target,now,direction,bull,bear,notes.toString(),technicalTarget);
+    }
+    /** A target is an observed nearby level, never an invented ATR price or guaranteed close. */
+    private static double technicalTarget(Direction direction,double close,double atr,IndicatorEngine.Result i,SupplyDemandEngine.Result zones,long cutoff,long now){
+        if(direction!=Direction.BULLISH&&direction!=Direction.BEARISH)return Double.NaN;
+        List<Double> levels=new ArrayList<>(direction==Direction.BULLISH?i.swingResistances:i.swingSupports);
+        if(zones!=null&&zones.updatedAtMs>=cutoff&&zones.updatedAtMs<=now&&zones.validity!=null&&zones.validity.startsWith("VALID CLOSED OHLC")){
+            for(SupplyDemandEngine.Zone z:zones.activeZones())if(z.confirmedAtMs>0&&z.confirmedAtMs<=cutoff&&z.lower<z.upper){
+                if(direction==Direction.BULLISH&&z.type==SupplyDemandEngine.ZoneType.SUPPLY)levels.add(z.lower);
+                if(direction==Direction.BEARISH&&z.type==SupplyDemandEngine.ZoneType.DEMAND)levels.add(z.upper);
+            }
+        }
+        return nearestTechnicalTarget(direction,close,atr,levels);
+    }
+    static double nearestTechnicalTarget(Direction direction,double close,double atr,Collection<Double> levels){
+        if((direction!=Direction.BULLISH&&direction!=Direction.BEARISH)||!positive(close)||!positive(atr)||levels==null)return Double.NaN;
+        double best=Double.NaN,minimum=Math.max(.02,atr*.05);
+        for(Double level:levels){
+            if(!positive(level))continue;
+            double rounded=Math.round(level*100d)/100d;
+            double distance=direction==Direction.BULLISH?rounded-close:close-rounded;
+            if(distance<minimum||distance>atr)continue;
+            if(!Double.isFinite(best)||(direction==Direction.BULLISH?rounded<best:rounded>best))best=rounded;
+        }
+        return best;
+    }
+    /** Checked again before bell and speech. An reached, stale or crossed target is never narrated. */
+    public static boolean voiceTargetValid(Forecast f,Double bid,Double ask,Double spread,long now){
+        if(f==null||!supports(f.frame)||!positive(f.targetPrice)||
+            (f.direction!=Direction.BULLISH&&f.direction!=Direction.BEARISH)||
+            !onTime(f.targetOpen,now)||now<f.generatedAt||now>=f.targetClose()||
+            !positive(bid)||!positive(ask)||ask<bid)return false;
+        double cost=ask-bid;
+        if(spread!=null){if(!Double.isFinite(spread)||spread<0)return false;cost=Math.max(cost,spread);}
+        return f.direction==Direction.BULLISH?f.targetPrice-ask>cost:bid-f.targetPrice>cost;
     }
     static Direction choose(int bull,int bear,int ohlc,int ema,int structure,int doji,double adx,MarketStructureEngine.Trend trend){
         if(bull>=3&&bull-bear>=2&&(ohlc==1||ema==1||structure==1))return Direction.BULLISH;
