@@ -99,11 +99,12 @@ public final class LiveCandleChartView extends View {
     int chartPanBars(){return panBars;}
     int chartClosedCount(){return candles.size();}
     int chartEmaRenderedPoints(){return emaRenderedPoints;}
+    int chartTipGlowCount(){return tipGlowCount;}
     String chartEmaSelection(){return ema;}
-    private int emaRenderedPoints;
+    private int emaRenderedPoints,tipGlowCount;
     public void setEma(String value){ema=value==null?"OFF":value;invalidate();}
     @Override protected void onDraw(Canvas c){
-        super.onDraw(c);emaRenderedPoints=0;labelRows.clear();fullLabels.clear();omittedLabels=0;levelFooter="";float w=getWidth(),h=getHeight();if(w<80||h<100)return;
+        super.onDraw(c);emaRenderedPoints=0;tipGlowCount=0;labelRows.clear();fullLabels.clear();omittedLabels=0;levelFooter="";float w=getWidth(),h=getHeight();if(w<80||h<100)return;
         float left=dp(6),right=w-priceGutter(w),top=dp(20),bottom=h-dp(25);if(right<=left||bottom<=top)return;float plotW=right-left,plotH=bottom-top;
         p.setColor(0xFFB9C7D8);p.setTextSize(dp(10));p.setStyle(Paint.Style.FILL);String header=timeframe+"  |  "+candles.size()+" CLOSED CANDLES  |  DRAG / PINCH / DOUBLE TAP RESET";
         if(p.measureText(header)>w-left-dp(4))header=timeframe+" | "+candles.size()+" CLOSED CANDLES";
@@ -150,11 +151,38 @@ public final class LiveCandleChartView extends View {
             p.setColor(bullish?0xFF70FFB5:0xFFFF8798);
             p.setStrokeWidth(1.2f);c.drawLine(x,yh,x,yl,p);
             p.setColor(color);c.drawRect(x-body/2,y0,x+body/2,y1,p);
-            if(step>=5f){float phase=(android.os.SystemClock.uptimeMillis()%1800L)/1800f;int alpha=90+(int)(130*(.5+.5*Math.sin(phase*6.283185+i*.73)));p.setColor((color&0x00FFFFFF)|(alpha<<24));float radius=Math.min(2f,step*.15f);c.drawCircle(x,yh,radius,p);c.drawCircle(x,yl,radius,p);}
         }
-        c.save();c.clipRect(left,top,right,bottom);drawEma(c,start,end,left,step,min,max,top,bottom);c.restore();
+        c.save();c.clipRect(left,top,right,bottom);drawEma(c,start,end,left,step,min,max,top,bottom);
+        // Paint after all candle bodies/wicks and EMA so the light remains visible even in dense views.
+        drawCandleTipGlows(c,start,end,left,step,min,max,top,bottom);
+        c.restore();
         p.setColor(0xFF9AA9BC);p.setTextSize(dp(9));SimpleDateFormat fmt=new SimpleDateFormat("MM-dd HH:mm",Locale.US);fmt.setTimeZone(TimeZone.getTimeZone("UTC"));float lastRight=-1;for(int j=0;j<3;j++){int i=start+(end-start-1)*j/2;String t=fmt.format(new Date(candles.get(i).openTimeMs));float x=Math.max(left,Math.min(right-p.measureText(t),left+(i-start+.5f)*step-p.measureText(t)/2));if(x>lastRight+dp(3)){c.drawText(t,x,bottom+dp(12),p);lastRight=x+p.measureText(t);}}c.drawText("UTC | "+(end-start)+"/"+candles.size()+" bars",left,bottom+dp(23),p);if(!fullLabels.isEmpty())drawLevelFooter(c,right,bottom);
         drawRunningBorder(c,left,top,right,bottom);
+    }
+    private void drawCandleTipGlows(Canvas c,int start,int end,float left,float step,double min,double max,float top,float bottom){
+        float density=getResources().getDisplayMetrics().density;
+        float radius=CandleTipGlowStyle.radius(step,density);
+        float core=CandleTipGlowStyle.coreRadius(radius);
+        long phase=android.os.SystemClock.uptimeMillis();
+        p.setStyle(Paint.Style.FILL);
+        for(int i=start;i<end;i++){
+            Candle b=candles.get(i);
+            float x=left+(i-start+.5f)*step;
+            float high=map(b.high,min,max,top,bottom),low=map(b.low,min,max,top,bottom);
+            boolean bullish=b.close>=b.open;
+            int tint=bullish?0x0000F799:0x00FF4968;
+            int shine=bullish?0xFFCFFFF0:0xFFFFD5DF;
+            int alpha=CandleTipGlowStyle.haloAlpha(i,phase);
+            drawCandleTip(c,x,high,radius,core,tint,shine,alpha);
+            drawCandleTip(c,x,low,radius,core,tint,shine,alpha);
+        }
+    }
+    private void drawCandleTip(Canvas c,float x,float y,float radius,float core,int tint,int shine,int alpha){
+        // Two translucent layers plus a bright persistent center; no shadow/blur allocation per candle.
+        p.setColor(tint|(alpha<<24));c.drawCircle(x,y,radius,p);
+        if(radius*.67f>core){p.setColor(tint|(Math.min(230,alpha+76)<<24));c.drawCircle(x,y,radius*.67f,p);}
+        p.setColor(shine);c.drawCircle(x,y,core,p);
+        tipGlowCount++;
     }
     private void drawLevelFooter(Canvas c,float right,float bottom){
         p.setColor(0xFFB9C7D8);p.setTextSize(dp(9));

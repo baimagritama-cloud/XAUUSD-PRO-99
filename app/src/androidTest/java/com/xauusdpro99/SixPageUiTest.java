@@ -489,6 +489,7 @@ public final class SixPageUiTest {
         File output = outputDirectory();
         launchApp(device, false);
         verifyCompactChartRendering();
+        verifyCandleTipGlowPixels();
         exerciseChartControls(device);
         captureAllPages(device, output, "landscape");
         assertScreenshots(output, "landscape");
@@ -1439,6 +1440,7 @@ public final class SixPageUiTest {
                 try{chart.draw(new android.graphics.Canvas(bitmap));
                     org.junit.Assert.assertEquals(300,chart.chartClosedCount());
                     org.junit.Assert.assertEquals(300,chart.chartVisibleBars());
+                    org.junit.Assert.assertEquals("All 300 candles need two glowing tips even below 5 pixels spacing",600,chart.chartTipGlowCount());
                     org.junit.Assert.assertEquals(10,chart.chartLabelCount());
                     assertTrue("No rendered labels",chart.chartRenderedLabelCount()>0);
                     assertTrue("Label column too narrow",chart.chartLabelColumnWidth()>20*density);
@@ -1447,6 +1449,57 @@ public final class SixPageUiTest {
                     assertTrue("Fixture must retain all full zone ranges",chart.chartFullLabels().stream().filter(v->v.contains("–")).count()==8);
                     android.util.Log.i("ChartUiTest","LEVEL_FOOTER_FIXTURE_VERIFIED "+chart.chartLevelFooter());
                     android.util.Log.i("ChartUiTest","Compact chart fixture verified "+size[0]+"x"+size[1]+"dp; labels="+chart.chartRenderedLabelCount()+"/"+chart.chartLabelCount());
+                }finally{bitmap.recycle();}
+            }
+        });
+    }
+
+    // The actual chart draws an isolated bitmap; fixture bars are never used by the live engine.
+    private static void verifyCandleTipGlowPixels(){
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+            float density=context.getResources().getDisplayMetrics().density;
+            for(int count:new int[]{20,300}){
+                java.util.List<com.xauusdpro99.data.candle.Candle> bars=new java.util.ArrayList<>();
+                for(int i=0;i<count;i++){
+                    double base=2000+(i%4)*2;
+                    boolean bull=i%2==0;
+                    bars.add(new com.xauusdpro99.data.candle.Candle("XAUUSD",com.xauusdpro99.data.candle.CandleTimeframe.M1,1790000040000L+i*60000L,base+(bull?0:1),base+2,base-1,base+(bull?1:0),0,0,false,"tip-render fixture",1790000040000L+count*60000L));
+                }
+                int w=Math.round(480*density),h=Math.round(320*density);
+                LiveCandleChartView chart=new LiveCandleChartView(context);
+                chart.setData(bars,java.util.Collections.emptyList(),"M1",Double.NaN,Double.NaN);
+                chart.measure(android.view.View.MeasureSpec.makeMeasureSpec(w,android.view.View.MeasureSpec.EXACTLY),android.view.View.MeasureSpec.makeMeasureSpec(h,android.view.View.MeasureSpec.EXACTLY));
+                chart.layout(0,0,w,h);
+                android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);
+                try{
+                    chart.draw(new android.graphics.Canvas(bitmap));
+                    org.junit.Assert.assertEquals("Two high/low tip glows per visible bar",count*2,chart.chartTipGlowCount());
+                    float left=6*density,right=w-Math.min(156*density,w*.4f),top=20*density,bottom=h-25*density;
+                    float step=(right-left)/count;
+                    double lo=1999-9*.08,hi=2008+9*.08;
+                    for(int j:new int[]{count/2,count/2+1}){
+                        com.xauusdpro99.data.candle.Candle bar=bars.get(j);
+                        float x=left+(j+.5f)*step;
+                        for(double extreme:new double[]{bar.high,bar.low}){
+                            float y=bottom-(float)((extreme-lo)/(hi-lo))*(bottom-top);
+                            boolean bright=false;
+                            // Anti-aliasing can place the core across adjacent pixels. Check its tinted bright center, not the wick alone.
+                            for(int yy=Math.max(0,(int)y-1);yy<=Math.min(h-1,(int)y+1);yy++)
+                                for(int xx=Math.max(0,(int)x-1);xx<=Math.min(w-1,(int)x+1);xx++){
+                                    int pixel=bitmap.getPixel(xx,yy);
+                                    int r=android.graphics.Color.red(pixel),g=android.graphics.Color.green(pixel),b=android.graphics.Color.blue(pixel);
+                                    if(j%2==0?g>=180&&r>120&&b>=145:r>=190&&g>148&&b>=150)bright=true;
+                                }
+                            assertTrue("Missing bright "+(j%2==0?"bullish":"bearish")+" candle tip at "+count+" bars y="+y,bright);
+                        }
+                    }
+                    File debug=new File(outputDirectory(),"debug");
+                    assertTrue(debug.isDirectory()||debug.mkdirs());
+                    try(java.io.FileOutputStream file=new java.io.FileOutputStream(new File(debug,"candle-tip-glow-"+count+".png"))){
+                        assertTrue("Glow evidence capture failed",bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,file));
+                    }catch(java.io.IOException ex){throw new AssertionError(ex);}
+                    android.util.Log.i("ChartUiTest","CANDLE_TIP_GLOW_PIXELS_VERIFIED bars="+count+" step="+step+" tips="+chart.chartTipGlowCount());
                 }finally{bitmap.recycle();}
             }
         });
