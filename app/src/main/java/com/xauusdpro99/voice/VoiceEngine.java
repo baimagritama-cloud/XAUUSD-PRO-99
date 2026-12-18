@@ -164,6 +164,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   queue.remove(best);return best;
  }
  private boolean playbackRetryScheduled;
+ private long playbackLeaseWaitAt;
  private void retryPlayback(){
   if(playbackRetryScheduled||closed)return;
   playbackRetryScheduled=true;
@@ -172,8 +173,12 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  private void playNext(){
   if(!ready||speaking||closed)return;
   pruneQueue();
-  if(queue.isEmpty()){playbackLease.release(this);return;}
-  if(!playbackLease.acquire(this)){retryPlayback();return;}
+  if(queue.isEmpty()){playbackLeaseWaitAt=0;playbackLease.release(this);return;}
+  if(!playbackLease.acquire(this)){
+   if(playbackLeaseWaitAt==0){playbackLeaseWaitAt=android.os.SystemClock.elapsedRealtime();android.util.Log.i("VoiceEngine","VOICE_LEASE_WAITING for active session");}
+   retryPlayback();return;
+  }
+  if(playbackLeaseWaitAt>0){android.util.Log.i("VoiceEngine","VOICE_LEASE_WAIT_MS="+(android.os.SystemClock.elapsedRealtime()-playbackLeaseWaitAt));playbackLeaseWaitAt=0;}
   do{activeRequest=pollPrioritized();}while(activeRequest!=null&&(expiredBeforeStart(activeRequest)||!allowed(activeRequest)));
   queuedDepth=queue.size();
   if(activeRequest==null){playbackLease.release(this);return;}

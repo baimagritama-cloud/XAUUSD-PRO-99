@@ -1925,7 +1925,59 @@ public final class SixPageUiTest {
         android.util.Log.i("ChartUiTest","Label tap, drag and pinch dialog safety verified");
     }
 
+    @FunctionalInterface private interface VoiceFixture { void run() throws Exception; }
+    /** Isolate explicit manual speech from unpredictable real-market narration. Other tests
+     * exercise live delivery with audio enabled; this fixture never changes production defaults. */
+    private static void withoutAutomaticVoice(VoiceFixture fixture) throws Exception {
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences prefs=c.getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
+        boolean had=prefs.contains("voice_enabled"),original=prefs.getBoolean("voice_enabled",true);
+        assertTrue("Cannot isolate automatic narration",prefs.edit().putBoolean("voice_enabled",false).commit());
+        try {fixture.run();}
+        finally{
+            android.content.SharedPreferences.Editor restore=prefs.edit();
+            if(had)restore.putBoolean("voice_enabled",original);else restore.remove("voice_enabled");
+            assertTrue("Cannot restore narration setting",restore.commit());
+        }
+    }
+
+    @Test public void concurrentManualEnginesSpeakSequentially() throws Exception {
+        withoutAutomaticVoice(()->{
+            Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+            java.util.concurrent.atomic.AtomicReference<com.xauusdpro99.voice.VoiceEngine> first=new java.util.concurrent.atomic.AtomicReference<>(), second=new java.util.concurrent.atomic.AtomicReference<>();
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                first.set(new com.xauusdpro99.voice.VoiceEngine(c,status->android.util.Log.i("VoiceLeaseAudit","first "+status)));
+                second.set(new com.xauusdpro99.voice.VoiceEngine(c,status->android.util.Log.i("VoiceLeaseAudit","second "+status)));
+            });
+            try{
+                long deadline=android.os.SystemClock.elapsedRealtime()+30000L;
+                while((!first.get().isReady()||!second.get().isReady())&&android.os.SystemClock.elapsedRealtime()<deadline)android.os.SystemClock.sleep(100);
+                assertTrue("Both actual TTS engines must be ready",first.get().isReady()&&second.get().isReady());
+                InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{first.get().testVoice();second.get().testVoice();});
+                deadline=android.os.SystemClock.elapsedRealtime()+150000L;
+                while(second.get().getCompletedPassCount()<2&&android.os.SystemClock.elapsedRealtime()<deadline){
+                    if(second.get().getAcceptedPassCount()>0)assertEquals("Second requested speech before first completed two passes",2,first.get().getCompletedPassCount());
+                    android.os.SystemClock.sleep(50);
+                }
+                assertEquals("First actual speech completions",2,first.get().getCompletedPassCount());
+                assertEquals("Second actual speech completions",2,second.get().getCompletedPassCount());
+                assertEquals("First accepted TTS requests",2,first.get().getAcceptedPassCount());
+                assertEquals("Second accepted TTS requests",2,second.get().getAcceptedPassCount());
+                assertEquals("First accepted bell passes",2,first.get().getAcceptedBellCount());
+                assertEquals("Second accepted bell passes",2,second.get().getAcceptedBellCount());
+                assertTrue("First actual start callback",first.get().getLastTtsStartLatencyMs()>=0);
+                assertTrue("Second actual start callback",second.get().getLastTtsStartLatencyMs()>=0);
+                android.util.Log.i("VoiceLeaseAudit","CONCURRENT_TTS_SEQUENTIAL_CALLBACKS_VERIFIED; acoustic output not asserted");
+            }finally{
+                InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{first.get().shutdown();second.get().shutdown();});
+            }
+        });
+    }
+
     @Test public void premiumRobotVoiceEvidence() throws Exception {
+        withoutAutomaticVoice(this::premiumRobotVoiceEvidenceIsolated);
+    }
+    private void premiumRobotVoiceEvidenceIsolated() throws Exception {
         UiDevice d=device();
         launchApp(d,true);
         File out=new File(outputDirectory(),"premium-robot-voice");
