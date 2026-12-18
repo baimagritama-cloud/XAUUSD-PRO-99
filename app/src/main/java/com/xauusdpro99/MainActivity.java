@@ -1336,8 +1336,35 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     }
 
     private void showNotificationHistory(){renderNotificationHistory(notificationCenter.recent(50));}
-    void renderNotificationHistory(List<NotificationCenter.Item>x){if(x.isEmpty()){new AlertDialog.Builder(this).setMessage("Belum ada riwayat notifikasi.").setPositiveButton("OK",null).show();return;}String[] labels=new String[x.size()];for(int i=0;i<x.size();i++){NotificationCenter.Item a=x.get(i);labels[i]=(a.read?"DIBACA":"BARU")+" | "+DateFormat.getDateTimeInstance().format(new Date(a.timestampMs))+"\n"+a.title+" — "+a.message;}
-        new AlertDialog.Builder(this).setTitle("Pilih item untuk tandai dibaca").setItems(labels,(d,w)->{notificationCenter.markRead(x.get(w).id);showNotificationHistory();}).setNeutralButton("TANDAI SEMUA DIBACA",(d,w)->{notificationCenter.markAllRead();Toast.makeText(this,"Riwayat ditandai dibaca",Toast.LENGTH_SHORT).show();}).setPositiveButton("TUTUP",null).show();}
+    private String historyLabel(NotificationCenter.Item item,boolean read){
+        return (read?"DIBACA":"BARU")+" | "+DateFormat.getDateTimeInstance().format(new Date(item.timestampMs))+"\n"+item.title+" — "+item.message;
+    }
+    void renderNotificationHistory(List<NotificationCenter.Item>x){
+        if(x.isEmpty()){
+            new AlertDialog.Builder(this).setMessage("Belum ada riwayat notifikasi.").setPositiveButton("OK",null).show();
+            return;
+        }
+        // Keep this snapshot stable while new market alerts are written in the background.
+        List<NotificationCenter.Item> rows=new ArrayList<>(x);
+        List<String> labels=new ArrayList<>();
+        for(NotificationCenter.Item item:rows)labels.add(historyLabel(item,item.read));
+        android.widget.ArrayAdapter<String> adapter=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_list_item_1,labels);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Pilih item untuk tandai dibaca")
+                .setAdapter(adapter,null)
+                .setNeutralButton("TANDAI SEMUA DIBACA",(d,w)->{notificationCenter.markAllRead();Toast.makeText(this,"Riwayat ditandai dibaca",Toast.LENGTH_SHORT).show();})
+                .setPositiveButton("TUTUP",null).create();
+        dialog.show();
+        dialog.getListView().setOnItemClickListener((parent,view,position,id)->{
+            NotificationCenter.Item item=rows.get(position);
+            if(notificationCenter.markRead(item.id)){
+                labels.set(position,historyLabel(item,true));
+                adapter.notifyDataSetChanged();
+                android.util.Log.i("NotificationCenter","HISTORY_READ_CONFIRMED id="+item.id);
+            }else{
+                Toast.makeText(this,"Riwayat tidak ditemukan",Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
 
     private void configureCalendarEndpoint() {
         LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(24,8,24,8);

@@ -674,7 +674,17 @@ public final class SixPageUiTest {
         android.util.Log.i("SettingsUiAudit","BEGIN auditCooldownSettings");
                 auditCooldownSettings(device);
         android.util.Log.i("SettingsUiAudit","BEGIN auditNotificationHistory");
-                auditNotificationHistory(device);
+        // A real market heads-up intercepted the history row tap in emulator #896.
+        // Isolate only the OS overlay for this UI audit; keep live ingestion and delivery enabled.
+        String headsUp=device.executeShellCommand("settings get global heads_up_notifications_enabled").trim();
+        try{
+            device.executeShellCommand("settings put global heads_up_notifications_enabled 0");
+            assertTrue("Cannot isolate heads-up overlay","0".equals(device.executeShellCommand("settings get global heads_up_notifications_enabled").trim()));
+            auditNotificationHistory(device);
+        }finally{
+            device.executeShellCommand("null".equals(headsUp)?"settings delete global heads_up_notifications_enabled":"settings put global heads_up_notifications_enabled "+headsUp);
+            assertTrue("Heads-up setting not restored",headsUp.equals(device.executeShellCommand("settings get global heads_up_notifications_enabled").trim()));
+        }
         android.util.Log.i("SettingsUiAudit","BEGIN auditVoiceChoices");
                 auditVoiceChoices(device);
         android.util.Log.i("SettingsUiAudit","BEGIN auditSessionSettingsCancel");
@@ -3425,16 +3435,39 @@ public final class SixPageUiTest {
             assertTrue("History dialog missing",device.wait(Until.hasObject(By.text("Pilih item untuk tandai dibaca")),10000L));
             UiObject2 item=device.wait(Until.findObject(By.textContains(title)),10000L);
             assertTrue("History record not rendered",item!=null&&item.getText().startsWith("BARU"));
+            // Force the selected item outside recent(50) after opening the dialog.
+            // The real renderer must keep the original row and mark its exact SQLite ID.
+            android.database.sqlite.SQLiteDatabase db=history.getWritableDatabase();
+            db.beginTransaction();
+            try{
+                for(int i=0;i<51;i++)assertTrue("Snapshot pressure insert failed",
+                        history.record(title+" snapshot "+i,"UI fixture only",System.currentTimeMillis())>0);
+                db.setTransactionSuccessful();
+            }finally{db.endTransaction();}
+            for(com.xauusdpro99.notification.NotificationCenter.Item row:history.recent(50))
+                assertTrue("Fixture did not push original row outside latest 50",row.id!=id);
+            item=device.wait(Until.findObject(By.textContains(title)),10000L);
+            assertNotNull("Original snapshot row lost before tap",item);
             item.click();
-            assertTrue("Read state not rendered",device.wait(Until.hasObject(By.text(java.util.regex.Pattern.compile("(?s)^DIBACA.*"+java.util.regex.Pattern.quote(title)+".*"))),10000L));
+            BySelector readRow=By.text(java.util.regex.Pattern.compile("(?s)^DIBACA.*"+java.util.regex.Pattern.quote(title)+".*"));
+            if(!device.wait(Until.hasObject(readRow),10000L)){
+                File debug=new File(outputDirectory(),"debug");
+                if(debug.isDirectory()||debug.mkdirs()){
+                    device.takeScreenshot(new File(debug,"history-read-state-failure.png"));
+                    device.dumpWindowHierarchy(new File(debug,"history-read-state-failure.xml"));
+                }
+                org.junit.Assert.fail("Read state not rendered");
+            }
+            assertTrue("History dialog closed on single tap",device.hasObject(By.text("Pilih item untuk tandai dibaca")));
             click(device,"TUTUP");
             assertTrue("Read-state history dialog did not close",
                     device.wait(Until.gone(By.text("Pilih item untuk tandai dibaca")),10000L));
             history.close();
             history=new com.xauusdpro99.notification.NotificationCenter(context);
-            boolean persisted=false;
-            for(com.xauusdpro99.notification.NotificationCenter.Item row:history.recent(50))if(row.id==id)persisted=row.read;
-            assertTrue("History read state not persisted after reopen",persisted);
+            try(android.database.Cursor row=history.getReadableDatabase().query("notifications",new String[]{"is_read"},"_id=?",new String[]{Long.toString(id)},null,null,null)){
+                assertTrue("History read state not persisted after reopen",row.moveToFirst()&&row.getInt(0)==1);
+            }
+            history.getWritableDatabase().delete("notifications","title LIKE ?",new String[]{title+" snapshot %"});
             android.util.Log.i("SettingsUiAudit","Notification history single read and SQLite reopen verified");
             // Exercise mark-all on the isolated emulator database, never on a user's device.
             long second=history.record(title+" second","Local history test",System.currentTimeMillis());
@@ -3458,7 +3491,7 @@ public final class SixPageUiTest {
                 history.getWritableDatabase().delete("notifications","_id=? OR _id=?",new String[]{Long.toString(second),Long.toString(third)});
             }
         }finally{
-            history.getWritableDatabase().delete("notifications","_id=?",new String[]{Long.toString(id)});
+            history.getWritableDatabase().delete("notifications","_id=? OR title LIKE ?",new String[]{Long.toString(id),title+" snapshot %"});
             history.close();
         }
     }
