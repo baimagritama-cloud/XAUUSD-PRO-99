@@ -13,11 +13,15 @@ public final class SupplyDemandEngine {
     public static final class Zone {
         public final String id,timeframe,label,color;
         public final ZoneType type; public final double upper,lower,distance;
-        public final long formedAtMs,lastUpdatedAtMs; public final int tests;
+        public final long formedAtMs,confirmedAtMs,lastUpdatedAtMs; public final int tests;
         public final ZoneStatus status; public final String invalidationCondition;
         Zone(String id,String tf,ZoneType type,double upper,double lower,long formed,int tests,
              ZoneStatus status,double distance,long updated,String invalidation){
-            this.id=id;timeframe=tf;this.type=type;this.upper=upper;this.lower=lower;formedAtMs=formed;
+            this(id,tf,type,upper,lower,formed,tests,status,distance,updated,invalidation,formed);
+        }
+        private Zone(String id,String tf,ZoneType type,double upper,double lower,long formed,int tests,
+             ZoneStatus status,double distance,long updated,String invalidation,long confirmed){
+            this.id=id;timeframe=tf;this.type=type;this.upper=upper;this.lower=lower;formedAtMs=formed;confirmedAtMs=confirmed;
             this.tests=tests;this.status=status;this.distance=distance;lastUpdatedAtMs=updated;
             label=tf+" "+type.name();color=timeframeColor(tf,type);
             invalidationCondition=invalidation;
@@ -92,7 +96,7 @@ public final class SupplyDemandEngine {
                 addRetestEvent(events,b,i+1,top,ZoneType.SUPPLY,tol);
                 broken=true;status=ZoneStatus.INVALIDATED;break;
             }
-            boolean wickBreak=type==ZoneType.DEMAND?c.low<bottom-candleTol&&c.close>=bottom-candleTol:c.high>top+candleTol&&c.close<=top+candleTol;
+            boolean wickBreak=type==ZoneType.DEMAND?c.low<bottom-candleTol&&c.close>bottom+candleTol:c.high>top+candleTol&&c.close<top-candleTol;
             if(wickBreak)events.add(new Breakout(type==ZoneType.DEMAND?BreakoutType.FALSE_DOWN:BreakoutType.FALSE_UP,level,c.close,c.closeTimeMs(),RetestStatus.NONE,"Wick menembus tetapi close kembali; false breakout"));
             if(intersects){
                 tests++;
@@ -107,18 +111,29 @@ public final class SupplyDemandEngine {
         if(!broken&&tests>1)status=ZoneStatus.WEAKENED;
         double distance=price<bottom?bottom-price:(price>top?price-top:0d);
         String invalid=type==ZoneType.DEMAND?"Candle close < "+fmt(bottom)+" - tolerance":"Candle close > "+fmt(top)+" + tolerance";
-        return new Zone(id,tf,type,top,bottom,formed,tests,status,distance,now,invalid);
+        return new Zone(id,tf,type,top,bottom,formed,tests,status,distance,now,invalid,b.get(impulse).closeTimeMs());
+    }
+    static RetestStatus retestOutcome(ZoneType brokenZone,double level,double close,double tol){
+        if(brokenZone==null||!Double.isFinite(level)||level<=0||!Double.isFinite(close)||close<=0||!Double.isFinite(tol)||tol<0||
+           (close>=level-tol&&close<=level+tol))return RetestStatus.WAITING;
+        boolean rejected=brokenZone==ZoneType.DEMAND?close<level-tol:close>level+tol;
+        return rejected?RetestStatus.RETESTED_REJECTED:RetestStatus.RETESTED_ACCEPTED;
     }
     private static void addRetestEvent(List<Breakout> events,List<Candle> bars,int start,double level,ZoneType brokenZone,double tolerance){
+        boolean waitingRecorded=false;
         for(int j=start;j<bars.size();j++){
             Candle c=bars.get(j);
             double tol=Math.max(atrAt(bars,j,14)*0.05,c.close*0.000001);
             boolean touched=brokenZone==ZoneType.DEMAND?c.high>=level-tol:c.low<=level+tol;
             if(!touched)continue;
-            boolean rejected=brokenZone==ZoneType.DEMAND?c.close<level-tol:c.close>level+tol;
-            RetestStatus state=rejected?RetestStatus.RETESTED_REJECTED:RetestStatus.RETESTED_ACCEPTED;
+            RetestStatus state=retestOutcome(brokenZone,level,c.close,tol);
+            if(state==RetestStatus.WAITING){
+                if(!waitingRecorded)events.add(new Breakout(brokenZone==ZoneType.DEMAND?BreakoutType.RETEST_DOWN:BreakoutType.RETEST_UP,
+                    level,c.close,c.closeTimeMs(),state,"Retest belum terkonfirmasi; close di area toleransi"));
+                waitingRecorded=true;continue;
+            }
             events.add(new Breakout(brokenZone==ZoneType.DEMAND?BreakoutType.RETEST_DOWN:BreakoutType.RETEST_UP,
-                    level,c.close,c.closeTimeMs(),state,rejected?"Retest ditolak dari bawah/atas level breakout":"Retest diterima kembali melewati level breakout"));
+                    level,c.close,c.closeTimeMs(),state,state==RetestStatus.RETESTED_REJECTED?"Retest ditolak dari bawah/atas level breakout":"Retest diterima kembali melewati level breakout"));
             return;
         }
     }

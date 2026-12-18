@@ -73,10 +73,10 @@ final class DirectionContext {
   for(Double level:i.swingSupports)if(valid(level)&&level<=price&&price-level<=atr)supportNear=true;
   for(Double level:i.swingResistances)if(valid(level)&&level>=price&&level-price<=atr)resistanceNear=true;
   v.add((supportNear?1:0)-(resistanceNear?1:0),levelWeight);
-  if(zones!=null&&i.timeframe.equals(zones.timeframe)&&zones.validity.startsWith("VALID CLOSED OHLC")){
+  if(zones!=null&&i.timeframe.equals(zones.timeframe)&&zones.validity!=null&&zones.validity.startsWith("VALID CLOSED OHLC")){
    boolean supply=false,demand=false;
    for(SupplyDemandEngine.Zone z:zones.activeZones()){
-    if(z.formedAtMs>barClose||!valid(z.lower)||!valid(z.upper)||z.lower>z.upper)continue;
+    if(z.confirmedAtMs<=0||z.confirmedAtMs>barClose||!valid(z.lower)||!valid(z.upper)||z.lower>=z.upper)continue;
     boolean isSupply=z.type==SupplyDemandEngine.ZoneType.SUPPLY;
     int vote=zoneVote(price,atr,z.lower,z.upper,isSupply);
     supply|=vote<0;demand|=vote>0;

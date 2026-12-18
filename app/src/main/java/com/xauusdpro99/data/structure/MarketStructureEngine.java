@@ -66,14 +66,14 @@ public final class MarketStructureEngine {
                 }
             }
             Candle c=b.get(i);
-            if(lastHigh!=null && c.high>lastHigh.price+candleTol && c.close<=lastHigh.price+candleTol) {
+            if(lastHigh!=null && c.high>lastHigh.price+candleTol && c.close<lastHigh.price-candleTol) {
                 events.add(new Event(EventType.FALSE_BREAKOUT_UP,lastHigh.price,c.close,c.closeTimeMs(),"Wick melewati swing high, close kembali di bawah level"));
             } else if(lastHigh!=null && c.close>lastHigh.price+candleTol && broken.add("H"+lastHigh.confirmationIndex)) {
                 EventType type=trend==Trend.BEARISH?EventType.CHOCH_BULLISH:EventType.BOS_BULLISH;
                 events.add(new Event(type,lastHigh.price,c.close,c.closeTimeMs(),"Candle tertutup di atas swing high terkonfirmasi"));
                 trend=Trend.BULLISH;
             }
-            if(lastLow!=null && c.low<lastLow.price-candleTol && c.close>=lastLow.price-candleTol) {
+            if(lastLow!=null && c.low<lastLow.price-candleTol && c.close>lastLow.price+candleTol) {
                 events.add(new Event(EventType.FALSE_BREAKOUT_DOWN,lastLow.price,c.close,c.closeTimeMs(),"Wick melewati swing low, close kembali di atas level"));
             } else if(lastLow!=null && c.close<lastLow.price-candleTol && broken.add("L"+lastLow.confirmationIndex)) {
                 EventType type=trend==Trend.BULLISH?EventType.CHOCH_BEARISH:EventType.BOS_BEARISH;

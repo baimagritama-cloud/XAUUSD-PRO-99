@@ -54,12 +54,18 @@ public final class MarketAlertEngine {
   if(!supportsPublication(a)||!Double.isFinite(mid)||mid<=0||a.timestampMs<=0||now<a.timestampMs)return false;
   if(isZoneInformation(a.type))return now-a.timestampMs<=15000L&&insideZone(mid,a.liveLower,a.liveUpper);
   if(now-a.timestampMs>(isTradeAlert(a.type)?15000L:CandleTimeframe.valueOf(a.timeframe).durationMs))return false;
+  if(a.reactionDirection!=0&&!LevelReaction.holds(a.reactionDirection,a.reactionLevel,a.reactionTolerance,mid))return false;
   return Double.isFinite(a.liveLower)&&Double.isFinite(a.liveUpper)&&mid>a.liveLower&&mid<a.liveUpper;
  }
  // Monitoring target must remain ahead of the executable quote, with room for one spread.
  public static boolean alignsWithExecutableTarget(Alert a,double mid,Double bid,Double ask,Double spread,long now){
   if(!alignsWithLive(a,mid,now))return false;
   if(isTradeAlert(a.type))return SignalScoringEngine.tradeQuoteStillValid(a.tradeSignal,bid,ask,spread,now);
+  if(a.reactionDirection!=0){
+   if(bid!=null&&ask!=null&&(!finitePositive(bid)||!finitePositive(ask)||ask<bid))return false;
+   Double exitSide=a.reactionDirection>0?bid:ask;
+   if(exitSide!=null&&(!finitePositive(exitSide)||!LevelReaction.holds(a.reactionDirection,a.reactionLevel,a.reactionTolerance,exitSide)))return false;
+  }
   if(!"M3".equals(a.timeframe)&&!"M5".equals(a.timeframe)&&!"M15".equals(a.timeframe))return true;
   if(a.reason==null)return true;
   int direction=alertDirection(a);boolean bull=direction==1,bear=direction==-1;
@@ -99,7 +105,7 @@ public final class MarketAlertEngine {
   return latest>0&&now>=latest&&now-latest<=tf.durationMs;
  }
  private static boolean validZone(SupplyDemandEngine.Zone z,CandleTimeframe tf,long now){
-  return z!=null&&z.active()&&tf.name().equals(z.timeframe)&&z.formedAtMs>0&&z.formedAtMs<=now&&finitePositive(z.lower)&&finitePositive(z.upper)&&z.lower<z.upper;
+  return z!=null&&z.active()&&tf.name().equals(z.timeframe)&&z.formedAtMs>0&&z.formedAtMs<=z.confirmedAtMs&&z.confirmedAtMs<=now&&finitePositive(z.lower)&&finitePositive(z.upper)&&z.lower<z.upper;
  }
  // True means the current continuous zone visit has actually emitted a notice.
  private final Map<String,Boolean> zoneInside=new HashMap<>();
@@ -150,10 +156,11 @@ public final class MarketAlertEngine {
   return false;
  }
  public static final long COOLDOWN_MS=300000L;
- public static final class Alert { public final Type type; public final String timeframe,status,reason,invalidation; public final double price; public final long timestampMs; public final double liveLower,liveUpper; final SignalScoringEngine.Result tradeSignal;
+ public static final class Alert { public final Type type; public final String timeframe,status,reason,invalidation; public final double price; public final long timestampMs; public final double liveLower,liveUpper; final SignalScoringEngine.Result tradeSignal;final double reactionLevel,reactionTolerance;final int reactionDirection;
   Alert(Type t,String f,double p,long ts,String s,String r,String v){this(t,f,p,ts,s,r,v,Double.NaN,Double.NaN);}
   Alert(Type t,String f,double p,long ts,String s,String r,String v,double lo,double hi){this(t,f,p,ts,s,r,v,lo,hi,null);}
-  private Alert(Type t,String f,double p,long ts,String s,String r,String v,double lo,double hi,SignalScoringEngine.Result trade){type=t;timeframe=f;price=p;timestampMs=ts;status=s;reason=r;invalidation=v;liveLower=lo;liveUpper=hi;tradeSignal=trade;} }
+  private Alert(Type t,String f,double p,long ts,String s,String r,String v,double lo,double hi,SignalScoringEngine.Result trade){this(t,f,p,ts,s,r,v,lo,hi,trade,Double.NaN,Double.NaN,0);}
+  Alert(Type t,String f,double p,long ts,String s,String r,String v,double lo,double hi,SignalScoringEngine.Result trade,double level,double tolerance,int direction){type=t;timeframe=f;price=p;timestampMs=ts;status=s;reason=r;invalidation=v;liveLower=lo;liveUpper=hi;tradeSignal=trade;reactionLevel=level;reactionTolerance=tolerance;reactionDirection=direction;} }
  public static final class Input {
   public final Map<CandleTimeframe,CandleEngine.Snapshot> candles; public final Map<CandleTimeframe,IndicatorEngine.Result> indicators;
   public final Map<CandleTimeframe,MarketStructureEngine.Result> structures; public final Map<CandleTimeframe,SupplyDemandEngine.Result> zones;
@@ -235,8 +242,8 @@ public final class MarketAlertEngine {
    }
    IndicatorEngine.Result ind=in.indicators==null?null:in.indicators.get(tf);
    if(ind!=null&&ind.validity==IndicatorEngine.Validity.LIVE){Double sup=below(ind.swingSupports,b.get(b.size()-2).close+tol),res=above(ind.swingResistances,b.get(b.size()-2).close-tol);
-    if(sup!=null&&b.get(b.size()-2).close>=sup-tol&&c.close<sup-tol)emit(out,key,Type.BREAK_SUPPORT,tfName,c.close,c.closeTimeMs(),"CONFIRMED","Harga menembus support terdekat; "+approach(b.get(b.size()-2).close,sup,sup),"Candle ditutup kembali di atas "+fmt(sup),in.nowMs);
-    if(res!=null&&b.get(b.size()-2).close<=res+tol&&c.close>res+tol)emit(out,key,Type.BREAK_RESISTANCE,tfName,c.close,c.closeTimeMs(),"CONFIRMED","Harga menembus resistance terdekat; "+approach(b.get(b.size()-2).close,res,res),"Candle ditutup kembali di bawah "+fmt(res),in.nowMs);
+    if(sup!=null&&b.get(b.size()-2).close>=sup-tol&&c.close<sup-tol)emitLevel(out,Type.BREAK_SUPPORT,tf,c,"Harga menembus support terdekat; "+approach(b.get(b.size()-2).close,sup,sup),sup,tol,-1,in.nowMs);
+    if(res!=null&&b.get(b.size()-2).close<=res+tol&&c.close>res+tol)emitLevel(out,Type.BREAK_RESISTANCE,tf,c,"Harga menembus resistance terdekat; "+approach(b.get(b.size()-2).close,res,res),res,tol,1,in.nowMs);
    }
    MarketStructureEngine.Result ms=in.structures==null?null:in.structures.get(tf);
    CrossCandidate candidate=recentCross(b,tf);
@@ -251,21 +258,31 @@ public final class MarketAlertEngine {
     String reason=trend==TrendContinuationEngine.State.BULLISH?"Trend bullish masih berlanjut; Potensi bullish":trend==TrendContinuationEngine.State.BEARISH?"Trend bearish masih berlanjut; Potensi bearish":"Market sedang dalam kondisi sideways; arah breakout belum terkonfirmasi";
     emit(out,key,t,tfName,c.close,c.closeTimeMs(),"CONFIRMED",reason,"Struktur atau indikator tidak lagi mendukung kondisi ini",in.nowMs);
    }
-   if(ms!=null)for(MarketStructureEngine.Event e:ms.events)if(e.timestampMs==c.closeTimeMs()){
-    if((e.type==MarketStructureEngine.EventType.BOS_BULLISH||e.type==MarketStructureEngine.EventType.BOS_BEARISH)&&structureBreakConfirmed(e.type,e.level,c.close,ms.trend))emit(out,key,Type.BOS,tfName,e.close,e.timestampMs,"CONFIRMED","BOS, struktur berlanjut; "+e.detail+"; "+approach(b.get(b.size()-2).close,e.level,e.level)+"; Potensi "+(e.type==MarketStructureEngine.EventType.BOS_BULLISH?"bullish":"bearish"),"Close kembali melewati "+fmt(e.level),in.nowMs);
-    if((e.type==MarketStructureEngine.EventType.CHOCH_BULLISH||e.type==MarketStructureEngine.EventType.CHOCH_BEARISH)&&structureBreakConfirmed(e.type,e.level,c.close,ms.trend))emit(out,key,Type.CHOCH,tfName,e.close,e.timestampMs,"CONFIRMED","CHOCH, perubahan struktur lokal; "+e.detail+"; "+approach(b.get(b.size()-2).close,e.level,e.level)+"; Potensi "+(e.type==MarketStructureEngine.EventType.CHOCH_BULLISH?"bullish":"bearish"),"Close kembali melewati "+fmt(e.level),in.nowMs);
-    if(e.type==MarketStructureEngine.EventType.FALSE_BREAKOUT_UP||e.type==MarketStructureEngine.EventType.FALSE_BREAKOUT_DOWN)emit(out,key,Type.FALSE_BREAKOUT,tfName,e.close,e.timestampMs,"CONFIRMED",e.detail+"; "+approach(b.get(b.size()-2).close,e.level,e.level)+"; Potensi "+(e.type==MarketStructureEngine.EventType.FALSE_BREAKOUT_UP?"bearish":"bullish"),"Close valid di luar "+fmt(e.level),in.nowMs);
+   if(ms!=null)for(MarketStructureEngine.Event e:ms.events)if(e.timestampMs==c.closeTimeMs()&&Double.compare(e.close,c.close)==0){
+    if((e.type==MarketStructureEngine.EventType.BOS_BULLISH||e.type==MarketStructureEngine.EventType.BOS_BEARISH)&&structureBreakConfirmed(e.type,e.level,c.close,ms.trend))
+     emitLevel(out,Type.BOS,tf,c,"BOS, struktur berlanjut; "+e.detail+"; "+approach(b.get(b.size()-2).close,e.level,e.level),e.level,tol,e.type==MarketStructureEngine.EventType.BOS_BULLISH?1:-1,in.nowMs);
+    if((e.type==MarketStructureEngine.EventType.CHOCH_BULLISH||e.type==MarketStructureEngine.EventType.CHOCH_BEARISH)&&structureBreakConfirmed(e.type,e.level,c.close,ms.trend))
+     emitLevel(out,Type.CHOCH,tf,c,"CHOCH, perubahan struktur lokal; "+e.detail+"; "+approach(b.get(b.size()-2).close,e.level,e.level),e.level,tol,e.type==MarketStructureEngine.EventType.CHOCH_BULLISH?1:-1,in.nowMs);
+    if(e.type==MarketStructureEngine.EventType.FALSE_BREAKOUT_UP||e.type==MarketStructureEngine.EventType.FALSE_BREAKOUT_DOWN)
+     emitLevel(out,Type.FALSE_BREAKOUT,tf,c,e.detail+"; "+approach(b.get(b.size()-2).close,e.level,e.level),e.level,tol,e.type==MarketStructureEngine.EventType.FALSE_BREAKOUT_UP?-1:1,in.nowMs);
    }
    SupplyDemandEngine.Result sd=in.zones==null?null:in.zones.get(tf);
-   if(sd!=null){
-    for(SupplyDemandEngine.Zone z:sd.activeZones())if(c.high>=z.lower&&c.low<=z.upper){
-     boolean reject=z.type==SupplyDemandEngine.ZoneType.SUPPLY?upper(c)>=Math.max(body(c)*1.5,0.00001)&&c.close<z.upper:lower(c)>=Math.max(body(c)*1.5,0.00001)&&c.close>z.lower;
-     if(reject)emit(out,key,Type.REJECTION,tfName,c.close,c.closeTimeMs(),"CONFIRMED","Wick rejection pada "+z.type+" "+z.label+"; "+approach(b.get(b.size()-2).close,z.lower,z.upper)+"; Potensi "+(z.type==SupplyDemandEngine.ZoneType.SUPPLY?"bearish":"bullish"),"Close "+(z.type==SupplyDemandEngine.ZoneType.SUPPLY?"di atas "+fmt(z.upper):"di bawah "+fmt(z.lower)),in.nowMs);
+   if(sd!=null&&tf.name().equals(sd.timeframe)&&sd.validity!=null&&sd.validity.startsWith("VALID CLOSED OHLC")&&sd.updatedAtMs>0&&sd.updatedAtMs<=in.nowMs&&in.nowMs-sd.updatedAtMs<=tf.durationMs){
+    double previous=b.get(b.size()-2).close;
+    for(SupplyDemandEngine.Zone z:sd.activeZones())if(validZone(z,tf,in.nowMs)&&z.confirmedAtMs<=c.openTimeMs&&c.high>=z.lower&&c.low<=z.upper){
+     boolean supply=z.type==SupplyDemandEngine.ZoneType.SUPPLY;
+     if(LevelReaction.zoneRejection(supply,previous,c.open,c.high,c.low,c.close,z.lower,z.upper,tol))
+      emitLevel(out,Type.REJECTION,tf,c,"Wick rijeksien pada "+(supply?"suplai":"demand")+" "+tfName+"; "+approach(previous,z.lower,z.upper),supply?z.lower:z.upper,tol,supply?-1:1,in.nowMs);
+     else audit(tf,"ZONE_TOUCH_WITHOUT_CONFIRMED_REJECTION");
     }
-    for(SupplyDemandEngine.Breakout e:sd.breakouts)if(e.timestampMs==c.closeTimeMs()){
+    for(SupplyDemandEngine.Breakout e:sd.breakouts)if(e.timestampMs==c.closeTimeMs()&&Double.compare(e.close,c.close)==0){
      Type t=e.type==SupplyDemandEngine.BreakoutType.VALID_UP?Type.BREAKOUT_SUPPLY:e.type==SupplyDemandEngine.BreakoutType.VALID_DOWN?Type.BREAKOUT_DEMAND:(e.type==SupplyDemandEngine.BreakoutType.FALSE_UP||e.type==SupplyDemandEngine.BreakoutType.FALSE_DOWN)?Type.FALSE_BREAKOUT:(e.type==SupplyDemandEngine.BreakoutType.RETEST_UP||e.type==SupplyDemandEngine.BreakoutType.RETEST_DOWN)?Type.RETEST:null;
-     if(t!=null)emit(out,key,t,tfName,e.close,e.timestampMs,"CONFIRMED",e.note+"; "+approach(b.get(b.size()-2).close,e.level,e.level)+"; Potensi "+(e.close>e.level?"bullish":e.close<e.level?"bearish":"arah belum terkonfirmasi"),"Close kembali ke dalam level "+fmt(e.level),in.nowMs);
-     if(e.retest==SupplyDemandEngine.RetestStatus.RETESTED_REJECTED)emit(out,key,Type.REJECTION,tfName,e.close,e.timestampMs,"CONFIRMED",e.note+"; "+approach(b.get(b.size()-2).close,e.level,e.level)+"; Potensi "+(e.close>e.level?"bullish":e.close<e.level?"bearish":"arah belum terkonfirmasi"),"Close melewati level retest "+fmt(e.level),in.nowMs);
+     int direction=supplyBreakDirection(e.type,e.retest,e.level,c.close,tol);
+     if(t==null||direction==0){audit(tf,"LEVEL_REACTION_UNCONFIRMED");continue;}
+     String detail=e.note+"; "+approach(previous,e.level,e.level);
+     if(t==Type.RETEST&&e.retest==SupplyDemandEngine.RetestStatus.RETESTED_ACCEPTED)detail+="; arah breakout sebelumnya gagal bertahan";
+     emitLevel(out,t,tf,c,detail,e.level,tol,direction,in.nowMs);
+     if(e.retest==SupplyDemandEngine.RetestStatus.RETESTED_REJECTED)emitLevel(out,Type.REJECTION,tf,c,detail,e.level,tol,direction,in.nowMs);
     }
    }
    List<CandlePatternEngine.Pattern> ps=in.patterns==null?null:in.patterns.get(tf);
@@ -340,8 +357,14 @@ public final class MarketAlertEngine {
        crossOrigin=candidate.origin;
        double ref=ema(valid,valid.size(),50);if(bull)lo=Math.max(lo,ref);else hi=Math.min(hi,ref);
       }
-      java.util.regex.Matcher level=java.util.regex.Pattern.compile("([0-9]+[.][0-9]+)$").matcher(a.invalidation);
-      if(level.find()){double v=Double.parseDouble(level.group(1));if(bull)lo=Math.max(lo,v);else hi=Math.min(hi,v);}
+      if(a.reactionDirection!=0){
+       if(a.reactionDirection!=(bull?1:-1)||!LevelReaction.holds(a.reactionDirection,a.reactionLevel,a.reactionTolerance,a.price)){audit(frame,"LEVEL_REACTION_UNCONFIRMED");continue;}
+       double boundary=a.reactionLevel+(bull?a.reactionTolerance:-a.reactionTolerance);
+       if(bull)lo=Math.max(lo,boundary);else hi=Math.min(hi,boundary);
+      }else{
+       java.util.regex.Matcher level=java.util.regex.Pattern.compile("([0-9]+[.][0-9]+)$").matcher(a.invalidation);
+       if(level.find()){double v=Double.parseDouble(level.group(1));if(bull)lo=Math.max(lo,v);else hi=Math.min(hi,v);}
+      }
       Double target=trade?(ir==null?null:bull?above(ir.swingResistances,a.price):below(ir.swingSupports,a.price)):monitoringTarget;
       if(target!=null){if(bull)hi=Math.min(hi,target);else lo=Math.max(lo,target);}
       if(!trade&&ir!=null&&finitePositive(ir.atr14)){
@@ -382,7 +405,7 @@ public final class MarketAlertEngine {
    audit(frame,"ENGINE_ACCEPTED");
    audit(frame,"ACCEPTED_TYPE_"+a.type.name());
    if(earlyStructure)audit(frame,"WEIGHTED_STRUCTURE_EARLY");
-   narrated.add(new Alert(a.type,a.timeframe,a.price,a.timestampMs,earlyStructure?"EARLY":a.status,reason,a.invalidation,lo,hi,a.tradeSignal));}
+   narrated.add(new Alert(a.type,a.timeframe,a.price,a.timestampMs,earlyStructure?"EARLY":a.status,reason,a.invalidation,lo,hi,a.tradeSignal,a.reactionLevel,a.reactionTolerance,a.reactionDirection));}
   return Collections.unmodifiableList(narrated);
  }
  // The weighted early route is deliberately scoped to fresh causal BOS/CHOCH on scalping frames.
@@ -426,9 +449,9 @@ public final class MarketAlertEngine {
   for(Double p:i.swingResistances)if(finitePositive(p)&&p>=live&&p-live<=atr*.5)resistanceNear=true;
   levelVotes+=oriented((supportNear?1:0)-(resistanceNear?1:0),bull);
   SupplyDemandEngine.Result zones=in.zones==null?null:in.zones.get(tf);
-  if(zones!=null&&tf.name().equals(zones.timeframe)&&zones.validity.startsWith("VALID CLOSED OHLC")){
+  if(zones!=null&&tf.name().equals(zones.timeframe)&&zones.validity!=null&&zones.validity.startsWith("VALID CLOSED OHLC")){
    boolean supply=false,demand=false;
-   for(SupplyDemandEngine.Zone zone:zones.activeZones())if(validZone(zone,tf,in.nowMs)&&zone.formedAtMs<=timestamp){
+   for(SupplyDemandEngine.Zone zone:zones.activeZones())if(validZone(zone,tf,in.nowMs)&&zone.confirmedAtMs<=timestamp){
     int vote=DirectionContext.zoneVote(live,atr*.5,zone.lower,zone.upper,zone.type==SupplyDemandEngine.ZoneType.SUPPLY);
     supply|=vote<0;demand|=vote>0;
    }
@@ -622,6 +645,28 @@ public final class MarketAlertEngine {
   Double target=null;
   if(ir!=null&&ir.validity==IndicatorEngine.Validity.LIVE){if("bullish".equals(direction))target=above(ir.swingResistances,a.price);else if("bearish".equals(direction))target=below(ir.swingSupports,a.price);}
   return r+"; Target berikutnya: "+(target==null?"belum terkonfirmasi":fmt(target))+". Invalidasi: "+a.invalidation;
+ }
+ static int supplyBreakDirection(SupplyDemandEngine.BreakoutType type,SupplyDemandEngine.RetestStatus retest,double level,double close,double tol){
+  if(type==null)return 0;
+  int expected;
+  switch(type){
+   case VALID_UP:case FALSE_DOWN:expected=1;break;
+   case VALID_DOWN:case FALSE_UP:expected=-1;break;
+   case RETEST_UP:case RETEST_DOWN:
+    if(retest!=SupplyDemandEngine.RetestStatus.RETESTED_REJECTED&&retest!=SupplyDemandEngine.RetestStatus.RETESTED_ACCEPTED)return 0;
+    expected=type==SupplyDemandEngine.BreakoutType.RETEST_UP?1:-1;
+    if(retest==SupplyDemandEngine.RetestStatus.RETESTED_ACCEPTED)expected=-expected;
+    break;
+   default:return 0;
+  }
+  return LevelReaction.holds(expected,level,tol,close)?expected:0;
+ }
+ private void emitLevel(List<Alert> out,Type type,CandleTimeframe tf,Candle c,String note,double level,double tol,int direction,long now){
+  if(!LevelReaction.holds(direction,level,tol,c.close)){audit(tf,"LEVEL_REACTION_UNCONFIRMED");return;}
+  Long last=emitted.get(type+":"+tf.name());if(last!=null&&(now<last||now-last<cooldownMs))return;
+  String reason=note+"; Potensi "+(direction>0?"bullish":"bearish")+"; level "+fmt(level);
+  String invalidation="Harga kembali ke area toleransi level "+fmt(level);
+  out.add(new Alert(type,tf.name(),c.close,c.closeTimeMs(),"CONFIRMED",reason,invalidation,Double.NaN,Double.NaN,null,level,tol,direction));
  }
  private void emit(List<Alert>o,String k,Type t,String tf,double p,long ts,String st,String r,String v,long now){String id=t+":"+tf;Long last=emitted.get(id);if(last!=null&&(now<last||now-last<cooldownMs))return;o.add(new Alert(t,tf,p,ts,st,r,v));}
  private static double ema(List<Candle>b,int end,int n){if(end<n)return Double.NaN;double v=0;for(int i=0;i<n;i++)v+=b.get(i).close;v/=n;double a=2d/(n+1);for(int i=n;i<end;i++)v=a*b.get(i).close+(1-a)*v;return v;}
