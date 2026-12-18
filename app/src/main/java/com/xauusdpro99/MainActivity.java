@@ -1442,7 +1442,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         long quoteAge=dispatchAt-latestQuoteReceivedAtMs;
         if(quoteAge<0 || quoteAge>15000L)return;
         if(notificationsEnabled&&alertLive(a)){
-            if(notificationCenter.show(this,id,title,message))MarketAlertOutcomeAudit.notificationReturn(a,System.currentTimeMillis());
+            if(notificationCenter.show(this,id,title,message,VoiceEngine.needsPopupSoundFallback(voiceEnabled,voiceEngine)))MarketAlertOutcomeAudit.notificationReturn(a,System.currentTimeMillis());
             android.util.Log.i("AlertTiming","ALERT_CONFIRM_TO_NOTIFY_RETURN_NS="+(android.os.SystemClock.elapsedRealtimeNanos()-confirmedAtNs)+" owner=activity tf="+a.timeframe+" type="+a.type.name());
             android.util.Log.i("AlertTiming","ALERT_QUOTE_TO_DISPATCH_MS="+quoteAge+" tf="+a.timeframe+" type="+a.type.name()+" channel=notification");
         }
@@ -1461,7 +1461,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         String title="Berita ekonomi",message=com.xauusdpro99.data.news.IndonesianEconomicNews.name(headline)+". rincian tersedia pada kalender ekonomi.";
         long id=notificationCenter.recordAlert(title,message,timestampMs,System.currentTimeMillis(),cooldownMinutes*60000L);
         if(id<=0)return;
-        if(notificationsEnabled)notificationCenter.show(this,id,title,message);
+        if(notificationsEnabled)notificationCenter.show(this,id,title,message,VoiceEngine.needsPopupSoundFallback(voiceEnabled,voiceEngine));
         if(voiceEnabled&&voiceEngine!=null)voiceEngine.speakAlert("NEWS_ALERT","NEWS",Double.NaN,message,"INFO",fresh,this::voiceMarketFresh);
     }
 

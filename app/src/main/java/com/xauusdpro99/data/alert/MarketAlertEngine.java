@@ -388,6 +388,11 @@ public final class MarketAlertEngine {
       if(frame!=CandleTimeframe.M15){int context=earlyFrameDirection(in,CandleTimeframe.M15,bull);
        reason+="; "+(context==1?"searah tren M15":context==-1?"potensi koreksi terhadap tren M15":"arah M15 belum terkonfirmasi");}
      }
+     if(frame.durationMs<=CandleTimeframe.M30.durationMs){
+      HigherTimeframeContext.State higher=higherTimeframeContext(in,bull);
+      reason+="; Konteks H1/H4: "+higher.label;
+      audit(frame,"H1_H4_"+higher.name());
+     }
      if(role==MonitoringRole.STRENGTH)reason+="; "+(ir.adx14>=25?"Kekuatan tren didukung ADX kuat":"Arah terkonfirmasi, kekuatan tren belum kuat");
      if(role==MonitoringRole.EARLY||role==MonitoringRole.DIRECTION||role==MonitoringRole.STRENGTH){
       reason+="; "+relativeTrendContext(bull,groupTrend(in,MonitoringRole.MAIN_TREND),"tren utama");
@@ -540,6 +545,10 @@ public final class MarketAlertEngine {
   IndicatorEngine.Result currentIndicator=latest.indicators.get(tf);
   if(currentIndicator==null||!liveDirectionRetained(bull,a.price,price,currentIndicator.atr14))return false;
   Input current=new Input(latest.candles,latest.indicators,latest.structures,latest.zones,latest.patterns,latest.signals,now);
+  if(tf.durationMs<=CandleTimeframe.M30.durationMs&&a.reason.contains("Konteks H1/H4: ")){
+   HigherTimeframeContext.State higher=higherTimeframeContext(current,bull);
+   if(!a.reason.contains("Konteks H1/H4: "+higher.label))return false;
+  }
   MarketStructureEngine.Result currentStructure=current.structures.get(tf);
   if(currentStructure==null||MarketStructureEngine.transitionOpposes(currentStructure.transition,bull))return false;
   if(opposingPricePressure(current,tf,bull,price)||scalpCounterEvidence(current,tf,bull,price))return false;
@@ -596,6 +605,23 @@ public final class MarketAlertEngine {
   double e20=ema(bars,n,20),p20=ema(bars,n-1,20),e50=ema(bars,n,50),p50=ema(bars,n-1,50);
   return bull?e20>p20&&e50>p50&&e20>e50&&p20>p50&&a.close>p20&&b.close>e20&&a.close>a.open&&b.close>b.open:
    e20<p20&&e50<p50&&e20<e50&&p20<p50&&a.close<p20&&b.close<e20&&a.close<a.open&&b.close<b.open;
+ }
+ public static HigherTimeframeContext.State higherTimeframeContext(Input in,boolean bull){
+  if(in==null||in.candles==null||in.indicators==null||in.structures==null)return HigherTimeframeContext.State.PARTIAL;
+  MarketStructureEngine.Result h1=in.structures.get(CandleTimeframe.H1),h4=in.structures.get(CandleTimeframe.H4);
+  return HigherTimeframeContext.classify(bull,closedHigherDirection(in,CandleTimeframe.H1,bull),closedHigherDirection(in,CandleTimeframe.H4,bull),recentHigherTransition(in,CandleTimeframe.H1,h1),recentHigherTransition(in,CandleTimeframe.H4,h4));
+ }
+ private static MarketStructureEngine.Transition recentHigherTransition(Input in,CandleTimeframe tf,MarketStructureEngine.Result result){
+  if(result==null)return null;
+  if(result.transition!=MarketStructureEngine.Transition.CONFIRMED_BULLISH&&result.transition!=MarketStructureEngine.Transition.CONFIRMED_BEARISH)return result.transition;
+  // The state may persist for many bars; only the most recent two closed-bar windows are a new reversal.
+  return HigherTimeframeContext.recentReversal(result.transitionConfirmedAtMs,in.nowMs,tf.durationMs)?result.transition:MarketStructureEngine.Transition.NONE;
+ }
+ private static int closedHigherDirection(Input in,CandleTimeframe tf,boolean bull){
+  int d=earlyFrameDirection(in,tf,bull);
+  MarketStructureEngine.Result s=in.structures.get(tf);
+  if(d==0||s==null||s.validity==null||!s.validity.startsWith("VALID CLOSED OHLC")||MarketStructureEngine.transitionOpposes(s.transition,d==1?bull:!bull))return 0;
+  return d;
  }
  private static int earlyFrameDirection(Input in,CandleTimeframe tf,boolean bull){
   CandleEngine.Snapshot snap=in.candles.get(tf);

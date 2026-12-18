@@ -26,6 +26,8 @@ final class EntryRiskHistoricalReplay {
   Set<String> conflictingEvents=new HashSet<>();
   Map<String,Integer> alertOutcomes=new TreeMap<>();
   Map<String,Integer> scalpOutcomes=new TreeMap<>();
+  Map<String,Integer> horizonOutcomes=new TreeMap<>();
+  Map<String,List<Double>> horizonMoves=new TreeMap<>();
   Set<String> scalpEvents=new HashSet<>();
   Map<String,List<Double>> scalpMoves=new TreeMap<>();
   com.xauusdpro99.data.alert.MarketAlertEngine replayAlerts=new com.xauusdpro99.data.alert.MarketAlertEngine();
@@ -273,6 +275,16 @@ final class EntryRiskHistoricalReplay {
      String scalpKey=alert.timeframe+":"+(bull?"BULLISH":"BEARISH")+":"+type+":";
      if(scalpEvents.add(scalpKey+alert.timestampMs)){
       scalpOutcomes.merge(scalpKey+"EMITTED_CLOSE_PROXY",1,Integer::sum);
+      String higher=com.xauusdpro99.data.alert.MarketAlertEngine.higherTimeframeContext(replayAlertInput,bull).name();
+      for(int minutes:new int[]{1,2,3,60,240}){
+       com.xauusdpro99.data.alert.OhlcOutcomeWindow.Result outcome=com.xauusdpro99.data.alert.OhlcOutcomeWindow.measure(outcomeBars.get(CandleTimeframe.M1),now,price,bull,minutes);
+       String horizonKey=scalpKey+higher+":"+minutes+"MIN:";
+       horizonOutcomes.merge(horizonKey+outcome.outcome.name(),1,Integer::sum);
+       if(outcome.outcome!=com.xauusdpro99.data.alert.OhlcOutcomeWindow.Outcome.INCOMPLETE){
+        horizonMoves.computeIfAbsent(horizonKey+"MFE",k->new ArrayList<>()).add(outcome.favorable);
+        horizonMoves.computeIfAbsent(horizonKey+"MAE",k->new ArrayList<>()).add(outcome.adverse);
+       }
+      }
       java.util.regex.Matcher targetMatcher=java.util.regex.Pattern.compile("Target berikutnya: ([0-9]+(?:[.][0-9]+)?)").matcher(alert.reason==null?"":alert.reason);
       double target=targetMatcher.find()?Double.parseDouble(targetMatcher.group(1)):Double.NaN;
       boolean validTarget=Double.isFinite(target)&&(bull?target>price:target<price);
@@ -455,6 +467,12 @@ final class EntryRiskHistoricalReplay {
   for(Map.Entry<String,List<Double>> item:scalpMoves.entrySet()){
    List<Double> values=item.getValue();Collections.sort(values);
    android.util.Log.i("RiskReplay","SCALP_REPLAY_EXCURSION "+item.getKey()+" n="+values.size()+" median="+values.get(values.size()/2)+" max="+values.get(values.size()-1));
+  }
+  android.util.Log.i("RiskReplay","SCALP_HORIZON_SCOPE=ACTUAL_CONTIGUOUS_M1_CLOSE_PROXY_NOT_EXECUTABLE; rolling minutes=1,2,3,60,240; events="+scalpEvents.size());
+  for(Map.Entry<String,Integer> item:horizonOutcomes.entrySet())android.util.Log.i("RiskReplay","SCALP_HORIZON_OUTCOME "+item.getKey()+" n="+item.getValue());
+  for(Map.Entry<String,List<Double>> item:horizonMoves.entrySet()){
+   List<Double> values=item.getValue();Collections.sort(values);
+   android.util.Log.i("RiskReplay","SCALP_HORIZON_EXCURSION "+item.getKey()+" n="+values.size()+" median="+values.get(values.size()/2)+" max="+values.get(values.size()-1));
   }
   if(scalpEvents.isEmpty())android.util.Log.i("RiskReplay","SCALP_REPLAY_EVIDENCE_INCOMPLETE no eligible events");
   android.util.Log.i("RiskReplay","RISK_REPLAY_ADX_SWING checkedADX="+adxChecked+" checkedSwing="+swingChecked);

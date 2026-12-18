@@ -77,4 +77,11 @@ public class DirectionalVoiceGroupTest {
   org.junit.Assert.assertTrue(message.startsWith("Pemantauan, bukan sinyal entry."));
   org.junit.Assert.assertTrue(message.contains("bearish lokal"));
  }
+ @Test public void explicitHigherFrameContextRetained(){
+  String aligned="Konteks H1/H4: kelanjutan searah H1 dan H4; teks lain";
+  String correction="Konteks H1/H4: koreksi lokal terhadap H1 dan H4, bukan pembalikan tren utama; teks lain";
+  assertTrue(DirectionalVoiceGroup.contextSummary(java.util.Arrays.asList(aligned,aligned)).contains("kelanjutan searah H1 dan H4"));
+  assertTrue(DirectionalVoiceGroup.contextSummary(java.util.Collections.singletonList(correction)).contains("bukan pembalikan tren utama"));
+  assertTrue(DirectionalVoiceGroup.contextSummary(java.util.Arrays.asList(aligned,correction)).contains("Konteks H1 dan H4 berbeda"));
+ }
 }

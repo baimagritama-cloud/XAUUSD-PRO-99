@@ -28,11 +28,11 @@ public final class MarketStructureEngine {
     }
     public static final class Result {
         public final String timeframe; public final List<Swing> swings; public final List<Event> events;
-        public final Trend trend; public final Transition transition; public final Swing lastSwingHigh,lastSwingLow;
+        public final Trend trend; public final Transition transition; public final long transitionConfirmedAtMs; public final Swing lastSwingHigh,lastSwingLow;
         public final int closedBars; public final long updatedAtMs; public final String validity;
         Result(String tf,List<Swing>s,List<Event>e,Trend t,Swing h,Swing l,int n,long u,String v){
             timeframe=tf;swings=Collections.unmodifiableList(s);events=Collections.unmodifiableList(e);
-            trend=t;transition=detectTransition(s,e);lastSwingHigh=h;lastSwingLow=l;closedBars=n;updatedAtMs=u;validity=v;
+            trend=t;TransitionEvidence evidence=transitionEvidence(s,e);transition=evidence.state;transitionConfirmedAtMs=evidence.confirmedAt;lastSwingHigh=h;lastSwingLow=l;closedBars=n;updatedAtMs=u;validity=v;
         }
     }
 
@@ -94,10 +94,12 @@ public final class MarketStructureEngine {
     }
 
     /** Separate confirmed swing sequence from the provisional break-based trend. */
-    static Transition detectTransition(List<Swing> swings,List<Event> events){
+    static Transition detectTransition(List<Swing> swings,List<Event> events){return transitionEvidence(swings,events).state;}
+    private static final class TransitionEvidence { final Transition state;final long confirmedAt;TransitionEvidence(Transition s,long at){state=s;confirmedAt=at;} }
+    private static TransitionEvidence transitionEvidence(List<Swing> swings,List<Event> events){
         Label high=Label.UNCLASSIFIED,low=Label.UNCLASSIFIED;
         Trend established=Trend.UNKNOWN;
-        Transition state=Transition.NONE;
+        Transition state=Transition.NONE;long confirmedAt=0;
         int j=0;
         for(Swing swing:swings){
             while(j<events.size()&&events.get(j).timestampMs<swing.confirmedAtMs){
@@ -107,11 +109,11 @@ public final class MarketStructureEngine {
             }
             if(swing.type==SwingType.SWING_HIGH)high=swing.label;else low=swing.label;
             if(high==Label.HH&&low==Label.HL){
-                if(established==Trend.BEARISH)state=Transition.CONFIRMED_BULLISH;
+                if(established==Trend.BEARISH){state=Transition.CONFIRMED_BULLISH;confirmedAt=swing.confirmedAtMs;}
                 else if(established==Trend.BULLISH&&state!=Transition.CONFIRMED_BULLISH)state=Transition.NONE;
                 established=Trend.BULLISH;
             }else if(high==Label.LH&&low==Label.LL){
-                if(established==Trend.BULLISH)state=Transition.CONFIRMED_BEARISH;
+                if(established==Trend.BULLISH){state=Transition.CONFIRMED_BEARISH;confirmedAt=swing.confirmedAtMs;}
                 else if(established==Trend.BEARISH&&state!=Transition.CONFIRMED_BEARISH)state=Transition.NONE;
                 established=Trend.BEARISH;
             }else if(established==Trend.BEARISH&&low==Label.HL&&state!=Transition.POTENTIAL_BULLISH)state=Transition.BEARISH_WEAKENING;
@@ -122,7 +124,7 @@ public final class MarketStructureEngine {
             if(established==Trend.BEARISH&&e.type==EventType.CHOCH_BULLISH)state=Transition.POTENTIAL_BULLISH;
             if(established==Trend.BULLISH&&e.type==EventType.CHOCH_BEARISH)state=Transition.POTENTIAL_BEARISH;
         }
-        return state;
+        return new TransitionEvidence(state,state==Transition.CONFIRMED_BULLISH||state==Transition.CONFIRMED_BEARISH?confirmedAt:0L);
     }
 
     public static boolean transitionOpposes(Transition t,boolean bullish){

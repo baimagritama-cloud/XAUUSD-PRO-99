@@ -40,6 +40,10 @@ final class DirectionalVoiceGroup {
    else if(correction)out.append(" Potensi koreksi terhadap ").append(label).append(", bukan konfirmasi pembalikan tren tersebut.");
    else if(aligned)out.append(" Pergerakan searah ").append(label).append(".");
   }
+  java.util.Set<String> higher=new java.util.LinkedHashSet<>();
+  for(String reason:reasons){if(reason==null)continue;String tag="Konteks H1/H4: ";int at=reason.indexOf(tag);if(at<0)continue;int end=reason.indexOf(';',at+tag.length());higher.add(reason.substring(at+tag.length(),end<0?reason.length():end));}
+  if(higher.size()==1)out.append(" Konteks H1 dan H4: ").append(higher.iterator().next()).append(".");
+  else if(higher.size()>1)out.append(" Konteks H1 dan H4 berbeda antar timeframe.");
   return out.append(" Ini informasi pemantauan, bukan perintah entry.").toString();
  }
  static String key(String type,String tf,String status){return key(type,tf,status,null);}

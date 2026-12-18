@@ -391,7 +391,7 @@ public final class MarketMonitoringService extends Service
         SharedPreferences p=getSharedPreferences("notification_settings",MODE_PRIVATE);
         if(!p.getBoolean("institutional_alerts_enabled",false))return;
         boolean visual=p.getBoolean("notifications_enabled",true);
-        boolean audio=p.getBoolean("voice_enabled",true)&&voice!=null&&voice.isReady();
+        boolean audio=p.getBoolean("voice_enabled",true);
         if(!visual&&!audio)return;
         Candle bar=snapshot.closed.get(snapshot.closed.size()-1);
         SharedPreferences ledger=getSharedPreferences("institutional_alert_ledger",MODE_PRIVATE);
@@ -402,8 +402,8 @@ public final class MarketMonitoringService extends Service
         if(!voiceMarketFresh())return;
         long id=notifications.recordAlert(title,message,bar.closeTimeMs(),System.currentTimeMillis(),0);
         if(id<=0||!ledger.edit().putLong("last_candle",bar.openTimeMs).commit())return;
-        if(visual)notifications.show(this,id,title,message);
-        if(audio)voice.speakAlert("INSTITUTIONAL_ACTIVITY","M5",bar.close,message,"INFO",fresh,this::voiceMarketFresh);
+        if(visual)notifications.show(this,id,title,message,VoiceEngine.needsPopupSoundFallback(audio,voice));
+        if(audio&&voice!=null)voice.speakAlert("INSTITUTIONAL_ACTIVITY","M5",bar.close,message,"INFO",fresh,this::voiceMarketFresh);
     }
     private synchronized boolean voiceMarketFresh(){BiquoteTick t=latestTick;long at=latestTickAt,now=System.currentTimeMillis();return connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable&&!stopping&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&MarketAlertEngine.quoteFreshForAlert(t.quoteAgeSeconds,at,now);}
     private void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh){deliverMarketEvents(events,fresh,currentMarketEpoch());}
@@ -429,7 +429,7 @@ public final class MarketMonitoringService extends Service
             long id=notifications.recordAlert(title,msg,a.timestampMs,now,cooldown*60000L);
             if(id<=0)continue;
             if(!alertLive(a)){android.util.Log.w("AlertTiming","ALERT_CLAIM_WITHHELD owner=service id="+id+" tf="+a.timeframe+" type="+a.type.name());continue;}
-            if(enabled&&alertLive(a)){if(notifications.show(this,id,title,msg))MarketAlertOutcomeAudit.notificationReturn(a,System.currentTimeMillis());
+            if(enabled&&alertLive(a)){if(notifications.show(this,id,title,msg,VoiceEngine.needsPopupSoundFallback(voiceOn,voice)))MarketAlertOutcomeAudit.notificationReturn(a,System.currentTimeMillis());
                 if(confirmedAtNs>0)android.util.Log.i("AlertTiming","ALERT_CONFIRM_TO_NOTIFY_RETURN_NS="+(SystemClock.elapsedRealtimeNanos()-confirmedAtNs)+" owner=service tf="+a.timeframe+" type="+a.type.name());
             }
             if(voiceOn&&voice!=null&&alertLive(a)){
@@ -470,7 +470,7 @@ public final class MarketMonitoringService extends Service
             long now=System.currentTimeMillis();
             int cooldown=Math.max(0,Math.min(1440,np.getInt("cooldown_minutes",5)));
             long id=notifications.recordCalendarAlert(title,msg,a.event.releaseAtMs,now,cooldown*60000L);
-            if(id>0&&np.getBoolean("notifications_enabled",true))notifications.show(context,id,title,msg);
+            if(id>0&&np.getBoolean("notifications_enabled",true))notifications.show(context,id,title,msg,VoiceEngine.needsPopupSoundFallback(np.getBoolean("voice_enabled",true),voice));
             if(id>0&&np.getBoolean("voice_enabled",true)&&voice!=null)
                 voice.speakAlert("NEWS_ALERT","NEWS",Double.NaN,msg,"INFO",news.getDataStatus()==EconomicNewsEngine.DataStatus.LIVE,()->{news.markStale(System.currentTimeMillis());return news.getDataStatus()==EconomicNewsEngine.DataStatus.LIVE;});
         }

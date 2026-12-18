@@ -51,4 +51,25 @@ public class AlertOutcomeTrackerTest {
   assertTrue(out.stream().anyMatch(s->s.contains("key=partial horizon=3 reason=QUOTE_GAP")));
   assertEquals(1,out.stream().filter(s->s.startsWith("OUTCOME ")).count());
  }
+ @Test public void fixedHorizonSeparateFromExistingBarOutcomes(){
+  List<String> out=new ArrayList<>();AlertOutcomeTracker t=new AlertOutcomeTracker(out::add);
+  tick(t,T,100,100.4);t.begin("fixed",true,BAR,T,T);
+  for(long at=T+10000;at<=T+240*60000L;at+=10000){
+   double bid=at<T+60000?99:at<T+180000?99.5:102;
+   tick(t,at,bid,bid+.4);
+  }
+  assertEquals(5,out.stream().filter(s->s.startsWith("OUTCOME_HORIZON ")).count());
+  assertTrue(out.stream().anyMatch(s->s.contains("key=fixed minutes=1 ")&&s.contains("midResult=WRONG")));
+  assertTrue(out.stream().anyMatch(s->s.contains("key=fixed minutes=60 ")&&s.contains("midResult=CORRECT")&&s.contains("midMFE=2.0")&&s.contains("midMAE=1.0")));
+  assertTrue(out.stream().anyMatch(s->s.contains("key=fixed minutes=240 ")&&s.contains("midResult=CORRECT")));
+ }
+ @Test public void disconnectAfterThreeBarsOnlyInvalidatesRemainingFixedWindows(){
+  List<String> out=new ArrayList<>();AlertOutcomeTracker t=new AlertOutcomeTracker(out::add);
+  tick(t,T,100,100.4);t.begin("remaining",true,BAR,T,T);
+  for(long at=T+10000;at<=T+3*BAR;at+=10000)tick(t,at,101,101.4);
+  t.invalidate("CONNECTION_NOT_LIVE");
+  assertTrue(out.stream().anyMatch(s->s.contains("OUTCOME_HORIZON_INCOMPLETE key=remaining minutes=60")));
+  assertTrue(out.stream().anyMatch(s->s.contains("OUTCOME_HORIZON_INCOMPLETE key=remaining minutes=240")));
+  assertFalse(out.stream().anyMatch(s->s.startsWith("OUTCOME_INCOMPLETE key=remaining")));
+ }
 }

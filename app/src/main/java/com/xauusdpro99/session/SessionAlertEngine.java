@@ -23,7 +23,7 @@ public final class SessionAlertEngine {
         // No provider-specific holiday/early-close schedule was found in the audited API.
         if(!MarketAvailabilityPolicy.permitsVerifiedSessionAlert(state,false))return;
         boolean visual=settings.getBoolean("notifications_enabled",true);
-        boolean audio=settings.getBoolean("voice_enabled",true)&&voice!=null&&voice.isReady();
+        boolean audio=settings.getBoolean("voice_enabled",true);
         if(!visual&&!audio)return;
         SharedPreferences ledger=context.getSharedPreferences("session_alert_ledger",Context.MODE_PRIVATE);
         SharedPreferences.Editor cleanup=ledger.edit();
@@ -38,8 +38,8 @@ public final class SessionAlertEngine {
             long id=center.recordAlert(title,message,a.time.toEpochMilli(),now,0);
             if(id<=0)continue;
             if(!ledger.edit().putLong(a.id,now).commit())continue;
-            if(visual)center.show(context,id,title,message);
-            if(audio)voice.speakAlert("SESSION_ALERT","SESI",Double.NaN,message,"INFO",true);
+            if(visual)center.show(context,id,title,message,VoiceEngine.needsPopupSoundFallback(audio,voice));
+            if(audio&&voice!=null)voice.speakAlert("SESSION_ALERT","SESI",Double.NaN,message,"INFO",true,()->System.currentTimeMillis()-now<=90000L&&System.currentTimeMillis()>=now);
         }
     }
 }

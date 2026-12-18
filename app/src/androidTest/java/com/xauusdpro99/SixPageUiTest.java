@@ -3887,6 +3887,26 @@ public final class SixPageUiTest {
                 android.app.NotificationChannel channel=nm.getNotificationChannel(com.xauusdpro99.notification.NotificationCenter.CHANNEL_ID);
                 assertTrue("Market alert channel missing",channel!=null);
                 assertTrue("Market alert channel blocked",channel.getImportance()!=android.app.NotificationManager.IMPORTANCE_NONE);
+                android.app.NotificationChannel fallback=nm.getNotificationChannel(com.xauusdpro99.notification.NotificationCenter.FALLBACK_CHANNEL_ID);
+                assertNotNull("Fallback audio channel missing",fallback);
+                assertNotNull("Fallback notification sound URI missing",fallback.getSound());
+                assertTrue("Fallback channel blocked",fallback.getImportance()!=android.app.NotificationManager.IMPORTANCE_NONE);
+                long fallbackId=center.record(title+" fallback","TEST ONLY — no market direction",now);
+                assertTrue(fallbackId>0);
+                try{
+                    assertTrue(center.show(c,fallbackId,title+" fallback","TEST ONLY — no market direction",true));
+                    boolean fallbackFound=false;
+                    for(int j=0;j<60&&!fallbackFound;j++){
+                        for(android.service.notification.StatusBarNotification posted:nm.getActiveNotifications())
+                            if(posted.getId()==(int)(fallbackId&0x7fffffff)&&com.xauusdpro99.notification.NotificationCenter.FALLBACK_CHANNEL_ID.equals(posted.getNotification().getChannelId()))fallbackFound=true;
+                        if(!fallbackFound)Thread.sleep(250);
+                    }
+                    assertTrue("Popup fallback not posted on audible channel",fallbackFound);
+                    android.util.Log.i("SettingsUiAudit","POPUP_AUDIO_FALLBACK_CHANNEL_VERIFIED; acoustic output not asserted");
+                } finally {
+                    nm.cancel((int)(fallbackId&0x7fffffff));
+                    center.getWritableDatabase().delete("notifications","_id=?",new String[]{Long.toString(fallbackId)});
+                }
             }
             center.show(c,id,title,"Instrumentation fixture; not live market data");
             boolean found=false;
