@@ -331,6 +331,28 @@ public final class SixPageUiTest {
         }
     }
 
+    @Test public void liveAlertOutcomeAuditDialog() throws Exception {
+        UiDevice d=device();
+        String headsUp=d.executeShellCommand("settings get global heads_up_notifications_enabled").trim();
+        assertTrue(headsUp.matches("null|[01]"));
+        try {
+            d.executeShellCommand("settings put global heads_up_notifications_enabled 0");
+            d.executeShellCommand("cmd statusbar collapse");
+            launchApp(d,true);
+            openNotificationPage(d);
+            findSettingsControl(d,By.desc("LIVE_ALERT_OUTCOME_AUDIT"),"LIVE_ALERT_OUTCOME_AUDIT").click();
+            assertTrue("Outcome audit dialog missing",d.wait(Until.hasObject(By.text("Audit hasil notifikasi")),15000L));
+            assertTrue("No actual local report",d.wait(Until.hasObject(By.textContains("Audit lokal notifikasi")),10000L));
+            assertTrue(d.takeScreenshot(new File(outputDirectory(),"live-alert-outcome-audit.png")));
+            click(d,"OK");
+            assertTrue("Audit dialog did not close",d.wait(Until.gone(By.text("Audit hasil notifikasi")),5000L));
+            android.util.Log.i("AlertOutcome","OUTCOME_AUDIT_DIALOG_VERIFIED; live result count not asserted");
+        } finally {
+            if("null".equals(headsUp))d.executeShellCommand("settings delete global heads_up_notifications_enabled");
+            else d.executeShellCommand("settings put global heads_up_notifications_enabled "+headsUp);
+        }
+    }
+
     @Test
     public void signalHistoryDialogLifecycle() throws Exception {
         UiDevice device=device();

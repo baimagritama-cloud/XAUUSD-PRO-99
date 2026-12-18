@@ -235,6 +235,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         }
         MonitoringWorkScheduler.schedule(this);
         notificationCenter = new NotificationCenter(this);
+        MarketAlertOutcomeAudit.initialize(this);
         notificationPrefs = NotificationSettings.open(this);
         newsPrefs = getSharedPreferences("economic_news_settings", MODE_PRIVATE);
         calendarEndpoint = newsPrefs.getString("calendar_endpoint", EconomicCalendarClient.PRIMARY);
@@ -509,6 +510,18 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }
         });
         notificationPage.addView(historyResearch,matchWrap());
+        Button outcomeAudit=new Button(this);
+        outcomeAudit.setText("AUDIT HASIL NOTIFIKASI");
+        outcomeAudit.setContentDescription("LIVE_ALERT_OUTCOME_AUDIT");
+        outcomeAudit.setOnClickListener(v->{
+            outcomeAudit.setEnabled(false);
+            MarketAlertOutcomeAudit.readSummary(report->runOnUiThread(()->{
+                if(isFinishing()||isDestroyed())return;
+                outcomeAudit.setEnabled(true);
+                new AlertDialog.Builder(this).setTitle("Audit hasil notifikasi").setMessage(report).setPositiveButton("OK",null).show();
+            }));
+        });
+        notificationPage.addView(outcomeAudit,matchWrap());
         notificationPage.addView(text("RIWAYAT ALERT PASAR",15,0xFFFFFFFF),matchWrap());notificationPage.addView(alertSummary,matchWrap());
         notificationPage.addView(text("LOG KONEKSI",15,0xFFFFFFFF),matchWrap());notificationPage.addView(log,matchWrap());addScrollPage(notificationPage);
         showPage(0);

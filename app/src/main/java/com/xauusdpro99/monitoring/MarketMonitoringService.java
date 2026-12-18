@@ -132,6 +132,7 @@ public final class MarketMonitoringService extends Service
         activeInstance=this;
         createChannel();
         notifications=new NotificationCenter(this);
+        MarketAlertOutcomeAudit.initialize(this);
         signalDecisionStore=new com.xauusdpro99.data.signal.SignalDecisionStore(this);
         news=new EconomicNewsEngine();
         voice=new VoiceEngine(this,status->write("voice_status",status));

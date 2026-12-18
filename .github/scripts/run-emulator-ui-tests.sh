@@ -453,6 +453,10 @@ wait_for_stable_framework stage6-8-signal-atomic
 run_orchestrated stage6-8-signal-atomic atomicDecisionAcrossIndependentHelpers com.xauusdpro99.data.signal.SignalDecisionStoreTest
 wait_for_stable_framework stage6-8-signal-rollback
 run_orchestrated stage6-8-signal-rollback atomicRollbackDoesNotConsumeEligibility com.xauusdpro99.data.signal.SignalDecisionStoreTest
+wait_for_stable_framework stage-alert-outcome-store
+run_orchestrated stage-alert-outcome-store persistsAndMarksInterruptedWithoutReplacingObservedResults com.xauusdpro99.data.alert.AlertOutcomeStoreTest
+wait_for_stable_framework stage-alert-outcome-dialog
+run_orchestrated stage-alert-outcome-dialog liveAlertOutcomeAuditDialog com.xauusdpro99.SixPageUiTest
 wait_for_stable_framework stage6-8-notification-atomic
 # HD/FHD/QHD/4K runs on its own clean emulator scope; see the matrix.
 run_orchestrated premium-timeframes premiumAllTimeframeVisualEvidence com.xauusdpro99.SixPageUiTest
