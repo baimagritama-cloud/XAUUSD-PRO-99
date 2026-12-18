@@ -336,6 +336,7 @@ public final class MarketMonitoringService extends Service
             CandlePatternEngine patternEngine=new CandlePatternEngine();
             CandleEngine.Snapshot daily=data.get(CandleTimeframe.D1);
             for(CandleTimeframe tf:CandleTimeframe.values())inds.put(tf,indicatorEngine.calculate(data.get(tf),daily,now));
+            final long indicatorsDone=SystemClock.elapsedRealtimeNanos();
             for(CandleTimeframe tf:CandleTimeframe.values()){
                 CandleEngine.Snapshot snap=data.get(tf);
                 IndicatorEngine.Result ir=inds.get(tf);
@@ -350,6 +351,7 @@ public final class MarketMonitoringService extends Service
                 IndicatorEngine.Result hi=higher==null?null:inds.get(higher);
                 patterns.put(tf,patternEngine.detect(snap,new CandlePatternEngine.Context(ir,hi,pz),now));
             }
+            final long technicalDone=SystemClock.elapsedRealtimeNanos();
             MarketObservation observation=marketObservation;
             BiquoteTick t=observation==null?null:observation.tick;
             long quoteAt=observation==null?0:observation.received;
@@ -361,11 +363,13 @@ public final class MarketMonitoringService extends Service
             List<SignalScoringEngine.Result> signals=signalEngine.evaluate(new SignalScoringEngine.Input(
                 data,inds,structs,zones,patterns,connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable,
                 quoteValid,quoteAt,quoteNow,bid,ask,spread,SignalScoringEngine.DEFAULT_MAX_SPREAD));
+            final long scoringDone=SystemClock.elapsedRealtimeNanos();
             recordSignalDecisions(signals,epoch);
             long alertEvalStart=SystemClock.elapsedRealtimeNanos();
             latestAlertAnalysis=new MarketAlertEngine.Input(data,inds,structs,zones,patterns,signals,now);
             List<MarketAlertEngine.Alert> events=alertEngine.evaluate(latestAlertAnalysis);
             long alertConfirmedAt=SystemClock.elapsedRealtimeNanos();
+            android.util.Log.i("AlertTiming","ANALYSIS_PHASES_NS owner=service indicators="+(indicatorsDone-analysisPipelineStart)+" technical="+(technicalDone-indicatorsDone)+" scoring="+(scoringDone-technicalDone)+" ledger="+(alertEvalStart-scoringDone)+" alerts="+(alertConfirmedAt-alertEvalStart));
             android.util.Log.i("AlertTiming","ALERT_ANALYSIS_PIPELINE_NS="+(alertConfirmedAt-analysisPipelineStart)+" owner=service events="+events.size());
             android.util.Log.i("AlertTiming","ALERT_EVALUATION_NS="+(alertConfirmedAt-alertEvalStart)+" owner=service events="+events.size());
             boolean fresh=quoteValid&&connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable
