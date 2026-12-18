@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.RectF;
 import android.view.MotionEvent;
 import android.view.View;
 import java.text.SimpleDateFormat;
@@ -26,31 +25,12 @@ public final class LiveCandleChartView extends View {
     }
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
     private final Paint borderPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path borderPath=new Path(), borderSegment=new Path();
-    private final android.graphics.PathMeasure borderMeasure=new android.graphics.PathMeasure();
-    private void drawRunningBorder(Canvas canvas,float left,float top,float right,float bottom){
-        borderPath.reset();
-        borderPath.addRoundRect(new RectF(left,top,right,bottom),dp(5),dp(5),Path.Direction.CW);
+    /** A quiet, fixed outline for the chart: no moving strip or traveling highlight. */
+    private void drawStaticBorder(Canvas canvas,float left,float top,float right,float bottom){
         borderPaint.setStyle(Paint.Style.STROKE);
         borderPaint.setStrokeWidth(dp(1));
         borderPaint.setColor(0xFF9C771F);
-        canvas.drawPath(borderPath,borderPaint);
-        borderMeasure.setPath(borderPath,true);
-        float length=borderMeasure.getLength();
-        if(length<=0)return;
-        float start=length*(android.os.SystemClock.uptimeMillis()%4000L)/4000f;
-        float end=start+length*.12f;
-        borderSegment.reset();
-        borderMeasure.getSegment(start,Math.min(end,length),borderSegment,true);
-        if(end>length)borderMeasure.getSegment(0,end-length,borderSegment,true);
-        borderPaint.setStrokeCap(Paint.Cap.ROUND);
-        borderPaint.setStrokeWidth(dp(3));
-        borderPaint.setColor(0x66FFB300);
-        canvas.drawPath(borderSegment,borderPaint);
-        borderPaint.setStrokeWidth(dp(1.5f));
-        borderPaint.setColor(0xFFFFE66D);
-        canvas.drawPath(borderSegment,borderPaint);
-        if(isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)postInvalidateDelayed(100L);
+        canvas.drawRoundRect(left,top,right,bottom,dp(5),dp(5),borderPaint);
     }
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
@@ -111,7 +91,7 @@ public final class LiveCandleChartView extends View {
         if(p.measureText(header)>w-left-dp(4))header=timeframe+" | "+candles.size()+" BARS";
         c.drawText(header,left,dp(13),p);
         for(int i=0;i<=4;i++){float y=top+plotH*i/4f;p.setColor(grid);p.setStrokeWidth(1);c.drawLine(left,y,right,y,p);}
-        if(candles.isEmpty()){p.setColor(0xFFB9C7D8);p.setTextSize(14);c.drawText("DATA UNAVAILABLE — menunggu OHLC",left+8,top+plotH/2,p);drawRunningBorder(c,left,top,right,bottom);return;}
+        if(candles.isEmpty()){p.setColor(0xFFB9C7D8);p.setTextSize(14);c.drawText("DATA UNAVAILABLE — menunggu OHLC",left+8,top+plotH/2,p);drawStaticBorder(c,left,top,right,bottom);return;}
         int end=Math.max(0,candles.size()-panBars),start=Math.max(0,end-visibleBars);if(end<=start)end=Math.min(candles.size(),start+1);
         double min=Double.MAX_VALUE,max=-Double.MAX_VALUE;
         for(int i=start;i<end;i++){Candle b=candles.get(i);min=Math.min(min,b.low);max=Math.max(max,b.high);}
@@ -157,7 +137,9 @@ public final class LiveCandleChartView extends View {
         drawCandleTipGlows(c,start,end,left,step,min,max,top,bottom);
         c.restore();
         p.setColor(0xFF9AA9BC);p.setTextSize(dp(9));SimpleDateFormat fmt=new SimpleDateFormat("MM-dd HH:mm",Locale.US);fmt.setTimeZone(TimeZone.getTimeZone("UTC"));float lastRight=-1;for(int j=0;j<3;j++){int i=start+(end-start-1)*j/2;String t=fmt.format(new Date(candles.get(i).openTimeMs));float x=Math.max(left,Math.min(right-p.measureText(t),left+(i-start+.5f)*step-p.measureText(t)/2));if(x>lastRight+dp(3)){c.drawText(t,x,bottom+dp(12),p);lastRight=x+p.measureText(t);}}c.drawText("UTC | "+(end-start)+"/"+candles.size()+" bars",left,bottom+dp(23),p);if(!fullLabels.isEmpty())drawLevelFooter(c,right,bottom);
-        drawRunningBorder(c,left,top,right,bottom);
+        drawStaticBorder(c,left,top,right,bottom);
+        // Only the existing white tip halo softly pulses; the outline itself never animates.
+        if(isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)postInvalidateDelayed(100L);
     }
     private void drawCandleTipGlows(Canvas c,int start,int end,float left,float step,double min,double max,float top,float bottom){
         float density=getResources().getDisplayMetrics().density;

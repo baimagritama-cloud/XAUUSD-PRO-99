@@ -491,6 +491,7 @@ public final class SixPageUiTest {
         verifyCompactChartRendering();
         verifyCandleTipGlowPixels();
         verifyTimeframeTrendButtons();
+        verifyCandleBorderIsStatic();
         exerciseChartControls(device);
         captureAllPages(device, output, "landscape");
         assertScreenshots(output, "landscape");
@@ -1456,6 +1457,45 @@ public final class SixPageUiTest {
     }
 
     // The actual chart draws an isolated bitmap; fixture bars are never used by the live engine.
+    private static void verifyCandleBorderIsStatic(){
+        final LiveCandleChartView[] view=new LiveCandleChartView[1];
+        final android.graphics.Bitmap[] first=new android.graphics.Bitmap[1],second=new android.graphics.Bitmap[1];
+        try{
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+                float density=context.getResources().getDisplayMetrics().density;
+                int w=Math.round(360*density),h=Math.round(240*density);
+                view[0]=new LiveCandleChartView(context);
+                view[0].setData(java.util.Collections.emptyList(),java.util.Collections.emptyList(),"M1",Double.NaN,Double.NaN);
+                view[0].measure(android.view.View.MeasureSpec.makeMeasureSpec(w,android.view.View.MeasureSpec.EXACTLY),android.view.View.MeasureSpec.makeMeasureSpec(h,android.view.View.MeasureSpec.EXACTLY));
+                view[0].layout(0,0,w,h);
+                first[0]=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);
+                view[0].draw(new android.graphics.Canvas(first[0]));
+                // A fixed gold outline still exists at the midpoint of the upper plot border.
+                int x=Math.round((6*density+w-Math.min(156*density,w*.4f))/2f);
+                int top=Math.round(20*density);
+                boolean gold=false;
+                for(int y=Math.max(0,top-2);y<=Math.min(h-1,top+2);y++){
+                    int pixel=first[0].getPixel(x,y);
+                    int r=android.graphics.Color.red(pixel),g=android.graphics.Color.green(pixel),b=android.graphics.Color.blue(pixel);
+                    if(r>70&&r>g&&g>b)gold=true;
+                }
+                assertTrue("Static gold chart border missing",gold);
+            });
+            // The old highlight traversed the border every four seconds; compare two actual draws.
+            android.os.SystemClock.sleep(700L);
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                second[0]=android.graphics.Bitmap.createBitmap(first[0].getWidth(),first[0].getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
+                view[0].draw(new android.graphics.Canvas(second[0]));
+                assertTrue("Empty chart border changed with elapsed time",first[0].sameAs(second[0]));
+            });
+            android.util.Log.i("ChartUiTest","STATIC_CANDLE_BORDER_VERIFIED");
+        }finally{
+            if(first[0]!=null)first[0].recycle();
+            if(second[0]!=null)second[0].recycle();
+        }
+    }
+
     private static void verifyTimeframeTrendButtons(){
         InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
             MainActivity owner=null;
