@@ -41,8 +41,14 @@ public class SupplyDemandEngineTest {
    assertTrue(com.xauusdpro99.data.alert.MarketAlertEngine.directionStillValid(found,input,100,NOW+1));
    assertFalse(com.xauusdpro99.data.alert.MarketAlertEngine.directionStillValid(found,input,outside,NOW+2));
    assertTrue(engine.evaluateLiveZones(input,100,NOW+2).isEmpty());
-   engine.evaluateLiveZones(input,outside,NOW+3);
-   assertTrue(engine.evaluateLiveZones(input,100,NOW+4).stream().anyMatch(a->a.type==expected));
+   // Failed or withheld durable claim: stay eligible, keep original entry side, bound retries.
+   java.util.List<com.xauusdpro99.data.alert.MarketAlertEngine.Alert> retry=engine.evaluateLiveZones(input,100,NOW+5001);
+   com.xauusdpro99.data.alert.MarketAlertEngine.Alert pending=retry.stream().filter(a->a.type==expected).findFirst().orElse(null);
+   assertNotNull(pending);assertTrue(pending.reason.contains(supply?"dari bawah":"dari atas"));
+   engine.acknowledgeLiveZoneClaim(pending,NOW+5002);
+   assertTrue(engine.evaluateLiveZones(input,100,NOW+10002).isEmpty());
+   engine.evaluateLiveZones(input,outside,NOW+10003);
+   assertTrue(engine.evaluateLiveZones(input,100,NOW+10004).stream().anyMatch(a->a.type==expected));
   }
  }
  @Test public void retestDeadbandRemainsWaitingUntilClearClose(){

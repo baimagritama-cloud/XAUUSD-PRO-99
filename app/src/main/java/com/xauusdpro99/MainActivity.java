@@ -1445,17 +1445,23 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private boolean voiceMarketFresh(QuoteObservation o){BiquoteTick t=o==null?null:o.tick;long at=o==null?0:o.receivedAt,now=System.currentTimeMillis();return connectionStatus==BiquoteConnectionEngine.Status.LIVE&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&MarketAlertEngine.quoteFreshForAlert(t.quoteAgeSeconds,at,now);}
     private volatile MarketAlertEngine.Input latestAlertAnalysis;
     private boolean alertLive(MarketAlertEngine.Alert a){QuoteObservation o=quoteObservation;return !backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceMarketFresh(o)&&MarketAlertEngine.directionStillValid(a,latestAlertAnalysis,o.tick.mid,System.currentTimeMillis())&&MarketAlertEngine.alignsWithExecutableTarget(a,o.tick.mid,o.tick.bid,o.tick.ask,o.tick.spread,System.currentTimeMillis());}
-    private void deliverAlert(MarketAlertEngine.Alert a,boolean fresh,long confirmedAtNs){if(!fresh||!alertLive(a))return;if(a==null||!MarketAlertEngine.supportsPublication(a))return;boolean typeOn=enabledAlertTypes.contains(a.type.name());if(!notificationPolicy.accept(a.type.name(),a.timeframe,System.currentTimeMillis(),fresh,typeOn,cooldownMinutes))return;
+    private void deliverAlert(MarketAlertEngine.Alert a,boolean fresh,long confirmedAtNs){if(!fresh||!alertLive(a))return;if(a==null||!MarketAlertEngine.supportsPublication(a))return;boolean typeOn=enabledAlertTypes.contains(a.type.name());if(MarketAlertEngine.isZoneInformation(a.type)){if(!typeOn)return;}else if(!notificationPolicy.accept(a.type.name(),a.timeframe,System.currentTimeMillis(),fresh,typeOn,cooldownMinutes))return;
         String title="XAUUSD — "+a.type.name()+" ("+a.timeframe+")",message=(MarketAlertEngine.isTradeAlert(a.type)?"":"Pemantauan, bukan sinyal entry. ")+(MarketAlertEngine.isZoneInformation(a.type)?"Harga live saat terdeteksi ":"Harga saat konfirmasi ")+fmt(a.price)+". "+a.reason;
         if(!alertLive(a))return;
         long id=notificationCenter.recordAlert(title,message,a.timestampMs,System.currentTimeMillis(),cooldownMinutes*60000L);
         if(id<=0)return;
+        marketAlertEngine.acknowledgeLiveZoneClaim(a,System.currentTimeMillis());
         if(!alertLive(a)){android.util.Log.w("AlertTiming","ALERT_CLAIM_WITHHELD owner=activity id="+id+" tf="+a.timeframe+" type="+a.type.name());return;}
         long dispatchAt=System.currentTimeMillis();
         long quoteAge=dispatchAt-latestQuoteReceivedAtMs;
         if(quoteAge<0 || quoteAge>15000L)return;
         if(notificationsEnabled&&alertLive(a)){
-            if(notificationCenter.show(this,id,title,message,VoiceEngine.needsPopupSoundFallback(voiceEnabled,voiceEngine)))MarketAlertOutcomeAudit.notificationReturn(a,System.currentTimeMillis());
+            QuoteObservation beforePopup=quoteObservation;
+            double preDispatchMid=beforePopup==null||beforePopup.tick==null?Double.NaN:beforePopup.tick.mid;
+            if(notificationCenter.show(this,id,title,message,VoiceEngine.needsPopupSoundFallback(voiceEnabled,voiceEngine))){
+                MarketAlertOutcomeAudit.notificationReturn(a,System.currentTimeMillis());
+                if(MarketAlertEngine.isZoneInformation(a.type))android.util.Log.i("AlertTiming","LIVE_ZONE_POPUP_POSTED owner=activity tf="+a.timeframe+" type="+a.type.name()+" detectedMid="+a.price+" preDispatchMid="+preDispatchMid+" lower="+a.liveLower+" upper="+a.liveUpper);
+            }
             android.util.Log.i("AlertTiming","ALERT_CONFIRM_TO_NOTIFY_RETURN_NS="+(android.os.SystemClock.elapsedRealtimeNanos()-confirmedAtNs)+" owner=activity tf="+a.timeframe+" type="+a.type.name());
             android.util.Log.i("AlertTiming","ALERT_QUOTE_TO_DISPATCH_MS="+quoteAge+" tf="+a.timeframe+" type="+a.type.name()+" channel=notification");
         }

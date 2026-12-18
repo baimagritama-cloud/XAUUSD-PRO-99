@@ -305,7 +305,7 @@ public final class MarketMonitoringService extends Service
             if(voiceMarketFresh()){
                 MarketAlertOutcomeAudit.observe(tick,received,System.currentTimeMillis());
                 long zoneStart=SystemClock.elapsedRealtimeNanos();
-                deliverMarketEvents(alertEngine.evaluateLiveZones(latestAlertAnalysis,tick.mid,System.currentTimeMillis()),true,marketEpoch,zoneStart);
+                deliverMarketEvents(alertEngine.evaluateLiveZones(latestAlertAnalysis,tick.mid,System.currentTimeMillis(),voiceSettings.getInt("cooldown_minutes",5)),true,marketEpoch,zoneStart);
             }
         }
     }
@@ -422,15 +422,21 @@ public final class MarketMonitoringService extends Service
             if(!MarketAlertEngine.supportsPublication(a))continue;
             boolean typeOn=types==null||types.contains(a.type.name())||(!p.getBoolean("trend_alert_defaults_v1",false)&&a.type.name().startsWith("TREND_"));
             if(!fresh||!alertLive(a))continue;
-            if(!policy.accept(a.type.name(),a.timeframe,System.currentTimeMillis(),fresh,typeOn,cooldown))continue;
+            if(MarketAlertEngine.isZoneInformation(a.type)){if(!typeOn)continue;}else if(!policy.accept(a.type.name(),a.timeframe,System.currentTimeMillis(),fresh,typeOn,cooldown))continue;
             String title="XAUUSD — "+a.type.name()+" ("+a.timeframe+")";
             String msg=(MarketAlertEngine.isTradeAlert(a.type)?"":"Pemantauan, bukan sinyal entry. ")+(MarketAlertEngine.isZoneInformation(a.type)?"Harga live saat terdeteksi ":"Harga saat konfirmasi ")+String.format(Locale.US,"%.2f",a.price)+". "+a.reason;
             long now=System.currentTimeMillis();
             if(!alertLive(a))continue;
             long id=notifications.recordAlert(title,msg,a.timestampMs,now,cooldown*60000L);
             if(id<=0)continue;
+            alertEngine.acknowledgeLiveZoneClaim(a,System.currentTimeMillis());
             if(!alertLive(a)){android.util.Log.w("AlertTiming","ALERT_CLAIM_WITHHELD owner=service id="+id+" tf="+a.timeframe+" type="+a.type.name());continue;}
-            if(enabled&&alertLive(a)){if(notifications.show(this,id,title,msg,VoiceEngine.needsPopupSoundFallback(voiceOn,voice)))MarketAlertOutcomeAudit.notificationReturn(a,System.currentTimeMillis());
+            if(enabled&&alertLive(a)){
+                double preDispatchMid=latestTick.mid;
+                if(notifications.show(this,id,title,msg,VoiceEngine.needsPopupSoundFallback(voiceOn,voice))){
+                    MarketAlertOutcomeAudit.notificationReturn(a,System.currentTimeMillis());
+                    if(MarketAlertEngine.isZoneInformation(a.type))android.util.Log.i("AlertTiming","LIVE_ZONE_POPUP_POSTED owner=service tf="+a.timeframe+" type="+a.type.name()+" detectedMid="+a.price+" preDispatchMid="+preDispatchMid+" lower="+a.liveLower+" upper="+a.liveUpper);
+                }
                 if(confirmedAtNs>0)android.util.Log.i("AlertTiming","ALERT_CONFIRM_TO_NOTIFY_RETURN_NS="+(SystemClock.elapsedRealtimeNanos()-confirmedAtNs)+" owner=service tf="+a.timeframe+" type="+a.type.name());
             }
             if(voiceOn&&voice!=null&&alertLive(a)){

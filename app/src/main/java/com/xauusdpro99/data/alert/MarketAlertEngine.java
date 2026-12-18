@@ -107,18 +107,20 @@ public final class MarketAlertEngine {
  private static boolean validZone(SupplyDemandEngine.Zone z,CandleTimeframe tf,long now){
   return z!=null&&z.active()&&tf.name().equals(z.timeframe)&&z.formedAtMs>0&&z.formedAtMs<=z.confirmedAtMs&&z.confirmedAtMs<=now&&finitePositive(z.lower)&&finitePositive(z.upper)&&z.lower<z.upper;
  }
- // True means the current continuous zone visit has actually emitted a notice.
- private final Map<String,Boolean> zoneInside=new HashMap<>();
- static boolean zoneNoticeDue(boolean notified,Long last,long now,long cooldown){
-  return !notified&&(last==null||(now>last&&now-last>=cooldown));
+ private final LiveZoneVisitLedger zoneVisits=new LiveZoneVisitLedger();
+ static boolean zoneNoticeDue(boolean notified,Long last,long now,long cooldown){return LiveZoneVisitLedger.noticeDue(notified,last,now,cooldown);}
+ /** Rolling history may renumber Z1/Z2; exact geometry and causal timestamps identify a zone. */
+ private static String zoneIdentity(SupplyDemandEngine.Zone z){
+  return z.formedAtMs+":"+z.confirmedAtMs+":"+Double.toHexString(z.lower)+":"+Double.toHexString(z.upper);
  }
- private final Map<String,Long> zoneLastNotice=new HashMap<>();
  private double previousZoneQuote=Double.NaN;
  private long previousZoneQuoteAt;
  /** Call on the quote path, not only on a new closed candle. No directional inference is made. */
- public synchronized List<Alert> evaluateLiveZones(Input in,double mid,long now){
+ public synchronized List<Alert> evaluateLiveZones(Input in,double mid,long now){return evaluateLiveZones(in,mid,now,cooldownMs);}
+ public synchronized List<Alert> evaluateLiveZones(Input in,double mid,long now,int cooldownMinutes){return evaluateLiveZones(in,mid,now,Math.max(0,Math.min(1440,cooldownMinutes))*60000L);}
+ private List<Alert> evaluateLiveZones(Input in,double mid,long now,long zoneCooldown){
   if(!finitePositive(mid)||now<=0||now<previousZoneQuoteAt)return Collections.emptyList();
-  if(previousZoneQuoteAt>0&&now-previousZoneQuoteAt>15000L){zoneInside.clear();previousZoneQuote=Double.NaN;}
+  if(previousZoneQuoteAt>0&&now-previousZoneQuoteAt>15000L){zoneVisits.resetVisits();previousZoneQuote=Double.NaN;}
   List<Alert> result=new ArrayList<>();
   Set<String> observed=new HashSet<>();
   for(CandleTimeframe tf:CandleTimeframe.values()){
@@ -126,41 +128,48 @@ public final class MarketAlertEngine {
    for(SupplyDemandEngine.ZoneType side:SupplyDemandEngine.ZoneType.values()){
     String key=tf.name()+":"+side.name();observed.add(key);
     SupplyDemandEngine.Zone selected=null;
+    String current=zoneVisits.currentIdentity(key);
     for(SupplyDemandEngine.Zone z:in.zones.get(tf).activeZones()){
      if(z.type!=side||!validZone(z,tf,now)||!insideZone(mid,z.lower,z.upper))continue;
+     if(zoneIdentity(z).equals(current)){selected=z;break;}
      if(selected==null||z.upper-z.lower<selected.upper-selected.lower)selected=z;
     }
-    if(selected==null){zoneInside.put(key,false);continue;}
-    boolean wasNotified=Boolean.TRUE.equals(zoneInside.get(key));
-    Long last=zoneLastNotice.get(key);
-    if(!zoneNoticeDue(wasNotified,last,now,cooldownMs))continue;
-    zoneInside.put(key,true);
+    if(selected==null){zoneVisits.leave(key);continue;}
     boolean supply=side==SupplyDemandEngine.ZoneType.SUPPLY;
-    String label=supply?"suplai":"demand";
-    String approach=finitePositive(previousZoneQuote)?approach(previousZoneQuote,selected.lower,selected.upper):"arah datang belum terkonfirmasi";
+    String label=supply?"suplai":"demand",identity=zoneIdentity(selected);
+    String approach=zoneVisits.candidate(key,identity,finitePositive(previousZoneQuote)?approach(previousZoneQuote,selected.lower,selected.upper):"arah datang belum terkonfirmasi",now,zoneCooldown);
+    if(approach==null)continue;
     String reason="Harga live berada di area "+label+" "+approach+"; batas "+fmt(selected.lower)+" sampai "+fmt(selected.upper)+". Arah pantulan belum terkonfirmasi";
-    result.add(new Alert(supply?Type.SUPPLY_TOUCHED:Type.DEMAND_TOUCHED,tf.name(),mid,now,"INFO",reason,"Harga live keluar dari zona atau zona tidak lagi aktif",selected.lower,selected.upper));
-    zoneLastNotice.put(key,now);audit(tf,"LIVE_ZONE_INFO_"+side.name());
+    result.add(new Alert(supply?Type.SUPPLY_TOUCHED:Type.DEMAND_TOUCHED,tf.name(),mid,now,"INFO",reason,"Harga live keluar dari zona atau zona tidak lagi aktif",selected.lower,selected.upper,null,Double.NaN,Double.NaN,0,identity));
+    audit(tf,"LIVE_ZONE_INFO_"+side.name());
    }
   }
-  zoneInside.keySet().retainAll(observed);
+  zoneVisits.retain(observed);
   previousZoneQuote=mid;previousZoneQuoteAt=now;
   return Collections.unmodifiableList(result);
+ }
+ /** Call only after SQLite confirms the durable claim; an attempted alert is not a delivered popup. */
+ public synchronized void acknowledgeLiveZoneClaim(Alert a,long now){
+  if(a==null||!isZoneInformation(a.type)||a.zoneIdentity==null)return;
+  SupplyDemandEngine.ZoneType side=a.type==Type.SUPPLY_TOUCHED?SupplyDemandEngine.ZoneType.SUPPLY:SupplyDemandEngine.ZoneType.DEMAND;
+  if(zoneVisits.acknowledge(a.timeframe+":"+side.name(),a.zoneIdentity,a.timestampMs,now))
+   audit(CandleTimeframe.valueOf(a.timeframe),"LIVE_ZONE_CLAIMED_"+side.name());
  }
  private static boolean zoneStillValid(Alert a,Input in,double price,long now){
   if(!alignsWithLive(a,price,now))return false;
   CandleTimeframe tf=CandleTimeframe.valueOf(a.timeframe);
   if(!zoneInputFresh(in,tf,now))return false;
   SupplyDemandEngine.ZoneType side=a.type==Type.SUPPLY_TOUCHED?SupplyDemandEngine.ZoneType.SUPPLY:SupplyDemandEngine.ZoneType.DEMAND;
-  for(SupplyDemandEngine.Zone z:in.zones.get(tf).activeZones())if(z.type==side&&validZone(z,tf,now)&&Double.compare(z.lower,a.liveLower)==0&&Double.compare(z.upper,a.liveUpper)==0)return true;
+  for(SupplyDemandEngine.Zone z:in.zones.get(tf).activeZones())if(z.type==side&&validZone(z,tf,now)&&Double.compare(z.lower,a.liveLower)==0&&Double.compare(z.upper,a.liveUpper)==0&&(a.zoneIdentity==null||a.zoneIdentity.equals(zoneIdentity(z))))return true;
   return false;
  }
  public static final long COOLDOWN_MS=300000L;
- public static final class Alert { public final Type type; public final String timeframe,status,reason,invalidation; public final double price; public final long timestampMs; public final double liveLower,liveUpper; final SignalScoringEngine.Result tradeSignal;final double reactionLevel,reactionTolerance;final int reactionDirection;
+ public static final class Alert { public final Type type; public final String timeframe,status,reason,invalidation; public final double price; public final long timestampMs; public final double liveLower,liveUpper; final SignalScoringEngine.Result tradeSignal;final double reactionLevel,reactionTolerance;final int reactionDirection;final String zoneIdentity;
   Alert(Type t,String f,double p,long ts,String s,String r,String v){this(t,f,p,ts,s,r,v,Double.NaN,Double.NaN);}
   Alert(Type t,String f,double p,long ts,String s,String r,String v,double lo,double hi){this(t,f,p,ts,s,r,v,lo,hi,null);}
   private Alert(Type t,String f,double p,long ts,String s,String r,String v,double lo,double hi,SignalScoringEngine.Result trade){this(t,f,p,ts,s,r,v,lo,hi,trade,Double.NaN,Double.NaN,0);}
-  Alert(Type t,String f,double p,long ts,String s,String r,String v,double lo,double hi,SignalScoringEngine.Result trade,double level,double tolerance,int direction){type=t;timeframe=f;price=p;timestampMs=ts;status=s;reason=r;invalidation=v;liveLower=lo;liveUpper=hi;tradeSignal=trade;reactionLevel=level;reactionTolerance=tolerance;reactionDirection=direction;} }
+  Alert(Type t,String f,double p,long ts,String s,String r,String v,double lo,double hi,SignalScoringEngine.Result trade,double level,double tolerance,int direction){this(t,f,p,ts,s,r,v,lo,hi,trade,level,tolerance,direction,null);}
+  private Alert(Type t,String f,double p,long ts,String s,String r,String v,double lo,double hi,SignalScoringEngine.Result trade,double level,double tolerance,int direction,String identity){type=t;timeframe=f;price=p;timestampMs=ts;status=s;reason=r;invalidation=v;liveLower=lo;liveUpper=hi;tradeSignal=trade;reactionLevel=level;reactionTolerance=tolerance;reactionDirection=direction;zoneIdentity=identity;} }
  public static final class Input {
   public final Map<CandleTimeframe,CandleEngine.Snapshot> candles; public final Map<CandleTimeframe,IndicatorEngine.Result> indicators;
   public final Map<CandleTimeframe,MarketStructureEngine.Result> structures; public final Map<CandleTimeframe,SupplyDemandEngine.Result> zones;
