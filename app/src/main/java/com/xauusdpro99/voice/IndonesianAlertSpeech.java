@@ -8,6 +8,11 @@ public final class IndonesianAlertSpeech {
  public static String prefix(String tf){
   return "Peringatan untuk taimfrem "+(tf==null?"tidak diketahui":tf)+". ";
  }
+ public static String withTrendContext(String message,java.util.function.Supplier<String> context){
+  if(context==null)return message;
+  String value=context.get();
+  return com.xauusdpro99.data.alert.MonitoringTrendContext.append(message,normalize(value));
+ }
  public static String normalize(String text){
   if(text==null)return "";
   String out=text.replaceAll("(?i)\\btimeframe\\b","taimfrem")

@@ -7,6 +7,7 @@ import android.net.*;
 import android.os.*;
 import androidx.core.app.ServiceCompat;
 import com.xauusdpro99.data.alert.MarketAlertEngine;
+import com.xauusdpro99.data.alert.MonitoringTrendContext;
 import com.xauusdpro99.data.alert.MarketAlertOutcomeAudit;
 import com.xauusdpro99.data.candle.*;
 import com.xauusdpro99.data.connection.*;
@@ -426,6 +427,7 @@ public final class MarketMonitoringService extends Service
             String title="XAUUSD — "+a.type.name()+" ("+a.timeframe+")";
             String msg=(MarketAlertEngine.isTradeAlert(a.type)?"":"Pemantauan, bukan sinyal entry. ")+(MarketAlertEngine.isZoneInformation(a.type)?"Harga live saat terdeteksi ":"Harga saat konfirmasi ")+String.format(Locale.US,"%.2f",a.price)+". "+a.reason;
             long now=System.currentTimeMillis();
+            msg=MonitoringTrendContext.append(msg,MonitoringTrendContext.summary(a.type,latestAlertAnalysis,now));
             if(!alertLive(a))continue;
             long id=notifications.recordAlert(title,msg,a.timestampMs,now,cooldown*60000L);
             if(id<=0)continue;
@@ -441,7 +443,7 @@ public final class MarketMonitoringService extends Service
             }
             if(voiceOn&&voice!=null&&alertLive(a)){
                 if(confirmedAtNs>0)android.util.Log.i("AlertTiming","ALERT_CONFIRM_TO_VOICE_REQUEST_NS="+(SystemClock.elapsedRealtimeNanos()-confirmedAtNs)+" owner=service tf="+a.timeframe+" type="+a.type.name());
-                voice.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a),()->livePriceForAlert(a),MarketAlertOutcomeAudit.exposure(a,"TTS_START"));
+                voice.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a),()->livePriceForAlert(a),MarketAlertOutcomeAudit.exposure(a,"TTS_START"),()->MonitoringTrendContext.summary(a.type,latestAlertAnalysis,System.currentTimeMillis()));
             }
         }
     }
