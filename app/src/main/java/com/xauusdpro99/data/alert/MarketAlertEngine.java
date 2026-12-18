@@ -261,10 +261,10 @@ public final class MarketAlertEngine {
     if(candidate.origin<c.closeTimeMs())reason+="; arah terkonfirmasi pada candle berikutnya";
     emit(out,key,candidate.bullish?Type.EMA_BULLISH_CROSSOVER:Type.EMA_BEARISH_CROSSOVER,tfName,c.close,c.closeTimeMs(),"CONFIRMED",reason,candidate.bullish?"Candle ditutup kembali di bawah EMA50":"Candle ditutup kembali di atas EMA50",in.nowMs);
    }
-   TrendContinuationEngine.State trend=trendEngine.observe(tf,c.openTimeMs,ind,ms,c.close);
+   TrendContinuationEngine.State trend=trendEngine.observe(tf,c.openTimeMs,ind,ms,c.close,in.nowMs,b.size());
    if(trend!=TrendContinuationEngine.State.UNKNOWN){
     Type t=trend==TrendContinuationEngine.State.BULLISH?Type.TREND_BULLISH_CONTINUATION:trend==TrendContinuationEngine.State.BEARISH?Type.TREND_BEARISH_CONTINUATION:Type.TREND_SIDEWAYS;
-    String reason=trend==TrendContinuationEngine.State.BULLISH?"Trend bullish masih berlanjut; Potensi bullish":trend==TrendContinuationEngine.State.BEARISH?"Trend bearish masih berlanjut; Potensi bearish":"Market sedang dalam kondisi sideways; arah breakout belum terkonfirmasi";
+    String reason=trend==TrendContinuationEngine.State.BULLISH?"Trend bullish masih berlanjut; Potensi bullish":trend==TrendContinuationEngine.State.BEARISH?"Trend bearish masih berlanjut; Potensi bearish":"Pasar sedang dalam kondisi sideways; arah breakout belum terkonfirmasi";
     emit(out,key,t,tfName,c.close,c.closeTimeMs(),"CONFIRMED",reason,"Struktur atau indikator tidak lagi mendukung kondisi ini",in.nowMs);
    }
    if(ms!=null)for(MarketStructureEngine.Event e:ms.events)if(e.timestampMs==c.closeTimeMs()&&Double.compare(e.close,c.close)==0){
@@ -363,7 +363,7 @@ public final class MarketAlertEngine {
     if(frame==CandleTimeframe.M1&&!trade&&!m1Persistence(valid,reason.contains("Potensi bullish"))){audit(frame,"M1_PERSISTENCE_REJECTED");continue;}
     if(last!=null&&(trade||last.closeTimeMs()==a.timestampMs)){
      boolean bull=reason.contains("Potensi bullish"),bear=reason.contains("Potensi bearish");
-     if(a.type==Type.TREND_SIDEWAYS){lo=Double.POSITIVE_INFINITY;hi=Double.NEGATIVE_INFINITY;for(int j=Math.max(0,valid.size()-20);j<valid.size();j++){Candle bar=valid.get(j);lo=Math.min(lo,bar.low);hi=Math.max(hi,bar.high);}}
+     if(a.type==Type.TREND_SIDEWAYS){double[] bounds=sidewaysBounds(valid);lo=bounds[0];hi=bounds[1];if(Double.isFinite(lo)&&Double.isFinite(hi))reason+="; Batas sideways "+fmt(lo)+" sampai "+fmt(hi);}
      else if(bull!=bear){lo=bull?last.low:0;hi=bear?last.high:Double.MAX_VALUE;
       if(cross){
        CrossCandidate candidate=recentCross(valid,CandleTimeframe.valueOf(a.timeframe));
@@ -553,7 +553,8 @@ public final class MarketAlertEngine {
   if(a==null)return false;
   if(isZoneInformation(a.type))return zoneStillValid(a,latest,price,now);
   if(isTradeAlert(a.type))return tradeDirectionStillValid(a,latest,price,now);
-  if(a.type==Type.TREND_SIDEWAYS)return true;
+  if(a.type==Type.TREND_SIDEWAYS)return trendRegimeStillValid(a,latest,price,now);
+  if((a.type==Type.TREND_BULLISH_CONTINUATION||a.type==Type.TREND_BEARISH_CONTINUATION)&&!trendRegimeStillValid(a,latest,price,now))return false;
   if(!supportsMonitoringTimeframe(a.timeframe)||a.reason==null)return false;
   CandleTimeframe tf=CandleTimeframe.valueOf(a.timeframe);
   int direction=alertDirection(a);if(direction==0)return false;
@@ -582,6 +583,46 @@ public final class MarketAlertEngine {
   if(earlyFrameDirection(current,tf,bull)!=1||!confirmsDirection(current.indicators.get(tf),current.structures.get(tf),bull,price))return false;
   if(tf==CandleTimeframe.M2||tf==CandleTimeframe.M3)return scalpConfirmation(tf,earlyFrameDirection(current,CandleTimeframe.M3,bull),earlyFrameDirection(current,CandleTimeframe.M5,bull),earlyFrameDirection(current,CandleTimeframe.M15,bull));
   if(tf==CandleTimeframe.M1){IndicatorEngine.Result ir=current.indicators.get(tf);return m1Quality(ir.adx14,earlyFrameDirection(current,CandleTimeframe.M2,bull),earlyFrameDirection(current,CandleTimeframe.M3,bull),earlyFrameDirection(current,CandleTimeframe.M5,bull),ir.rsi14,bull);}
+  return true;
+ }
+ /** Uses the same 20 closed bars for display and delivery, never an open candle. */
+ static double[] sidewaysBounds(List<Candle> bars){
+  if(bars==null||bars.size()<20)return new double[]{Double.NaN,Double.NaN};
+  double lo=Double.POSITIVE_INFINITY,hi=Double.NEGATIVE_INFINITY;
+  for(int j=bars.size()-20;j<bars.size();j++){
+   Candle bar=bars.get(j);if(bar==null||bar.isOpen||!finitePositive(bar.low)||!finitePositive(bar.high)||bar.low>bar.high)return new double[]{Double.NaN,Double.NaN};
+   lo=Math.min(lo,bar.low);hi=Math.max(hi,bar.high);
+  }
+  return lo<hi?new double[]{lo,hi}:new double[]{Double.NaN,Double.NaN};
+ }
+ static TrendContinuationEngine.State expectedRegime(Type type){
+  if(type==Type.TREND_BULLISH_CONTINUATION)return TrendContinuationEngine.State.BULLISH;
+  if(type==Type.TREND_BEARISH_CONTINUATION)return TrendContinuationEngine.State.BEARISH;
+  if(type==Type.TREND_SIDEWAYS)return TrendContinuationEngine.State.SIDEWAYS;
+  return TrendContinuationEngine.State.UNKNOWN;
+ }
+ /** A confirmed regime is tied to its closing candle and current valid analysis. */
+ static boolean trendRegimeStillValid(Alert a,Input latest,double price,long now){
+  if(a==null||latest==null||latest.candles==null||latest.indicators==null||latest.structures==null||!alignsWithLive(a,price,now))return false;
+  TrendContinuationEngine.State expected=expectedRegime(a.type);if(expected==TrendContinuationEngine.State.UNKNOWN)return false;
+  CandleTimeframe tf=CandleTimeframe.valueOf(a.timeframe);
+  if(latest.nowMs<=0||now<latest.nowMs||now-latest.nowMs>tf.durationMs)return false;
+  CandleEngine.Snapshot snap=latest.candles.get(tf);
+  if(snap==null||snap.timeframe!=tf||snap.sourceStatus!=CandleEngine.SourceStatus.LIVE)return false;
+  List<Candle> valid=new ArrayList<>();
+  for(Candle bar:snap.closed)if(bar!=null&&!bar.isOpen&&bar.timeframe==tf&&bar.isClosedAt(now)&&CandleEngine.isValid(bar,now))valid.add(bar);
+  valid.sort(Comparator.comparingLong(bar->bar.openTimeMs));
+  int n=valid.size();if(n<2)return false;
+  for(int j=1;j<n;j++)if(valid.get(j).openTimeMs<=valid.get(j-1).openTimeMs)return false;
+  Candle last=valid.get(n-1),previous=valid.get(n-2);
+  if(last.closeTimeMs()!=a.timestampMs||last.openTimeMs-previous.openTimeMs!=tf.durationMs)return false;
+  IndicatorEngine.Result i=latest.indicators.get(tf);MarketStructureEngine.Result m=latest.structures.get(tf);
+  if(i==null||m==null||i.updatedAtMs<last.closeTimeMs()||m.updatedAtMs<last.closeTimeMs())return false;
+  if(TrendContinuationEngine.currentRegime(tf,i,m,last.close,now,n)!=expected||TrendContinuationEngine.currentRegime(tf,i,m,price,now,n)!=expected)return false;
+  if(expected==TrendContinuationEngine.State.SIDEWAYS){
+   double[] bounds=sidewaysBounds(valid);
+   return Double.compare(bounds[0],a.liveLower)==0&&Double.compare(bounds[1],a.liveUpper)==0&&price>bounds[0]&&price<bounds[1];
+  }
   return true;
  }
  private static boolean tradeDirectionStillValid(Alert a,Input latest,double price,long now){
