@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope: [main, candidate-history]
+        scope: [main, candidate-history, premium-resolution]
     runs-on: ubuntu-24.04
     # Allow full instrumentation and diagnostic upload on slow hosted emulators.
     timeout-minutes: 90
@@ -132,7 +132,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           cores: 2
-          emulator-options: -memory 3072 -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -no-audio -no-boot-anim -camera-back none -camera-front none
+          emulator-options: -memory 3072 -no-window -gpu swangle -feature -Vulkan -no-snapshot -no-audio -no-boot-anim -camera-back none -camera-front none
           disable-linux-hw-accel: ${{ steps.acceleration.outputs.disable }}
           disable-animations: true
           emulator-boot-timeout: 1200
@@ -159,7 +159,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.scope == 'main' && 'XAUUSD-PRO-99-orchestrated-ui-integration-evidence' || 'XAUUSD-PRO-99-candidate-history-evidence' }}
+          name: ${{ matrix.scope == 'main' && 'XAUUSD-PRO-99-orchestrated-ui-integration-evidence' || matrix.scope == 'premium-resolution' && 'XAUUSD-PRO-99-premium-resolution-evidence' || 'XAUUSD-PRO-99-candidate-history-evidence' }}
           path: |
             artifacts/ui-screenshots/**
             artifacts/diagnostics/**

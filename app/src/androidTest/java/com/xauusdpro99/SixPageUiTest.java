@@ -1600,8 +1600,14 @@ public final class SixPageUiTest {
         int stable = 0;
         try {
             while (android.os.SystemClock.elapsedRealtime() < deadline) {
-                if (portrait) device.setOrientationPortrait();
-                else device.setOrientationLandscape();
+                // launchApp requests the orientation once. Avoid repeatedly forcing a
+                // configuration change while rendering already has the requested geometry.
+                boolean alreadyOriented = portrait ? device.getDisplayHeight() > device.getDisplayWidth()
+                    : device.getDisplayWidth() > device.getDisplayHeight();
+                if (!alreadyOriented) {
+                    if (portrait) device.setOrientationPortrait();
+                    else device.setOrientationLandscape();
+                }
                 device.waitForIdle(1000L);
                 android.graphics.BitmapFactory.Options b = new android.graphics.BitmapFactory.Options();
                 b.inJustDecodeBounds = true;
@@ -1959,9 +1965,11 @@ public final class SixPageUiTest {
                 if("NOTIFICATIONS".equals(page))openNotificationPage(d);
                 else clickRobotNavigation(d,page);
                 assertEquals("Navigation left app: "+page,PACKAGE,d.getCurrentPackageName());
+                assertRobotPageSelected(page);
                 assertTrue(d.takeScreenshot(new File(out,"navigation-"+page.toLowerCase(java.util.Locale.ROOT).replace(' ','-')+".png")));
             }
             clickRobotNavigation(d,"LIVE CHART");
+            assertRobotPageSelected("LIVE CHART");
             assertNotNull("Chart missing after robot navigation",d.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),30000L));
             assertTrue(d.takeScreenshot(new File(out,"navigation-return-live.png")));
             InstrumentationRegistry.getInstrumentation().runOnMainSync(()->ref.get().testVoice());
@@ -2006,6 +2014,41 @@ public final class SixPageUiTest {
         assertTrue(d.takeScreenshot(new File(out,"after-screen-wake.png")));
         writePremiumEvidence(out,"after-screen-cycle-memory.txt",d.executeShellCommand("dumpsys meminfo "+PACKAGE));
         writePremiumEvidence(out,"robot-timing-log.txt",d.executeShellCommand("logcat -d -s RobotTiming:I RobotVoiceAudit:I"));
+    }
+
+    // A tap or same foreground package alone does not prove the selected page changed.
+    private static void assertRobotPageSelected(String page) {
+        final int expected=java.util.Arrays.asList(PAGES).indexOf(page);
+        assertTrue("Unknown robot audit page "+page,expected>=0);
+        long deadline=android.os.SystemClock.elapsedRealtime()+15000L;
+        int[] actual={-1};
+        int[] visibleCount={0};
+        do {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                actual[0]=-1;
+                visibleCount[0]=0;
+                for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                    if(!(activity instanceof MainActivity))continue;
+                    try {
+                        java.lang.reflect.Field field=MainActivity.class.getDeclaredField("appPages");
+                        field.setAccessible(true);
+                        java.util.List<?> pages=(java.util.List<?>)field.get(activity);
+                        assertEquals("All six robot audit pages must exist",PAGES.length,pages.size());
+                        for(int i=0;i<pages.size();i++){
+                            if(((View)pages.get(i)).getVisibility()==View.VISIBLE){actual[0]=i;visibleCount[0]++;}
+                        }
+                    } catch(ReflectiveOperationException e){throw new AssertionError("Cannot inspect robot navigation",e);}
+                    break;
+                }
+            });
+            if(actual[0]==expected&&visibleCount[0]==1){
+                android.util.Log.i("RobotVoiceAudit","ROBOT_NAVIGATION_PAGE_VERIFIED "+page);
+                return;
+            }
+            android.os.SystemClock.sleep(150L);
+        } while(android.os.SystemClock.elapsedRealtime()<deadline);
+        throw new AssertionError("Robot navigation selected wrong page: expected="+page+
+            " actualIndex="+actual[0]+" visiblePages="+visibleCount[0]);
     }
 
     private static void clickRobotNavigation(UiDevice device,String page){

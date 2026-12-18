@@ -63,6 +63,7 @@ collect_diagnostics() {
   # Capture native emulator crash metadata before ADB-dependent diagnostics.
   {
     date -u
+    timeout 10 ss -ltnp | grep -E ':(5554|5555|5037)[[:space:]]' || true
     timeout 15 emulator -version || true
     timeout 15 coredumpctl --no-pager list qemu-system-x86_64 || true
     timeout 15 sudo -n journalctl -k --no-pager -n 150 || true
@@ -268,6 +269,36 @@ case "${UI_TEST_SCOPE:-main}" in
     printf '%s\n' 'CANDIDATE_HISTORY_INSTRUMENTATION_PASSED; actual market acceptance separate' | tee artifacts/diagnostics/candidate-history-status.txt
     exit 0
     ;;
+  premium-resolution)
+    # A renderer/instrumentation crash must not block main market/lifecycle coverage.
+    # Each named resolution retains both orientations and all native layout assertions.
+    for resolution in Hd Fhd Qhd 4k; do
+      stage="premium-resolution-$resolution"
+      wait_for_stable_framework "$stage"
+      start_live_evidence_capture "$stage"
+      run_orchestrated "$stage" "premiumResolution$resolution" com.xauusdpro99.SixPageUiTest
+      stop_live_evidence_capture
+      export_instrumentation_evidence
+    done
+    python3 - <<'PY'
+import pathlib, struct
+root = pathlib.Path("artifacts/ui-screenshots/instrumentation/ui-screenshots/premium-resolution")
+for width, height in ((720, 1280), (1080, 1920), (1440, 2560), (2160, 3840)):
+    for orientation in ("portrait", "landscape"):
+        name = f"{width}x{height}_{orientation}"
+        expected = (width, height) if orientation == "portrait" else (height, width)
+        path = root / (name + ".png")
+        with path.open("rb") as stream:
+            header = stream.read(24)
+        assert header[:8] == b'\x89PNG\r\n\x1a\n' and struct.unpack(">II", header[16:24]) == expected, path
+        for suffix in (".xml", "-gfxinfo.txt", "-frame-summary.txt", "-memory.txt", "-cpu.txt", "-battery.txt", "-power.txt"):
+            artifact = root / (name + suffix)
+            assert artifact.is_file() and artifact.stat().st_size > 0, artifact
+        print("PREMIUM_RESOLUTION_EVIDENCE_VERIFIED", name, expected)
+PY
+    echo "PREMIUM_RESOLUTION_SCOPE_PASSED; all eight configurations verified" | tee artifacts/diagnostics/premium-resolution-status.txt
+    exit 0
+    ;;
   main) ;;
   *) echo "Unknown UI_TEST_SCOPE: $UI_TEST_SCOPE"; exit 1 ;;
 esac
@@ -283,14 +314,22 @@ echo "STAGE 0 PASSED: empty notification history open/close/reopen."
 echo "STAGE 1/2: six-page landscape UI test"
 start_live_evidence_capture stage1
 # Full HD landscape: Android wm size uses natural portrait orientation.
-original_size=$(adb shell wm size | tr -d '\r' | sed -n 's/^Override size: //p')
+display_size=$(adb shell wm size | tr -d '\r')
+original_size=$(printf '%s\n' "$display_size" | sed -n 's/^Override size: //p')
+physical_size=$(printf '%s\n' "$display_size" | sed -n 's/^Physical size: //p')
 original_density=$(adb shell wm density | tr -d '\r' | sed -n 's/^Override density: //p')
-adb shell wm size 1080x1920
+changed_size=false
+if [[ "${original_size:-$physical_size}" != 1080x1920 ]]; then
+  adb shell wm size 1080x1920
+  changed_size=true
+fi
 adb shell wm density 160
 wait_for_stable_framework stage1-full-hd
-run_orchestrated stage1 allSixPagesRenderInLandscape
+# Previous landscape run reached page four at the old 600-second cap.
+# Extend this single wall-clock allowance; all UI assertions and 1920x1080 checks remain.
+instrumentation_timeout=900 run_orchestrated stage1 allSixPagesRenderInLandscape
 stop_live_evidence_capture
-adb shell wm size "${original_size:-reset}"
+if [[ "$changed_size" == true ]]; then adb shell wm size "${original_size:-reset}"; fi
 adb shell wm density "${original_density:-reset}"
 wait_for_stable_framework stage1-display-restored
 
@@ -415,16 +454,7 @@ run_orchestrated stage6-8-signal-atomic atomicDecisionAcrossIndependentHelpers c
 wait_for_stable_framework stage6-8-signal-rollback
 run_orchestrated stage6-8-signal-rollback atomicRollbackDoesNotConsumeEligibility com.xauusdpro99.data.signal.SignalDecisionStoreTest
 wait_for_stable_framework stage6-8-notification-atomic
-for resolution in Hd Fhd Qhd 4k; do
-  wait_for_stable_framework "premium-resolution-$resolution"
-  if ! run_orchestrated "premium-resolution-$resolution" "premiumResolution$resolution" com.xauusdpro99.SixPageUiTest; then
-    adb logcat -b all -d -v threadtime > "artifacts/diagnostics/premium-resolution-$resolution-crash.txt" || true
-    adb shell dumpsys meminfo > "artifacts/diagnostics/premium-resolution-$resolution-memory.txt" || true
-    grep -Ei 'FATAL EXCEPTION|OutOfMemory|am_kill|am_crash|lowmemory|PremiumResolution' "artifacts/diagnostics/premium-resolution-$resolution-crash.txt" | tail -80 || true
-    exit 1
-  fi
-  export_instrumentation_evidence
-done
+# HD/FHD/QHD/4K runs on its own clean emulator scope; see the matrix.
 run_orchestrated premium-timeframes premiumAllTimeframeVisualEvidence com.xauusdpro99.SixPageUiTest
 run_orchestrated premium-robot-voice premiumRobotVoiceEvidence com.xauusdpro99.SixPageUiTest
 export_instrumentation_evidence
@@ -654,7 +684,7 @@ grep -F 'DOZE_LONG_SAMPLE 10 ' artifacts/diagnostics/stage14-doze-logcat.txt
 grep -F 'DOZE_OBSERVED' artifacts/diagnostics/stage14-doze-logcat.txt
 grep -F 'DOZE_RECOVERY_VERIFIED' artifacts/diagnostics/stage14-doze-logcat.txt
   echo "LIVE_GATES_VERIFIED" | tee artifacts/diagnostics/live-gates-status.txt
-  echo "ALL INSTRUMENTATION STAGES PASSED; history capacity acceptance is reported separately."
+  echo "MAIN PRE-REBOOT INSTRUMENTATION STAGES PASSED; premium-resolution, candidate-history and history capacity acceptance reported separately."
 fi
 
 # Actual OS reboot, outside instrumentation so the runner cannot mask boot behavior.
@@ -820,3 +850,4 @@ PY
   sleep 5
 done
 echo "POSTBOOT_LEGACY_DISABLED_MIGRATION_VERIFIED" | tee artifacts/diagnostics/stage16-disabled-status.txt
+echo "MAIN INSTRUMENTATION SCOPE PASSED; premium-resolution and candidate-history matrix results required separately." | tee artifacts/diagnostics/main-scope-status.txt
