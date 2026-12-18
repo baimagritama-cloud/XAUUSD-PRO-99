@@ -63,6 +63,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private static volatile String localHistoryImportStatus="Belum ada hasil impor pada proses ini";
     private TextView price, bidAsk, timestamp, status, source, log, candleSummary, indicatorSummary, patternSummary, structureSummary, supplySummary, signalSummary, entryRiskSummary, marketJourneySummary, alertSummary;
     private LinearLayout pageHost;
+    private LinearLayout mainNavigationRow;
     private final java.util.List<View> appPages=new java.util.ArrayList<>();
     private LiveCandleChartView chartView;
     private CandleTimeframe selectedTimeframe=CandleTimeframe.M1;
@@ -303,13 +304,15 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         root.addView(header,matchWrap());
         root.addView(goldAccent(),new LinearLayout.LayoutParams(-1,dp(3)));
 
-        LinearLayout nav=new LinearLayout(this);nav.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout nav=new LinearLayout(this);nav.setOrientation(LinearLayout.HORIZONTAL);mainNavigationRow=nav;
         android.widget.HorizontalScrollView navScroll=new android.widget.HorizontalScrollView(this);
         navScroll.setHorizontalScrollBarEnabled(false);
         navScroll.setContentDescription("MAIN_PAGE_NAVIGATION");
         String[] pageNames={"LIVE CHART","MARKET JOURNEY","INDICATOR CENTER","SIGNAL CENTER","NEWS","NOTIFICATIONS"};
         for(int i=0;i<pageNames.length;i++){final int page=i;Button n=new Button(this);n.setText(pageNames[i]);n.setTextSize(10);styleCompactButton(n);if(i==0)liveChartNav=n;n.setMinWidth(0);n.setPadding(dp(8),0,dp(8),0);n.setOnClickListener(v->showPage(page));nav.addView(n,new LinearLayout.LayoutParams(-2,dp(40)));}
-        navScroll.addView(nav);root.addView(navScroll,matchWrap());
+        navScroll.addView(nav);
+        if(wideHeader)new LandscapeNavigationController(nav,navScroll,getSharedPreferences(LandscapeNavigationController.PREFS,MODE_PRIVATE)).install();
+        root.addView(navScroll,matchWrap());
 
         price=text("--",30,0xFFFFD740);price.setTypeface(premiumFont(true));bidAsk=text("Bid: DATA UNAVAILABLE  •  Ask: DATA UNAVAILABLE  •  Spread: DATA UNAVAILABLE",12,0xFFB8C7D9);
         timestamp=text("Timestamp: menunggu data",10,0xFF91A2B8);

@@ -492,6 +492,7 @@ public final class SixPageUiTest {
         verifyCandleTipGlowPixels();
         verifyTimeframeTrendButtons();
         verifyCandleBorderIsStatic();
+        verifyLandscapeNavigationReorder(device);
         exerciseChartControls(device);
         captureAllPages(device, output, "landscape");
         assertScreenshots(output, "landscape");
@@ -1457,6 +1458,86 @@ public final class SixPageUiTest {
     }
 
     // The actual chart draws an isolated bitmap; fixture bars are never used by the live engine.
+    private static String nativeNavigationOrder(boolean landscape){
+        final String[] result={null};
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(Activity a:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                if(!(a instanceof MainActivity))continue;
+                if((a.getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE)!=landscape)return;
+                try{
+                    java.lang.reflect.Field f=MainActivity.class.getDeclaredField("mainNavigationRow");
+                    f.setAccessible(true);
+                    android.widget.LinearLayout row=(android.widget.LinearLayout)f.get(a);
+                    if(row==null||row.getChildCount()!=PAGES.length)return;
+                    int[] order=new int[PAGES.length];
+                    for(int i=0;i<order.length;i++){
+                        android.widget.Button button=(android.widget.Button)row.getChildAt(i);
+                        order[i]=java.util.Arrays.asList(PAGES).indexOf(button.getText().toString());
+                        assertTrue("Page identity missing from navigation",order[i]>=0);
+                        assertEquals("Long-press available only in landscape",landscape,button.isLongClickable());
+                    }
+                    result[0]=NavigationOrder.encode(order);
+                }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+                return;
+            }
+        });
+        return result[0];
+    }
+    private static void awaitNavigationOrder(boolean landscape,String expected){
+        long deadline=android.os.SystemClock.elapsedRealtime()+20000L;
+        String actual;
+        do{
+            actual=nativeNavigationOrder(landscape);
+            if(expected.equals(actual))return;
+            android.os.SystemClock.sleep(150L);
+        }while(android.os.SystemClock.elapsedRealtime()<deadline);
+        assertEquals("Native navigation order",expected,actual);
+    }
+    private static void verifyLandscapeNavigationReorder(UiDevice device) throws Exception{
+        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences prefs=context.getSharedPreferences(LandscapeNavigationController.PREFS,Context.MODE_PRIVATE);
+        String saved=prefs.getString(LandscapeNavigationController.ORDER,null);
+        int[] initial=NavigationOrder.decode(saved);
+        String initialOrder=NavigationOrder.encode(initial);
+        String changed=NavigationOrder.encode(NavigationOrder.move(initial,0,1));
+        String headsUp=device.executeShellCommand("settings get global heads_up_notifications_enabled").trim();
+        try{
+            device.executeShellCommand("settings put global heads_up_notifications_enabled 0");
+            assertEquals("0",device.executeShellCommand("settings get global heads_up_notifications_enabled").trim());
+            awaitNavigationOrder(true,initialOrder);
+            UiObject2 strip=device.wait(Until.findObject(By.desc("MAIN_PAGE_NAVIGATION")),10000L);
+            assertNotNull("Landscape navigation missing",strip);
+            UiObject2 a=strip.findObject(By.text(PAGES[initial[0]])),b=strip.findObject(By.text(PAGES[initial[1]]));
+            assertNotNull("First movable tab missing",a);assertNotNull("Destination tab missing",b);
+            android.graphics.Rect from=a.getVisibleBounds(),to=b.getVisibleBounds();
+            assertTrue("Actual source and destination must be distinguishable",from.centerX()<to.centerX());
+            assertTrue("Real long-press drag failed",device.drag(from.centerX(),from.centerY(),to.centerX(),to.centerY(),40));
+            awaitNavigationOrder(true,changed);
+            assertEquals("Landscape order persisted to settings",changed,prefs.getString(LandscapeNavigationController.ORDER,null));
+            // Clicking moved boxes still opens the original underlying pages.
+            clickRobotNavigation(device,PAGES[initial[0]]);assertRobotPageSelected(PAGES[initial[0]]);
+            clickRobotNavigation(device,PAGES[initial[1]]);assertRobotPageSelected(PAGES[initial[1]]);
+            awaitOrientation(device,true);
+            awaitNavigationOrder(false,NavigationOrder.encode(NavigationOrder.defaults()));
+            awaitOrientation(device,false);
+            awaitNavigationOrder(true,changed);
+            android.util.Log.i("ChartUiTest","LANDSCAPE_NAV_DRAG_PERSISTENCE_AND_PORTRAIT_DEFAULT_VERIFIED");
+        }finally{
+            android.content.SharedPreferences.Editor editor=prefs.edit();
+            if(saved==null)editor.remove(LandscapeNavigationController.ORDER);else editor.putString(LandscapeNavigationController.ORDER,saved);
+            assertTrue("Restore navigation preferences",editor.commit());
+            try{
+                awaitOrientation(device,true);
+                awaitOrientation(device,false);
+                awaitNavigationOrder(true,initialOrder);
+                clickRobotNavigation(device,"LIVE CHART");assertRobotPageSelected("LIVE CHART");
+            }finally{
+                device.executeShellCommand("null".equals(headsUp)?"settings delete global heads_up_notifications_enabled":"settings put global heads_up_notifications_enabled "+headsUp);
+                assertEquals("Heads-up restore",headsUp,device.executeShellCommand("settings get global heads_up_notifications_enabled").trim());
+            }
+        }
+    }
+
     private static void verifyCandleBorderIsStatic(){
         final LiveCandleChartView[] view=new LiveCandleChartView[1];
         final android.graphics.Bitmap[] first=new android.graphics.Bitmap[1],second=new android.graphics.Bitmap[1];
