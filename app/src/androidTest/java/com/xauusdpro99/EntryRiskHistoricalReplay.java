@@ -10,6 +10,11 @@ import static org.junit.Assert.*;
 
 /** Instrumentation-only replay. Close-price proxy is NOT a historical executable quote. */
 final class EntryRiskHistoricalReplay {
+ private static String candleReference(com.xauusdpro99.data.alert.ClosedCandleReference.View v){
+  if(v.candle1==null)return "INCOMPLETE";
+  Candle c=v.candle1;
+  return c.closeTimeMs()+","+c.open+","+c.high+","+c.low+","+c.close+","+v.midpoint+","+v.pressure+","+v.position+","+v.liveBias;
+ }
  static void audit(Map<?,?> raw) throws Exception {
   EnumMap<CandleTimeframe,CandleEngine.Snapshot> originals=new EnumMap<>(CandleTimeframe.class);
   for(Object v:raw.values()) if(v instanceof CandleEngine.Snapshot){
@@ -275,7 +280,9 @@ final class EntryRiskHistoricalReplay {
      String scalpKey=alert.timeframe+":"+(bull?"BULLISH":"BEARISH")+":"+type+":";
      if(scalpEvents.add(scalpKey+alert.timestampMs)){
       scalpOutcomes.merge(scalpKey+"EMITTED_CLOSE_PROXY",1,Integer::sum);
-      String higher=com.xauusdpro99.data.alert.MarketAlertEngine.higherTimeframeContext(replayAlertInput,bull).name();
+      String higher=com.xauusdpro99.data.alert.MarketAlertEngine.higherTimeframeContext(replayAlertInput,bull,price).name();
+      com.xauusdpro99.data.alert.ScalpCandleContext candle1=com.xauusdpro99.data.alert.ScalpCandleContext.evaluate(replayAlertInput,price);
+      android.util.Log.i("RiskReplay","SCALP_CANDLE1_CONTEXT tf="+alert.timeframe+" direction="+(bull?"BULLISH":"BEARISH")+" anchor="+now+" H1="+candleReference(candle1.h1)+" H4="+candleReference(candle1.h4)+" M15="+candleReference(candle1.m15)+" M1="+candleReference(candle1.m1)+" scope=ACTUAL_CLOSED_OHLC_CLOSE_PROXY");
       for(int minutes:new int[]{1,2,3,60,240}){
        com.xauusdpro99.data.alert.OhlcOutcomeWindow.Result outcome=com.xauusdpro99.data.alert.OhlcOutcomeWindow.measure(outcomeBars.get(CandleTimeframe.M1),now,price,bull,minutes);
        String horizonKey=scalpKey+higher+":"+minutes+"MIN:";

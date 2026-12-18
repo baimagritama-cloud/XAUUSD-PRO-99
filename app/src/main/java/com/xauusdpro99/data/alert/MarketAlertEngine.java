@@ -306,6 +306,7 @@ public final class MarketAlertEngine {
    CandleTimeframe frame=CandleTimeframe.valueOf(a.timeframe);
    audit(frame,"NARRATION_CANDIDATE");
    DirectionContext.Evidence evidence=null;
+   ScalpCandleContext reference=null;
    String reason=trade||a.type==Type.TREND_SIDEWAYS?a.reason:narrate(a,ir);
    Double monitoringTarget=null;
    boolean earlyStructure=false;
@@ -315,6 +316,10 @@ public final class MarketAlertEngine {
     boolean bull=reason.contains("Potensi bullish"),bear=reason.contains("Potensi bearish");
     if(bull==bear){audit(frame,"DIRECTION_REJECTED");continue;}
     if(structure!=null&&MarketStructureEngine.transitionOpposes(structure.transition,bull)){audit(frame,"STRUCTURE_TRANSITION_OPPOSES");continue;}
+    if(frame.durationMs<=CandleTimeframe.M30.durationMs){
+     reference=ScalpCandleContext.evaluate(in,a.price);
+     if(frame.durationMs<=CandleTimeframe.M15.durationMs&&!reference.permits(bull,earlyFrameDirection(in,CandleTimeframe.M15,bull))){audit(frame,"CANDLE1_PRICE_CONTRADICTION");continue;}
+    }
     if(opposingPricePressure(in,frame,bull,a.price)){audit(frame,"OPPOSING_PRICE_PRESSURE");continue;}
      if(scalpCounterEvidence(in,frame,bull,a.price)){audit(frame,"SCALP_COUNTER_EVIDENCE");continue;}
     boolean weighted=weightedStructureEvent(frame,a.type);
@@ -389,9 +394,12 @@ public final class MarketAlertEngine {
        reason+="; "+(context==1?"searah tren M15":context==-1?"potensi koreksi terhadap tren M15":"arah M15 belum terkonfirmasi");}
      }
      if(frame.durationMs<=CandleTimeframe.M30.durationMs){
-      HigherTimeframeContext.State higher=higherTimeframeContext(in,bull);
+      HigherTimeframeContext.State higher=higherTimeframeContext(in,bull,reference);
       reason+="; Konteks H1/H4: "+higher.label;
+      reason+="; Referensi candle 1: "+reference.summary();
       audit(frame,"H1_H4_"+higher.name());
+      audit(frame,"CANDLE1_H1_"+reference.h1.position.name()+"_"+reference.h1.pressure.name());
+      audit(frame,"CANDLE1_H4_"+reference.h4.position.name()+"_"+reference.h4.pressure.name());
      }
      if(role==MonitoringRole.STRENGTH)reason+="; "+(ir.adx14>=25?"Kekuatan tren didukung ADX kuat":"Arah terkonfirmasi, kekuatan tren belum kuat");
      if(role==MonitoringRole.EARLY||role==MonitoringRole.DIRECTION||role==MonitoringRole.STRENGTH){
@@ -545,9 +553,15 @@ public final class MarketAlertEngine {
   IndicatorEngine.Result currentIndicator=latest.indicators.get(tf);
   if(currentIndicator==null||!liveDirectionRetained(bull,a.price,price,currentIndicator.atr14))return false;
   Input current=new Input(latest.candles,latest.indicators,latest.structures,latest.zones,latest.patterns,latest.signals,now);
-  if(tf.durationMs<=CandleTimeframe.M30.durationMs&&a.reason.contains("Konteks H1/H4: ")){
-   HigherTimeframeContext.State higher=higherTimeframeContext(current,bull);
-   if(!a.reason.contains("Konteks H1/H4: "+higher.label))return false;
+  if(tf.durationMs<=CandleTimeframe.M30.durationMs){
+   ScalpCandleContext reference=ScalpCandleContext.evaluate(current,price);
+   if(tf.durationMs<=CandleTimeframe.M15.durationMs&&!reference.permits(bull,earlyFrameDirection(current,CandleTimeframe.M15,bull)))return false;
+   if(a.reason.contains("Konteks H1/H4: ")){
+    HigherTimeframeContext.State higher=higherTimeframeContext(current,bull,reference);
+    if(!a.reason.contains("Konteks H1/H4: "+higher.label))return false;
+   }
+   // Do not narrate a candle-1 location/pressure that no longer matches the executable market context.
+   if(a.reason.contains("Referensi candle 1: ")&&!a.reason.contains("Referensi candle 1: "+reference.summary()+";"))return false;
   }
   MarketStructureEngine.Result currentStructure=current.structures.get(tf);
   if(currentStructure==null||MarketStructureEngine.transitionOpposes(currentStructure.transition,bull))return false;
@@ -606,10 +620,15 @@ public final class MarketAlertEngine {
   return bull?e20>p20&&e50>p50&&e20>e50&&p20>p50&&a.close>p20&&b.close>e20&&a.close>a.open&&b.close>b.open:
    e20<p20&&e50<p50&&e20<e50&&p20<p50&&a.close<p20&&b.close<e20&&a.close<a.open&&b.close<b.open;
  }
- public static HigherTimeframeContext.State higherTimeframeContext(Input in,boolean bull){
-  if(in==null||in.candles==null||in.indicators==null||in.structures==null)return HigherTimeframeContext.State.PARTIAL;
+ public static HigherTimeframeContext.State higherTimeframeContext(Input in,boolean bull,double live){
+  return higherTimeframeContext(in,bull,ScalpCandleContext.evaluate(in,live));
+ }
+ private static HigherTimeframeContext.State higherTimeframeContext(Input in,boolean bull,ScalpCandleContext reference){
+  if(in==null||in.candles==null||in.indicators==null||in.structures==null||reference==null)return HigherTimeframeContext.State.PARTIAL;
   MarketStructureEngine.Result h1=in.structures.get(CandleTimeframe.H1),h4=in.structures.get(CandleTimeframe.H4);
-  return HigherTimeframeContext.classify(bull,closedHigherDirection(in,CandleTimeframe.H1,bull),closedHigherDirection(in,CandleTimeframe.H4,bull),recentHigherTransition(in,CandleTimeframe.H1,h1),recentHigherTransition(in,CandleTimeframe.H4,h4));
+  int one=ScalpCandleContext.reconcile(closedHigherDirection(in,CandleTimeframe.H1,bull),bull,reference.h1);
+  int four=ScalpCandleContext.reconcile(closedHigherDirection(in,CandleTimeframe.H4,bull),bull,reference.h4);
+  return HigherTimeframeContext.classify(bull,one,four,recentHigherTransition(in,CandleTimeframe.H1,h1),recentHigherTransition(in,CandleTimeframe.H4,h4));
  }
  private static MarketStructureEngine.Transition recentHigherTransition(Input in,CandleTimeframe tf,MarketStructureEngine.Result result){
   if(result==null)return null;

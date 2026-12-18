@@ -84,4 +84,9 @@ public class DirectionalVoiceGroupTest {
   assertTrue(DirectionalVoiceGroup.contextSummary(java.util.Collections.singletonList(correction)).contains("bukan pembalikan tren utama"));
   assertTrue(DirectionalVoiceGroup.contextSummary(java.util.Arrays.asList(aligned,correction)).contains("Konteks H1 dan H4 berbeda"));
  }
+ @Test public void groupedVoiceKeepsCandleOneContext(){
+  String reason="Referensi candle 1: H1 tekanan turun, harga di atas high, respons naik | H4 tekanan netral, harga dalam range; akhir";
+  assertTrue(DirectionalVoiceGroup.contextSummary(java.util.Arrays.asList(reason,reason)).contains("H1 tekanan turun, harga di atas high, respons naik"));
+  assertTrue(DirectionalVoiceGroup.contextSummary(java.util.Arrays.asList(reason,"Referensi candle 1: H1 tekanan naik; akhir")).contains("Referensi candle satu berbeda"));
+ }
 }
