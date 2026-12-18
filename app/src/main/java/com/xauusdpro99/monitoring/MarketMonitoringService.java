@@ -7,6 +7,7 @@ import android.net.*;
 import android.os.*;
 import androidx.core.app.ServiceCompat;
 import com.xauusdpro99.data.alert.MarketAlertEngine;
+import com.xauusdpro99.data.alert.MarketAlertOutcomeAudit;
 import com.xauusdpro99.data.candle.*;
 import com.xauusdpro99.data.connection.*;
 import com.xauusdpro99.data.indicator.IndicatorEngine;
@@ -286,7 +287,7 @@ public final class MarketMonitoringService extends Service
     }
     @Override public synchronized void onStatus(BiquoteConnectionEngine.Status s,String detail){
         if(!networkAvailable && s==BiquoteConnectionEngine.Status.LIVE) s=BiquoteConnectionEngine.Status.STALE;
-        if(s!=BiquoteConnectionEngine.Status.LIVE){marketEpoch++;latestTick=null;latestTickAt=0;marketObservation=null;}
+        if(s!=BiquoteConnectionEngine.Status.LIVE){MarketAlertOutcomeAudit.invalidate("CONNECTION_NOT_LIVE");marketEpoch++;latestTick=null;latestTickAt=0;marketObservation=null;}
         connection=s;write("connection_status",s.name());log("CONNECTION "+s+": "+detail);
         updateNotification("Service RUNNING | BiQuote "+s+" | "+(networkAvailable?"Network tersedia":"Network terputus"));
     }
@@ -301,6 +302,7 @@ public final class MarketMonitoringService extends Service
         write("last_tick_at",Long.toString(received));
         if(valid){if(candleEngine!=null)candleEngine.onLiveQuote(received);pollCalendarIfDue();
             if(voiceMarketFresh()){
+                MarketAlertOutcomeAudit.observe(tick,received,System.currentTimeMillis());
                 long zoneStart=SystemClock.elapsedRealtimeNanos();
                 deliverMarketEvents(alertEngine.evaluateLiveZones(latestAlertAnalysis,tick.mid,System.currentTimeMillis()),true,marketEpoch,zoneStart);
             }
@@ -427,12 +429,12 @@ public final class MarketMonitoringService extends Service
             long id=notifications.recordAlert(title,msg,a.timestampMs,now,cooldown*60000L);
             if(id<=0)continue;
             if(!alertLive(a)){android.util.Log.w("AlertTiming","ALERT_CLAIM_WITHHELD owner=service id="+id+" tf="+a.timeframe+" type="+a.type.name());continue;}
-            if(enabled&&alertLive(a)){notifications.show(this,id,title,msg);
+            if(enabled&&alertLive(a)){if(notifications.show(this,id,title,msg))MarketAlertOutcomeAudit.notificationReturn(a,System.currentTimeMillis());
                 if(confirmedAtNs>0)android.util.Log.i("AlertTiming","ALERT_CONFIRM_TO_NOTIFY_RETURN_NS="+(SystemClock.elapsedRealtimeNanos()-confirmedAtNs)+" owner=service tf="+a.timeframe+" type="+a.type.name());
             }
             if(voiceOn&&voice!=null&&alertLive(a)){
                 if(confirmedAtNs>0)android.util.Log.i("AlertTiming","ALERT_CONFIRM_TO_VOICE_REQUEST_NS="+(SystemClock.elapsedRealtimeNanos()-confirmedAtNs)+" owner=service tf="+a.timeframe+" type="+a.type.name());
-                voice.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a),()->livePriceForAlert(a));
+                voice.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a),()->livePriceForAlert(a),MarketAlertOutcomeAudit.exposure(a,"TTS_START"));
             }
         }
     }

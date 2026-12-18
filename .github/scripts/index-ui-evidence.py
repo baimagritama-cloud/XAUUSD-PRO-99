@@ -9,6 +9,7 @@ ohlc_records = {}
 alert_records = {}
 withheld_records = {}
 voice_records = {}
+outcome_records = {}
 for path in sorted((root / "diagnostics").rglob("*.txt")):
     if "logcat" not in path.name.lower():
         continue
@@ -22,6 +23,8 @@ for path in sorted((root / "diagnostics").rglob("*.txt")):
                 withheld_records.setdefault(line.strip(), []).append(str(path))
             if re.search(r'\b(?:VOICE_GROUP_QUEUE_TO_SPEECH_MS=|VOICE_GROUP_VALID_FRAMES=|VOICE_DIRECTION_GROUP |VOICE_QUEUE_PRUNED=|TTS_REQUEST_TO_START_MS=)', line):
                 voice_records.setdefault(line.strip(), []).append(str(path))
+            if re.search(r'\bAlertOutcome\s*:\s*(?:EXPOSURE|OUTCOME|OUTCOME_INCOMPLETE) key=', line):
+                outcome_records.setdefault(line.strip(), []).append(str(path))
             if patterns.search(line):
                 records.setdefault(line.strip(), []).append(str(path))
 screens = sorted(str(p) for p in root.rglob("*.png"))
@@ -121,4 +124,49 @@ print("VOICE_GROUP_SCOPE", json.dumps(summary, sort_keys=True))
     "summary": summary, "groups": groups, "validity": validity,
     "records": [{"line": k, "files": sorted(set(v))} for k,v in voice_records.items()],
     "scope": "First-pass request timing includes bell and queue; TTS callback is not physical audio. Avoided requests are potential, not measured baseline savings. No loss-free or all-timeframe acceptance inferred."
+}, indent=2), encoding="utf-8")
+
+# Distinct receipt-time samples by channel, frame, direction and horizon. These
+# are observed diagnostic proxies, not order fills, physical audio or acceptance.
+from collections import Counter
+outcome_counts = Counter()
+exposure_counts = Counter()
+incomplete_counts = Counter()
+for line in outcome_records:
+    key_match = re.search(r"\bkey=([^\s]+)", line)
+    if not key_match:
+        continue
+    parts = key_match.group(1).split(":")
+    if len(parts) != 5:
+        continue
+    channel, frame, kind, event_at, status = parts
+    direction = re.search(r"\bdirection=(BULLISH|BEARISH)\b", line)
+    scope = (channel, frame, kind, status)
+    if "EXPOSURE key=" in line and direction:
+        exposure_counts[scope + (direction.group(1),)] += 1
+    elif "OUTCOME_INCOMPLETE key=" in line:
+        incomplete = re.search(r"\bhorizon=([13,]+) reason=([A-Z_]+)", line)
+        if incomplete:
+            incomplete_counts[scope + incomplete.groups()] += 1
+    elif "OUTCOME key=" in line and direction:
+        observed = re.search(r"\bhorizon=([13])\b.*\bmidResult=(CORRECT|WRONG|FLAT)\s+executableResult=(CORRECT|WRONG|FLAT)", line)
+        if observed:
+            outcome_counts[scope + (direction.group(1),) + observed.groups()] += 1
+
+def rows(counter, columns):
+    return [dict(zip(columns, key), count=value) for key, value in sorted(counter.items())]
+
+outcome_scope = ["channel", "timeframe", "event_type", "publication_status"]
+outcome_summary = {
+    "status": "RECEIPT_TIME_PROXY_OBSERVED_NOT_ACCEPTANCE" if outcome_counts else "EVIDENCE_INCOMPLETE_NO_ENDPOINT",
+    "exposures": rows(exposure_counts, outcome_scope + ["direction"]),
+    "outcomes": rows(outcome_counts, outcome_scope + ["direction", "horizon", "mid_result", "executable_result"]),
+    "incomplete": rows(incomplete_counts, outcome_scope + ["horizon", "reason"]),
+    "unique_marker_lines": len(outcome_records),
+    "scope": "M3/M5/M15, first-pass TTS onStart or notify() return, receipt-time bid/ask proxy only. Neither physical hearing nor entry fills or win-rate. Process death may lose unresolved observations."
+}
+print("ALERT_DIRECTION_OUTCOME_SCOPE", json.dumps(outcome_summary, sort_keys=True))
+(root / "diagnostics" / "alert-direction-outcomes.json").write_text(json.dumps({
+    "summary": outcome_summary,
+    "records": [{"line": k, "files": sorted(set(v))} for k,v in outcome_records.items()]
 }, indent=2), encoding="utf-8")

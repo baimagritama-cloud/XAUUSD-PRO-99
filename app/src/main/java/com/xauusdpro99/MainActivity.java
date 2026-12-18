@@ -27,6 +27,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
 import com.xauusdpro99.data.alert.MarketAlertEngine;
+import com.xauusdpro99.data.alert.MarketAlertOutcomeAudit;
 import com.xauusdpro99.data.connection.BiquoteTick;
 import com.xauusdpro99.data.candle.Candle;
 import com.xauusdpro99.data.candle.CandleEngine;
@@ -886,6 +887,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     @Override public void onStatus(BiquoteConnectionEngine.Status value, String detail) {
         boolean changed=connectionStatus!=value;
         connectionStatus = value;
+        if(changed&&value!=BiquoteConnectionEngine.Status.LIVE&&!backgroundMonitoring&&!MarketMonitoringService.isActive())MarketAlertOutcomeAudit.invalidate("CONNECTION_NOT_LIVE");
         if(changed)updateChartIndicatorLabel();
         status.setText(value.name() + " — " + detail);
         status.setTextColor(value==BiquoteConnectionEngine.Status.LIVE?0xFF20C997:value==BiquoteConnectionEngine.Status.STALE?0xFFFF6677:0xFFFFC857);
@@ -915,6 +917,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         latestQuoteReceivedAtMs = receivedAt;
         quoteObservation = new QuoteObservation(tick,receivedAt);
         if(!backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceMarketFresh()){
+            MarketAlertOutcomeAudit.observe(tick,receivedAt,System.currentTimeMillis());
             if(candleEngine!=null)candleEngine.onLiveQuote(receivedAt);
             long zoneNow=System.currentTimeMillis();
             long zoneStart=android.os.SystemClock.elapsedRealtimeNanos();
@@ -1439,13 +1442,13 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         long quoteAge=dispatchAt-latestQuoteReceivedAtMs;
         if(quoteAge<0 || quoteAge>15000L)return;
         if(notificationsEnabled&&alertLive(a)){
-            notificationCenter.show(this,id,title,message);
+            if(notificationCenter.show(this,id,title,message))MarketAlertOutcomeAudit.notificationReturn(a,System.currentTimeMillis());
             android.util.Log.i("AlertTiming","ALERT_CONFIRM_TO_NOTIFY_RETURN_NS="+(android.os.SystemClock.elapsedRealtimeNanos()-confirmedAtNs)+" owner=activity tf="+a.timeframe+" type="+a.type.name());
             android.util.Log.i("AlertTiming","ALERT_QUOTE_TO_DISPATCH_MS="+quoteAge+" tf="+a.timeframe+" type="+a.type.name()+" channel=notification");
         }
         if(voiceEnabled&&voiceEngine!=null&&alertLive(a)){
             android.util.Log.i("AlertTiming","ALERT_QUOTE_TO_DISPATCH_MS="+quoteAge+" tf="+a.timeframe+" type="+a.type.name()+" channel=voice_request");
-            voiceEngine.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a),()->{QuoteObservation o=quoteObservation;return !backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceMarketFresh(o)&&MarketAlertEngine.alignsWithExecutableTarget(a,o.tick.mid,o.tick.bid,o.tick.ask,o.tick.spread,System.currentTimeMillis())?o.tick.mid:Double.NaN;});
+            voiceEngine.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a),()->{QuoteObservation o=quoteObservation;return !backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceMarketFresh(o)&&MarketAlertEngine.alignsWithExecutableTarget(a,o.tick.mid,o.tick.bid,o.tick.ask,o.tick.spread,System.currentTimeMillis())?o.tick.mid:Double.NaN;},MarketAlertOutcomeAudit.exposure(a,"TTS_START"));
         }
     }
 
