@@ -698,6 +698,23 @@ grep -F 'DOZE_RECOVERY_VERIFIED' artifacts/diagnostics/stage14-doze-logcat.txt
   echo "MAIN PRE-REBOOT INSTRUMENTATION STAGES PASSED; premium-resolution, candidate-history and history capacity acceptance reported separately."
 fi
 
+# SharedPreferences is rewritten by Android; a read during replacement can
+# return empty/truncated XML even when the service is healthy. Never freeze
+# or evaluate such a sample as evidence of a failed process recovery.
+capture_runtime_snapshot() {
+  local snapshot="$1"
+  adb exec-out run-as com.xauusdpro99 cat shared_prefs/monitoring_runtime.xml > "$snapshot" &&
+    python3 - "$snapshot" <<'PY'
+import sys, xml.etree.ElementTree as ET
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+    values = {e.attrib["name"]: e.attrib.get("value", e.text) for e in root}
+    assert root.tag == "map" and int(values.get("service_started_at", 0)) > 0
+except (ET.ParseError, OSError, KeyError, ValueError, AssertionError):
+    sys.exit(1)
+PY
+}
+
 # Actual OS reboot, outside instrumentation so the runner cannot mask boot behavior.
 wait_for_stable_framework stage15-preboot
 adb exec-out run-as com.xauusdpro99 cat /proc/sys/kernel/random/boot_id > artifacts/diagnostics/stage15-boot-before.txt
@@ -728,7 +745,11 @@ read -r postboot_day postboot_hour <<< "$(date -u '+%u %H')"
 if ! weekend_deferred "$postboot_day" "$postboot_hour"; then
   # No activity or instrumentation may start between reboot and this assertion.
   for attempt in $(seq 1 60); do
-    adb exec-out run-as com.xauusdpro99 cat shared_prefs/monitoring_runtime.xml > artifacts/diagnostics/stage15-auto-runtime.xml
+    if ! capture_runtime_snapshot artifacts/diagnostics/stage15-auto-runtime.xml; then
+      echo "STAGE15_RUNTIME_XML_RETRY attempt=$attempt"
+      sleep 2
+      continue
+    fi
     adb shell dumpsys activity services com.xauusdpro99 > artifacts/diagnostics/stage15-auto-services.txt
     now=$(adb shell date +%s | tr -d '\r')
     if python3 - "$now" <<'PY'
@@ -762,7 +783,21 @@ read -r death_day death_hour <<< "$(date -u '+%u %H')"
 if ! weekend_deferred "$death_day" "$death_hour"; then
   old_pid=$(adb shell pidof com.xauusdpro99 | tr -d '\r')
   [[ "$old_pid" =~ ^[0-9]+$ ]]
-  adb exec-out run-as com.xauusdpro99 cat shared_prefs/monitoring_runtime.xml > artifacts/diagnostics/stage17-before.xml
+  captured=false
+  for attempt in $(seq 1 10); do
+    if capture_runtime_snapshot artifacts/diagnostics/stage17-before.xml; then
+      captured=true
+      break
+    fi
+    echo "STAGE17_BASELINE_XML_RETRY attempt=$attempt"
+    sleep 1
+  done
+  if [ "$captured" != true ]; then
+    echo "STAGE17_BASELINE_XML_CAPTURE_FAILED"
+    exit 1
+  fi
+  # Confirm the baseline belongs to the process we are about to kill.
+  [[ "$(adb shell pidof com.xauusdpro99 | tr -d '\r')" == "$old_pid" ]]
   adb shell dumpsys activity services com.xauusdpro99 > artifacts/diagnostics/stage17-before-services.txt
   grep -E 'ServiceRecord.*MarketMonitoringService' artifacts/diagnostics/stage17-before-services.txt
   kill_at=$(adb shell date +%s | tr -d '\r')
@@ -771,7 +806,11 @@ if ! weekend_deferred "$death_day" "$death_hour"; then
   for attempt in $(seq 1 90); do
     new_pid=$(adb shell pidof com.xauusdpro99 | tr -d '\r' || true)
     if [[ "$new_pid" =~ ^[0-9]+$ ]] && [[ "$new_pid" != "$old_pid" ]]; then
-      adb exec-out run-as com.xauusdpro99 cat shared_prefs/monitoring_runtime.xml > artifacts/diagnostics/stage17-after.xml || true
+      if ! capture_runtime_snapshot artifacts/diagnostics/stage17-after.xml; then
+        echo "STAGE17_RECOVERY_XML_RETRY attempt=$attempt"
+        sleep 2
+        continue
+      fi
       adb shell dumpsys activity services com.xauusdpro99 > artifacts/diagnostics/stage17-after-services.txt
       now=$(adb shell date +%s | tr -d '\r')
       if python3 - "$kill_at" "$now" "$old_pid" "$new_pid" <<'PY'
