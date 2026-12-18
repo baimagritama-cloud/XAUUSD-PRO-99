@@ -7,7 +7,6 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.ScaleGestureDetector;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.TimeZone;
@@ -65,7 +64,9 @@ public final class LiveCandleChartView extends View {
     private boolean gestureMoved;
     private int panBars=0, visibleBars=300;
     private float dragRemainder;
-    private final ScaleGestureDetector zoom;
+    private double pinchStartSpan;
+    private int pinchStartBars, pinchFirstId=-1, pinchSecondId=-1;
+    private int pinchMoveCount;
     private long lastPlotTapAt;
     private float lastPlotTapX,lastPlotTapY;
     private float dp(float n){return n*getResources().getDisplayMetrics().density;}
@@ -77,7 +78,7 @@ public final class LiveCandleChartView extends View {
     private String levelFooter="";
     private List<String> openedLevelLabels=Collections.emptyList();
     private final int bg=0xFF0B1220, grid=0xFF263244, up=0xFF20C997, down=0xFFFF5C70;
-    public LiveCandleChartView(Context c){super(c);setContentDescription("LIVE_CANDLE_CHART");setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);setClickable(true);setBackgroundColor(bg);setMinimumHeight((int)dp(100));zoom=new ScaleGestureDetector(c,new ScaleGestureDetector.SimpleOnScaleGestureListener(){@Override public boolean onScale(ScaleGestureDetector d){visibleBars=Math.max(10,Math.min(300,Math.round(visibleBars/d.getScaleFactor())));clampPan();invalidate();return true;}});}
+    public LiveCandleChartView(Context c){super(c);setContentDescription("LIVE_CANDLE_CHART");setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);setClickable(true);setBackgroundColor(bg);setMinimumHeight((int)dp(100)); }
     public void setData(List<Candle> data,List<Zone> z,String tf,double s,double r){
         candles=data==null?Collections.emptyList():new ArrayList<>(data);
         zones=z==null?Collections.emptyList():new ArrayList<>(z);
@@ -189,14 +190,46 @@ public final class LiveCandleChartView extends View {
         if(Float.isNaN(best)){omittedLabels++;return;}float width=getWidth()-x-dp(2);if(width<p.measureText("…")){omittedLabels++;return;}String t=p.measureText(value)<=width?value:compact;if(p.measureText(t)>width){while(t.length()>0&&p.measureText(t+"…")>width)t=t.substring(0,t.length()-1);t=t+"…";}c.drawText(t,x,best,p);labelRows.add(best);
     }
     private float map(double v,double min,double max,float top,float bottom){return bottom-(float)((v-min)/(max-min))*(bottom-top);}
+    private double pointerSpan(MotionEvent e,int first,int second){return Math.hypot(e.getX(first)-e.getX(second),e.getY(first)-e.getY(second));}
+    // Rebase only at pointer transitions, never round incremental scale factors.
+    private void beginPinch(MotionEvent e,int excluded){
+        int first=-1,second=-1;
+        for(int i=0;i<e.getPointerCount();i++){if(i==excluded)continue;if(first<0)first=i;else{second=i;break;}}
+        if(second<0){pinchFirstId=pinchSecondId=-1;pinchStartSpan=0;return;}
+        pinchFirstId=e.getPointerId(first);pinchSecondId=e.getPointerId(second);
+        pinchStartSpan=pointerSpan(e,first,second);pinchStartBars=visibleBars;pinchMoveCount=0;
+    }
+    private void updatePinch(MotionEvent e){
+        int first=e.findPointerIndex(pinchFirstId),second=e.findPointerIndex(pinchSecondId);
+        if(first<0||second<0){beginPinch(e,-1);return;}
+        double span=pointerSpan(e,first,second);
+        if(!Double.isFinite(span)||span<=0)return; // retain the last valid viewport on coincident fingers
+        if(pinchStartSpan<dp(8)){if(span>=dp(8)){pinchStartSpan=span;pinchStartBars=visibleBars;}return;}
+        int next=ChartPinchZoom.visibleBars(pinchStartBars,pinchStartSpan,span);
+        if(next!=visibleBars){visibleBars=next;clampPan();invalidate();}
+        pinchMoveCount++;
+    }
+    private void endPinch(){
+        if(pinchFirstId>=0&&pinchSecondId>=0)android.util.Log.i("ChartPinch","PINCH_VIEWPORT start="+pinchStartBars+" end="+visibleBars+" moves="+pinchMoveCount);
+        pinchFirstId=pinchSecondId=-1;pinchStartSpan=0;
+    }
     @Override public boolean onTouchEvent(MotionEvent e){
-        zoom.onTouchEvent(e);
         int action=e.getActionMasked();
-        if(action==MotionEvent.ACTION_DOWN){lastX=e.getX();downX=lastX;downY=e.getY();gestureMoved=false;dragRemainder=0;return true;}
-        if(action==MotionEvent.ACTION_CANCEL){gestureMoved=true;dragRemainder=0;return true;}
-        if(action==MotionEvent.ACTION_POINTER_DOWN){gestureMoved=true;return true;}
-        if(action==MotionEvent.ACTION_POINTER_UP){lastX=e.getX(e.getActionIndex()==0?1:0);dragRemainder=0;return true;}
-        if(action==MotionEvent.ACTION_MOVE){if(Math.abs(e.getX()-downX)>=dp(8)||Math.abs(e.getY()-downY)>=dp(8))gestureMoved=true;float dx=e.getX()-lastX;lastX=e.getX();if(!zoom.isInProgress()&&e.getPointerCount()==1&&!candles.isEmpty()){dragRemainder+=dx/Math.max(1,(getWidth()-priceGutter(getWidth())-dp(6))/Math.min(visibleBars,candles.size()));int shift=(int)dragRemainder;dragRemainder-=shift;panBars+=shift;clampPan();invalidate();}return true;}
+        if(action==MotionEvent.ACTION_DOWN){if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(true);endPinch();lastX=e.getX();downX=lastX;downY=e.getY();gestureMoved=false;dragRemainder=0;return true;}
+        if(action==MotionEvent.ACTION_CANCEL){endPinch();if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);gestureMoved=true;dragRemainder=0;return true;}
+        if(action==MotionEvent.ACTION_POINTER_DOWN){gestureMoved=true;endPinch();beginPinch(e,-1);return true;}
+        if(action==MotionEvent.ACTION_POINTER_UP){
+            updatePinch(e);endPinch();beginPinch(e,e.getActionIndex());
+            for(int i=0;i<e.getPointerCount();i++)if(i!=e.getActionIndex()){lastX=e.getX(i);break;}
+            dragRemainder=0;return true;
+        }
+        if(action==MotionEvent.ACTION_MOVE){
+            if(e.getPointerCount()>=2){gestureMoved=true;updatePinch(e);return true;}
+            if(Math.abs(e.getX()-downX)>=dp(8)||Math.abs(e.getY()-downY)>=dp(8))gestureMoved=true;
+            float dx=e.getX()-lastX;lastX=e.getX();
+            if(!candles.isEmpty()){dragRemainder+=dx/Math.max(1,(getWidth()-priceGutter(getWidth())-dp(6))/Math.min(visibleBars,candles.size()));int shift=(int)dragRemainder;dragRemainder-=shift;panBars+=shift;clampPan();invalidate();}return true;
+        }
+        if(action==MotionEvent.ACTION_UP){endPinch();if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);}
         if(action==MotionEvent.ACTION_UP&&!gestureMoved&&Math.abs(e.getX()-downX)<dp(8)&&Math.abs(e.getY()-downY)<dp(8)&&downX<getWidth()-priceGutter(getWidth())){
             long now=e.getEventTime();
             if(lastPlotTapAt>0&&now-lastPlotTapAt<=android.view.ViewConfiguration.getDoubleTapTimeout()&&Math.abs(downX-lastPlotTapX)<dp(32)&&Math.abs(downY-lastPlotTapY)<dp(32)){visibleBars=300;panBars=0;lastPlotTapAt=0;invalidate();}

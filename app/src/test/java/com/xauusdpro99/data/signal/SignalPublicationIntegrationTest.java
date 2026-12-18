@@ -237,4 +237,60 @@ public class SignalPublicationIntegrationTest {
    assertFalse(expired.dataValid);
   }
  }
+
+ @Test public void alreadyPublishedTradeRechecksWithoutAllowingDuplicatePublication() throws Exception {
+  for(boolean buy:new boolean[]{true,false}){
+   SignalScoringEngine e=new SignalScoringEngine();
+   SignalScoringEngine.Direction d=buy?BUY:SELL;
+   SignalScoringEngine.Input in=input(buy,"",NOW-120000);
+   SignalScoringEngine.Result first=e.evaluateDirection(in,d);
+   SignalScoringEngine.Result duplicate=e.evaluateDirection(in,d);
+   assertEquals(WAIT,duplicate.status);
+   assertTrue(SignalScoringEngine.samePublishedSetupStillValid(first,duplicate,NOW));
+   assertFalse(SignalScoringEngine.samePublishedSetupStillValid(duplicate,duplicate,NOW));
+   assertFalse(SignalScoringEngine.samePublishedSetupStillValid(first,duplicate,NOW+15001));
+   SignalScoringEngine.Result blocked=e.evaluateDirection(input(buy,"indicator",NOW-120000),d);
+   assertFalse(SignalScoringEngine.samePublishedSetupStillValid(first,blocked,NOW));
+   SignalScoringEngine.Result replacement=e.evaluateDirection(input(buy,"",NOW-60000),d);
+   assertFalse(SignalScoringEngine.samePublishedSetupStillValid(first,replacement,NOW));
+  }
+ }
+ @Test public void actualExecutableSideMustRetainOriginalTradeRiskGeometry() throws Exception {
+  for(boolean buy:new boolean[]{true,false}){
+   SignalScoringEngine.Input in=input(buy,"",NOW-120000);
+   SignalScoringEngine.Result first=new SignalScoringEngine().evaluateDirection(in,buy?BUY:SELL);
+   assertTrue(first.rejectedReasons.toString(),SignalScoringEngine.tradeQuoteStillValid(first,in.bid,in.ask,in.spread,NOW));
+   assertFalse(SignalScoringEngine.tradeQuoteStillValid(first,null,in.ask,in.spread,NOW));
+   assertFalse(SignalScoringEngine.tradeQuoteStillValid(first,in.ask,in.bid,in.spread,NOW));
+   assertFalse(SignalScoringEngine.tradeQuoteStillValid(first,in.bid,in.ask,.81,NOW));
+   assertFalse(SignalScoringEngine.tradeQuoteStillValid(first,in.bid,in.ask,Double.NaN,NOW));
+   assertFalse(SignalScoringEngine.tradeQuoteStillValid(first,in.bid,in.ask,in.spread,NOW+15001));
+   double middle=(first.stopLoss+first.target)/2;
+   assertFalse(SignalScoringEngine.tradeQuoteStillValid(first,middle-.1,middle+.1,.2,NOW));
+   assertFalse(SignalScoringEngine.tradeQuoteStillValid(first,first.target-.1,first.target+.1,.2,NOW));
+   assertFalse(SignalScoringEngine.tradeQuoteStillValid(first,first.stopLoss-.1,first.stopLoss+.1,.2,NOW));
+  }
+ }
+ @Test public void tradeAlertUsesScoredLevelsAndWithholdsAdverseOrInvalidatedSetup() throws Exception {
+  for(boolean buy:new boolean[]{true,false}){
+   SignalScoringEngine.Input in=input(buy,"",NOW-120000);
+   SignalScoringEngine e=new SignalScoringEngine();
+   SignalScoringEngine.Result original=e.evaluateDirection(in,buy?BUY:SELL);
+   com.xauusdpro99.data.alert.MarketAlertEngine engine=new com.xauusdpro99.data.alert.MarketAlertEngine();
+   com.xauusdpro99.data.alert.MarketAlertEngine.Input alertInput=new com.xauusdpro99.data.alert.MarketAlertEngine.Input(in.candles,in.indicators,in.structures,in.zones,in.patterns,Collections.singletonList(original),NOW);
+   com.xauusdpro99.data.alert.MarketAlertEngine.Alert alert=null;
+   for(com.xauusdpro99.data.alert.MarketAlertEngine.Alert a:engine.evaluate(alertInput))if(com.xauusdpro99.data.alert.MarketAlertEngine.isTradeAlert(a.type))alert=a;
+   assertNotNull("Published scoring fixture must generate a bound trade alert",alert);
+   assertEquals(Math.min(original.stopLoss,original.target),alert.liveLower,0);
+   assertEquals(Math.max(original.stopLoss,original.target),alert.liveUpper,0);
+   double mid=(in.bid+in.ask)/2;
+   assertTrue(com.xauusdpro99.data.alert.MarketAlertEngine.alignsWithExecutableTarget(alert,mid,in.bid,in.ask,in.spread,NOW));
+   assertTrue(com.xauusdpro99.data.alert.MarketAlertEngine.directionStillValid(alert,alertInput,mid,NOW));
+   assertFalse(com.xauusdpro99.data.alert.MarketAlertEngine.directionStillValid(alert,alertInput,mid+(buy?-.5:.5),NOW));
+   assertFalse(com.xauusdpro99.data.alert.MarketAlertEngine.directionStillValid(alert,alertInput,mid,NOW+15001));
+   SignalScoringEngine.Result invalid=e.evaluateDirection(input(buy,"indicator",NOW-120000),buy?BUY:SELL);
+   com.xauusdpro99.data.alert.MarketAlertEngine.Input invalidInput=new com.xauusdpro99.data.alert.MarketAlertEngine.Input(in.candles,in.indicators,in.structures,in.zones,in.patterns,Collections.singletonList(invalid),NOW);
+   assertFalse(com.xauusdpro99.data.alert.MarketAlertEngine.directionStillValid(alert,invalidInput,mid,NOW));
+  }
+ }
 }

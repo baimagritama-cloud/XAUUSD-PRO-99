@@ -36,8 +36,13 @@ public final class SignalScoringEngine {
   public final Direction direction;public final int totalScore;public final Quality quality;public final Status status;
   public final List<Component> components;public final List<Conflict> conflicts;public final List<String> acceptedReasons,rejectedReasons;
   public final String patternName,setupKey;public final double entry,stopLoss,target,riskReward,spread;public final long evaluatedAtMs;
+  /** Evidence for rechecking an already published setup only; not permission to emit a duplicate. */
+  public final boolean setupValidBeforeDedup;
   Result(Direction d,int score,Quality q,Status st,List<Component> c,List<Conflict> cf,List<String>a,List<String>r,String pn,String key,double en,double sl,double tp,double rr,double sp,long at){
-   direction=d;totalScore=score;quality=q;status=st;components=Collections.unmodifiableList(c);conflicts=Collections.unmodifiableList(cf);
+   this(d,score,q,st,c,cf,a,r,pn,key,en,sl,tp,rr,sp,at,false);
+  }
+  private Result(Direction d,int score,Quality q,Status st,List<Component> c,List<Conflict> cf,List<String>a,List<String>r,String pn,String key,double en,double sl,double tp,double rr,double sp,long at,boolean recheck){
+   setupValidBeforeDedup=recheck;direction=d;totalScore=score;quality=q;status=st;components=Collections.unmodifiableList(c);conflicts=Collections.unmodifiableList(cf);
    acceptedReasons=Collections.unmodifiableList(a);rejectedReasons=Collections.unmodifiableList(r);patternName=pn;setupKey=key;
    entry=en;stopLoss=sl;target=tp;riskReward=rr;spread=sp;evaluatedAtMs=at;
   }
@@ -78,7 +83,8 @@ public final class SignalScoringEngine {
   boolean duplicate=!key.isEmpty()&&emitted.contains(key);if(duplicate)bad.add("Setup duplikat; sinyal tidak diterbitkan");
   int total=Math.min(100,patternPts+locationPts+indicatorPts+structurePts+alignPts+entryPts);
   Quality q=quality(total);if(total<57)bad.add("Skor di bawah 57: NO TRADE");
-  boolean gates=tfOk&&quoteOk&&spreadOk&&patternOk&&locationOk&&structureOk&&riskOk&&entryConfirmed&&!duplicate;
+  boolean gatesBeforeDedup=tfOk&&quoteOk&&spreadOk&&patternOk&&locationOk&&structureOk&&riskOk&&entryConfirmed;
+  boolean gates=gatesBeforeDedup&&!duplicate;
   Status status=publicationStatus(total,gates,d);
   if(status==Status.BUY||status==Status.SELL){ok.add("Seluruh syarat wajib lolos");emitted.add(key);while(emitted.size()>300)emitted.remove(emitted.iterator().next());}
   List<Component> components=Arrays.asList(new Component("Candle Pattern",20,patternPts,p==null?"Tidak ada pola":p.name+" / "+p.status),
@@ -87,7 +93,29 @@ public final class SignalScoringEngine {
    new Component("Market Structure",15,structurePts,"Trend/BOS/CHOCH lintas timeframe"),
    new Component("Multi-timeframe alignment",15,alignPts,"Bobot per peran dan konflik tercatat"),
    new Component("Entry Confirmation",5,entryPts,entryConfirmed?"Confirmed":"Menunggu candle berikutnya"));
-  return new Result(d,total,q,status,components,conflicts,ok,bad,p==null?"":p.name,key,entry,sl,target,rr,actualSpread,in.nowMs);
+  return new Result(d,total,q,status,components,conflicts,ok,bad,p==null?"":p.name,key,entry,sl,target,rr,actualSpread,in.nowMs,gatesBeforeDedup&&total>=MIN_CANDIDATE_SCORE);
+ }
+ /** A short-lived recheck of the same original published setup. No mutation of dedup state. */
+ public static boolean samePublishedSetupStillValid(Result original,Result latest,long now){
+  if(original==null||latest==null||!original.setupValidBeforeDedup||!latest.setupValidBeforeDedup||original.direction==null||
+     original.status!=(original.direction==Direction.BUY?Status.BUY:Status.SELL)||latest.direction!=original.direction||
+     original.setupKey==null||original.setupKey.isEmpty()||!original.setupKey.equals(latest.setupKey)||
+     original.evaluatedAtMs<=0||latest.evaluatedAtMs<original.evaluatedAtMs||now<latest.evaluatedAtMs||now-original.evaluatedAtMs>MAX_TICK_AGE_MS)return false;
+  // The spoken original levels must not be silently replaced by new SL/target levels.
+  return Double.compare(original.stopLoss,latest.stopLoss)==0&&Double.compare(original.target,latest.target)==0;
+ }
+ /** Exact executable bid/ask, no mid-price substitution; preserve original score levels and minimum RR. */
+ public static boolean tradeQuoteStillValid(Result original,Double bid,Double ask,Double reportedSpread,long now){
+  if(original==null||!samePublishedSetupStillValid(original,original,now)||bid==null||ask==null||!pos(bid)||!pos(ask)||ask<bid||
+     !pos(original.entry)||!pos(original.stopLoss)||!pos(original.target))return false;
+  double actual=ask-bid;
+  if(actual>DEFAULT_MAX_SPREAD||(reportedSpread!=null&&(!Double.isFinite(reportedSpread)||reportedSpread<0||reportedSpread>DEFAULT_MAX_SPREAD)))return false;
+  boolean buy=original.direction==Direction.BUY;
+  double lower=buy?original.stopLoss:original.target,upper=buy?original.target:original.stopLoss;
+  if(bid<=lower||ask>=upper)return false;
+  double executable=buy?ask:bid,risk=buy?executable-original.stopLoss:original.stopLoss-executable;
+  double reward=buy?original.target-executable:executable-original.target;
+  return pos(risk)&&pos(reward)&&reward/risk>=MIN_RISK_REWARD;
  }
  private static boolean validateTimeframes(Input x,List<String> bad){
   boolean valid=true;

@@ -53,14 +53,14 @@ public final class MarketAlertEngine {
  public static boolean alignsWithLive(Alert a,double mid,long now){
   if(!supportsPublication(a)||!Double.isFinite(mid)||mid<=0||a.timestampMs<=0||now<a.timestampMs)return false;
   if(isZoneInformation(a.type))return now-a.timestampMs<=15000L&&insideZone(mid,a.liveLower,a.liveUpper);
-  if(now-a.timestampMs>CandleTimeframe.valueOf(a.timeframe).durationMs)return false;
+  if(now-a.timestampMs>(isTradeAlert(a.type)?15000L:CandleTimeframe.valueOf(a.timeframe).durationMs))return false;
   return Double.isFinite(a.liveLower)&&Double.isFinite(a.liveUpper)&&mid>a.liveLower&&mid<a.liveUpper;
  }
  // Monitoring target must remain ahead of the executable quote, with room for one spread.
  public static boolean alignsWithExecutableTarget(Alert a,double mid,Double bid,Double ask,Double spread,long now){
   if(!alignsWithLive(a,mid,now))return false;
+  if(isTradeAlert(a.type))return SignalScoringEngine.tradeQuoteStillValid(a.tradeSignal,bid,ask,spread,now);
   if(!"M3".equals(a.timeframe)&&!"M5".equals(a.timeframe)&&!"M15".equals(a.timeframe))return true;
-  if(a.type==Type.BUY_CONFIRMED||a.type==Type.SELL_CONFIRMED)return true;
   if(a.reason==null)return true;
   int direction=alertDirection(a);boolean bull=direction==1,bear=direction==-1;
   java.util.regex.Matcher matcher=java.util.regex.Pattern.compile("Target berikutnya: ([0-9]+(?:[.][0-9]+)?)").matcher(a.reason);
@@ -150,9 +150,10 @@ public final class MarketAlertEngine {
   return false;
  }
  public static final long COOLDOWN_MS=300000L;
- public static final class Alert { public final Type type; public final String timeframe,status,reason,invalidation; public final double price; public final long timestampMs; public final double liveLower,liveUpper;
+ public static final class Alert { public final Type type; public final String timeframe,status,reason,invalidation; public final double price; public final long timestampMs; public final double liveLower,liveUpper; final SignalScoringEngine.Result tradeSignal;
   Alert(Type t,String f,double p,long ts,String s,String r,String v){this(t,f,p,ts,s,r,v,Double.NaN,Double.NaN);}
-  Alert(Type t,String f,double p,long ts,String s,String r,String v,double lo,double hi){type=t;timeframe=f;price=p;timestampMs=ts;status=s;reason=r;invalidation=v;liveLower=lo;liveUpper=hi;} }
+  Alert(Type t,String f,double p,long ts,String s,String r,String v,double lo,double hi){this(t,f,p,ts,s,r,v,lo,hi,null);}
+  private Alert(Type t,String f,double p,long ts,String s,String r,String v,double lo,double hi,SignalScoringEngine.Result trade){type=t;timeframe=f;price=p;timestampMs=ts;status=s;reason=r;invalidation=v;liveLower=lo;liveUpper=hi;tradeSignal=trade;} }
  public static final class Input {
   public final Map<CandleTimeframe,CandleEngine.Snapshot> candles; public final Map<CandleTimeframe,IndicatorEngine.Result> indicators;
   public final Map<CandleTimeframe,MarketStructureEngine.Result> structures; public final Map<CandleTimeframe,SupplyDemandEngine.Result> zones;
@@ -275,7 +276,11 @@ public final class MarketAlertEngine {
   }
   if(in.signals!=null)for(SignalScoringEngine.Result s:in.signals)if(s.status==SignalScoringEngine.Status.BUY||s.status==SignalScoringEngine.Status.SELL){
    Type t=s.status==SignalScoringEngine.Status.BUY?Type.BUY_CONFIRMED:Type.SELL_CONFIRMED;
-   emit(out,"TRADE:"+s.setupKey+":"+s.evaluatedAtMs,t,"M5",s.entry,s.evaluatedAtMs,"CONFIRMED","Seluruh hard gate signal terpenuhi; score "+s.totalScore+"/100","Setup dibatalkan oleh engine sinyal",in.nowMs);
+   if(!SignalScoringEngine.samePublishedSetupStillValid(s,s,Math.max(in.nowMs,s.evaluatedAtMs)))continue;
+   boolean buy=t==Type.BUY_CONFIRMED;
+   String invalidation="Setup berubah, SL "+fmt(s.stopLoss)+", spread atau RR tidak lagi layak";
+   String reason="Seluruh hard gate signal terpenuhi; score "+s.totalScore+"/100; arah datang belum terkonfirmasi; Potensi "+(buy?"bullish":"bearish")+"; SL "+fmt(s.stopLoss)+"; Target berikutnya: "+fmt(s.target)+". Invalidasi: "+invalidation;
+   out.add(new Alert(t,"M5",s.entry,s.evaluatedAtMs,"CONFIRMED",reason,invalidation,Math.min(s.stopLoss,s.target),Math.max(s.stopLoss,s.target),s));
   }
   List<Alert> narrated=new ArrayList<>();
   for(Alert a:out){if(!supportsPublication(a)){audit(CandleTimeframe.valueOf(a.timeframe),"PUBLICATION_REJECTED");continue;}IndicatorEngine.Result ir=in.indicators==null?null:in.indicators.get(CandleTimeframe.valueOf(a.timeframe));MarketStructureEngine.Result structure=in.structures==null?null:in.structures.get(CandleTimeframe.valueOf(a.timeframe));
@@ -284,7 +289,7 @@ public final class MarketAlertEngine {
    CandleTimeframe frame=CandleTimeframe.valueOf(a.timeframe);
    audit(frame,"NARRATION_CANDIDATE");
    DirectionContext.Evidence evidence=null;
-   String reason=a.type==Type.TREND_SIDEWAYS?a.reason:narrate(a,ir);
+   String reason=trade||a.type==Type.TREND_SIDEWAYS?a.reason:narrate(a,ir);
    Double monitoringTarget=null;
    boolean earlyStructure=false;
    int weightedScore=0;
@@ -318,8 +323,8 @@ public final class MarketAlertEngine {
     if(targetStart>=0)reason=reason.substring(0,targetStart)+"; Target berikutnya: "+(monitoringTarget==null?"belum terkonfirmasi":fmt(monitoringTarget))+". Invalidasi: "+a.invalidation;
    }
    CandleEngine.Snapshot snap=in.candles.get(CandleTimeframe.valueOf(a.timeframe));
-   double lo=Double.NaN,hi=Double.NaN;long crossOrigin=0;
-   if(snap!=null&&!snap.closed.isEmpty()){
+   double lo=trade?a.liveLower:Double.NaN,hi=trade?a.liveUpper:Double.NaN;long crossOrigin=0;
+   if(!trade&&snap!=null&&!snap.closed.isEmpty()){
     List<Candle> valid=new ArrayList<>();
     for(Candle bar:snap.closed)if(bar!=null&&!bar.isOpen&&bar.timeframe==CandleTimeframe.valueOf(a.timeframe)&&bar.isClosedAt(in.nowMs)&&CandleEngine.isValid(bar,in.nowMs))valid.add(bar);
     valid.sort(Comparator.comparingLong(bar->bar.openTimeMs));
@@ -377,7 +382,7 @@ public final class MarketAlertEngine {
    audit(frame,"ENGINE_ACCEPTED");
    audit(frame,"ACCEPTED_TYPE_"+a.type.name());
    if(earlyStructure)audit(frame,"WEIGHTED_STRUCTURE_EARLY");
-   narrated.add(new Alert(a.type,a.timeframe,a.price,a.timestampMs,earlyStructure?"EARLY":a.status,reason,a.invalidation,lo,hi));}
+   narrated.add(new Alert(a.type,a.timeframe,a.price,a.timestampMs,earlyStructure?"EARLY":a.status,reason,a.invalidation,lo,hi,a.tradeSignal));}
   return Collections.unmodifiableList(narrated);
  }
  // The weighted early route is deliberately scoped to fresh causal BOS/CHOCH on scalping frames.
@@ -502,7 +507,8 @@ public final class MarketAlertEngine {
  public static boolean directionStillValid(Alert a,Input latest,double price,long now){
   if(a==null)return false;
   if(isZoneInformation(a.type))return zoneStillValid(a,latest,price,now);
-  if(a.type==Type.BUY_CONFIRMED||a.type==Type.SELL_CONFIRMED||a.type==Type.TREND_SIDEWAYS)return true;
+  if(isTradeAlert(a.type))return tradeDirectionStillValid(a,latest,price,now);
+  if(a.type==Type.TREND_SIDEWAYS)return true;
   if(!supportsMonitoringTimeframe(a.timeframe)||a.reason==null)return false;
   CandleTimeframe tf=CandleTimeframe.valueOf(a.timeframe);
   int direction=alertDirection(a);if(direction==0)return false;
@@ -522,6 +528,18 @@ public final class MarketAlertEngine {
   if(tf==CandleTimeframe.M2||tf==CandleTimeframe.M3)return scalpConfirmation(tf,earlyFrameDirection(current,CandleTimeframe.M3,bull),earlyFrameDirection(current,CandleTimeframe.M5,bull),earlyFrameDirection(current,CandleTimeframe.M15,bull));
   if(tf==CandleTimeframe.M1){IndicatorEngine.Result ir=current.indicators.get(tf);return m1Quality(ir.adx14,earlyFrameDirection(current,CandleTimeframe.M2,bull),earlyFrameDirection(current,CandleTimeframe.M3,bull),earlyFrameDirection(current,CandleTimeframe.M5,bull),ir.rsi14,bull);}
   return true;
+ }
+ private static boolean tradeDirectionStillValid(Alert a,Input latest,double price,long now){
+  if(a.tradeSignal==null||latest==null||latest.signals==null||latest.candles==null||latest.indicators==null||latest.structures==null||!alignsWithLive(a,price,now))return false;
+  boolean matching=false;for(SignalScoringEngine.Result current:latest.signals)if(SignalScoringEngine.samePublishedSetupStillValid(a.tradeSignal,current,now)){matching=true;break;}
+  if(!matching)return false;
+  boolean bull=a.type==Type.BUY_CONFIRMED;
+  IndicatorEngine.Result ir=latest.indicators.get(CandleTimeframe.M5);
+  MarketStructureEngine.Result ms=latest.structures.get(CandleTimeframe.M5);
+  double originalMid=a.tradeSignal.entry+(bull?-1:1)*a.tradeSignal.spread/2;
+  if(ir==null||ms==null||!liveDirectionRetained(bull,originalMid,price,ir.atr14)||MarketStructureEngine.transitionOpposes(ms.transition,bull))return false;
+  Input current=new Input(latest.candles,latest.indicators,latest.structures,latest.zones,latest.patterns,latest.signals,now);
+  return !opposingPricePressure(current,CandleTimeframe.M5,bull,price)&&!scalpCounterEvidence(current,CandleTimeframe.M5,bull,price);
  }
  private static boolean confirmsDirection(IndicatorEngine.Result i,MarketStructureEngine.Result m,boolean bull,double close){
   return i!=null&&m!=null&&i.validity==IndicatorEngine.Validity.LIVE&&i.timeframe.equals(m.timeframe)&&i.closedBars==m.closedBars&&
