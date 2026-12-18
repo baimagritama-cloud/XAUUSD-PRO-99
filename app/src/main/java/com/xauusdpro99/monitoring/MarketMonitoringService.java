@@ -9,6 +9,7 @@ import androidx.core.app.ServiceCompat;
 import com.xauusdpro99.data.alert.MarketAlertEngine;
 import com.xauusdpro99.data.alert.MonitoringTrendContext;
 import com.xauusdpro99.data.alert.MarketAlertOutcomeAudit;
+import com.xauusdpro99.data.prediction.CandleForecastAudit;
 import com.xauusdpro99.data.candle.*;
 import com.xauusdpro99.data.connection.*;
 import com.xauusdpro99.data.indicator.IndicatorEngine;
@@ -140,6 +141,7 @@ public final class MarketMonitoringService extends Service
         createChannel();
         notifications=new NotificationCenter(this);
         MarketAlertOutcomeAudit.initialize(this);
+        CandleForecastAudit.initialize(this);
         signalDecisionStore=new com.xauusdpro99.data.signal.SignalDecisionStore(this);
         news=new EconomicNewsEngine();
         voice=new VoiceEngine(this,status->write("voice_status",status));
@@ -372,6 +374,7 @@ public final class MarketMonitoringService extends Service
                 if(confirmedWallMs>=quoteAt)android.util.Log.i("AlertTiming","LIVE_QUOTE_RECEIPT_AGE_AT_CONFIRM_MS="+(confirmedWallMs-quoteAt)+" owner=service events="+events.size()+" quote_received_ms="+quoteAt);
             }
             deliverMarketEvents(events,fresh,epoch,alertConfirmedAt);
+            if(epoch==currentMarketEpoch())CandleForecastAudit.observe(latestAlertAnalysis,voiceMarketFresh(),System.currentTimeMillis());
             deliverInstitutionalActivity(data.get(CandleTimeframe.M5),fresh,now,epoch);
             write("monitoring_status","CANDLES_UPDATED "+data.size()+" TF | alerts="+events.size());
         }catch(Throwable ex){log("MONITOR PIPELINE ERROR: "+ex.getClass().getSimpleName()+" "+ex.getMessage());}

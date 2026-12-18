@@ -29,6 +29,7 @@ import android.provider.Settings;
 import com.xauusdpro99.data.alert.MarketAlertEngine;
 import com.xauusdpro99.data.alert.MonitoringTrendContext;
 import com.xauusdpro99.data.alert.MarketAlertOutcomeAudit;
+import com.xauusdpro99.data.prediction.CandleForecastAudit;
 import com.xauusdpro99.data.connection.BiquoteTick;
 import com.xauusdpro99.data.candle.Candle;
 import com.xauusdpro99.data.candle.CandleEngine;
@@ -144,7 +145,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         }
     }
     private String selectedEma="OFF",selectedChartIndicator="RSI14";
-    private TextView chartIndicatorLabel;
+    private TextView chartIndicatorLabel,forecastSummary;
     private volatile BiquoteConnectionEngine.Status connectionStatus = BiquoteConnectionEngine.Status.DISCONNECTED;
     private TextView zoneCompact, zoneDetail, zoneDialogDetail;
     private final java.util.Map<CandleTimeframe, SupplyDemandEngine.Result> positionZones = new java.util.EnumMap<>(CandleTimeframe.class);
@@ -156,7 +157,12 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             updateChartFromSnapshots();
             indicatorSummary.setText(buildIndicatorSummary(serviceData,null));
         }
-    }renderTimeframeTrends();renderZonePosition();timeframeHandler.postDelayed(this,1000L);}};
+    }renderTimeframeTrends();renderForecastSummary();renderZonePosition();timeframeHandler.postDelayed(this,1000L);}};
+    private void renderForecastSummary(){
+        if(forecastSummary==null)return;
+        String value=CandleForecastAudit.currentLine(System.currentTimeMillis(),voiceMarketFresh());
+        if(!android.text.TextUtils.equals(forecastSummary.getText(),value))forecastSummary.setText(value);
+    }
     private volatile BiquoteTick latestTick;
     private volatile long latestQuoteReceivedAtMs;
     private static final class QuoteObservation {
@@ -250,6 +256,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         MonitoringWorkScheduler.schedule(this);
         notificationCenter = new NotificationCenter(this);
         MarketAlertOutcomeAudit.initialize(this);
+        CandleForecastAudit.initialize(this);
         notificationPrefs = NotificationSettings.open(this);
         newsPrefs = getSharedPreferences("economic_news_settings", MODE_PRIVATE);
         calendarEndpoint = newsPrefs.getString("calendar_endpoint", EconomicCalendarClient.PRIMARY);
@@ -431,6 +438,21 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         LinearLayout journeyPage=scrollPage();zoneDetail=text("POSISI HARGA LIVE: menunggu data",12,0xFFEAF2FF);journeyPage.addView(zoneDetail,matchWrap());journeyPage.addView(marketJourneySummary,matchWrap());journeyPage.addView(supplySummary,matchWrap());journeyPage.addView(structureSummary,matchWrap());addScrollPage(journeyPage);
         LinearLayout indicatorPage=scrollPage();indicatorPage.addView(indicatorSummary,matchWrap());addScrollPage(indicatorPage);
         LinearLayout signalPage=scrollPage();
+        forecastSummary=text("PREDIKSI CANDLE BERIKUTNYA (uji)\nM3: menunggu | M5: menunggu | M15: menunggu",12,0xFFFFD166);
+        forecastSummary.setContentDescription("NEXT_CANDLE_FORECAST_SUMMARY");
+        signalPage.addView(forecastSummary,matchWrap());
+        Button forecastAudit=new Button(this);
+        forecastAudit.setText("AUDIT PREDIKSI CANDLE");
+        forecastAudit.setContentDescription("NEXT_CANDLE_FORECAST_AUDIT");
+        forecastAudit.setOnClickListener(v->{
+            forecastAudit.setEnabled(false);
+            CandleForecastAudit.readSummary(report->runOnUiThread(()->{
+                if(isFinishing()||isDestroyed())return;
+                forecastAudit.setEnabled(true);
+                new AlertDialog.Builder(this).setTitle("Audit prediksi candle").setMessage(report).setPositiveButton("OK",null).show();
+            }));
+        });
+        signalPage.addView(forecastAudit,matchWrap());
         Button decisionHistory=new Button(this);
         decisionHistory.setText("RIWAYAT & STATISTIK SINYAL");
         decisionHistory.setContentDescription("SIGNAL_DECISION_HISTORY");
@@ -1140,6 +1162,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }
             alertText.append("Persilangan EMA dan pemantauan arah: M1–W1 | pola candle: M5–W1 | cooldown ").append(cooldownMinutes).append(" menit.");
             alertSummary.setText(alertText.toString());
+            if(!backgroundMonitoring&&!MarketMonitoringService.isActive())CandleForecastAudit.observe(latestAlertAnalysis,voiceMarketFresh(),System.currentTimeMillis());
 
             StringBuilder riskText = new StringBuilder("ENTRY / STOP LOSS / TAKE PROFIT — LEVEL TEKNIS AKTUAL\n");
             for (SignalScoringEngine.Result scored : scoredResults) {

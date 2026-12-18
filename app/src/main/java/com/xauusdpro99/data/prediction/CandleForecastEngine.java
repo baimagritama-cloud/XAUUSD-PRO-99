@@ -1,0 +1,147 @@
+package com.xauusdpro99.data.prediction;
+
+import com.xauusdpro99.data.alert.MarketAlertEngine;
+import com.xauusdpro99.data.alert.MonitoringTrendContext;
+import com.xauusdpro99.data.candle.*;
+import com.xauusdpro99.data.indicator.IndicatorEngine;
+import com.xauusdpro99.data.pattern.CandlePatternEngine;
+import com.xauusdpro99.data.structure.*;
+import java.util.*;
+
+/** Initial rule-based, prospective one-candle forecast. No probability or trade authorization. */
+public final class CandleForecastEngine {
+    public static final long MAX_DELAY_MS=30_000L;
+    public static final String VERSION="RULE_V1";
+    static final CandleTimeframe[] FRAMES={CandleTimeframe.M3,CandleTimeframe.M5,CandleTimeframe.M15};
+    public enum Direction{BULLISH,BEARISH,DOJI,MIXED}
+    public static final class Forecast{
+        public final CandleTimeframe frame;
+        public final long targetOpen,generatedAt;
+        public final Direction direction;
+        public final String evidence;
+        public final int bullish,bearish;
+        Forecast(CandleTimeframe frame,long targetOpen,long generatedAt,Direction direction,int bullish,int bearish,String evidence){
+            this.frame=frame;this.targetOpen=targetOpen;this.generatedAt=generatedAt;this.direction=direction;
+            this.bullish=bullish;this.bearish=bearish;this.evidence=evidence;
+        }
+        public long targetClose(){return targetOpen+frame.durationMs;}
+    }
+    private CandleForecastEngine(){}
+    public static boolean supports(CandleTimeframe tf){return tf==CandleTimeframe.M3||tf==CandleTimeframe.M5||tf==CandleTimeframe.M15;}
+    static boolean onTime(long start,long now){return start>0&&now>=start&&now-start<=MAX_DELAY_MS;}
+    static boolean positive(Double v){return v!=null&&Double.isFinite(v)&&v>0;}
+    static boolean percentage(Double v){return v!=null&&Double.isFinite(v)&&v>=0&&v<=100;}
+    /** Actual label uses the next candle's own open/close; doji is body <=10% of its range. */
+    public static Direction actual(Candle bar){
+        double range=bar.high-bar.low,body=Math.abs(bar.close-bar.open);
+        if(range==0||body<=range*.10)return Direction.DOJI;
+        return bar.close>bar.open?Direction.BULLISH:Direction.BEARISH;
+    }
+    private static int sign(Direction d){return d==Direction.BULLISH?1:d==Direction.BEARISH?-1:0;}
+    public static List<Forecast> evaluate(MarketAlertEngine.Input in,long now,boolean live){
+        if(!live||in==null||in.candles==null||in.indicators==null||in.structures==null||
+                in.nowMs<=0||now<in.nowMs||now-in.nowMs>MAX_DELAY_MS)return Collections.emptyList();
+        List<Forecast> out=new ArrayList<>();
+        for(CandleTimeframe tf:FRAMES){Forecast f=forecast(in,tf,now);if(f!=null)out.add(f);}
+        return Collections.unmodifiableList(out);
+    }
+    static Forecast forecast(MarketAlertEngine.Input in,CandleTimeframe tf,long now){
+        if(!supports(tf))return null;
+        CandleEngine.Snapshot snap=in.candles.get(tf);
+        IndicatorEngine.Result i=in.indicators.get(tf);MarketStructureEngine.Result m=in.structures.get(tf);
+        if(snap==null||snap.timeframe!=tf||snap.sourceStatus!=CandleEngine.SourceStatus.LIVE||snap.closed.size()<50||
+            i==null||m==null||!tf.name().equals(i.timeframe)||!tf.name().equals(m.timeframe)||
+            (i.validity!=IndicatorEngine.Validity.LIVE&&i.validity!=IndicatorEngine.Validity.NOT_ENOUGH_DATA)||
+            m.validity==null||!m.validity.startsWith("VALID CLOSED OHLC")||
+            !positive(i.ema20)||!positive(i.ema50)||!positive(i.atr14)||!positive(i.momentum14)||
+            !percentage(i.adx14)||!percentage(i.plusDi14)||!percentage(i.minusDi14)||!percentage(i.rsi14))return null;
+
+        // Only completed bars from the already-validated snapshot. Never read snap.running or the target bar.
+        List<Candle> bars=snap.closed;
+        Candle last=null;
+        for(Candle bar:bars){
+            if(bar==null||bar.isOpen||bar.timeframe!=tf||!CandleEngine.isValid(bar,now)||
+                !bar.isClosedAt(now)||(last!=null&&bar.openTimeMs<=last.openTimeMs))return null;
+            last=bar;
+        }
+        int n=bars.size();
+        long target=last.closeTimeMs();
+        if(!onTime(target,now)||snap.lastResponseAtMs<target||snap.lastResponseAtMs>now||
+            i.closedBars!=n||m.closedBars!=n||i.updatedAtMs<target||i.updatedAtMs>now||
+            m.updatedAtMs<target||m.updatedAtMs>now)return null;
+        for(int j=n-3;j<n;j++)if(j>n-3&&bars.get(j).openTimeMs-bars.get(j-1).openTimeMs!=tf.durationMs)return null;
+
+        int body=0,doji=0;
+        for(int j=n-3;j<n;j++){
+            Direction d=actual(bars.get(j));body+=sign(d);if(d==Direction.DOJI)doji++;
+        }
+        int ohlc=Math.abs(body)>=2?Integer.signum(body):0;
+        int ema=0;
+        if(i.adx14>=20){
+            if(i.ema20>i.ema50&&last.close>i.ema20&&i.plusDi14>i.minusDi14)ema=1;
+            if(i.ema20<i.ema50&&last.close<i.ema20&&i.minusDi14>i.plusDi14)ema=-1;
+        }
+        int momentum=i.rsi14>55&&i.momentum14>100?1:i.rsi14<45&&i.momentum14<100?-1:0;
+        int structure=m.trend==MarketStructureEngine.Trend.BULLISH&&!MarketStructureEngine.transitionOpposes(m.transition,true)?1:
+                m.trend==MarketStructureEngine.Trend.BEARISH&&!MarketStructureEngine.transitionOpposes(m.transition,false)?-1:0;
+        int pattern=patternVote(in,tf,target);
+        int zone=zoneVote(in,tf,last,i.atr14,target,now);
+        int h1=higher(in,CandleTimeframe.H1,target,now),h4=higher(in,CandleTimeframe.H4,target,now);
+        int higher=h1!=0&&h1==h4?h1:0;
+        int[] votes={ohlc,ema,momentum,structure,pattern,zone,higher};
+        String[] names={"OHLC 3 candle","ema/ADX/DI","RSI/momentum","struktur","pola candle","suplai/demand","H1/H4"};
+        int bull=0,bear=0;
+        StringBuilder notes=new StringBuilder();
+        for(int j=0;j<votes.length;j++){
+            if(votes[j]>0)bull++;else if(votes[j]<0)bear++;
+            if(votes[j]!=0){if(notes.length()>0)notes.append("; ");notes.append(names[j]).append(votes[j]>0?" bullish":" bearish");}
+        }
+        Direction direction=choose(bull,bear,ohlc,ema,structure,doji,i.adx14,m.trend);
+        if(notes.length()==0)notes.append("Bukti arah belum cukup");
+        notes.append("; H1 ").append(h1>0?"bullish":h1<0?"bearish":"belum terkonfirmasi").append(", H4 ").append(h4>0?"bullish":h4<0?"bearish":"belum terkonfirmasi");
+        if(direction==Direction.DOJI)notes.append("; dua atau lebih doji dan ADX lemah");
+        if(direction==Direction.MIXED)notes.append("; tidak memberi prediksi arah");
+        return new Forecast(tf,target,now,direction,bull,bear,notes.toString());
+    }
+    static Direction choose(int bull,int bear,int ohlc,int ema,int structure,int doji,double adx,MarketStructureEngine.Trend trend){
+        if(bull>=3&&bull-bear>=2&&(ohlc==1||ema==1||structure==1))return Direction.BULLISH;
+        if(bear>=3&&bear-bull>=2&&(ohlc==-1||ema==-1||structure==-1))return Direction.BEARISH;
+        if(bull<=1&&bear<=1&&doji>=2&&adx<20&&trend==MarketStructureEngine.Trend.CONSOLIDATION)return Direction.DOJI;
+        return Direction.MIXED;
+    }
+    private static int higher(MarketAlertEngine.Input in,CandleTimeframe tf,long cutoff,long now){
+        CandleEngine.Snapshot snap=in.candles.get(tf);
+        if(snap==null||snap.closed.isEmpty()||snap.closed.get(snap.closed.size()-1).closeTimeMs()>cutoff)return 0;
+        String label=MonitoringTrendContext.label(in,tf,now);
+        return "bullish".equals(label)?1:"bearish".equals(label)?-1:0;
+    }
+    private static int patternVote(MarketAlertEngine.Input in,CandleTimeframe tf,long cutoff){
+        if(in.patterns==null||!CandlePatternEngine.supportsTimeframe(tf))return 0;
+        List<CandlePatternEngine.Pattern> list=in.patterns.get(tf);
+        if(list==null)return 0;
+        boolean up=false,down=false;
+        for(CandlePatternEngine.Pattern p:list){
+            if(p==null||!tf.name().equals(p.timeframe)||p.timestampMs!=cutoff||
+                p.confirmationTimestampMs>cutoff||
+                (p.status!=CandlePatternEngine.Status.LOCATION_CONFIRMED&&p.status!=CandlePatternEngine.Status.ENTRY_CONFIRMED))continue;
+            up|=p.direction==CandlePatternEngine.Direction.BULLISH;
+            down|=p.direction==CandlePatternEngine.Direction.BEARISH;
+        }
+        return up==down?0:up?1:-1;
+    }
+    private static int zoneVote(MarketAlertEngine.Input in,CandleTimeframe tf,Candle last,double atr,long cutoff,long now){
+        if(in.zones==null)return 0;
+        SupplyDemandEngine.Result r=in.zones.get(tf);
+        if(r==null||!tf.name().equals(r.timeframe)||r.updatedAtMs<cutoff||r.updatedAtMs>now||
+                r.validity==null||!r.validity.startsWith("VALID CLOSED OHLC"))return 0;
+        double body=Math.abs(last.close-last.open),lower=Math.min(last.open,last.close)-last.low,upper=last.high-Math.max(last.open,last.close);
+        boolean bull=false,bear=false;double tolerance=atr*.05;
+        for(SupplyDemandEngine.Zone z:r.activeZones()){
+            if(z.confirmedAtMs<=0||z.confirmedAtMs>last.openTimeMs||z.lower>=z.upper)continue;
+            if(last.high<z.lower-tolerance||last.low>z.upper+tolerance)continue;
+            if(z.type==SupplyDemandEngine.ZoneType.DEMAND&&last.close>z.upper&&lower>body&&last.close>last.open)bull=true;
+            if(z.type==SupplyDemandEngine.ZoneType.SUPPLY&&last.close<z.lower&&upper>body&&last.close<last.open)bear=true;
+        }
+        return bull==bear?0:bull?1:-1;
+    }
+}

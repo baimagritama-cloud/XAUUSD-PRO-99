@@ -331,6 +331,30 @@ public final class SixPageUiTest {
         }
     }
 
+    @Test public void nextCandleForecastAuditDialog() throws Exception{
+        UiDevice device=device();
+        try(HeadsUpIsolation isolation=new HeadsUpIsolation(device)){
+            launchApp(device,false);
+            clickRobotNavigation(device,"SIGNAL CENTER");
+            assertRobotPageSelected("SIGNAL CENTER");
+            UiObject2 summary=device.wait(Until.findObject(By.desc("NEXT_CANDLE_FORECAST_SUMMARY")),10000L);
+            assertNotNull("Forecast summary missing",summary);
+            assertTrue("Forecast M3/M5/M15 rows missing",summary.getText().contains("M3:")&&summary.getText().contains("M5:")&&summary.getText().contains("M15:"));
+            tapFreshSettingsControl(device,By.desc("NEXT_CANDLE_FORECAST_AUDIT"),"NEXT_CANDLE_FORECAST_AUDIT");
+            assertTrue("Forecast audit dialog missing",device.wait(Until.hasObject(By.text("Audit prediksi candle")),10000L));
+            UiObject2 report=device.wait(Until.findObject(By.textContains("Aturan awal belum terkalibrasi")),10000L);
+            assertNotNull("Observed SQLite forecast audit missing",report);
+            String text=report.getText();
+            assertTrue("Forecast audit must not claim probability or entry",text.contains("bukan probabilitas, bukan sinyal entry"));
+            for(String frame:new String[]{"M3","M5","M15"})assertTrue("Forecast frame missing "+frame,text.contains(frame+":"));
+            File debug=new File(outputDirectory(),"debug");assertTrue(debug.isDirectory()||debug.mkdirs());
+            assertTrue(device.takeScreenshot(new File(debug,"next-candle-forecast-audit.png")));
+            click(device,"OK");
+            assertTrue("Forecast audit did not dismiss",device.wait(Until.gone(By.text("Audit prediksi candle")),10000L));
+            android.util.Log.i("CandleForecast","NEXT_CANDLE_FORECAST_AUDIT_DIALOG_VERIFIED");
+        }
+    }
+
     @Test public void liveAlertOutcomeAuditDialog() throws Exception {
         UiDevice d=device();
         String headsUp=d.executeShellCommand("settings get global heads_up_notifications_enabled").trim();

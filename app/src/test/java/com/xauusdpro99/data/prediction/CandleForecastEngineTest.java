@@ -1,0 +1,77 @@
+package com.xauusdpro99.data.prediction;
+
+import com.xauusdpro99.data.alert.MarketAlertEngine;
+import com.xauusdpro99.data.candle.*;
+import com.xauusdpro99.data.indicator.IndicatorEngine;
+import com.xauusdpro99.data.structure.*;
+import java.util.*;
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class CandleForecastEngineTest {
+    private static final long NOW=1797552000000L+1000;
+    private static CandleEngine.Snapshot snapshot(CandleTimeframe tf,int dir,int count,boolean running){
+        long end=NOW-NOW%tf.durationMs;
+        List<Candle> bars=new ArrayList<>();
+        for(int j=0;j<count;j++){
+            double center=2000+dir*j*1.4+Math.sin(j*Math.PI/4)*3,close=center+dir*.5;
+            bars.add(new Candle("XAUUSD",tf,end-(count-j)*tf.durationMs,center,Math.max(center,close)+1,Math.min(center,close)-1,close,1,1,false,"BiQuote OHLC REST",NOW));
+        }
+        CandleEngine eng=new CandleEngine(tf);
+        if(tf.nativeSupported){
+            if(running)bars.add(new Candle("XAUUSD",tf,end,1000,1001,899,900,1,1,true,"BiQuote OHLC REST",NOW));
+            eng.replaceFromServer(bars,NOW,"BiQuote OHLC REST");
+        }else eng.replaceAggregated(bars,NOW,"fixture aggregate");
+        return eng.snapshot(NOW);
+    }
+    private static MarketAlertEngine.Input input(CandleEngine.Snapshot... snaps){
+        EnumMap<CandleTimeframe,CandleEngine.Snapshot> c=new EnumMap<>(CandleTimeframe.class);
+        EnumMap<CandleTimeframe,IndicatorEngine.Result> i=new EnumMap<>(CandleTimeframe.class);
+        EnumMap<CandleTimeframe,MarketStructureEngine.Result> m=new EnumMap<>(CandleTimeframe.class);
+        EnumMap<CandleTimeframe,SupplyDemandEngine.Result> z=new EnumMap<>(CandleTimeframe.class);
+        for(CandleEngine.Snapshot snap:snaps){
+            c.put(snap.timeframe,snap);
+            i.put(snap.timeframe,new IndicatorEngine().calculate(snap,null,NOW));
+            m.put(snap.timeframe,new MarketStructureEngine().analyze(snap,NOW));
+            if(!snap.closed.isEmpty())z.put(snap.timeframe,new SupplyDemandEngine().analyze(snap,snap.closed.get(snap.closed.size()-1).close,NOW));
+        }
+        return new MarketAlertEngine.Input(c,i,m,z,Collections.emptyMap(),Collections.emptyList(),NOW);
+    }
+    @Test public void threeScalpingFramesForecastClosedEvidenceWithoutTradeSignal(){
+        for(int direction:new int[]{1,-1}){
+            MarketAlertEngine.Input in=input(snapshot(CandleTimeframe.M3,direction,90,false),snapshot(CandleTimeframe.M5,direction,90,false),
+                snapshot(CandleTimeframe.M15,direction,90,false),snapshot(CandleTimeframe.H1,direction,90,false),snapshot(CandleTimeframe.H4,direction,90,false));
+            List<CandleForecastEngine.Forecast> forecasts=CandleForecastEngine.evaluate(in,NOW,true);
+            assertEquals(3,forecasts.size());
+            for(CandleForecastEngine.Forecast f:forecasts){
+                assertEquals(direction>0?CandleForecastEngine.Direction.BULLISH:CandleForecastEngine.Direction.BEARISH,f.direction);
+                assertEquals(in.candles.get(f.frame).closed.get(89).closeTimeMs(),f.targetOpen);
+                assertEquals(NOW,f.generatedAt);assertTrue(f.targetOpen<=NOW&&NOW<f.targetClose());
+            }
+        }
+    }
+    @Test public void runningNextCandleDoesNotInfluenceLockedPrediction(){
+        MarketAlertEngine.Input without=input(snapshot(CandleTimeframe.M5,1,90,false),snapshot(CandleTimeframe.H1,1,90,false),snapshot(CandleTimeframe.H4,1,90,false));
+        MarketAlertEngine.Input with=input(snapshot(CandleTimeframe.M5,1,90,true),snapshot(CandleTimeframe.H1,1,90,false),snapshot(CandleTimeframe.H4,1,90,false));
+        assertNotNull(with.candles.get(CandleTimeframe.M5).running);
+        CandleForecastEngine.Forecast a=CandleForecastEngine.evaluate(without,NOW,true).get(0),b=CandleForecastEngine.evaluate(with,NOW,true).get(0);
+        assertEquals(a.direction,b.direction);assertEquals(a.evidence,b.evidence);assertEquals(a.bullish,b.bullish);assertEquals(a.bearish,b.bearish);
+    }
+    @Test public void lateOfflineAndIncompleteAnalysisAreRejected(){
+        MarketAlertEngine.Input in=input(snapshot(CandleTimeframe.M5,1,90,false),snapshot(CandleTimeframe.M15,1,20,false));
+        assertEquals(1,CandleForecastEngine.evaluate(in,NOW,true).size());
+        assertTrue(CandleForecastEngine.evaluate(in,NOW,false).isEmpty());
+        assertTrue(CandleForecastEngine.evaluate(in,NOW+31_000,true).isEmpty());
+        assertTrue(CandleForecastEngine.evaluate(in,NOW-1,true).isEmpty());
+        assertTrue(CandleForecastEngine.evaluate(null,NOW,true).isEmpty());
+    }
+    @Test public void mixedIsAbstentionAndDojiHasExplicitDefinition(){
+        assertEquals(CandleForecastEngine.Direction.MIXED,CandleForecastEngine.choose(2,2,1,1,-1,0,25,MarketStructureEngine.Trend.BULLISH));
+        assertEquals(CandleForecastEngine.Direction.DOJI,CandleForecastEngine.choose(0,0,0,0,0,2,15,MarketStructureEngine.Trend.CONSOLIDATION));
+        CandleTimeframe tf=CandleTimeframe.M5;
+        long end=NOW-NOW%tf.durationMs;
+        assertEquals(CandleForecastEngine.Direction.DOJI,CandleForecastEngine.actual(new Candle("XAUUSD",tf,end,100,110,90,101,1,1,false,"test",end+tf.durationMs)));
+        assertEquals(CandleForecastEngine.Direction.BULLISH,CandleForecastEngine.actual(new Candle("XAUUSD",tf,end,100,110,90,108,1,1,false,"test",end+tf.durationMs)));
+        assertEquals(CandleForecastEngine.Direction.BEARISH,CandleForecastEngine.actual(new Candle("XAUUSD",tf,end,100,110,90,92,1,1,false,"test",end+tf.durationMs)));
+    }
+}
