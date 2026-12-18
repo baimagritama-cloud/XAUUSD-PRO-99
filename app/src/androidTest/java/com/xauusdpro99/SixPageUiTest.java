@@ -1534,11 +1534,33 @@ public final class SixPageUiTest {
             assertTrue("Real long-press drag failed",device.drag(from.centerX(),from.centerY(),to.centerX(),to.centerY(),40));
             awaitNavigationOrder(true,changed);
             assertEquals("Landscape order persisted to settings",changed,prefs.getString(LandscapeNavigationController.ORDER,null));
+            // Direct rearrangement mode: ordinary touch swipe, no native long-press.
+            UiObject2 edit=device.wait(Until.findObject(By.desc("ATUR NAVIGASI")),5000L);
+            assertNotNull("Landscape edit control unavailable",edit);edit.click();
+            assertNotNull("Edit mode not enabled",device.wait(Until.findObject(By.desc("SELESAI ATUR NAVIGASI")),5000L));
+            strip=device.wait(Until.findObject(By.desc("MAIN_PAGE_NAVIGATION")),5000L);
+            b=strip.findObject(By.text(PAGES[initial[0]]));a=strip.findObject(By.text(PAGES[initial[1]]));
+            assertNotNull(a);assertNotNull(b);
+            from=b.getVisibleBounds();to=a.getVisibleBounds();
+            assertTrue("Direct swipe right to left failed",device.swipe(from.centerX(),from.centerY(),to.centerX(),to.centerY(),12));
+            awaitNavigationOrder(true,initialOrder);
+            strip=device.wait(Until.findObject(By.desc("MAIN_PAGE_NAVIGATION")),5000L);
+            a=strip.findObject(By.text(PAGES[initial[0]]));b=strip.findObject(By.text(PAGES[initial[1]]));
+            assertNotNull(a);assertNotNull(b);
+            from=a.getVisibleBounds();to=b.getVisibleBounds();
+            assertTrue("Direct swipe left to right failed",device.swipe(from.centerX(),from.centerY(),to.centerX(),to.centerY(),12));
+            awaitNavigationOrder(true,changed);
+            assertEquals("Direct move persisted",changed,prefs.getString(LandscapeNavigationController.ORDER,null));
+            UiObject2 done=device.wait(Until.findObject(By.desc("SELESAI ATUR NAVIGASI")),5000L);
+            assertNotNull(done);done.click();
+            assertNotNull("Normal navigation mode not restored",device.wait(Until.findObject(By.desc("ATUR NAVIGASI")),5000L));
+            android.util.Log.i("ChartUiTest","LANDSCAPE_NAV_DIRECT_TOUCH_BOTH_DIRECTIONS_VERIFIED");
             // Clicking moved boxes still opens the original underlying pages.
             clickRobotNavigation(device,PAGES[initial[0]]);assertRobotPageSelected(PAGES[initial[0]]);
             clickRobotNavigation(device,PAGES[initial[1]]);assertRobotPageSelected(PAGES[initial[1]]);
             awaitOrientation(device,true);
             awaitNavigationOrder(false,NavigationOrder.encode(NavigationOrder.defaults()));
+            org.junit.Assert.assertNull("Portrait must not expose edit mode",device.findObject(By.desc("ATUR NAVIGASI")));
             awaitOrientation(device,false);
             awaitNavigationOrder(true,changed);
             android.util.Log.i("ChartUiTest","LANDSCAPE_NAV_DRAG_PERSISTENCE_AND_PORTRAIT_DEFAULT_VERIFIED");

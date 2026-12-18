@@ -319,8 +319,16 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         String[] pageNames={"LIVE CHART","MARKET JOURNEY","INDICATOR CENTER","SIGNAL CENTER","NEWS","NOTIFICATIONS"};
         for(int i=0;i<pageNames.length;i++){final int page=i;Button n=new Button(this);n.setText(pageNames[i]);n.setTextSize(10);styleCompactButton(n);if(i==0)liveChartNav=n;n.setMinWidth(0);n.setPadding(dp(8),0,dp(8),0);n.setOnClickListener(v->showPage(page));nav.addView(n,new LinearLayout.LayoutParams(-2,dp(40)));}
         navScroll.addView(nav);
-        if(wideHeader)new LandscapeNavigationController(nav,navScroll,getSharedPreferences(LandscapeNavigationController.PREFS,MODE_PRIVATE)).install();
-        root.addView(navScroll,matchWrap());
+        if(wideHeader){
+            LinearLayout navBar=new LinearLayout(this);navBar.setOrientation(LinearLayout.HORIZONTAL);
+            Button editNav=new Button(this);editNav.setText("ATUR");editNav.setTextSize(10);
+            styleCompactButton(editNav);editNav.setMinWidth(0);editNav.setMinimumWidth(0);
+            editNav.setPadding(dp(3),0,dp(3),0);editNav.setContentDescription("ATUR NAVIGASI");
+            navBar.addView(navScroll,new LinearLayout.LayoutParams(0,dp(40),1));
+            navBar.addView(editNav,new LinearLayout.LayoutParams(dp(66),dp(40)));
+            new LandscapeNavigationController(nav,navScroll,getSharedPreferences(LandscapeNavigationController.PREFS,MODE_PRIVATE)).install(editNav);
+            root.addView(navBar,matchWrap());
+        }else root.addView(navScroll,matchWrap());
 
         price=text("--",30,0xFFFFD740);price.setTypeface(premiumFont(true));bidAsk=text("Bid: DATA UNAVAILABLE  •  Ask: DATA UNAVAILABLE  •  Spread: DATA UNAVAILABLE",12,0xFFB8C7D9);
         timestamp=text("Timestamp: menunggu data",10,0xFF91A2B8);
@@ -838,7 +846,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             edge=0xFF00E5FF;top=0xFF125667;bottom=0xFF082C39;
         }
         android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();
-        if(label.equals("LIVE CHART")){
+        if(label.equals("LIVE CHART")||label.equals("ATUR")){
             states.addState(new int[]{android.R.attr.state_selected},neonSurface(0xFFFFF078,0xFF8A5700,0xFF493000));
         }
         if(label.matches("M[1235]|M15|M30|H1|H4|H8|H12|D1|W1")){
