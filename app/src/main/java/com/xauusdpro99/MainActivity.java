@@ -30,6 +30,7 @@ import com.xauusdpro99.data.alert.MarketAlertEngine;
 import com.xauusdpro99.data.alert.MonitoringTrendContext;
 import com.xauusdpro99.data.alert.MarketAlertOutcomeAudit;
 import com.xauusdpro99.data.prediction.CandleForecastAudit;
+import com.xauusdpro99.data.prediction.CandlePathAudit;
 import com.xauusdpro99.data.prediction.CandleForecastEngine;
 import com.xauusdpro99.data.connection.BiquoteTick;
 import com.xauusdpro99.data.candle.Candle;
@@ -260,6 +261,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         notificationCenter = new NotificationCenter(this);
         MarketAlertOutcomeAudit.initialize(this);
         CandleForecastAudit.initialize(this);
+        CandlePathAudit.initialize(this);
         notificationPrefs = NotificationSettings.open(this);
         newsPrefs = getSharedPreferences("economic_news_settings", MODE_PRIVATE);
         calendarEndpoint = newsPrefs.getString("calendar_endpoint", EconomicCalendarClient.PRIMARY);
@@ -472,6 +474,18 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }));
         });
         signalPage.addView(forecastAudit,matchWrap());
+        Button pathAudit=new Button(this);
+        pathAudit.setText("PREDIKSI JALUR CANDLE");
+        pathAudit.setContentDescription("CANDLE_PATH_AUDIT");
+        pathAudit.setOnClickListener(v->{
+            pathAudit.setEnabled(false);
+            CandlePathAudit.read(report->runOnUiThread(()->{
+                if(isFinishing()||isDestroyed())return;
+                pathAudit.setEnabled(true);
+                new AlertDialog.Builder(this).setTitle("Prediksi jalur candle").setMessage(report).setPositiveButton("OK",null).show();
+            }));
+        });
+        signalPage.addView(pathAudit,matchWrap());
         Button decisionHistory=new Button(this);
         decisionHistory.setText("RIWAYAT & STATISTIK SINYAL");
         decisionHistory.setContentDescription("SIGNAL_DECISION_HISTORY");
@@ -963,7 +977,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     @Override public void onStatus(BiquoteConnectionEngine.Status value, String detail) {
         boolean changed=connectionStatus!=value;
         connectionStatus = value;
-        if(changed&&value!=BiquoteConnectionEngine.Status.LIVE&&!backgroundMonitoring&&!MarketMonitoringService.isActive())MarketAlertOutcomeAudit.invalidate("CONNECTION_NOT_LIVE");
+        if(changed&&value!=BiquoteConnectionEngine.Status.LIVE&&!backgroundMonitoring&&!MarketMonitoringService.isActive()){
+            MarketAlertOutcomeAudit.invalidate("CONNECTION_NOT_LIVE");CandlePathAudit.invalidate();
+        }
         if(changed)updateChartIndicatorLabel();
         status.setText(value.name() + " — " + detail);
         status.setTextColor(value==BiquoteConnectionEngine.Status.LIVE?0xFF20C997:value==BiquoteConnectionEngine.Status.STALE?0xFFFF6677:0xFFFFC857);
@@ -992,6 +1008,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         latestTick = tick;
         latestQuoteReceivedAtMs = receivedAt;
         quoteObservation = new QuoteObservation(tick,receivedAt);
+        if(!backgroundMonitoring&&!MarketMonitoringService.isActive())CandlePathAudit.tick(tick,receivedAt,sourceAt,voiceMarketFresh());
         if(!backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceMarketFresh()){
             MarketAlertOutcomeAudit.observe(tick,receivedAt,System.currentTimeMillis());
             if(candleEngine!=null)candleEngine.onLiveQuote(receivedAt);

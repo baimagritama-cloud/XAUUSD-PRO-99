@@ -35,6 +35,7 @@ public final class CandleForecastAudit {
                     if(onInserted!=null)for(CandleForecastEngine.Forecast f:inserted){
                         try{onInserted.accept(f);}catch(RuntimeException e){Log.w("CandleForecast","FORECAST_VOICE_DISPATCH_FAILED",e);}
                     }
+                    try{CandlePathAudit.onInserted(input,inserted);}catch(RuntimeException e){Log.w("CandleForecast","PATH_DISPATCH_FAILED",e);}
                 }catch(RuntimeException e){Log.e("CandleForecast","FORECAST_WRITE_FAILED",e);}
             });
         }catch(RejectedExecutionException e){Log.w("CandleForecast","FORECAST_QUEUE_FULL",e);}

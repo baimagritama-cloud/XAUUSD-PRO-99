@@ -459,6 +459,8 @@ wait_for_stable_framework stage-alert-outcome-dialog
 run_orchestrated stage-alert-outcome-dialog liveAlertOutcomeAuditDialog com.xauusdpro99.SixPageUiTest
 wait_for_stable_framework stage-candle-forecast-store
 run_orchestrated stage-candle-forecast-store locksPredictionAndSettlesActualClosedCandle com.xauusdpro99.data.prediction.CandleForecastStoreTest
+wait_for_stable_framework candle-path-store
+run_orchestrated candle-path-store locksZonesAndPersistsObservedOrderAfterReopen com.xauusdpro99.data.prediction.CandlePathStoreTest
 wait_for_stable_framework stage-candle-forecast-dialog
 run_orchestrated stage-candle-forecast-dialog nextCandleForecastAuditDialog com.xauusdpro99.SixPageUiTest
 wait_for_stable_framework market-replay-store

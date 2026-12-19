@@ -10,6 +10,7 @@ import com.xauusdpro99.data.alert.MarketAlertEngine;
 import com.xauusdpro99.data.alert.MonitoringTrendContext;
 import com.xauusdpro99.data.alert.MarketAlertOutcomeAudit;
 import com.xauusdpro99.data.prediction.CandleForecastAudit;
+import com.xauusdpro99.data.prediction.CandlePathAudit;
 import com.xauusdpro99.data.prediction.CandleForecastEngine;
 import com.xauusdpro99.data.candle.*;
 import com.xauusdpro99.data.connection.*;
@@ -143,6 +144,7 @@ public final class MarketMonitoringService extends Service
         notifications=new NotificationCenter(this);
         MarketAlertOutcomeAudit.initialize(this);
         CandleForecastAudit.initialize(this);
+        CandlePathAudit.initialize(this);
         signalDecisionStore=new com.xauusdpro99.data.signal.SignalDecisionStore(this);
         news=new EconomicNewsEngine();
         voice=new VoiceEngine(this,status->write("voice_status",status));
@@ -298,7 +300,7 @@ public final class MarketMonitoringService extends Service
     }
     @Override public synchronized void onStatus(BiquoteConnectionEngine.Status s,String detail){
         if(!networkAvailable && s==BiquoteConnectionEngine.Status.LIVE) s=BiquoteConnectionEngine.Status.STALE;
-        if(s!=BiquoteConnectionEngine.Status.LIVE){MarketAlertOutcomeAudit.invalidate("CONNECTION_NOT_LIVE");marketEpoch++;latestTick=null;latestTickAt=0;marketObservation=null;}
+        if(s!=BiquoteConnectionEngine.Status.LIVE){MarketAlertOutcomeAudit.invalidate("CONNECTION_NOT_LIVE");CandlePathAudit.invalidate();marketEpoch++;latestTick=null;latestTickAt=0;marketObservation=null;}
         connection=s;write("connection_status",s.name());log("CONNECTION "+s+": "+detail);
         updateNotification("Service RUNNING | BiQuote "+s+" | "+(networkAvailable?"Network tersedia":"Network terputus"));
     }
@@ -311,6 +313,7 @@ public final class MarketMonitoringService extends Service
         updateNotification("BiQuote "+(valid?"LIVE":"STALE")+" | XAUUSD "+String.format(Locale.US,"%.2f",tick==null?0:tick.mid)
             +" | diterima "+DateFormat.getTimeInstance().format(new Date(received)));
         write("last_tick_at",Long.toString(received));
+        CandlePathAudit.tick(tick,received,sourceTime,valid&&voiceMarketFresh());
         if(valid){if(candleEngine!=null)candleEngine.onLiveQuote(received);pollCalendarIfDue();
             if(voiceMarketFresh()){
                 MarketAlertOutcomeAudit.observe(tick,received,System.currentTimeMillis());
