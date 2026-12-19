@@ -46,6 +46,8 @@ import com.xauusdpro99.data.signal.EntryRiskEngine;
 import com.xauusdpro99.data.signal.MarketJourneyEngine;
 import com.xauusdpro99.voice.VoiceEngine;
 import com.xauusdpro99.notification.NotificationCenter;
+import com.xauusdpro99.notification.MarketReplay;
+import com.xauusdpro99.notification.MarketReplayStore;
 import com.xauusdpro99.notification.NotificationPolicy;
 import com.xauusdpro99.notification.NotificationSettings;
 import com.xauusdpro99.monitoring.MarketMonitoringService;
@@ -577,6 +579,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }));
         });
         notificationPage.addView(outcomeAudit,matchWrap());
+        Button marketReplay=new Button(this);marketReplay.setText("MARKET REPLAY");marketReplay.setContentDescription("MARKET_REPLAY_HISTORY");marketReplay.setOnClickListener(v->showReplayHistory());notificationPage.addView(marketReplay,matchWrap());
         notificationPage.addView(text("RIWAYAT ALERT PASAR",15,0xFFFFFFFF),matchWrap());notificationPage.addView(alertSummary,matchWrap());
         notificationPage.addView(text("LOG KONEKSI",15,0xFFFFFFFF),matchWrap());notificationPage.addView(log,matchWrap());addScrollPage(notificationPage);
         showPage(0);
@@ -1183,7 +1186,10 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }
             alertText.append("Persilangan EMA dan pemantauan arah: M1–W1 | pola candle: M5–W1 | cooldown ").append(cooldownMinutes).append(" menit.");
             alertSummary.setText(alertText.toString());
-            if(!backgroundMonitoring&&!MarketMonitoringService.isActive())CandleForecastAudit.observe(latestAlertAnalysis,voiceMarketFresh(),System.currentTimeMillis(),f->runOnUiThread(()->speakCandleForecast(f)));
+            if(!backgroundMonitoring&&!MarketMonitoringService.isActive()){
+                CandleForecastAudit.observe(latestAlertAnalysis,voiceMarketFresh(),System.currentTimeMillis(),f->runOnUiThread(()->speakCandleForecast(f)));
+                MarketReplayStore.observe(this,snapshots,System.currentTimeMillis());
+            }
 
             StringBuilder riskText = new StringBuilder("ENTRY / STOP LOSS / TAKE PROFIT — LEVEL TEKNIS AKTUAL\n");
             for (SignalScoringEngine.Result scored : scoredResults) {
@@ -1422,10 +1428,44 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 labels.set(position,historyLabel(item,true));
                 adapter.notifyDataSetChanged();
                 android.util.Log.i("NotificationCenter","HISTORY_READ_CONFIRMED id="+item.id);
+                if(dialog.isShowing())openReplay(item,false,dialog);
             }else{
                 Toast.makeText(this,"Riwayat tidak ditemukan",Toast.LENGTH_SHORT).show();
             }
         });
+    }
+
+    private void showReplayHistory(){
+        List<NotificationCenter.Item> items=notificationCenter.recent(200);
+        if(items.isEmpty()){new AlertDialog.Builder(this).setTitle("Market Replay").setMessage("Belum ada riwayat notifikasi.").setPositiveButton("OK",null).show();return;}
+        List<String> labels=new ArrayList<>();for(NotificationCenter.Item item:items)labels.add(historyLabel(item,item.read));
+        new AlertDialog.Builder(this).setTitle("Market Replay — pilih riwayat")
+            .setItems(labels.toArray(new String[0]),(d,i)->openReplay(items.get(i),true,null)).setPositiveButton("TUTUP",null).show();
+    }
+    private void openReplay(NotificationCenter.Item item,boolean explainMissing,AlertDialog parent){
+        MarketReplayStore.read(this,item.id,r->runOnUiThread(()->{
+            if(isFinishing()||isDestroyed()||(parent!=null&&!parent.isShowing()))return;
+            if(r==null){
+                if(explainMissing)new AlertDialog.Builder(this).setTitle("Market Replay").setMessage("Snapshot belum tersimpan untuk notifikasi ini (misalnya riwayat lama, berita, atau batas retensi 200). Data tidak direka ulang.").setPositiveButton("OK",null).show();
+                return;
+            }
+            renderReplay(item,r);
+        }));
+    }
+    void renderReplay(NotificationCenter.Item item,MarketReplay replay){
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(12),dp(8),dp(12),dp(8));panel.setBackgroundColor(0xFF0B1220);
+        java.text.SimpleDateFormat time=new java.text.SimpleDateFormat("dd MMM yyyy HH:mm:ss 'WIB'",new java.util.Locale("id","ID"));time.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Jakarta"));
+        String details=item.title+"\n"+item.message+"\nWaktu peristiwa: "+time.format(new Date(replay.eventAt))+"\nPencatatan: "+time.format(new Date(replay.recordedAt))+"\nHarga konfirmasi: "+fmt(replay.price)+" | "+replay.frame+"\nGaris emas: harga konfirmasi / batas sebelum-sesudah.";
+        panel.addView(text(details,13,0xFFEAF2FF),matchWrap());
+        LiveCandleChartView replayChart=new LiveCandleChartView(this);replayChart.setContentDescription("MARKET_REPLAY_CHART");
+        replayChart.setData(replay.chartCandles(),java.util.Collections.emptyList(),replay.frame.name()+" REPLAY",Double.NaN,Double.NaN);
+        replayChart.setReplayMarker(replay.before.size(),replay.price);
+        panel.addView(replayChart,new LinearLayout.LayoutParams(-1,dp(260)));
+        String following=replay.after.isEmpty()?"Belum ada candle utuh setelah pencatatan.":"Candle setelah pencatatan: "+replay.after.size()+"/"+MarketReplay.AFTER_LIMIT+" | Pertama "+time.format(new Date(replay.after.get(0).time))+" | Terakhir "+time.format(new Date(replay.after.get(replay.after.size()-1).time+replay.frame.durationMs))+" | Penutupan terakhir "+fmt(replay.after.get(replay.after.size()-1).close)+" | Selisih dari harga konfirmasi "+fmt(replay.after.get(replay.after.size()-1).close-replay.price);
+        panel.addView(text(following+"\nSumber snapshot: "+replay.source+"\nCandle sebelum: "+replay.before.size()+" | Celah waktu dalam seri: "+replay.gaps()+"\nCandle yang sedang berjalan saat pencatatan tidak dimasukkan; harga konfirmasi bukan harga transaksi. Data sesudahnya hanya candle tertutup yang tersedia dalam 21 interval timeframe setelah pencatatan, maksimum 20. Bukan sinyal entry.",12,0xFFFFD166),matchWrap());
+        panel.addView(text("INDIKATOR SAAT PENCATATAN\n"+replay.indicator,13,0xFFEAF2FF),matchWrap());
+        ScrollView scroll=new ScrollView(this);scroll.addView(panel);
+        new AlertDialog.Builder(this).setTitle("Market Replay — "+replay.frame.name()).setView(scroll).setPositiveButton("TUTUP",null).show();
     }
 
     private void configureCalendarEndpoint() {
@@ -1548,8 +1588,10 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         String title="XAUUSD — "+a.type.name()+" ("+a.timeframe+")",message=(MarketAlertEngine.isTradeAlert(a.type)?"":"Pemantauan, bukan sinyal entry. ")+(MarketAlertEngine.isZoneInformation(a.type)?"Harga live saat terdeteksi ":"Harga saat konfirmasi ")+fmt(a.price)+". "+a.reason;
         message=MonitoringTrendContext.append(message,MonitoringTrendContext.summary(a.type,latestAlertAnalysis,System.currentTimeMillis()));
         if(!alertLive(a))return;
-        long id=notificationCenter.recordAlert(title,message,a.timestampMs,System.currentTimeMillis(),cooldownMinutes*60000L);
+        long replayAt=System.currentTimeMillis();
+        long id=notificationCenter.recordAlert(title,message,a.timestampMs,replayAt,cooldownMinutes*60000L);
         if(id<=0)return;
+        MarketReplayStore.record(this,id,a,latestAlertAnalysis,replayAt);
         marketAlertEngine.acknowledgeLiveZoneClaim(a,System.currentTimeMillis());
         if(!alertLive(a)){android.util.Log.w("AlertTiming","ALERT_CLAIM_WITHHELD owner=activity id="+id+" tf="+a.timeframe+" type="+a.type.name());return;}
         long dispatchAt=System.currentTimeMillis();

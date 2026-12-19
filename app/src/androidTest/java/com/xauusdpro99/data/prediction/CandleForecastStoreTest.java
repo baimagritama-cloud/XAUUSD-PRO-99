@@ -19,7 +19,7 @@ public class CandleForecastStoreTest {
         long target=1797552000000L-1797552000000L%tf.durationMs;
         long end=target+tf.durationMs;
         try{
-            CandleForecastEngine.Forecast first=new CandleForecastEngine.Forecast(tf,target,target+1000,CandleForecastEngine.Direction.BULLISH,4,1,"test fixture",102d);
+            CandleForecastEngine.Forecast first=new CandleForecastEngine.Forecast(tf,target,target+1000,CandleForecastEngine.Direction.BULLISH,4,1,"test fixture; H1 bullish, H4 bullish",102d);
             CandleForecastEngine.Forecast duplicate=new CandleForecastEngine.Forecast(tf,target,target+2000,CandleForecastEngine.Direction.BEARISH,0,4,"contradictory fixture",98d);
             assertEquals(1,store.apply(Collections.emptyMap(),Collections.singletonList(first),target+1000,target+1001).size());
             assertTrue(store.apply(Collections.emptyMap(),Collections.singletonList(duplicate),target+2000,target+2001).isEmpty());
@@ -40,7 +40,8 @@ public class CandleForecastStoreTest {
             engine.replaceFromServer(Collections.singletonList(new Candle("XAUUSD",tf,target,100,103,94,95,1,1,false,"BiQuote OHLC REST",end+1000)),end+1000,"BiQuote OHLC REST");
             store.apply(Collections.singletonMap(tf,engine.snapshot(end+1000)),Collections.emptyList(),end+1000,end+1001);
             assertEquals("BEARISH",store.latest().get(tf).result);
-            assertTrue(store.summary(end+1001).contains("Teruji: 1 | tepat 0 | salah 1"));
+            assertTrue(store.summary(end+1001).contains("Arah bullish/bearish: 0.0% (0/1) [sampel kecil]"));
+            assertTrue(store.summary(end+1001).contains("H1/H4 BULLISH: arah 0.0% (0/1)"));
             assertTrue(store.summary(end+1001).contains("Target tersentuh dalam range candle: 1/1 (bukan bukti sesudah suara)"));
             try(android.database.Cursor row=store.getReadableDatabase().rawQuery("SELECT actual_open,actual_close FROM forecasts WHERE frame=?",new String[]{"M5"})){
                 assertTrue(row.moveToFirst());assertEquals(100d,row.getDouble(0),0d);assertEquals(95d,row.getDouble(1),0d);

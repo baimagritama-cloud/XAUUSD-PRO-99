@@ -461,6 +461,10 @@ wait_for_stable_framework stage-candle-forecast-store
 run_orchestrated stage-candle-forecast-store locksPredictionAndSettlesActualClosedCandle com.xauusdpro99.data.prediction.CandleForecastStoreTest
 wait_for_stable_framework stage-candle-forecast-dialog
 run_orchestrated stage-candle-forecast-dialog nextCandleForecastAuditDialog com.xauusdpro99.SixPageUiTest
+wait_for_stable_framework market-replay-store
+run_orchestrated market-replay-store snapshotSurvivesReopenAndLaterClosedBar com.xauusdpro99.notification.MarketReplayStoreTest
+wait_for_stable_framework market-replay-dialog
+run_orchestrated market-replay-dialog marketReplayDialog com.xauusdpro99.SixPageUiTest
 wait_for_stable_framework stage6-8-notification-atomic
 # HD/FHD/QHD/4K runs on its own clean emulator scope; see the matrix.
 run_orchestrated voice-lease-concurrent concurrentManualEnginesSpeakSequentially com.xauusdpro99.SixPageUiTest

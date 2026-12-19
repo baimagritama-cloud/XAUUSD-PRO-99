@@ -346,12 +346,44 @@ public final class SixPageUiTest {
             assertNotNull("Observed SQLite forecast audit missing",report);
             String text=report.getText();
             assertTrue("Forecast audit must not claim probability or entry",text.contains("bukan probabilitas, bukan sinyal entry"));
+            assertTrue("Historical accuracy missing",text.contains("Akurasi historis")||text.contains("AKURASI HISTORIS"));
             for(String frame:new String[]{"M3","M5","M15"})assertTrue("Forecast frame missing "+frame,text.contains(frame+":"));
             File debug=new File(outputDirectory(),"debug");assertTrue(debug.isDirectory()||debug.mkdirs());
             assertTrue(device.takeScreenshot(new File(debug,"next-candle-forecast-audit.png")));
             click(device,"OK");
             assertTrue("Forecast audit did not dismiss",device.wait(Until.gone(By.text("Audit prediksi candle")),10000L));
             android.util.Log.i("CandleForecast","NEXT_CANDLE_FORECAST_AUDIT_DIALOG_VERIFIED");
+        }
+    }
+
+    @Test public void marketReplayDialog() throws Exception{
+        UiDevice d=device();
+        try(HeadsUpIsolation isolation=new HeadsUpIsolation(d)){
+            launchApp(d,true);
+            Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+            try(com.xauusdpro99.notification.NotificationCenter history=new com.xauusdpro99.notification.NotificationCenter(context)){
+                long base=1_800_000L,at=base+15_000L,now=base+180_000L;
+                com.xauusdpro99.data.candle.CandleTimeframe tf=com.xauusdpro99.data.candle.CandleTimeframe.M1;
+                com.xauusdpro99.data.candle.Candle pre=new com.xauusdpro99.data.candle.Candle("XAUUSD",tf,base-60_000,100,110,90,102,1,1,false,"BiQuote OHLC REST",base);
+                com.xauusdpro99.data.candle.Candle after=new com.xauusdpro99.data.candle.Candle("XAUUSD",tf,base+60_000,100,110,90,105,1,1,false,"BiQuote OHLC REST",now);
+                com.xauusdpro99.notification.MarketReplay replay=com.xauusdpro99.notification.MarketReplay.capture(tf,at,base,102,"RSI 50","BiQuote",java.util.Collections.singletonList(pre)).withObserved(java.util.Collections.singletonList(after),now);
+                long id=history.record("REPLAY TEST FIXTURE","Fixture notifikasi untuk uji UI",base);
+                try{
+                    com.xauusdpro99.notification.NotificationCenter.Item item=null;
+                    for(com.xauusdpro99.notification.NotificationCenter.Item row:history.recent(200))if(row.id==id){item=row;break;}
+                    assertNotNull(item);final com.xauusdpro99.notification.NotificationCenter.Item picked=item;
+                    InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                        for(Activity candidate:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED))if(candidate instanceof MainActivity){((MainActivity)candidate).renderReplay(picked,replay);return;}
+                        throw new AssertionError("MainActivity not resumed");
+                    });
+                    assertTrue(d.wait(Until.hasObject(By.text("Market Replay — M1")),10000L));
+                    assertNotNull(d.wait(Until.findObject(By.desc("MARKET_REPLAY_CHART")),10000L));
+                    File debug=new File(outputDirectory(),"debug");assertTrue(debug.isDirectory()||debug.mkdirs());
+                    assertTrue(d.takeScreenshot(new File(debug,"market-replay.png")));
+                    click(d,"TUTUP");assertTrue(d.wait(Until.gone(By.text("Market Replay — M1")),10000L));
+                    android.util.Log.i("MarketReplay","MARKET_REPLAY_CHART_DIALOG_VERIFIED");
+                }finally{history.getWritableDatabase().delete("notifications","_id=?",new String[]{Long.toString(id)});}
+            }
         }
     }
 

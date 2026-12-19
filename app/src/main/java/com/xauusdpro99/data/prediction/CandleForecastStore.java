@@ -96,7 +96,7 @@ final class CandleForecastStore extends SQLiteOpenHelper {
         return Collections.unmodifiableMap(result);
     }
     String summary(long now){
-        StringBuilder out=new StringBuilder("Prediksi candle berikutnya M3, M5, M15\nAturan awal belum terkalibrasi; bukan probabilitas, bukan sinyal entry, bukan hasil profit.\nMIXED = tidak memprediksi arah. DOJI = body maksimal 10% dari range.\nPrediksi dikunci maksimum 30 detik setelah candle sebelumnya close; data terlambat/kurang tidak dihitung.\n");
+        StringBuilder out=new StringBuilder("Prediksi candle berikutnya M3, M5, M15\nAturan awal belum terkalibrasi; bukan probabilitas, bukan sinyal entry, bukan hasil profit.\nMIXED = tidak memprediksi arah. DOJI = body maksimal 10% dari range.\nPrediksi dikunci maksimum 30 detik setelah candle sebelumnya close; data terlambat/kurang tidak dihitung.\nPersentase historis bukan peluang profit; <30 sampel ditandai kecil. Aktual DOJI dihitung salah untuk prediksi arah; prediksi DOJI dievaluasi tersendiri.\n");
         SimpleDateFormat fmt=new SimpleDateFormat("dd/MM HH:mm:ss 'WIB'",Locale.US);fmt.setTimeZone(TimeZone.getTimeZone("Asia/Jakarta"));
         Map<CandleTimeframe,Latest> latest=latest();
         for(CandleTimeframe tf:CandleForecastEngine.FRAMES){
@@ -112,18 +112,18 @@ final class CandleForecastStore extends SQLiteOpenHelper {
                 out.append("\nBukti: ").append(item.evidence);
             }
             out.append("\n");
-            try(Cursor c=getReadableDatabase().rawQuery("SELECT prediction,result,COUNT(*) FROM forecasts WHERE frame=? GROUP BY prediction,result",new String[]{tf.name()})){
-                int correct=0,wrong=0,mixed=0,pending=0,missing=0,directional=0;
+            // Keep distinct algorithm versions apart and use the recorded context, never today's trend.
+            Map<String,ForecastAccuracy> byVersion=new LinkedHashMap<>();
+            try(Cursor c=getReadableDatabase().rawQuery("SELECT version,prediction,result,evidence,COUNT(*) FROM forecasts WHERE frame=? GROUP BY version,prediction,result,evidence ORDER BY version",new String[]{tf.name()})){
                 while(c.moveToNext()){
-                    String p=c.getString(0),r=c.getString(1);int count=c.getInt(2);
-                    if("PENDING".equals(r)){pending+=count;continue;}
-                    if("MISSING".equals(r)){missing+=count;continue;}
-                    if("MIXED".equals(p)){mixed+=count;continue;}
-                    directional+=count;if(p.equals(r))correct+=count;else wrong+=count;
+                    String version=c.getString(0);
+                    ForecastAccuracy stats=byVersion.get(version);
+                    if(stats==null){stats=new ForecastAccuracy();byVersion.put(version,stats);}
+                    stats.add(c.getString(1),c.getString(2),c.getString(3),c.getInt(4));
                 }
-                out.append("Teruji: ").append(directional).append(" | tepat ").append(correct).append(" | salah ").append(wrong)
-                    .append(" | MIXED ").append(mixed).append(" | menunggu ").append(pending).append(" | data hilang ").append(missing).append("\n");
             }
+            if(byVersion.isEmpty())out.append("Akurasi historis: belum teruji (0 sampel)\n");
+            for(Map.Entry<String,ForecastAccuracy> entry:byVersion.entrySet())out.append("Versi ").append(entry.getKey()).append('\n').append(entry.getValue().report());
             try(Cursor c=getReadableDatabase().rawQuery("SELECT COUNT(*),SUM(CASE WHEN (prediction='BULLISH' AND actual_high>=target_price) OR (prediction='BEARISH' AND actual_low<=target_price) THEN 1 ELSE 0 END) FROM forecasts WHERE frame=? AND target_price IS NOT NULL AND actual_high IS NOT NULL AND actual_low IS NOT NULL",new String[]{tf.name()})){
                 if(c.moveToFirst())out.append("Target tersentuh dalam range candle: ").append(c.getInt(1)).append("/").append(c.getInt(0)).append(" (bukan bukti sesudah suara).\n");
             }

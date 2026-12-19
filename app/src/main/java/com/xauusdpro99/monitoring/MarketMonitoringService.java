@@ -379,7 +379,10 @@ public final class MarketMonitoringService extends Service
                 if(confirmedWallMs>=quoteAt)android.util.Log.i("AlertTiming","LIVE_QUOTE_RECEIPT_AGE_AT_CONFIRM_MS="+(confirmedWallMs-quoteAt)+" owner=service events="+events.size()+" quote_received_ms="+quoteAt);
             }
             deliverMarketEvents(events,fresh,epoch,alertConfirmedAt);
-            if(epoch==currentMarketEpoch())CandleForecastAudit.observe(latestAlertAnalysis,voiceMarketFresh(),System.currentTimeMillis(),this::speakCandleForecast);
+            if(epoch==currentMarketEpoch()){
+                CandleForecastAudit.observe(latestAlertAnalysis,voiceMarketFresh(),System.currentTimeMillis(),this::speakCandleForecast);
+                com.xauusdpro99.notification.MarketReplayStore.observe(this,data,System.currentTimeMillis());
+            }
             deliverInstitutionalActivity(data.get(CandleTimeframe.M5),fresh,now,epoch);
             write("monitoring_status","CANDLES_UPDATED "+data.size()+" TF | alerts="+events.size());
         }catch(Throwable ex){log("MONITOR PIPELINE ERROR: "+ex.getClass().getSimpleName()+" "+ex.getMessage());}
@@ -454,6 +457,7 @@ public final class MarketMonitoringService extends Service
             if(!alertLive(a))continue;
             long id=notifications.recordAlert(title,msg,a.timestampMs,now,cooldown*60000L);
             if(id<=0)continue;
+            com.xauusdpro99.notification.MarketReplayStore.record(this,id,a,latestAlertAnalysis,now);
             alertEngine.acknowledgeLiveZoneClaim(a,System.currentTimeMillis());
             if(!alertLive(a)){android.util.Log.w("AlertTiming","ALERT_CLAIM_WITHHELD owner=service id="+id+" tf="+a.timeframe+" type="+a.type.name());continue;}
             if(enabled&&alertLive(a)){

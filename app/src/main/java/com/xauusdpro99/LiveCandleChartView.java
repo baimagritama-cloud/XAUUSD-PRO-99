@@ -39,6 +39,9 @@ public final class LiveCandleChartView extends View {
     private List<Candle> candles=Collections.emptyList();
     private List<Zone> zones=Collections.emptyList();
     private double support=Double.NaN,resistance=Double.NaN;
+    private int replayBoundary=-1;
+    private double replayPrice=Double.NaN;
+    public void setReplayMarker(int before,double price){replayBoundary=before;replayPrice=price;invalidate();}
     private String timeframe="M1",ema="OFF";
     private float lastX,downX,downY;
     private boolean gestureMoved;
@@ -97,6 +100,7 @@ public final class LiveCandleChartView extends View {
         for(int i=start;i<end;i++){Candle b=candles.get(i);min=Math.min(min,b.low);max=Math.max(max,b.high);}
         for(Zone z:zones){min=Math.min(min,z.lower);max=Math.max(max,z.upper);}
         if(Double.isFinite(support))min=Math.min(min,support);if(Double.isFinite(resistance))max=Math.max(max,resistance);
+        if(replayBoundary>=0&&Double.isFinite(replayPrice)){min=Math.min(min,replayPrice);max=Math.max(max,replayPrice);}
         double pad=Math.max((max-min)*.08,.01);min-=pad;max+=pad;final double range=max-min;
         for(int i=0;i<5;i++){double v=max-range*i/4d;float y=map(v,min,max,top,bottom);p.setColor(0xFF9AA9BC);p.setTextSize(dp(10));String price=String.format(Locale.US,"%.2f",v);float available=levelLabelX(right)-right-dp(5);float measured=p.measureText(price);if(available>0&&measured>available)p.setTextSize(p.getTextSize()*available/measured);if(available>0)c.drawText(price,right+dp(3),y+dp(3),p);}
         // Paint all zones first, then reserve label rows for S/R and both zone directions.
@@ -135,6 +139,11 @@ public final class LiveCandleChartView extends View {
         c.save();c.clipRect(left,top,right,bottom);drawEma(c,start,end,left,step,min,max,top,bottom);
         // Paint after all candle bodies/wicks and EMA so the light remains visible even in dense views.
         drawCandleTipGlows(c,start,end,left,step,min,max,top,bottom);
+        if(replayBoundary>=0&&Double.isFinite(replayPrice)){
+            p.setColor(0xFFFFD740);p.setStrokeWidth(dp(1.5f));
+            float markerY=map(replayPrice,min,max,top,bottom);c.drawLine(left,markerY,right,markerY,p);
+            if(replayBoundary>=start&&replayBoundary<=end){float markerX=Math.min(right-dp(1),left+(replayBoundary-start)*step);c.drawLine(markerX,top,markerX,bottom,p);}
+        }
         c.restore();
         p.setColor(0xFF9AA9BC);p.setTextSize(dp(9));SimpleDateFormat fmt=new SimpleDateFormat("MM-dd HH:mm",Locale.US);fmt.setTimeZone(TimeZone.getTimeZone("UTC"));float lastRight=-1;for(int j=0;j<3;j++){int i=start+(end-start-1)*j/2;String t=fmt.format(new Date(candles.get(i).openTimeMs));float x=Math.max(left,Math.min(right-p.measureText(t),left+(i-start+.5f)*step-p.measureText(t)/2));if(x>lastRight+dp(3)){c.drawText(t,x,bottom+dp(12),p);lastRight=x+p.measureText(t);}}c.drawText("UTC | "+(end-start)+"/"+candles.size()+" bars",left,bottom+dp(23),p);if(!fullLabels.isEmpty())drawLevelFooter(c,right,bottom);
         drawStaticBorder(c,left,top,right,bottom);
