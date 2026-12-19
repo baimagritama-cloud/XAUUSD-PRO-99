@@ -295,7 +295,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
      acceptedPassCount++;
      // Some OEM TTS services accept a request but omit start/done callbacks.
      handler.postDelayed(()->{if(Objects.equals(activeId,id)&&ttsRequestedAt.containsKey(id))recoverMissingCallback(id,"START");},10000L);
-     handler.postDelayed(()->{if(Objects.equals(activeId,id))recoverMissingCallback(id,"DONE");},VoiceDeliveryPolicy.completionTimeoutMs(spoken.length()));
+     handler.postDelayed(()->{if(Objects.equals(activeId,id))recoverMissingCallback(id,"DONE");},activeRequest.prayer?RobotPrayer.completionTimeoutMs(spoken.length()):VoiceDeliveryPolicy.completionTimeoutMs(spoken.length()));
     }
  }
  private void recoverMissingCallback(String id,String phase){

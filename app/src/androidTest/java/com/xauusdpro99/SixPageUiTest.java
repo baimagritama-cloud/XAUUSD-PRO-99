@@ -2367,7 +2367,7 @@ public final class SixPageUiTest {
                 assertEquals("Prayer must not request emergency bell",bells,voice.getAcceptedBellCount());
                 // A second double tap while speaking must not queue another complete prayer.
                 injectPrayerTap(bounds.centerX(),bounds.centerY());android.os.SystemClock.sleep(80L);injectPrayerTap(bounds.centerX(),bounds.centerY());
-                deadline=android.os.SystemClock.elapsedRealtime()+195000L;
+                deadline=android.os.SystemClock.elapsedRealtime()+315000L;
                 while(voice.isRobotPrayerPending()&&android.os.SystemClock.elapsedRealtime()<deadline)android.os.SystemClock.sleep(100L);
                 assertFalse("Prayer did not finish",voice.isRobotPrayerPending());
                 android.os.SystemClock.sleep(3500L);
