@@ -24,7 +24,37 @@ public final class RobotAssistantView extends View {
  private final LinearGradient reflection=new LinearGradient(14,7,49,24,new int[]{0x66FFFFFF,0x12FFFFFF,0x00FFFFFF},null,Shader.TileMode.CLAMP);
  private final RadialGradient platformLight=new RadialGradient(32,44,30,new int[]{0x66FFD740,0x22FFD740,0x00FFD740},null,Shader.TileMode.CLAMP);
  private final RadialGradient visor=new RadialGradient(32,15,28,new int[]{0xFF193C55,0xFF020710},null,Shader.TileMode.CLAMP);
- public RobotAssistantView(Context c){super(c);setContentDescription("Asisten suara XAUUSD; ketuk untuk membaca notifikasi aktif");setOnClickListener(v->{String speech=VoiceEngine.visualSpeechText();new android.app.AlertDialog.Builder(getContext()).setTitle("Asisten suara XAUUSD").setMessage(speech.isEmpty()?"Siaga — menunggu notifikasi suara.":speech).setPositiveButton("Tutup",null).show();});}
+ private final android.view.GestureDetector tapDetector;
+ private VoiceEngine prayerVoice;
+ public RobotAssistantView(Context c){
+  super(c);
+  setContentDescription(com.xauusdpro99.voice.RobotPrayer.ROBOT_DESCRIPTION);
+  setOnClickListener(v->showSpeechDialog());
+  tapDetector=new android.view.GestureDetector(c,new android.view.GestureDetector.SimpleOnGestureListener(){
+   @Override public boolean onDown(android.view.MotionEvent e){return true;}
+   @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e){
+    if(isAttachedToWindow()&&isShown())performClick();
+    return true;
+   }
+   @Override public boolean onDoubleTap(android.view.MotionEvent e){
+    if(isAttachedToWindow()&&isShown()&&prayerVoice!=null)prayerVoice.speakRobotPrayer();
+    return true;
+   }
+   @Override public boolean onDoubleTapEvent(android.view.MotionEvent e){return true;}
+  });
+ }
+ public void setPrayerVoice(VoiceEngine engine){prayerVoice=engine;}
+ @Override public boolean onTouchEvent(android.view.MotionEvent event){tapDetector.onTouchEvent(event);return true;}
+ @Override public boolean performClick(){return super.performClick();}
+ private void showSpeechDialog(){
+  String speech=VoiceEngine.visualSpeechText();
+  android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(getContext()).setTitle("Asisten suara XAUUSD")
+    .setMessage(speech.isEmpty()?"Siaga — menunggu notifikasi suara. Ketuk robot dua kali untuk doa dan sholawat.":speech)
+    .setPositiveButton("Tutup",null);
+  if(prayerVoice!=null&&prayerVoice.isRobotPrayerPending())
+    dialog.setNegativeButton("Hentikan bacaan",(d,w)->prayerVoice.stopRobotPrayer());
+  dialog.show();
+ }
  @Override protected void onDraw(Canvas c){
   long drawStartNs=System.nanoTime();
   super.onDraw(c);VoiceEngine.VisualFrame voice=VoiceEngine.visualFrame();String speech=voice.text;boolean talking=!speech.isEmpty();

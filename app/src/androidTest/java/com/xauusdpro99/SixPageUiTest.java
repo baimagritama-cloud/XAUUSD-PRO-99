@@ -2319,6 +2319,81 @@ public final class SixPageUiTest {
         }
     }
 
+    @Test public void robotPrayerDoubleTapUsesActualTtsOnce() throws Exception {
+        withoutAutomaticVoice(()->{
+            UiDevice d=device();
+            launchApp(d,true);
+            Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+            android.content.SharedPreferences history=c.getSharedPreferences("voice_history",Context.MODE_PRIVATE);
+            String oldHistory=history.getString("entries",null);
+            java.util.concurrent.atomic.AtomicReference<com.xauusdpro99.voice.VoiceEngine> ref=new java.util.concurrent.atomic.AtomicReference<>();
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                    if(!(activity instanceof MainActivity))continue;
+                    try{
+                        java.lang.reflect.Field f=MainActivity.class.getDeclaredField("voiceEngine");
+                        f.setAccessible(true);ref.set((com.xauusdpro99.voice.VoiceEngine)f.get(activity));
+                    }catch(ReflectiveOperationException ex){throw new AssertionError(ex);}
+                }
+            });
+            assertNotNull("Activity voice engine missing",ref.get());
+            com.xauusdpro99.voice.VoiceEngine voice=ref.get();
+            long deadline=android.os.SystemClock.elapsedRealtime()+30000L;
+            while(!voice.isReady()&&android.os.SystemClock.elapsedRealtime()<deadline)android.os.SystemClock.sleep(100L);
+            assertTrue("Actual prayer TTS engine must be ready",voice.isReady());
+            String headsUp=d.executeShellCommand("settings get global heads_up_notifications_enabled").trim();
+            try{
+                d.executeShellCommand("settings put global heads_up_notifications_enabled 0");
+                UiObject2 robot=d.wait(Until.findObject(By.desc(com.xauusdpro99.voice.RobotPrayer.ROBOT_DESCRIPTION)),10000L);
+                assertNotNull("Robot missing",robot);
+                android.graphics.Rect bounds=robot.getVisibleBounds();
+                int baseline=voice.getAcceptedPassCount(),completed=voice.getCompletedPassCount(),bells=voice.getAcceptedBellCount();
+                d.click(bounds.centerX(),bounds.centerY());
+                assertTrue("Single tap should still open the speech dialog",d.wait(Until.hasObject(By.text("Asisten suara XAUUSD")),5000L));
+                assertEquals("Single tap must not start a prayer",baseline,voice.getAcceptedPassCount());
+                clickOneOf(d,"Tutup","TUTUP");
+                robot=d.wait(Until.findObject(By.desc(com.xauusdpro99.voice.RobotPrayer.ROBOT_DESCRIPTION)),5000L);
+                assertNotNull(robot);bounds=robot.getVisibleBounds();
+                // Inject two physical pointer taps inside Android's double-tap interval.
+                injectPrayerTap(bounds.centerX(),bounds.centerY());
+                android.os.SystemClock.sleep(80L);
+                injectPrayerTap(bounds.centerX(),bounds.centerY());
+                String expected=com.xauusdpro99.voice.RobotPrayer.text();
+                deadline=android.os.SystemClock.elapsedRealtime()+35000L;
+                while(!expected.equals(com.xauusdpro99.voice.VoiceEngine.visualSpeechText())&&android.os.SystemClock.elapsedRealtime()<deadline)
+                    android.os.SystemClock.sleep(50L);
+                assertEquals("Actual TTS must start the complete supplied prayer",expected,com.xauusdpro99.voice.VoiceEngine.visualSpeechText());
+                assertFalse("Double tap must not also open single-tap dialog",d.hasObject(By.text("Asisten suara XAUUSD")));
+                assertEquals("Prayer must not request emergency bell",bells,voice.getAcceptedBellCount());
+                // A second double tap while speaking must not queue another complete prayer.
+                injectPrayerTap(bounds.centerX(),bounds.centerY());android.os.SystemClock.sleep(80L);injectPrayerTap(bounds.centerX(),bounds.centerY());
+                deadline=android.os.SystemClock.elapsedRealtime()+195000L;
+                while(voice.isRobotPrayerPending()&&android.os.SystemClock.elapsedRealtime()<deadline)android.os.SystemClock.sleep(100L);
+                assertFalse("Prayer did not finish",voice.isRobotPrayerPending());
+                android.os.SystemClock.sleep(3500L);
+                assertEquals("Exactly one actual accepted TTS request",baseline+1,voice.getAcceptedPassCount());
+                assertEquals("Exactly one actual TTS completion",completed+1,voice.getCompletedPassCount());
+                assertEquals("No alert bell for devotional speech",bells,voice.getAcceptedBellCount());
+                assertEquals("Prayer must not replace market voice audit history",oldHistory,history.getString("entries",null));
+                assertTrue("TTS start callback observed",voice.getLastTtsStartLatencyMs()>=0L);
+                android.util.Log.i("RobotPrayerAudit","ROBOT_DOUBLE_TAP_PRAYER_EXACT_TEXT_SINGLE_TTS_PASS_VERIFIED");
+            }finally{
+                voice.stopRobotPrayer();
+                d.executeShellCommand("null".equals(headsUp)?"settings delete global heads_up_notifications_enabled":"settings put global heads_up_notifications_enabled "+headsUp);
+            }
+        });
+    }
+    private static void injectPrayerTap(int x,int y){
+        long down=android.os.SystemClock.uptimeMillis();
+        android.view.MotionEvent first=android.view.MotionEvent.obtain(down,down,android.view.MotionEvent.ACTION_DOWN,x,y,0);
+        first.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+        try{InstrumentationRegistry.getInstrumentation().sendPointerSync(first);}finally{first.recycle();}
+        android.os.SystemClock.sleep(30L);
+        android.view.MotionEvent last=android.view.MotionEvent.obtain(down,android.os.SystemClock.uptimeMillis(),android.view.MotionEvent.ACTION_UP,x,y,0);
+        last.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+        try{InstrumentationRegistry.getInstrumentation().sendPointerSync(last);}finally{last.recycle();}
+    }
+
     @Test public void concurrentManualEnginesSpeakSequentially() throws Exception {
         withoutAutomaticVoice(()->{
             Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
@@ -2461,7 +2536,7 @@ public final class SixPageUiTest {
         }
         assertNotNull("Live Chart missing after screen wake",d.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),30000L));
         assertEquals("App not foreground after screen wake",PACKAGE,d.getCurrentPackageName());
-        assertNotNull("Robot missing after screen wake",d.wait(Until.findObject(By.desc("Asisten suara XAUUSD; ketuk untuk membaca notifikasi aktif")),15000L));
+        assertNotNull("Robot missing after screen wake",d.wait(Until.findObject(By.desc(com.xauusdpro99.voice.RobotPrayer.ROBOT_DESCRIPTION)),15000L));
         assertFalse("Old speech restored after wake",com.xauusdpro99.voice.VoiceEngine.visualSpeechText().contains("Tes suara"));
         assertTrue(d.takeScreenshot(new File(out,"after-screen-wake.png")));
         writePremiumEvidence(out,"after-screen-cycle-memory.txt",d.executeShellCommand("dumpsys meminfo "+PACKAGE));

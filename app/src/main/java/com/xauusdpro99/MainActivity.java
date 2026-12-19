@@ -294,6 +294,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         digitalClock.setPadding(dp(6),dp(2),dp(6),dp(2));
         header.addView(digitalClock,wideHeader?new LinearLayout.LayoutParams(dp(200),dp(36)):new LinearLayout.LayoutParams(-1,dp(36)));
         RobotAssistantView robot=new RobotAssistantView(this);
+        robot.setPrayerVoice(voiceEngine);
         int headerWidthDp=getResources().getConfiguration().screenWidthDp;
         int robotWidth=wideHeader&&headerWidthDp>=840?72:48;
         if(wideHeader)header.addView(robot,new LinearLayout.LayoutParams(dp(robotWidth),dp(36)));
