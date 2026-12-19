@@ -7,6 +7,7 @@ import com.xauusdpro99.data.candle.CandleTimeframe;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 
 /** Shared service/activity process queue. Forecasts have no consumers in the trade engine. */
 public final class CandleForecastAudit {
@@ -24,6 +25,9 @@ public final class CandleForecastAudit {
     /** Invoked on a completed analysis, not on each tick. Future running OHLC never enters the forecast. */
     public static void observe(MarketAlertEngine.Input input,boolean live,long now){observe(input,live,now,null);}
     public static void observe(MarketAlertEngine.Input input,boolean live,long now,Consumer<CandleForecastEngine.Forecast> onInserted){
+        observeWithPathVoice(input,live,now,onInserted==null?null:(f,ignored)->onInserted.accept(f));
+    }
+    public static void observeWithPathVoice(MarketAlertEngine.Input input,boolean live,long now,BiConsumer<CandleForecastEngine.Forecast,CandlePathVoice> onInserted){
         CandleForecastStore current=store;
         if(current==null||input==null||input.candles==null)return;
         try{
@@ -32,10 +36,7 @@ public final class CandleForecastAudit {
                 try{
                     List<CandleForecastEngine.Forecast> inserted=current.apply(input.candles,predictions,now,System.currentTimeMillis());
                     latest=current.latest();
-                    if(onInserted!=null)for(CandleForecastEngine.Forecast f:inserted){
-                        try{onInserted.accept(f);}catch(RuntimeException e){Log.w("CandleForecast","FORECAST_VOICE_DISPATCH_FAILED",e);}
-                    }
-                    try{CandlePathAudit.onInserted(input,inserted);}catch(RuntimeException e){Log.w("CandleForecast","PATH_DISPATCH_FAILED",e);}
+                    CandlePathAudit.onInserted(input,inserted,onInserted);
                 }catch(RuntimeException e){Log.e("CandleForecast","FORECAST_WRITE_FAILED",e);}
             });
         }catch(RejectedExecutionException e){Log.w("CandleForecast","FORECAST_QUEUE_FULL",e);}

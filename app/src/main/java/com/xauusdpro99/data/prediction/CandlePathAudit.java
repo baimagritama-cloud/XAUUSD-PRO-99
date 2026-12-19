@@ -16,6 +16,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 
 import static com.xauusdpro99.data.prediction.CandlePathEngine.*;
 
@@ -28,6 +29,7 @@ public final class CandlePathAudit {
     private static volatile CandlePathAudit shared;
     private final Store store;
     private final Map<String,Tracker> pending=new LinkedHashMap<>();
+    private final Map<String,CandlePathVoice> voices=new HashMap<>();
     private static String key(CandleTimeframe frame,long open){return frame.name()+":"+open;}
     private Quote last;
     private long epoch;
@@ -57,6 +59,7 @@ public final class CandlePathAudit {
         if(current==epoch)return;
         epoch=current;last=null;
         for(Tracker t:pending.values())t.breakCoverage();
+        for(CandlePathVoice voice:voices.values())voice.cancel();
         flush();
     }
     public static void tick(BiquoteTick tick,long received,Long source,boolean live){
@@ -79,39 +82,60 @@ public final class CandlePathAudit {
             else if(q.source==last.source&&q.mid!=last.mid)last=null;
             for(Tracker t:pending.values())t.observe(q,now);
         }
+        for(Map.Entry<String,CandlePathVoice> entry:voices.entrySet())entry.getValue().update(pending.get(entry.getKey()),last);
         flush();
     }
-    static void onInserted(MarketAlertEngine.Input input,List<CandleForecastEngine.Forecast> inserted){
+    static void onInserted(MarketAlertEngine.Input input,List<CandleForecastEngine.Forecast> inserted,
+                           BiConsumer<CandleForecastEngine.Forecast,CandlePathVoice> speech){
+        if(inserted.isEmpty())return;
         CandlePathAudit a=shared;
-        if(a==null||inserted.isEmpty()||input.zones==null)return;
         long queuedEpoch=STREAM_EPOCH.get();
-        submit(()->{
-            a.reconcile();if(queuedEpoch!=a.epoch)return;
-            long now=System.currentTimeMillis();
-            a.expire(now);a.flush();
+        if(a==null||input.zones==null||!submit(()->{
             for(CandleForecastEngine.Forecast f:inserted){
-                boolean bullish=f.direction==CandleForecastEngine.Direction.BULLISH;
-                if(!bullish&&f.direction!=CandleForecastEngine.Direction.BEARISH)continue;
-                if(a.pending.containsKey(key(f.frame,f.targetOpen)))continue;
-                IndicatorEngine.Result indicator=input.indicators.get(f.frame);
-                SupplyDemandEngine.Result source=input.zones.get(f.frame);
-                if(indicator==null||indicator.atr14==null||source==null||!f.frame.name().equals(source.timeframe)||
-                    source.validity==null||!source.validity.startsWith("VALID CLOSED OHLC")||
-                    source.updatedAtMs<f.targetOpen||source.updatedAtMs>f.generatedAt)continue;
-                List<Zone> zones=new ArrayList<>();
-                for(SupplyDemandEngine.Zone z:source.activeZones())
-                    zones.add(new Zone(z.type==SupplyDemandEngine.ZoneType.DEMAND,z.lower,z.upper,z.confirmedAtMs));
-                Plan plan=select(f.frame,f.targetOpen,now,bullish,indicator.atr14,a.last,zones);
-                if(plan!=null&&a.store.insert(plan))a.pending.put(key(f.frame,f.targetOpen),new Tracker(plan));
+                CandlePathVoice voice=null;
+                try{
+                    a.reconcile();long now=System.currentTimeMillis();a.expire(now);a.flush();
+                    if(queuedEpoch==a.epoch)voice=a.lock(input,f,now,speech!=null);
+                }catch(RuntimeException e){Log.w(TAG,"PATH_LOCK_FAILED",e);}
+                dispatchSpeech(speech,f,voice);
             }
-        });
+        }))for(CandleForecastEngine.Forecast f:inserted)dispatchSpeech(speech,f,null);
+    }
+    private static void dispatchSpeech(BiConsumer<CandleForecastEngine.Forecast,CandlePathVoice> hook,CandleForecastEngine.Forecast f,CandlePathVoice voice){
+        if(hook!=null)try{hook.accept(f,voice);}catch(RuntimeException e){Log.w(TAG,"PATH_VOICE_DISPATCH_FAILED",e);}
+    }
+    private CandlePathVoice lock(MarketAlertEngine.Input input,CandleForecastEngine.Forecast f,long now,boolean narrate){
+        boolean bullish=f.direction==CandleForecastEngine.Direction.BULLISH;
+        if(!bullish&&f.direction!=CandleForecastEngine.Direction.BEARISH)return null;
+        String id=key(f.frame,f.targetOpen);
+        if(pending.containsKey(id))return null;
+        IndicatorEngine.Result indicator=input.indicators.get(f.frame);
+        SupplyDemandEngine.Result source=input.zones.get(f.frame);
+        if(indicator==null||indicator.atr14==null||source==null||!f.frame.name().equals(source.timeframe)||
+            source.validity==null||!source.validity.startsWith("VALID CLOSED OHLC")||
+            source.updatedAtMs<f.targetOpen||source.updatedAtMs>f.generatedAt)return null;
+        List<Zone> zones=new ArrayList<>();
+        for(SupplyDemandEngine.Zone z:source.activeZones())
+            zones.add(new Zone(z.type==SupplyDemandEngine.ZoneType.DEMAND,z.lower,z.upper,z.confirmedAtMs));
+        Plan plan=select(f.frame,f.targetOpen,now,bullish,indicator.atr14,last,zones);
+        if(plan==null||!store.insert(plan))return null;
+        pending.put(id,new Tracker(plan));
+        if(!narrate)return null;
+        CandlePathVoice voice=new CandlePathVoice(plan,epoch);voices.put(id,voice);
+        return voice;
+    }
+    public static boolean voiceFresh(CandlePathVoice voice,long now,Double bid,Double ask){
+        return voice!=null&&voice.fresh(STREAM_EPOCH.get(),now,bid,ask);
     }
     private void expire(long now){for(Tracker t:pending.values())t.expire(now);}
     private void flush(){
         Iterator<Tracker> it=pending.values().iterator();
         while(it.hasNext()){
             Tracker t=it.next();
-            if(t.outcome!=Outcome.PENDING){store.finish(t);it.remove();}
+            if(t.outcome!=Outcome.PENDING){
+                CandlePathVoice voice=voices.remove(key(t.plan.frame,t.plan.open));if(voice!=null)voice.cancel();
+                store.finish(t);it.remove();
+            }
         }
     }
     public static void read(Consumer<String> callback){

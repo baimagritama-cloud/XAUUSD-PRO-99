@@ -31,6 +31,7 @@ import com.xauusdpro99.data.alert.MonitoringTrendContext;
 import com.xauusdpro99.data.alert.MarketAlertOutcomeAudit;
 import com.xauusdpro99.data.prediction.CandleForecastAudit;
 import com.xauusdpro99.data.prediction.CandlePathAudit;
+import com.xauusdpro99.data.prediction.CandlePathVoice;
 import com.xauusdpro99.data.prediction.CandleForecastEngine;
 import com.xauusdpro99.data.connection.BiquoteTick;
 import com.xauusdpro99.data.candle.Candle;
@@ -1204,7 +1205,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             alertText.append("Persilangan EMA dan pemantauan arah: M1–W1 | pola candle: M5–W1 | cooldown ").append(cooldownMinutes).append(" menit.");
             alertSummary.setText(alertText.toString());
             if(!backgroundMonitoring&&!MarketMonitoringService.isActive()){
-                CandleForecastAudit.observe(latestAlertAnalysis,voiceMarketFresh(),System.currentTimeMillis(),f->runOnUiThread(()->speakCandleForecast(f)));
+                CandleForecastAudit.observeWithPathVoice(latestAlertAnalysis,voiceMarketFresh(),System.currentTimeMillis(),(f,path)->runOnUiThread(()->speakCandleForecast(f,path)));
                 MarketReplayStore.observe(this,snapshots,System.currentTimeMillis());
             }
 
@@ -1595,7 +1596,13 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         BiquoteTick t=o.tick;
         return CandleForecastEngine.voiceTargetValid(f,t.bid,t.ask,t.spread,System.currentTimeMillis())?t.mid:Double.NaN;
     }
-    private void speakCandleForecast(CandleForecastEngine.Forecast f){
+    private boolean pathVoiceFresh(CandlePathVoice path){
+        QuoteObservation o=quoteObservation;
+        return !isFinishing()&&!isDestroyed()&&!backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceEnabled&&voiceMarketFresh(o)
+            &&CandlePathAudit.voiceFresh(path,System.currentTimeMillis(),o.tick.bid,o.tick.ask);
+    }
+    private void speakCandleForecast(CandleForecastEngine.Forecast f,CandlePathVoice path){
+        if(path!=null){if(voiceEngine!=null&&pathVoiceFresh(path))voiceEngine.speakCandlePath(path,()->pathVoiceFresh(path));return;}
         if(voiceEngine!=null&&Double.isFinite(forecastVoicePrice(f)))
             voiceEngine.speakForecast(f,()->Double.isFinite(forecastVoicePrice(f)),()->forecastVoicePrice(f));
     }
