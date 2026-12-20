@@ -32,7 +32,8 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  private final java.util.concurrent.ConcurrentHashMap<String,List<java.util.function.LongConsumer>> ttsExposureCallbacks=new java.util.concurrent.ConcurrentHashMap<>();
  private TextToSpeech tts;private volatile boolean ready,closed,initFailed,speaking;private boolean firstSpeechRequested;private volatile int queuedDepth;private final java.util.concurrent.atomic.AtomicInteger pendingPosts=new java.util.concurrent.atomic.AtomicInteger();private String activeId; private volatile long lastTtsStartLatencyMs=-1; private final java.util.concurrent.ConcurrentHashMap<String,Long> ttsRequestedAt=new java.util.concurrent.ConcurrentHashMap<>();private static final long REPEAT_DELAY_MS=3000L; private static final int BELL_DURATION_MS=EmergencyBell.DURATION_MS;private VoiceRequest activeRequest;private int pass;private long firstDoneElapsed;private String status="TextToSpeech sedang diinisialisasi";
  private final SharedPreferences.OnSharedPreferenceChangeListener pathPolicyListener=(prefs,key)->{
-  if(NotificationSettings.PATH_ENABLED.equals(key)||NotificationSettings.PATH_AUDIT_ONLY.equals(key))
+  if(NotificationSettings.PATH_ENABLED.equals(key)||NotificationSettings.PATH_VOICE.equals(key)
+     ||NotificationSettings.MONITORING_VOICE.equals(key))
    handler.post(this::applyPathVoicePolicy);
  };
  private void applyPathVoicePolicy(){

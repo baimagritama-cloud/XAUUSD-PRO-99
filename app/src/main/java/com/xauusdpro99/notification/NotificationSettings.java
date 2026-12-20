@@ -5,30 +5,29 @@ import android.content.SharedPreferences;
 
 public final class NotificationSettings {
     public static final String PATH_ENABLED = "candle_path_enabled";
-    public static final String PATH_AUDIT_ONLY = "candle_path_audit_only";
+    public static final String PATH_VOICE = "candle_path_voice_enabled";
+    public static final String MONITORING_VOICE = "monitoring_voice_enabled";
     private NotificationSettings() {}
 
     public static boolean pathEnabled(SharedPreferences settings) {
         return settings.getBoolean(PATH_ENABLED, true);
     }
 
-    public static boolean pathAuditOnly(SharedPreferences settings) {
-        return pathEnabled(settings) && settings.getBoolean(PATH_AUDIT_ONLY, false);
+    public static boolean categoryVoiceEnabled(SharedPreferences settings, boolean path) {
+        return settings.getBoolean(path ? PATH_VOICE : MONITORING_VOICE, true);
     }
 
     public static boolean automaticVoiceEnabled(SharedPreferences settings, boolean path) {
         return settings.getBoolean("voice_enabled", true)
-                && (path ? pathEnabled(settings) : !pathAuditOnly(settings));
+                && categoryVoiceEnabled(settings,path) && (!path || pathEnabled(settings));
     }
 
     public static void setPathEnabled(SharedPreferences settings, boolean enabled) {
-        SharedPreferences.Editor editor = settings.edit().putBoolean(PATH_ENABLED, enabled);
-        if (!enabled) editor.putBoolean(PATH_AUDIT_ONLY, false);
-        editor.apply();
+        settings.edit().putBoolean(PATH_ENABLED, enabled).apply();
     }
 
-    public static void setPathAuditOnly(SharedPreferences settings, boolean enabled) {
-        settings.edit().putBoolean(PATH_AUDIT_ONLY, enabled && pathEnabled(settings)).apply();
+    public static void setCategoryVoiceEnabled(SharedPreferences settings, boolean path, boolean enabled) {
+        settings.edit().putBoolean(path ? PATH_VOICE : MONITORING_VOICE, enabled).apply();
     }
 
     public static SharedPreferences open(Context context) {

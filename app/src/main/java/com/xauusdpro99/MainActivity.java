@@ -1391,27 +1391,33 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         Button voiceHistory=new Button(this);voiceHistory.setText("RIWAYAT SUARA");voiceHistory.setOnClickListener(v->showVoiceHistory());root.addView(voiceHistory,matchWrap());
     }
     private void addCandlePathControls(LinearLayout root){
-        Button engine=new Button(this),auditOnly=new Button(this);
+        Button engine=new Button(this),pathSound=new Button(this),monitorSound=new Button(this);
         engine.setContentDescription("CANDLE_PATH_ENGINE_SWITCH");
-        auditOnly.setContentDescription("CANDLE_PATH_AUDIT_ONLY_SWITCH");
+        pathSound.setContentDescription("CANDLE_PATH_VOICE_SWITCH");
+        monitorSound.setContentDescription("MONITORING_VOICE_SWITCH");
         Runnable render=()->{
             boolean enabled=NotificationSettings.pathEnabled(notificationPrefs);
             engine.setText("PREDIKSI DUA ARAH: "+(enabled?"ON":"OFF"));
-            auditOnly.setEnabled(enabled);
-            auditOnly.setText("AUDIT SUARA DUA ARAH SAJA: "+(NotificationSettings.pathAuditOnly(notificationPrefs)?"ON":"OFF"));
+            pathSound.setText("SUARA PREDIKSI DUA ARAH: "+(NotificationSettings.categoryVoiceEnabled(notificationPrefs,true)?"ON":"OFF"));
+            monitorSound.setText("SUARA PANTAU ARAH: "+(NotificationSettings.categoryVoiceEnabled(notificationPrefs,false)?"ON":"OFF"));
         };
         engine.setOnClickListener(v->{
             CandlePathAudit.setEnabled(!NotificationSettings.pathEnabled(notificationPrefs));
             render.run();
         });
-        auditOnly.setOnClickListener(v->{
-            NotificationSettings.setPathAuditOnly(notificationPrefs,!NotificationSettings.pathAuditOnly(notificationPrefs));
+        pathSound.setOnClickListener(v->{
+            NotificationSettings.setCategoryVoiceEnabled(notificationPrefs,true,!NotificationSettings.categoryVoiceEnabled(notificationPrefs,true));
+            render.run();
+        });
+        monitorSound.setOnClickListener(v->{
+            NotificationSettings.setCategoryVoiceEnabled(notificationPrefs,false,!NotificationSettings.categoryVoiceEnabled(notificationPrefs,false));
             render.run();
         });
         render.run();
         root.addView(engine,matchWrap());
-        root.addView(auditOnly,matchWrap());
-        root.addView(text("Mode audit membisukan suara otomatis lainnya. Notifikasi visual dan riwayat tetap berjalan. Pengaturan SUARA harus AKTIF.",11,0xFFEAF2FF),matchWrap());
+        root.addView(pathSound,matchWrap());
+        root.addView(monitorSound,matchWrap());
+        root.addView(text("Audit: nyalakan prediksi dan suaranya, matikan Suara Pantau Arah. Suara otomatis lain ikut diam; notifikasi visual dan riwayat tetap berjalan. SUARA utama harus AKTIF.",11,0xFFEAF2FF),matchWrap());
     }
     private void requestNotificationPermission(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},1101);}
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==1101){boolean ok=results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED;Toast.makeText(this,ok?"Izin notifikasi diberikan":"Izin ditolak; riwayat tetap tersimpan di aplikasi",Toast.LENGTH_LONG).show();}}
