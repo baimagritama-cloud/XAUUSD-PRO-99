@@ -5,6 +5,15 @@ import android.content.SharedPreferences;
 
 public final class NotificationSettings {
     public static final String PATH_VOICE = "candle_path_voice_enabled";
+    public static final String PATH_POPUP = "candle_path_popup_enabled";
+
+    public static boolean pathPopupEnabled(SharedPreferences settings) {
+        return settings.getBoolean(PATH_POPUP,false);
+    }
+
+    public static boolean anyPathNotificationEnabled(SharedPreferences settings) {
+        return pathVoiceEnabled(settings)||pathPopupEnabled(settings);
+    }
 
     private NotificationSettings() {}
 

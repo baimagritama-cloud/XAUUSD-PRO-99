@@ -52,6 +52,7 @@ import com.xauusdpro99.notification.MarketReplay;
 import com.xauusdpro99.notification.MarketReplayStore;
 import com.xauusdpro99.notification.NotificationPolicy;
 import com.xauusdpro99.notification.NotificationSettings;
+import com.xauusdpro99.notification.CandlePathPopup;
 import com.xauusdpro99.monitoring.MarketMonitoringService;
 import com.xauusdpro99.monitoring.MonitoringWorkScheduler;
 import java.util.ArrayList;
@@ -496,6 +497,18 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             updateCandlePathVoiceSwitch();
         });
         signalPage.addView(candlePathVoiceSwitch,matchWrap());
+        Button pathPopupSwitch=new Button(this);
+        pathPopupSwitch.setContentDescription("CANDLE_PATH_POPUP_SWITCH");
+        Runnable renderPopupSwitch=()->pathPopupSwitch.setText("POP-UP PREDIKSI CANDLE DUA ARAH: "+
+                (NotificationSettings.pathPopupEnabled(notificationPrefs)?"ON":"OFF"));
+        renderPopupSwitch.run();
+        pathPopupSwitch.setOnClickListener(v->{
+            boolean enabled=!NotificationSettings.pathPopupEnabled(notificationPrefs);
+            notificationPrefs.edit().putBoolean(NotificationSettings.PATH_POPUP,enabled).apply();
+            if(enabled)requestNotificationPermission();else CandlePathPopup.dismiss(this);
+            renderPopupSwitch.run();
+        });
+        signalPage.addView(pathPopupSwitch,matchWrap());
         Button decisionHistory=new Button(this);
         decisionHistory.setText("RIWAYAT & STATISTIK SINYAL");
         decisionHistory.setContentDescription("SIGNAL_DECISION_HISTORY");
@@ -1019,7 +1032,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         latestQuoteReceivedAtMs = receivedAt;
         quoteObservation = new QuoteObservation(tick,receivedAt);
         if(!backgroundMonitoring&&!MarketMonitoringService.isActive())CandlePathAudit.tick(tick,receivedAt,sourceAt,voiceMarketFresh(),
-                NotificationSettings.pathVoiceEnabled(notificationPrefs)?
+                NotificationSettings.anyPathNotificationEnabled(notificationPrefs)?
                 status->runOnUiThread(()->speakCandlePathStatus(status)):null);
         if(!backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceMarketFresh()){
             MarketAlertOutcomeAudit.observe(tick,receivedAt,System.currentTimeMillis());
@@ -1611,9 +1624,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         BiquoteTick t=o.tick;
         return CandleForecastEngine.voiceTargetValid(f,t.bid,t.ask,t.spread,System.currentTimeMillis())?t.mid:Double.NaN;
     }
-    private boolean pathVoiceFresh(CandlePathVoice path){
+    private boolean candlePathFresh(CandlePathVoice path){
         QuoteObservation o=quoteObservation;
-        return !isFinishing()&&!isDestroyed()&&!backgroundMonitoring&&!MarketMonitoringService.isActive()&&NotificationSettings.pathVoiceEnabled(notificationPrefs)&&voiceMarketFresh(o)
+        return !isFinishing()&&!isDestroyed()&&!backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceMarketFresh(o)
             &&CandlePathAudit.voiceFresh(path,System.currentTimeMillis(),o.tick.bid,o.tick.ask);
     }
     private boolean candlePathStatusFresh(CandlePathAudit.RolloverStatus status){
@@ -1621,11 +1634,19 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 &&voiceMarketFresh()&&CandlePathAudit.statusFresh(status,System.currentTimeMillis());
     }
     private void speakCandlePathStatus(CandlePathAudit.RolloverStatus status){
-        if(voiceEngine!=null&&candlePathStatusFresh(status))
+        if(!candlePathStatusFresh(status))return;
+        if(NotificationSettings.pathPopupEnabled(notificationPrefs))CandlePathPopup.showStatus(this,status);
+        if(voiceEngine!=null&&NotificationSettings.pathVoiceEnabled(notificationPrefs))
             voiceEngine.speakCandlePathStatus(status,()->candlePathStatusFresh(status));
     }
     private void speakCandleForecast(CandleForecastEngine.Forecast f,CandlePathVoice path){
-        if(path!=null){if(voiceEngine!=null&&pathVoiceFresh(path))voiceEngine.speakCandlePath(path,()->pathVoiceFresh(path));return;}
+        if(path!=null){
+            if(!candlePathFresh(path))return;
+            if(NotificationSettings.pathPopupEnabled(notificationPrefs))CandlePathPopup.showPath(this,path);
+            if(voiceEngine!=null&&NotificationSettings.pathVoiceEnabled(notificationPrefs))
+                voiceEngine.speakCandlePath(path,()->candlePathFresh(path));
+            return;
+        }
         if(voiceEngine!=null&&Double.isFinite(forecastVoicePrice(f)))
             voiceEngine.speakForecast(f,()->Double.isFinite(forecastVoicePrice(f)),()->forecastVoicePrice(f));
     }
