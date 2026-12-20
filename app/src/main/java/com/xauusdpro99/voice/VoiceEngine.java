@@ -31,24 +31,20 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  private final java.util.concurrent.ConcurrentHashMap<String,Long> ttsEnqueuedAt=new java.util.concurrent.ConcurrentHashMap<>();
  private final java.util.concurrent.ConcurrentHashMap<String,List<java.util.function.LongConsumer>> ttsExposureCallbacks=new java.util.concurrent.ConcurrentHashMap<>();
  private TextToSpeech tts;private volatile boolean ready,closed,initFailed,speaking;private boolean firstSpeechRequested;private volatile int queuedDepth;private final java.util.concurrent.atomic.AtomicInteger pendingPosts=new java.util.concurrent.atomic.AtomicInteger();private String activeId; private volatile long lastTtsStartLatencyMs=-1; private final java.util.concurrent.ConcurrentHashMap<String,Long> ttsRequestedAt=new java.util.concurrent.ConcurrentHashMap<>();private static final long REPEAT_DELAY_MS=3000L; private static final int BELL_DURATION_MS=EmergencyBell.DURATION_MS;private VoiceRequest activeRequest;private int pass;private long firstDoneElapsed;private String status="TextToSpeech sedang diinisialisasi";
- private final SharedPreferences.OnSharedPreferenceChangeListener pathPolicyListener=(prefs,key)->{
-  if(NotificationSettings.PATH_ENABLED.equals(key)||NotificationSettings.PATH_VOICE.equals(key)
-     ||NotificationSettings.MONITORING_VOICE.equals(key))
-   handler.post(this::applyPathVoicePolicy);
+ private final SharedPreferences.OnSharedPreferenceChangeListener candlePathVoiceListener=(prefs,key)->{
+  if(NotificationSettings.PATH_VOICE.equals(key)&&!NotificationSettings.pathVoiceEnabled(prefs))
+   handler.post(this::muteCandlePath);
  };
- private void applyPathVoicePolicy(){
+ private void muteCandlePath(){
   if(closed)return;
-  SharedPreferences prefs=voicePreferences();
-  queue.removeIf(r->!r.manual&&!NotificationSettings.automaticVoiceEnabled(prefs,r.path));
-  queuedDepth=queue.size();
-  if(activeRequest!=null&&!activeRequest.manual&&!NotificationSettings.automaticVoiceEnabled(prefs,activeRequest.path)){
-   try{if(emergencyTrack!=null)emergencyTrack.stop();}catch(RuntimeException ignored){}
-   try{if(bell!=null)bell.stopTone();}catch(RuntimeException ignored){}
-   try{if(tts!=null)tts.stop();}catch(RuntimeException ignored){}
-   finishSession();
-  }else playNext();
+  queue.removeIf(r->r.path);queuedDepth=queue.size();
+  if(activeRequest==null||!activeRequest.path)return;
+  try{if(emergencyTrack!=null)emergencyTrack.stop();}catch(RuntimeException ignored){}
+  try{if(bell!=null)bell.stopTone();}catch(RuntimeException ignored){}
+  try{if(tts!=null)tts.stop();}catch(RuntimeException ignored){}
+  finishSession();
  }
- public VoiceEngine(Context c,Listener l){context=c.getApplicationContext();listener=l;ToneGenerator tone=null;try{tone=new ToneGenerator(AudioManager.STREAM_MUSIC,100);}catch(RuntimeException e){android.util.Log.e("VoiceEngine","Bell initialization failed",e);}bell=tone;tts=new TextToSpeech(context,this);voicePreferences().registerOnSharedPreferenceChangeListener(pathPolicyListener);}
+ public VoiceEngine(Context c,Listener l){context=c.getApplicationContext();listener=l;ToneGenerator tone=null;try{tone=new ToneGenerator(AudioManager.STREAM_MUSIC,100);}catch(RuntimeException e){android.util.Log.e("VoiceEngine","Bell initialization failed",e);}bell=tone;tts=new TextToSpeech(context,this);voicePreferences().registerOnSharedPreferenceChangeListener(candlePathVoiceListener);}
  @Override public void onInit(int result){if(closed)return;if(result!=TextToSpeech.SUCCESS||tts==null){initFailed=true;update("TextToSpeech gagal diinisialisasi; periksa mesin TTS perangkat.");handler.post(()->{queue.clear();queuedDepth=0;robotPrayerPending=false;});return;}
   Set<Voice> voices=tts.getVoices();if(voices!=null)available.addAll(voices);android.util.Log.i("VoiceEngine","TTS inventory default="+tts.getDefaultEngine()+"; engines="+tts.getEngines()+"; voices="+available.size());for(Voice v:available)android.util.Log.i("VoiceEngine","TTS inventory voice="+v.getName()+"; language="+v.getLocale().getLanguage()+"; locale="+v.getLocale().toLanguageTag());available.sort(Comparator.comparingInt((Voice v)->isIndonesian(v.getLocale())?0:1).thenComparingInt(v->isFemale(v)?0:1).thenComparingInt(v->v.isNetworkConnectionRequired()?1:0).thenComparing(v->v.getName().toLowerCase(Locale.ROOT)));
   Voice female=null,idVoice=null;for(Voice v:available)if(isIndonesian(v.getLocale())){if(idVoice==null)idVoice=v;if(isFemale(v)){female=v;break;}}
@@ -211,7 +207,9 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  }
  private boolean allowed(VoiceRequest request){
   if(request==null)return false;if(request.manual)return true;
-  return NotificationSettings.automaticVoiceEnabled(voicePreferences(),request.path)&&!validMembers(request).isEmpty();
+  if(validMembers(request).isEmpty())return false;
+  SharedPreferences prefs=voicePreferences();
+  return request.path?NotificationSettings.pathVoiceEnabled(prefs):prefs.getBoolean("voice_enabled",true);
  }
  private void enqueue(String s,boolean manual){enqueue(s,manual,()->true);}
  private void enqueue(String s,boolean manual,java.util.function.BooleanSupplier freshness){enqueue(s,manual,freshness,false);}
@@ -375,5 +373,5 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   prefs.edit().putString("entries",out.toString()).apply();
  }
  private void update(String s){status=s;if(listener!=null)listener.onVoiceStatus(s);}
- public void shutdown(){closed=true;voicePreferences().unregisterOnSharedPreferenceChangeListener(pathPolicyListener);robotPrayerPending=false;synchronized(visualLock){for(String id:new java.util.ArrayList<>(visualPending.keySet()))clearVisual(id);}handler.removeCallbacksAndMessages(null);queue.clear();ttsRequestedAt.clear();ttsFrameLabels.clear();ttsEnqueuedAt.clear();ttsExposureCallbacks.clear();if(emergencyTrack!=null){emergencyTrack.release();emergencyTrack=null;}if(bell!=null)bell.release();try{if(tts!=null){tts.stop();tts.shutdown();tts=null;}}finally{playbackLease.release(this);}}
+ public void shutdown(){closed=true;voicePreferences().unregisterOnSharedPreferenceChangeListener(candlePathVoiceListener);robotPrayerPending=false;synchronized(visualLock){for(String id:new java.util.ArrayList<>(visualPending.keySet()))clearVisual(id);}handler.removeCallbacksAndMessages(null);queue.clear();ttsRequestedAt.clear();ttsFrameLabels.clear();ttsEnqueuedAt.clear();ttsExposureCallbacks.clear();if(emergencyTrack!=null){emergencyTrack.release();emergencyTrack=null;}if(bell!=null)bell.release();try{if(tts!=null){tts.stop();tts.shutdown();tts=null;}}finally{playbackLease.release(this);}}
 }

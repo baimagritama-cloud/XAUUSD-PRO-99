@@ -23,16 +23,10 @@ public class CandlePathVoiceInstrumentTest {
         SharedPreferences settings=c.getSharedPreferences("notification_settings",Context.MODE_PRIVATE),
             history=c.getSharedPreferences("voice_history",Context.MODE_PRIVATE);
         boolean existed=settings.contains("voice_enabled"),was=settings.getBoolean("voice_enabled",true);
-        boolean hadPath=settings.contains(NotificationSettings.PATH_ENABLED);
         boolean hadPathVoice=settings.contains(NotificationSettings.PATH_VOICE);
-        boolean hadMonitorVoice=settings.contains(NotificationSettings.MONITORING_VOICE);
-        boolean oldPath=NotificationSettings.pathEnabled(settings);
-        boolean oldPathVoice=NotificationSettings.categoryVoiceEnabled(settings,true);
-        boolean oldMonitorVoice=NotificationSettings.categoryVoiceEnabled(settings,false);
+        boolean oldPathVoice=settings.getBoolean(NotificationSettings.PATH_VOICE,false);
         String oldHistory=history.getString("entries",null);
-        assertTrue(settings.edit().putBoolean("voice_enabled",true)
-                .putBoolean(NotificationSettings.PATH_VOICE,true)
-                .putBoolean(NotificationSettings.MONITORING_VOICE,true).commit());
+        assertTrue(settings.edit().putBoolean("voice_enabled",true).putBoolean(NotificationSettings.PATH_VOICE,false).commit());
         AtomicReference<VoiceEngine> ref=new AtomicReference<>();
         try{
             instrument.runOnMainSync(()->ref.set(new VoiceEngine(c,status->android.util.Log.i("CandlePathVoiceTest",status))));
@@ -45,30 +39,18 @@ public class CandlePathVoiceInstrumentTest {
             assertNotNull(p);
             CandlePathVoice message=new CandlePathVoice(p,1);
             int accepted=voice.getAcceptedPassCount(),completed=voice.getCompletedPassCount();
+            assertFalse(NotificationSettings.pathVoiceEnabled(settings));
             int bells=voice.getAcceptedBellCount();
-            NotificationSettings.setPathEnabled(settings,false);
-            assertFalse(NotificationSettings.pathEnabled(settings));
-            assertFalse(NotificationSettings.automaticVoiceEnabled(settings,true));
-            assertTrue(NotificationSettings.automaticVoiceEnabled(settings,false));
             voice.speakCandlePath(message,()->true);
             instrument.waitForIdleSync();
+            assertEquals(bells,voice.getAcceptedBellCount());
             assertEquals(accepted,voice.getAcceptedPassCount());
-            assertEquals(bells,voice.getAcceptedBellCount());
-            NotificationSettings.setPathEnabled(settings,true);
-            NotificationSettings.setCategoryVoiceEnabled(settings,true,false);
-            assertTrue(NotificationSettings.pathEnabled(settings));
-            assertFalse(NotificationSettings.automaticVoiceEnabled(settings,true));
-            assertTrue(NotificationSettings.automaticVoiceEnabled(settings,false));
-            voice.speakCandlePath(message,()->true);
-            instrument.waitForIdleSync();
-            assertEquals(bells,voice.getAcceptedBellCount());
-            NotificationSettings.setCategoryVoiceEnabled(settings,true,true);
-            NotificationSettings.setCategoryVoiceEnabled(settings,false,false);
-            assertTrue(NotificationSettings.automaticVoiceEnabled(settings,true));
-            assertFalse(NotificationSettings.automaticVoiceEnabled(settings,false));
+            assertTrue(settings.edit().putBoolean("voice_enabled",false).remove(NotificationSettings.PATH_VOICE).commit());
+            assertFalse(NotificationSettings.pathVoiceEnabled(settings));
+            assertTrue(settings.edit().putBoolean(NotificationSettings.PATH_VOICE,true).commit());
+            assertTrue(NotificationSettings.pathVoiceEnabled(settings));
             voice.speakAlert("NEWS_ALERT","NEWS",Double.NaN,"JANGAN DIBACA","INFO",true);
             instrument.waitForIdleSync();
-            assertEquals(accepted,voice.getAcceptedPassCount());
             assertEquals(bells,voice.getAcceptedBellCount());
             voice.speakCandlePath(message,()->false);
             voice.speakCandlePath(message,()->true);
@@ -81,23 +63,13 @@ public class CandlePathVoiceInstrumentTest {
             SystemClock.sleep(3500);
             assertEquals(accepted+1,voice.getAcceptedPassCount());
             assertTrue(voice.getLastTtsStartLatencyMs()>=0);
-            NotificationSettings.setCategoryVoiceEnabled(settings,false,true);
-            assertTrue(NotificationSettings.automaticVoiceEnabled(settings,false));
-            assertTrue(NotificationSettings.automaticVoiceEnabled(settings,true));
-            NotificationSettings.setCategoryVoiceEnabled(settings,true,false);
-            NotificationSettings.setCategoryVoiceEnabled(settings,false,false);
-            assertFalse(NotificationSettings.automaticVoiceEnabled(settings,false));
-            assertFalse(NotificationSettings.automaticVoiceEnabled(settings,true));
-            android.util.Log.i("CandlePathVoiceTest","PATH_AUDIT_ONLY_ISOLATION_VERIFIED");
+            android.util.Log.i("CandlePathVoiceTest","PATH_VOICE_SINGLE_SWITCH_ISOLATION_VERIFIED");
             android.util.Log.i("CandlePathVoiceTest","PATH_VOICE_TWO_ZONES_SINGLE_ACTUAL_TTS_AND_STALE_SKIP_VERIFIED");
         }finally{
             if(ref.get()!=null)instrument.runOnMainSync(ref.get()::shutdown);
             if(existed)settings.edit().putBoolean("voice_enabled",was).commit();else settings.edit().remove("voice_enabled").commit();
-            SharedPreferences.Editor restore=settings.edit();
-            if(hadPath)restore.putBoolean(NotificationSettings.PATH_ENABLED,oldPath);else restore.remove(NotificationSettings.PATH_ENABLED);
-            if(hadPathVoice)restore.putBoolean(NotificationSettings.PATH_VOICE,oldPathVoice);else restore.remove(NotificationSettings.PATH_VOICE);
-            if(hadMonitorVoice)restore.putBoolean(NotificationSettings.MONITORING_VOICE,oldMonitorVoice);else restore.remove(NotificationSettings.MONITORING_VOICE);
-            restore.commit();
+            if(hadPathVoice)settings.edit().putBoolean(NotificationSettings.PATH_VOICE,oldPathVoice).commit();
+            else settings.edit().remove(NotificationSettings.PATH_VOICE).commit();
             if(oldHistory==null)history.edit().remove("entries").commit();else history.edit().putString("entries",oldHistory).commit();
         }
     }
