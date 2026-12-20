@@ -314,7 +314,8 @@ public final class MarketMonitoringService extends Service
         updateNotification("BiQuote "+(valid?"LIVE":"STALE")+" | XAUUSD "+String.format(Locale.US,"%.2f",tick==null?0:tick.mid)
             +" | diterima "+DateFormat.getTimeInstance().format(new Date(received)));
         write("last_tick_at",Long.toString(received));
-        CandlePathAudit.tick(tick,received,sourceTime,valid&&voiceMarketFresh());
+        CandlePathAudit.tick(tick,received,sourceTime,valid&&voiceMarketFresh(),
+                voiceSettings!=null&&NotificationSettings.pathVoiceEnabled(voiceSettings)?this::speakCandlePathStatus:null);
         if(valid){if(candleEngine!=null)candleEngine.onLiveQuote(received);pollCalendarIfDue();
             if(voiceMarketFresh()){
                 MarketAlertOutcomeAudit.observe(tick,received,System.currentTimeMillis());
@@ -440,6 +441,14 @@ public final class MarketMonitoringService extends Service
         BiquoteTick t=latestTick;
         return voiceMarketFresh()&&t!=null&&voiceSettings!=null&&NotificationSettings.pathVoiceEnabled(voiceSettings)
             &&CandlePathAudit.voiceFresh(path,System.currentTimeMillis(),t.bid,t.ask);
+    }
+    private synchronized boolean candlePathStatusFresh(CandlePathAudit.RolloverStatus status){
+        return !stopping&&isActive()&&voiceMarketFresh()
+                &&CandlePathAudit.statusFresh(status,System.currentTimeMillis());
+    }
+    private synchronized void speakCandlePathStatus(CandlePathAudit.RolloverStatus status){
+        if(voice!=null&&candlePathStatusFresh(status))
+            voice.speakCandlePathStatus(status,()->candlePathStatusFresh(status));
     }
     private synchronized void speakCandleForecast(CandleForecastEngine.Forecast f,CandlePathVoice path){
         if(path!=null){if(voice!=null&&pathVoiceFresh(path))voice.speakCandlePath(path,()->pathVoiceFresh(path));return;}

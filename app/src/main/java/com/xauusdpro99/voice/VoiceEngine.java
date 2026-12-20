@@ -26,6 +26,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  private void clearVisual(String id){synchronized(visualLock){visualPending.remove(id);visualSpeech.remove(id);if(id.equals(visualActiveId)){visualActiveId=null;visualTransitionMs=android.os.SystemClock.elapsedRealtime();}visualRanges.remove(id);visualRangeRevisions.remove(id);visualLevels.remove(id);visualFormats.remove(id);}}
  private final java.util.concurrent.ConcurrentHashMap<String,String> visualPending=new java.util.concurrent.ConcurrentHashMap<>();
  public interface Listener{void onVoiceStatus(String status);}
+ public static final String PATH_VOICE_HISTORY="path_voice_candle_history";
  private final Context context;private final Listener listener;private final Handler handler=new Handler(Looper.getMainLooper());private final Queue<VoiceRequest> queue=new ArrayDeque<>();private final ToneGenerator bell;private android.media.AudioTrack emergencyTrack;private final List<Voice> available=new ArrayList<>();
  private final java.util.concurrent.ConcurrentHashMap<String,String> ttsFrameLabels=new java.util.concurrent.ConcurrentHashMap<>();
  private final java.util.concurrent.ConcurrentHashMap<String,Long> ttsEnqueuedAt=new java.util.concurrent.ConcurrentHashMap<>();
@@ -140,15 +141,27 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  public void speakCandlePath(com.xauusdpro99.data.prediction.CandlePathVoice path,java.util.function.BooleanSupplier freshness){
   if(closed||initFailed||path==null||freshness==null)return;
   VoiceRequest request=new VoiceRequest(path.message(),false,freshness,true);
-  request.path=true;request.frames.add(path.timeframe());
+  request.path=true;request.frames.add(path.timeframe());request.pathFrame=path.timeframe();request.pathOpen=path.candleOpen();
   request.exposureStart=started->android.util.Log.i("CandlePathVoice","PATH_VOICE_TTS_START tf="+path.timeframe()+" at="+started);
+  enqueuePathVoice(request);
+ }
+ public void speakCandlePathStatus(com.xauusdpro99.data.prediction.CandlePathAudit.RolloverStatus status,java.util.function.BooleanSupplier freshness){
+  if(closed||initFailed||status==null||freshness==null)return;
+  String label=status.frame==com.xauusdpro99.data.candle.CandleTimeframe.M3?"M tiga":
+          status.frame==com.xauusdpro99.data.candle.CandleTimeframe.M5?"M lima":"M lima belas";
+  VoiceRequest request=new VoiceRequest("Candle baru di "+label+". Belum ada prediksi jalur dua arah yang valid untuk dibacakan.",false,freshness,false);
+  request.path=true;request.pathFrame=status.frame.name();request.pathOpen=status.open;request.frames.add(request.pathFrame);
+  request.exposureStart=started->android.util.Log.i("CandlePathVoice","PATH_STATUS_TTS_START tf="+request.pathFrame+" at="+started);
+  enqueuePathVoice(request);
+ }
+ private void enqueuePathVoice(VoiceRequest request){
   submit(()->{
    if(closed||initFailed)return;
    pruneQueue();
    if(!expiredBeforeStart(request)&&allowed(request)){queue.offer(request);queuedDepth=queue.size();scheduleQueuePrune();playNext();}
   });
  }
- private static final class VoiceRequest { final String message; final boolean manual,technical; boolean prayer,path; boolean singlePass(){return prayer||path;} final long queuedAt; String group; java.util.function.DoubleSupplier livePrice; double price,target=Double.NaN; final Set<String> frames=new LinkedHashSet<>(); String spokenFrames="UNSPECIFIED"; String directionReason; java.util.function.Supplier<String> trendContext; java.util.function.LongConsumer exposureStart; List<java.util.function.LongConsumer> spokenExposures=new ArrayList<>(); final List<VoiceRequest> members=new ArrayList<>(); final java.util.function.BooleanSupplier freshness; VoiceRequest(String m,boolean t,java.util.function.BooleanSupplier f,boolean tech){message=m;manual=t;freshness=f;technical=tech;queuedAt=android.os.SystemClock.elapsedRealtime();} }
+ private static final class VoiceRequest { final String message; final boolean manual,technical; boolean prayer,path; String pathFrame; long pathOpen; boolean singlePass(){return prayer||path;} final long queuedAt; String group; java.util.function.DoubleSupplier livePrice; double price,target=Double.NaN; final Set<String> frames=new LinkedHashSet<>(); String spokenFrames="UNSPECIFIED"; String directionReason; java.util.function.Supplier<String> trendContext; java.util.function.LongConsumer exposureStart; List<java.util.function.LongConsumer> spokenExposures=new ArrayList<>(); final List<VoiceRequest> members=new ArrayList<>(); final java.util.function.BooleanSupplier freshness; VoiceRequest(String m,boolean t,java.util.function.BooleanSupplier f,boolean tech){message=m;manual=t;freshness=f;technical=tech;queuedAt=android.os.SystemClock.elapsedRealtime();} }
  private void enqueueDirectional(String message,String group,String tf,double price,String reason,java.util.function.BooleanSupplier freshness,java.util.function.DoubleSupplier livePrice,java.util.function.LongConsumer exposureStart,java.util.function.Supplier<String> trendContext){
   VoiceRequest request=new VoiceRequest(message,false,freshness,true);
   request.group=group;request.exposureStart=exposureStart;request.trendContext=trendContext;request.directionReason=reason;request.livePrice=livePrice;request.frames.add(tf);request.price=price;request.target=DirectionalVoiceGroup.target(reason);
@@ -209,7 +222,9 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   if(request==null)return false;if(request.manual)return true;
   if(validMembers(request).isEmpty())return false;
   SharedPreferences prefs=voicePreferences();
-  return request.path?NotificationSettings.pathVoiceEnabled(prefs):prefs.getBoolean("voice_enabled",true);
+  return request.path?NotificationSettings.pathVoiceEnabled(prefs)
+      &&context.getSharedPreferences(PATH_VOICE_HISTORY,Context.MODE_PRIVATE).getLong(request.pathFrame,0L)<request.pathOpen
+      :prefs.getBoolean("voice_enabled",true);
  }
  private void enqueue(String s,boolean manual){enqueue(s,manual,()->true);}
  private void enqueue(String s,boolean manual,java.util.function.BooleanSupplier freshness){enqueue(s,manual,freshness,false);}
@@ -325,6 +340,8 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
    else {
      // Publish the volatile acceptance count only after first-pass history is visible.
      // SharedPreferences.apply updates the in-process map synchronously.
+     if(activeRequest.path)
+       context.getSharedPreferences(PATH_VOICE_HISTORY,Context.MODE_PRIVATE).edit().putLong(activeRequest.pathFrame,activeRequest.pathOpen).apply();
      if(pass==1&&!activeRequest.prayer)recordHistory(spoken);
      acceptedPassCount++;
      // Some OEM TTS services accept a request but omit start/done callbacks.

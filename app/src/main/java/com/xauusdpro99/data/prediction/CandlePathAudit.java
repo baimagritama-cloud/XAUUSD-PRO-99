@@ -31,7 +31,8 @@ public final class CandlePathAudit {
     private final Map<String,Tracker> pending=new LinkedHashMap<>();
     private final Map<String,CandlePathVoice> voices=new HashMap<>();
     private static String key(CandleTimeframe frame,long open){return frame.name()+":"+open;}
-    private Quote last;
+    private volatile Quote last;
+    private final EnumMap<CandleTimeframe,Long> statusOffered=new EnumMap<>(CandleTimeframe.class);
     private long epoch;
     private CandlePathAudit(Context c){store=new Store(c);}
     public static synchronized void initialize(Context c){
@@ -62,7 +63,23 @@ public final class CandlePathAudit {
         for(CandlePathVoice voice:voices.values())voice.cancel();
         flush();
     }
+    public static final class RolloverStatus {
+        public final CandleTimeframe frame;
+        public final long open;
+        private final long epoch;
+        RolloverStatus(CandleTimeframe frame,long open,long epoch){this.frame=frame;this.open=open;this.epoch=epoch;}
+    }
+    public static boolean statusFresh(RolloverStatus status,long now){
+        CandlePathAudit a=shared;
+        Quote q=a==null?null:a.last;
+        return status!=null&&q!=null&&status.epoch==STREAM_EPOCH.get()&&q.valid(now)&&
+                CandlePathCadence.statusOpen(status.frame,q.source,now)==status.open;
+    }
     public static void tick(BiquoteTick tick,long received,Long source,boolean live){
+        tick(tick,received,source,live,null);
+    }
+    public static void tick(BiquoteTick tick,long received,Long source,boolean live,
+                            Consumer<RolloverStatus> statusSpeech){
         CandlePathAudit a=shared;if(a==null)return;
         long now=System.currentTimeMillis(), queuedEpoch=STREAM_EPOCH.get();
         Quote quote=live&&tick!=null&&source!=null&&tick.isValidFor("XAUUSD")?new Quote(source,received,tick.mid):null;
@@ -70,7 +87,17 @@ public final class CandlePathAudit {
             a.reconcile();
             if(queuedEpoch!=a.epoch)return;
             a.observeQuote(quote,now);
+            if(statusSpeech!=null&&quote!=null&&quote==a.last&&quote.valid(now))
+                a.offerStatus(quote,now,statusSpeech);
         });
+    }
+    private void offerStatus(Quote q,long now,Consumer<RolloverStatus> speech){
+        for(CandleTimeframe frame:CandleForecastEngine.FRAMES){
+            long open=CandlePathCadence.statusOpen(frame,q.source,now);
+            if(open<0||statusOffered.getOrDefault(frame,-1L)>=open)continue;
+            statusOffered.put(frame,open);
+            speech.accept(new RolloverStatus(frame,open,epoch));
+        }
     }
     private void observeQuote(Quote q,long now){
         expire(now);

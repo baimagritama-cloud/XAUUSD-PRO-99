@@ -26,6 +26,10 @@ public class CandlePathVoiceInstrumentTest {
         boolean hadPathVoice=settings.contains(NotificationSettings.PATH_VOICE);
         boolean oldPathVoice=settings.getBoolean(NotificationSettings.PATH_VOICE,false);
         String oldHistory=history.getString("entries",null);
+        SharedPreferences announced=c.getSharedPreferences(VoiceEngine.PATH_VOICE_HISTORY,Context.MODE_PRIVATE);
+        boolean hadAnnounced=announced.contains("M5");
+        long oldAnnounced=announced.getLong("M5",0L);
+        assertTrue(announced.edit().remove("M5").commit());
         assertTrue(settings.edit().putBoolean("voice_enabled",true).putBoolean(NotificationSettings.PATH_VOICE,false).commit());
         AtomicReference<VoiceEngine> ref=new AtomicReference<>();
         try{
@@ -60,16 +64,36 @@ public class CandlePathVoiceInstrumentTest {
             deadline=SystemClock.elapsedRealtime()+70000;
             while(voice.getCompletedPassCount()==completed&&SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(100);
             assertEquals(completed+1,voice.getCompletedPassCount());
+            voice.speakCandlePath(message,()->true);
+            instrument.waitForIdleSync();
             SystemClock.sleep(3500);
             assertEquals(accepted+1,voice.getAcceptedPassCount());
+            assertEquals(lock-500,announced.getLong("M5",0L));
             assertTrue(voice.getLastTtsStartLatencyMs()>=0);
             android.util.Log.i("CandlePathVoiceTest","PATH_VOICE_SINGLE_SWITCH_ISOLATION_VERIFIED");
+            // The same candle cannot produce both a spoken path and a fallback status.
+            voice.speakCandlePathStatus(new CandlePathAudit.RolloverStatus(CandleTimeframe.M5,open,1),()->true);
+            instrument.waitForIdleSync();
+            assertEquals(accepted+1,voice.getAcceptedPassCount());
+            long next=open+CandleTimeframe.M5.durationMs;
+            CandlePathAudit.RolloverStatus unavailable=new CandlePathAudit.RolloverStatus(CandleTimeframe.M5,next,1);
+            voice.speakCandlePathStatus(unavailable,()->true);
+            voice.speakCandlePathStatus(unavailable,()->true);
+            deadline=SystemClock.elapsedRealtime()+40000;
+            while(voice.getCompletedPassCount()<completed+2&&SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(100);
+            assertEquals(completed+2,voice.getCompletedPassCount());
+            assertEquals(accepted+2,voice.getAcceptedPassCount());
+            assertEquals(next,announced.getLong("M5",0L));
+            assertTrue(history.getString("entries","").contains("Belum ada prediksi jalur dua arah yang valid untuk dibacakan."));
+            android.util.Log.i("CandlePathVoiceTest","PATH_NEW_CANDLE_STATUS_AND_DEDUP_VERIFIED");
             android.util.Log.i("CandlePathVoiceTest","PATH_VOICE_TWO_ZONES_SINGLE_ACTUAL_TTS_AND_STALE_SKIP_VERIFIED");
         }finally{
             if(ref.get()!=null)instrument.runOnMainSync(ref.get()::shutdown);
             if(existed)settings.edit().putBoolean("voice_enabled",was).commit();else settings.edit().remove("voice_enabled").commit();
             if(hadPathVoice)settings.edit().putBoolean(NotificationSettings.PATH_VOICE,oldPathVoice).commit();
             else settings.edit().remove(NotificationSettings.PATH_VOICE).commit();
+            if(hadAnnounced)announced.edit().putLong("M5",oldAnnounced).commit();
+            else announced.edit().remove("M5").commit();
             if(oldHistory==null)history.edit().remove("entries").commit();else history.edit().putString("entries",oldHistory).commit();
         }
     }

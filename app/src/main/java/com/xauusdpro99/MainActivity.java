@@ -1018,7 +1018,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         latestTick = tick;
         latestQuoteReceivedAtMs = receivedAt;
         quoteObservation = new QuoteObservation(tick,receivedAt);
-        if(!backgroundMonitoring&&!MarketMonitoringService.isActive())CandlePathAudit.tick(tick,receivedAt,sourceAt,voiceMarketFresh());
+        if(!backgroundMonitoring&&!MarketMonitoringService.isActive())CandlePathAudit.tick(tick,receivedAt,sourceAt,voiceMarketFresh(),
+                NotificationSettings.pathVoiceEnabled(notificationPrefs)?
+                status->runOnUiThread(()->speakCandlePathStatus(status)):null);
         if(!backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceMarketFresh()){
             MarketAlertOutcomeAudit.observe(tick,receivedAt,System.currentTimeMillis());
             if(candleEngine!=null)candleEngine.onLiveQuote(receivedAt);
@@ -1613,6 +1615,14 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         QuoteObservation o=quoteObservation;
         return !isFinishing()&&!isDestroyed()&&!backgroundMonitoring&&!MarketMonitoringService.isActive()&&NotificationSettings.pathVoiceEnabled(notificationPrefs)&&voiceMarketFresh(o)
             &&CandlePathAudit.voiceFresh(path,System.currentTimeMillis(),o.tick.bid,o.tick.ask);
+    }
+    private boolean candlePathStatusFresh(CandlePathAudit.RolloverStatus status){
+        return !isFinishing()&&!isDestroyed()&&!backgroundMonitoring&&!MarketMonitoringService.isActive()
+                &&voiceMarketFresh()&&CandlePathAudit.statusFresh(status,System.currentTimeMillis());
+    }
+    private void speakCandlePathStatus(CandlePathAudit.RolloverStatus status){
+        if(voiceEngine!=null&&candlePathStatusFresh(status))
+            voiceEngine.speakCandlePathStatus(status,()->candlePathStatusFresh(status));
     }
     private void speakCandleForecast(CandleForecastEngine.Forecast f,CandlePathVoice path){
         if(path!=null){if(voiceEngine!=null&&pathVoiceFresh(path))voiceEngine.speakCandlePath(path,()->pathVoiceFresh(path));return;}

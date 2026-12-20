@@ -11,6 +11,7 @@ public final class CandlePathVoice {
     private volatile boolean cancelled;
     CandlePathVoice(Plan plan,long epoch){this.plan=plan;this.streamEpoch=epoch;this.quote=plan.anchor;}
     public String timeframe(){return plan.frame.name();}
+    public long candleOpen(){return plan.open;}
     private static String priceText(double price){return String.format(new Locale("id","ID"),"%.2f",price);}
     public String message(){
         String frame=plan.frame.name().equals("M3")?"M tiga":plan.frame.name().equals("M5")?"M lima":"M lima belas";
