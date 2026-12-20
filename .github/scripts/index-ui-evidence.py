@@ -7,6 +7,7 @@ patterns = re.compile(r"(?:SCALP_CANDLE1_CONTEXT|SCALP_HORIZON_(?:SCOPE|OUTCOME|
 records = {}
 ohlc_records = {}
 alert_records = {}
+phase_records = {}
 withheld_records = {}
 voice_records = {}
 outcome_records = {}
@@ -19,6 +20,8 @@ for path in sorted((root / "diagnostics").rglob("*.txt")):
                 ohlc_records.setdefault(line.strip(), []).append(str(path))
             if re.search(r"\bALERT_(?:QUOTE_TO_DISPATCH_MS|EVALUATION_NS|ANALYSIS_PIPELINE_NS|CONFIRM_TO_NOTIFY_RETURN_NS)=\d+\b", line):
                 alert_records.setdefault(line.strip(), []).append(str(path))
+            if re.search(r"\bANALYSIS_PHASES_NS owner=service\b", line):
+                phase_records.setdefault(line.strip(), []).append(str(path))
             if re.search(r"\bALERT_CLAIM_WITHHELD owner=(activity|service) id=\d+\b", line):
                 withheld_records.setdefault(line.strip(), []).append(str(path))
             if re.search(r'\b(?:VOICE_GROUP_QUEUE_TO_SPEECH_MS=|VOICE_GROUP_VALID_FRAMES=|VOICE_DIRECTION_GROUP |VOICE_QUEUE_PRUNED=|VOICE_NOT_QUEUED |VOICE_NOT_SUBMITTED |VOICE_CALLBACK_TIMEOUT |POPUP_AUDIO_FALLBACK_REQUESTED |TTS_REQUEST_TO_START_MS=)', line):
@@ -80,6 +83,15 @@ alert_report["status"] = "RAW_EVIDENCE_ONLY" if alert_records else "NOT_MEASURED
 alert_report["summary"] = timing_summary
 alert_report["scope"] = "Analysis pipeline includes indicator, structure, zone, pattern, scoring, decision persistence and alert evaluation; activity also includes UI formatting. Notification API return is not physical delivery."
 (root / "diagnostics" / "alert-timing-evidence.json").write_text(json.dumps(alert_report, indent=2), encoding="utf-8")
+
+# Keep phase evidence separate from aggregate timing and never infer missing samples.
+phase_pattern = re.compile(r"\bANALYSIS_PHASES_NS owner=service indicators=(\d+) technical=(\d+) scoring=(\d+) ledger=(\d+) alerts=(\d+)\b")
+phase_samples = [dict(zip(("indicators", "technical", "scoring", "ledger", "alerts"), map(int, m.groups()))) for line in phase_records if (m := phase_pattern.search(line))]
+phase_summary = {"status": "RAW_EVIDENCE_ONLY" if phase_samples else "NOT_MEASURED", "count": len(phase_samples), "max_ms": {k: max(v[k] for v in phase_samples)/1e6 for k in phase_samples[0]} if phase_samples else {}, "records": [{"line": k, "files": sorted(set(v))} for k,v in phase_records.items()]}
+print("ANALYSIS_PHASE_SCOPE", json.dumps({k:v for k,v in phase_summary.items() if k != "records"}, sort_keys=True))
+for line in phase_records:
+    print(line)
+(root / "diagnostics" / "analysis-phase-evidence.json").write_text(json.dumps(phase_summary, indent=2), encoding="utf-8")
 
 # A withheld claim is not a delivered alert or proof of a recoverable event.
 withheld_summary = []
