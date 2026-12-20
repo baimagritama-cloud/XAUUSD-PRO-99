@@ -2002,3 +2002,8 @@ Run 49755007748 main job 153275530898 and candidate-history job 153275531548 suc
 
 ### 19 Dec 2026 — two-zone voice CI acceptance
 - Build #987 (50462275417) and Emulator #918 (50462275472) all jobs SUCCESS. Actual instrumented Android TTS test speaksBothZonesOnceAndRejectsStaleRequest passed (21.67 s, one test), marker PATH_VOICE_TWO_ZONES_SINGLE_ACTUAL_TTS_AND_STALE_SKIP_VERIFIED. Evidence 17300973124 SHA-256 366da1fd7c16334744ac9fc84969ca8d36e0fc90da2c66a74d0cca209abab873 matched; ZIP CRC clean (378 entries). Path SQLite, forecast audit, replay chart and robot prayer markers also verified in same evidence. APK archive 17299307540. This verifies software playback and stale suppression in emulator fixtures, not physical phone acoustics or real-market accuracy.
+
+
+### 21 Dec 2026 — robot prayer regression evidence (open)
+- HEAD 6075433ad175aad2a46e89b1ea89fea5f2bff066; Build #988 (50564536534) SUCCESS; Emulator #919 (50564536536) FAILED at robotPrayerDoubleTapUsesActualTtsOnce, SixPageUiTest.java:2397. Prior #918 passed. Job 156022409712 does not expose the prayer queue/lease/start markers needed to distinguish gesture, queue and callback failure.
+- Evidence index now retains ROBOT_PRAYER_QUEUED, VOICE_LEASE_WAITING and TTS_START_CALLBACK raw lines with source paths in voice-group-evidence.json. This is diagnostic coverage only, not a TTS fix or acceptance; missing markers remain inconclusive. No production logic changed. Successor CI and visual screenshot inspection pending.

@@ -24,7 +24,7 @@ for path in sorted((root / "diagnostics").rglob("*.txt")):
                 phase_records.setdefault(line.strip(), []).append(str(path))
             if re.search(r"\bALERT_CLAIM_WITHHELD owner=(activity|service) id=\d+\b", line):
                 withheld_records.setdefault(line.strip(), []).append(str(path))
-            if re.search(r'\b(?:VOICE_GROUP_QUEUE_TO_SPEECH_MS=|VOICE_GROUP_VALID_FRAMES=|VOICE_DIRECTION_GROUP |VOICE_QUEUE_PRUNED=|VOICE_NOT_QUEUED |VOICE_NOT_SUBMITTED |VOICE_CALLBACK_TIMEOUT |POPUP_AUDIO_FALLBACK_REQUESTED |TTS_REQUEST_TO_START_MS=)', line):
+            if re.search(r'\b(?:VOICE_GROUP_QUEUE_TO_SPEECH_MS=|VOICE_GROUP_VALID_FRAMES=|VOICE_DIRECTION_GROUP |VOICE_QUEUE_PRUNED=|VOICE_NOT_QUEUED |VOICE_NOT_SUBMITTED |VOICE_CALLBACK_TIMEOUT |ROBOT_PRAYER_QUEUED\b|VOICE_LEASE_WAITING\b|TTS_START_CALLBACK\b|POPUP_AUDIO_FALLBACK_REQUESTED |TTS_REQUEST_TO_START_MS=)', line):
                 voice_records.setdefault(line.strip(), []).append(str(path))
             if re.search(r'\bAlertOutcome\s*:\s*(?:EXPOSURE|OUTCOME|OUTCOME_INCOMPLETE|OUTCOME_HORIZON|OUTCOME_HORIZON_INCOMPLETE) key=', line):
                 outcome_records.setdefault(line.strip(), []).append(str(path))
