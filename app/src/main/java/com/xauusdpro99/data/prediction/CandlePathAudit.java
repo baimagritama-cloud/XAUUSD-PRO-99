@@ -2,6 +2,8 @@ package com.xauusdpro99.data.prediction;
 
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.SharedPreferences;
+import com.xauusdpro99.notification.NotificationSettings;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
@@ -28,12 +30,22 @@ public final class CandlePathAudit {
     static {DISK.allowCoreThreadTimeOut(true);}
     private static volatile CandlePathAudit shared;
     private final Store store;
+    private final SharedPreferences settings;
     private final Map<String,Tracker> pending=new LinkedHashMap<>();
     private final Map<String,CandlePathVoice> voices=new HashMap<>();
     private static String key(CandleTimeframe frame,long open){return frame.name()+":"+open;}
     private Quote last;
     private long epoch;
-    private CandlePathAudit(Context c){store=new Store(c);}
+    private CandlePathAudit(Context c){store=new Store(c);settings=NotificationSettings.open(c);}
+    /** Toggle only the two-zone path. Drop old coverage, but retain all historical rows. */
+    public static synchronized void setEnabled(boolean enabled){
+        CandlePathAudit a=shared;
+        if(a==null||NotificationSettings.pathEnabled(a.settings)==enabled)return;
+        // Invalidate before enabling so no work from the previous enabled interval is accepted.
+        if(enabled)invalidate();
+        NotificationSettings.setPathEnabled(a.settings,enabled);
+        if(!enabled)invalidate();
+    }
     public static synchronized void initialize(Context c){
         if(shared!=null)return;
         CandlePathAudit a=new CandlePathAudit(c.getApplicationContext());
@@ -63,12 +75,12 @@ public final class CandlePathAudit {
         flush();
     }
     public static void tick(BiquoteTick tick,long received,Long source,boolean live){
-        CandlePathAudit a=shared;if(a==null)return;
+        CandlePathAudit a=shared;if(a==null||!NotificationSettings.pathEnabled(a.settings))return;
         long now=System.currentTimeMillis(), queuedEpoch=STREAM_EPOCH.get();
         Quote quote=live&&tick!=null&&source!=null&&tick.isValidFor("XAUUSD")?new Quote(source,received,tick.mid):null;
         submit(()->{
             a.reconcile();
-            if(queuedEpoch!=a.epoch)return;
+            if(queuedEpoch!=a.epoch||!NotificationSettings.pathEnabled(a.settings))return;
             a.observeQuote(quote,now);
         });
     }
@@ -90,12 +102,12 @@ public final class CandlePathAudit {
         if(inserted.isEmpty())return;
         CandlePathAudit a=shared;
         long queuedEpoch=STREAM_EPOCH.get();
-        if(a==null||input.zones==null||!submit(()->{
+        if(a==null||!NotificationSettings.pathEnabled(a.settings)||input.zones==null||!submit(()->{
             for(CandleForecastEngine.Forecast f:inserted){
                 CandlePathVoice voice=null;
                 try{
                     a.reconcile();long now=System.currentTimeMillis();a.expire(now);a.flush();
-                    if(queuedEpoch==a.epoch)voice=a.lock(input,f,now,speech!=null);
+                    if(queuedEpoch==a.epoch&&NotificationSettings.pathEnabled(a.settings))voice=a.lock(input,f,now,speech!=null);
                 }catch(RuntimeException e){Log.w(TAG,"PATH_LOCK_FAILED",e);}
                 dispatchSpeech(speech,f,voice);
             }
@@ -125,7 +137,8 @@ public final class CandlePathAudit {
         return voice;
     }
     public static boolean voiceFresh(CandlePathVoice voice,long now,Double bid,Double ask){
-        return voice!=null&&voice.fresh(STREAM_EPOCH.get(),now,bid,ask);
+        CandlePathAudit a=shared;
+        return a!=null&&NotificationSettings.pathEnabled(a.settings)&&voice!=null&&voice.fresh(STREAM_EPOCH.get(),now,bid,ask);
     }
     private void expire(long now){for(Tracker t:pending.values())t.expire(now);}
     private void flush(){

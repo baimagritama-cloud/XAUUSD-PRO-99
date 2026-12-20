@@ -487,6 +487,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }));
         });
         signalPage.addView(pathAudit,matchWrap());
+        addCandlePathControls(signalPage);
         Button decisionHistory=new Button(this);
         decisionHistory.setText("RIWAYAT & STATISTIK SINYAL");
         decisionHistory.setContentDescription("SIGNAL_DECISION_HISTORY");
@@ -1389,6 +1390,29 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         Button cooldown=new Button(this);cooldown.setText("COOLDOWN: "+cooldownMinutes+" MENIT");cooldown.setOnClickListener(v->showCooldownDialog(cooldown));root.addView(cooldown,matchWrap());
         Button voiceHistory=new Button(this);voiceHistory.setText("RIWAYAT SUARA");voiceHistory.setOnClickListener(v->showVoiceHistory());root.addView(voiceHistory,matchWrap());
     }
+    private void addCandlePathControls(LinearLayout root){
+        Button engine=new Button(this),auditOnly=new Button(this);
+        engine.setContentDescription("CANDLE_PATH_ENGINE_SWITCH");
+        auditOnly.setContentDescription("CANDLE_PATH_AUDIT_ONLY_SWITCH");
+        Runnable render=()->{
+            boolean enabled=NotificationSettings.pathEnabled(notificationPrefs);
+            engine.setText("PREDIKSI DUA ARAH: "+(enabled?"ON":"OFF"));
+            auditOnly.setEnabled(enabled);
+            auditOnly.setText("AUDIT SUARA DUA ARAH SAJA: "+(NotificationSettings.pathAuditOnly(notificationPrefs)?"ON":"OFF"));
+        };
+        engine.setOnClickListener(v->{
+            CandlePathAudit.setEnabled(!NotificationSettings.pathEnabled(notificationPrefs));
+            render.run();
+        });
+        auditOnly.setOnClickListener(v->{
+            NotificationSettings.setPathAuditOnly(notificationPrefs,!NotificationSettings.pathAuditOnly(notificationPrefs));
+            render.run();
+        });
+        render.run();
+        root.addView(engine,matchWrap());
+        root.addView(auditOnly,matchWrap());
+        root.addView(text("Mode audit membisukan suara otomatis lainnya. Notifikasi visual dan riwayat tetap berjalan. Pengaturan SUARA harus AKTIF.",11,0xFFEAF2FF),matchWrap());
+    }
     private void requestNotificationPermission(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},1101);}
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==1101){boolean ok=results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED;Toast.makeText(this,ok?"Izin notifikasi diberikan":"Izin ditolak; riwayat tetap tersimpan di aplikasi",Toast.LENGTH_LONG).show();}}
     private void showVoiceChoices(){
@@ -1592,13 +1616,13 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private boolean voiceMarketFresh(QuoteObservation o){BiquoteTick t=o==null?null:o.tick;long at=o==null?0:o.receivedAt,now=System.currentTimeMillis();return connectionStatus==BiquoteConnectionEngine.Status.LIVE&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&MarketAlertEngine.quoteFreshForAlert(t.quoteAgeSeconds,at,now);}
     private double forecastVoicePrice(CandleForecastEngine.Forecast f){
         QuoteObservation o=quoteObservation;
-        if(isFinishing()||isDestroyed()||backgroundMonitoring||MarketMonitoringService.isActive()||!voiceEnabled||!voiceMarketFresh(o))return Double.NaN;
+        if(isFinishing()||isDestroyed()||backgroundMonitoring||MarketMonitoringService.isActive()||!NotificationSettings.automaticVoiceEnabled(notificationPrefs,false)||!voiceMarketFresh(o))return Double.NaN;
         BiquoteTick t=o.tick;
         return CandleForecastEngine.voiceTargetValid(f,t.bid,t.ask,t.spread,System.currentTimeMillis())?t.mid:Double.NaN;
     }
     private boolean pathVoiceFresh(CandlePathVoice path){
         QuoteObservation o=quoteObservation;
-        return !isFinishing()&&!isDestroyed()&&!backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceEnabled&&voiceMarketFresh(o)
+        return !isFinishing()&&!isDestroyed()&&!backgroundMonitoring&&!MarketMonitoringService.isActive()&&NotificationSettings.automaticVoiceEnabled(notificationPrefs,true)&&voiceMarketFresh(o)
             &&CandlePathAudit.voiceFresh(path,System.currentTimeMillis(),o.tick.bid,o.tick.ask);
     }
     private void speakCandleForecast(CandleForecastEngine.Forecast f,CandlePathVoice path){
@@ -1624,14 +1648,14 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if(notificationsEnabled&&alertLive(a)){
             QuoteObservation beforePopup=quoteObservation;
             double preDispatchMid=beforePopup==null||beforePopup.tick==null?Double.NaN:beforePopup.tick.mid;
-            if(notificationCenter.show(this,id,title,message,VoiceEngine.needsPopupSoundFallback(voiceEnabled,voiceEngine))){
+            if(notificationCenter.show(this,id,title,message,VoiceEngine.needsPopupSoundFallback(NotificationSettings.automaticVoiceEnabled(notificationPrefs,false),voiceEngine))){
                 MarketAlertOutcomeAudit.notificationReturn(a,System.currentTimeMillis());
                 if(MarketAlertEngine.isZoneInformation(a.type))android.util.Log.i("AlertTiming","LIVE_ZONE_POPUP_POSTED owner=activity tf="+a.timeframe+" type="+a.type.name()+" detectedMid="+a.price+" preDispatchMid="+preDispatchMid+" lower="+a.liveLower+" upper="+a.liveUpper);
             }
             android.util.Log.i("AlertTiming","ALERT_CONFIRM_TO_NOTIFY_RETURN_NS="+(android.os.SystemClock.elapsedRealtimeNanos()-confirmedAtNs)+" owner=activity tf="+a.timeframe+" type="+a.type.name());
             android.util.Log.i("AlertTiming","ALERT_QUOTE_TO_DISPATCH_MS="+quoteAge+" tf="+a.timeframe+" type="+a.type.name()+" channel=notification");
         }
-        if(voiceEnabled&&voiceEngine!=null&&alertLive(a)){
+        if(NotificationSettings.automaticVoiceEnabled(notificationPrefs,false)&&voiceEngine!=null&&alertLive(a)){
             android.util.Log.i("AlertTiming","ALERT_QUOTE_TO_DISPATCH_MS="+quoteAge+" tf="+a.timeframe+" type="+a.type.name()+" channel=voice_request");
             voiceEngine.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a),()->{QuoteObservation o=quoteObservation;return !backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceMarketFresh(o)&&MarketAlertEngine.alignsWithExecutableTarget(a,o.tick.mid,o.tick.bid,o.tick.ask,o.tick.spread,System.currentTimeMillis())?o.tick.mid:Double.NaN;},MarketAlertOutcomeAudit.exposure(a,"TTS_START"),()->MonitoringTrendContext.summary(a.type,latestAlertAnalysis,System.currentTimeMillis()));
         }
@@ -1646,8 +1670,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         String title="Berita ekonomi",message=com.xauusdpro99.data.news.IndonesianEconomicNews.name(headline)+". rincian tersedia pada kalender ekonomi.";
         long id=notificationCenter.recordAlert(title,message,timestampMs,System.currentTimeMillis(),cooldownMinutes*60000L);
         if(id<=0)return;
-        if(notificationsEnabled)notificationCenter.show(this,id,title,message,VoiceEngine.needsPopupSoundFallback(voiceEnabled,voiceEngine));
-        if(voiceEnabled&&voiceEngine!=null)voiceEngine.speakAlert("NEWS_ALERT","NEWS",Double.NaN,message,"INFO",fresh,this::voiceMarketFresh);
+        if(notificationsEnabled)notificationCenter.show(this,id,title,message,VoiceEngine.needsPopupSoundFallback(NotificationSettings.automaticVoiceEnabled(notificationPrefs,false),voiceEngine));
+        if(NotificationSettings.automaticVoiceEnabled(notificationPrefs,false)&&voiceEngine!=null)voiceEngine.speakAlert("NEWS_ALERT","NEWS",Double.NaN,message,"INFO",fresh,this::voiceMarketFresh);
     }
 
     private final java.util.concurrent.ExecutorService signalHistoryExecutor =

@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import com.xauusdpro99.data.candle.CandleTimeframe;
 import com.xauusdpro99.voice.VoiceEngine;
+import com.xauusdpro99.notification.NotificationSettings;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import java.util.Arrays;
@@ -22,6 +23,10 @@ public class CandlePathVoiceInstrumentTest {
         SharedPreferences settings=c.getSharedPreferences("notification_settings",Context.MODE_PRIVATE),
             history=c.getSharedPreferences("voice_history",Context.MODE_PRIVATE);
         boolean existed=settings.contains("voice_enabled"),was=settings.getBoolean("voice_enabled",true);
+        boolean hadPath=settings.contains(NotificationSettings.PATH_ENABLED);
+        boolean hadMode=settings.contains(NotificationSettings.PATH_AUDIT_ONLY);
+        boolean oldPath=NotificationSettings.pathEnabled(settings);
+        boolean oldMode=settings.getBoolean(NotificationSettings.PATH_AUDIT_ONLY,false);
         String oldHistory=history.getString("entries",null);
         assertTrue(settings.edit().putBoolean("voice_enabled",true).commit());
         AtomicReference<VoiceEngine> ref=new AtomicReference<>();
@@ -36,6 +41,23 @@ public class CandlePathVoiceInstrumentTest {
             assertNotNull(p);
             CandlePathVoice message=new CandlePathVoice(p,1);
             int accepted=voice.getAcceptedPassCount(),completed=voice.getCompletedPassCount();
+            int bells=voice.getAcceptedBellCount();
+            NotificationSettings.setPathEnabled(settings,false);
+            assertFalse(NotificationSettings.pathEnabled(settings));
+            assertFalse(NotificationSettings.pathAuditOnly(settings));
+            assertTrue(NotificationSettings.automaticVoiceEnabled(settings,false));
+            voice.speakCandlePath(message,()->true);
+            instrument.waitForIdleSync();
+            assertEquals(accepted,voice.getAcceptedPassCount());
+            assertEquals(bells,voice.getAcceptedBellCount());
+            NotificationSettings.setPathEnabled(settings,true);
+            NotificationSettings.setPathAuditOnly(settings,true);
+            assertTrue(NotificationSettings.pathAuditOnly(settings));
+            assertFalse(NotificationSettings.automaticVoiceEnabled(settings,false));
+            voice.speakAlert("NEWS_ALERT","NEWS",Double.NaN,"JANGAN DIBACA","INFO",true);
+            instrument.waitForIdleSync();
+            assertEquals(accepted,voice.getAcceptedPassCount());
+            assertEquals(bells,voice.getAcceptedBellCount());
             voice.speakCandlePath(message,()->false);
             voice.speakCandlePath(message,()->true);
             deadline=SystemClock.elapsedRealtime()+35000;
@@ -47,10 +69,18 @@ public class CandlePathVoiceInstrumentTest {
             SystemClock.sleep(3500);
             assertEquals(accepted+1,voice.getAcceptedPassCount());
             assertTrue(voice.getLastTtsStartLatencyMs()>=0);
+            NotificationSettings.setPathAuditOnly(settings,false);
+            assertTrue(NotificationSettings.automaticVoiceEnabled(settings,false));
+            assertTrue(NotificationSettings.automaticVoiceEnabled(settings,true));
+            android.util.Log.i("CandlePathVoiceTest","PATH_AUDIT_ONLY_ISOLATION_VERIFIED");
             android.util.Log.i("CandlePathVoiceTest","PATH_VOICE_TWO_ZONES_SINGLE_ACTUAL_TTS_AND_STALE_SKIP_VERIFIED");
         }finally{
             if(ref.get()!=null)instrument.runOnMainSync(ref.get()::shutdown);
             if(existed)settings.edit().putBoolean("voice_enabled",was).commit();else settings.edit().remove("voice_enabled").commit();
+            SharedPreferences.Editor restore=settings.edit();
+            if(hadPath)restore.putBoolean(NotificationSettings.PATH_ENABLED,oldPath);else restore.remove(NotificationSettings.PATH_ENABLED);
+            if(hadMode)restore.putBoolean(NotificationSettings.PATH_AUDIT_ONLY,oldMode);else restore.remove(NotificationSettings.PATH_AUDIT_ONLY);
+            restore.commit();
             if(oldHistory==null)history.edit().remove("entries").commit();else history.edit().putString("entries",oldHistory).commit();
         }
     }
