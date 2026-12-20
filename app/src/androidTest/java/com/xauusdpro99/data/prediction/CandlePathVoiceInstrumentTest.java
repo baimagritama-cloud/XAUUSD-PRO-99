@@ -8,7 +8,6 @@ import androidx.test.platform.app.InstrumentationRegistry;
 import com.xauusdpro99.data.candle.CandleTimeframe;
 import com.xauusdpro99.voice.VoiceEngine;
 import com.xauusdpro99.notification.NotificationSettings;
-import com.xauusdpro99.notification.CandlePathPopup;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import java.util.Arrays;
@@ -87,7 +86,7 @@ public class CandlePathVoiceInstrumentTest {
             assertEquals(next,announced.getLong("M5",0L));
             assertTrue(history.getString("entries","").contains("Belum ada prediksi jalur dua arah yang valid untuk dibacakan."));
             android.util.Log.i("CandlePathVoiceTest","PATH_NEW_CANDLE_STATUS_AND_DEDUP_VERIFIED");
-            verifyPopup(instrument,c,settings);
+            verifyMarketPopupPolicy(settings);
             android.util.Log.i("CandlePathVoiceTest","PATH_VOICE_TWO_ZONES_SINGLE_ACTUAL_TTS_AND_STALE_SKIP_VERIFIED");
         }finally{
             if(ref.get()!=null)instrument.runOnMainSync(ref.get()::shutdown);
@@ -99,48 +98,29 @@ public class CandlePathVoiceInstrumentTest {
             if(oldHistory==null)history.edit().remove("entries").commit();else history.edit().putString("entries",oldHistory).commit();
         }
     }
-    private void verifyPopup(android.app.Instrumentation instrument,Context c,SharedPreferences settings){
-        boolean hadPopup=settings.contains(NotificationSettings.PATH_POPUP),oldPopup=NotificationSettings.pathPopupEnabled(settings);
-        SharedPreferences shown=c.getSharedPreferences(CandlePathPopup.HISTORY,Context.MODE_PRIVATE);
-        String frame="M15";
-        boolean hadShown=shown.contains(frame);
-        long oldShown=shown.getLong(frame,0L);
-        android.app.NotificationManager manager=(android.app.NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
+    private void verifyMarketPopupPolicy(SharedPreferences settings){
+        final String monitor=NotificationSettings.PRICE_MONITOR_POPUP,visual="notifications_enabled";
+        boolean hadMonitor=settings.contains(monitor),oldMonitor=settings.getBoolean(monitor,true);
+        boolean hadVisual=settings.contains(visual),oldVisual=settings.getBoolean(visual,true);
         try{
-            if(android.os.Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
-                instrument.getUiAutomation().grantRuntimePermission(c.getPackageName(),android.Manifest.permission.POST_NOTIFICATIONS);
-            long now=System.currentTimeMillis();
-            long open=now-Math.floorMod(now,CandleTimeframe.M15.durationMs);
-            if(now-open>=CandleTimeframe.M15.durationMs-2500)SystemClock.sleep(2600);
-            now=System.currentTimeMillis();open=now-Math.floorMod(now,CandleTimeframe.M15.durationMs);
-            CandlePathAudit.RolloverStatus status=new CandlePathAudit.RolloverStatus(CandleTimeframe.M15,open,1L);
-            assertTrue(shown.edit().remove(frame).commit());
-            assertTrue(settings.edit().putBoolean(NotificationSettings.PATH_POPUP,false).putBoolean(NotificationSettings.PATH_VOICE,false).commit());
-            assertFalse(CandlePathPopup.showStatus(c,status));
-            assertTrue(settings.edit().putBoolean(NotificationSettings.PATH_POPUP,true).commit());
-            assertFalse(NotificationSettings.pathVoiceEnabled(settings));
-            assertTrue(CandlePathPopup.showStatus(c,status));
-            assertFalse(CandlePathPopup.showStatus(c,status));
-            if(android.os.Build.VERSION.SDK_INT>=26){
-                assertNotNull(manager.getNotificationChannel(CandlePathPopup.CHANNEL));
-                assertNull(manager.getNotificationChannel(CandlePathPopup.CHANNEL).getSound());
-            }
-            boolean posted=false;
-            long deadline=SystemClock.elapsedRealtime()+2500L;
-            do{
-                for(android.service.notification.StatusBarNotification notification:manager.getActiveNotifications())
-                    if(CandlePathPopup.TAG.equals(notification.getTag())&&notification.getId()==CandleTimeframe.M15.ordinal()){
-                        posted=true;
-                        assertTrue(notification.getNotification().extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString().contains("Belum ada prediksi"));
-                    }
-                if(!posted)SystemClock.sleep(50);
-            }while(!posted&&SystemClock.elapsedRealtime()<deadline);
-            assertTrue("Path popup did not reach Android NotificationManager",posted);
-            android.util.Log.i("CandlePathVoiceTest","PATH_POPUP_INDEPENDENT_SILENT_AND_DEDUP_VERIFIED");
+            assertTrue(settings.edit().putBoolean(visual,true).remove(monitor).commit());
+            assertTrue(NotificationSettings.marketPopupEnabled(settings,false));
+            assertTrue(settings.edit().putBoolean(monitor,false).commit());
+            assertFalse(NotificationSettings.marketPopupEnabled(settings,false));
+            assertTrue(NotificationSettings.marketPopupEnabled(settings,true));
+            assertTrue(NotificationSettings.pathVoiceEnabled(settings));
+            assertTrue(settings.edit().putBoolean(monitor,true).commit());
+            assertTrue(NotificationSettings.marketPopupEnabled(settings,false));
+            assertTrue(settings.edit().putBoolean(visual,false).commit());
+            assertFalse(NotificationSettings.marketPopupEnabled(settings,false));
+            assertFalse(NotificationSettings.marketPopupEnabled(settings,true));
+            assertTrue(NotificationSettings.pathVoiceEnabled(settings));
+            android.util.Log.i("CandlePathVoiceTest","PRICE_MONITOR_POPUP_INDEPENDENT_POLICY_VERIFIED");
         }finally{
-            CandlePathPopup.dismiss(c);
-            if(hadPopup)settings.edit().putBoolean(NotificationSettings.PATH_POPUP,oldPopup).commit();else settings.edit().remove(NotificationSettings.PATH_POPUP).commit();
-            if(hadShown)shown.edit().putLong(frame,oldShown).commit();else shown.edit().remove(frame).commit();
+            SharedPreferences.Editor restore=settings.edit();
+            if(hadMonitor)restore.putBoolean(monitor,oldMonitor);else restore.remove(monitor);
+            if(hadVisual)restore.putBoolean(visual,oldVisual);else restore.remove(visual);
+            restore.commit();
         }
     }
 }

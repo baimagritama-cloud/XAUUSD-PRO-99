@@ -15,10 +15,6 @@ public final class CandlePathVoice {
     private static String priceText(double price){return String.format(new Locale("id","ID"),"%.2f",price);}
     public String message(){
         String frame=plan.frame.name().equals("M3")?"M tiga":plan.frame.name().equals("M5")?"M lima":"M lima belas";
-        return formatMessage(frame);
-    }
-    public String popupMessage(){return formatMessage(plan.frame.name());}
-    private String formatMessage(String frame){
         return "Prediksi jalur candle di "+frame+". Potensi "+(plan.downFirst?"turun":"naik")+" dulu ke area "+
             priceText(plan.first.low)+" sampai "+priceText(plan.first.high)+", lalu "+(plan.downFirst?"naik":"turun")+" ke area "+
             priceText(plan.second.low)+" sampai "+priceText(plan.second.high)+". Bukan sinyal entry.";

@@ -12,7 +12,6 @@ import com.xauusdpro99.data.alert.MarketAlertOutcomeAudit;
 import com.xauusdpro99.data.prediction.CandleForecastAudit;
 import com.xauusdpro99.data.prediction.CandlePathAudit;
 import com.xauusdpro99.data.prediction.CandlePathVoice;
-import com.xauusdpro99.notification.CandlePathPopup;
 import com.xauusdpro99.data.prediction.CandleForecastEngine;
 import com.xauusdpro99.data.candle.*;
 import com.xauusdpro99.data.connection.*;
@@ -316,7 +315,7 @@ public final class MarketMonitoringService extends Service
             +" | diterima "+DateFormat.getTimeInstance().format(new Date(received)));
         write("last_tick_at",Long.toString(received));
         CandlePathAudit.tick(tick,received,sourceTime,valid&&voiceMarketFresh(),
-                voiceSettings!=null&&NotificationSettings.anyPathNotificationEnabled(voiceSettings)?this::speakCandlePathStatus:null);
+                voiceSettings!=null&&NotificationSettings.pathVoiceEnabled(voiceSettings)?this::speakCandlePathStatus:null);
         if(valid){if(candleEngine!=null)candleEngine.onLiveQuote(received);pollCalendarIfDue();
             if(voiceMarketFresh()){
                 MarketAlertOutcomeAudit.observe(tick,received,System.currentTimeMillis());
@@ -427,7 +426,7 @@ public final class MarketMonitoringService extends Service
         if(!voiceMarketFresh())return;
         long id=notifications.recordAlert(title,message,bar.closeTimeMs(),System.currentTimeMillis(),0);
         if(id<=0||!ledger.edit().putLong("last_candle",bar.openTimeMs).commit())return;
-        if(visual)notifications.show(this,id,title,message,VoiceEngine.needsPopupSoundFallback(audio,voice));
+        if(NotificationSettings.marketPopupEnabled(p,false))notifications.show(this,id,title,message,VoiceEngine.needsPopupSoundFallback(audio,voice));
         if(audio&&voice!=null)voice.speakAlert("INSTITUTIONAL_ACTIVITY","M5",bar.close,message,"INFO",fresh,this::voiceMarketFresh);
     }
     private synchronized boolean voiceMarketFresh(){BiquoteTick t=latestTick;long at=latestTickAt,now=System.currentTimeMillis();return connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable&&!stopping&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&MarketAlertEngine.quoteFreshForAlert(t.quoteAgeSeconds,at,now);}
@@ -438,9 +437,9 @@ public final class MarketMonitoringService extends Service
         if(!voiceMarketFresh()||t==null||voiceSettings==null||!voiceSettings.getBoolean("voice_enabled",true))return Double.NaN;
         return CandleForecastEngine.voiceTargetValid(f,t.bid,t.ask,t.spread,System.currentTimeMillis())?t.mid:Double.NaN;
     }
-    private synchronized boolean candlePathFresh(CandlePathVoice path){
+    private synchronized boolean pathVoiceFresh(CandlePathVoice path){
         BiquoteTick t=latestTick;
-        return voiceMarketFresh()&&t!=null&&voiceSettings!=null
+        return voiceMarketFresh()&&t!=null&&voiceSettings!=null&&NotificationSettings.pathVoiceEnabled(voiceSettings)
             &&CandlePathAudit.voiceFresh(path,System.currentTimeMillis(),t.bid,t.ask);
     }
     private synchronized boolean candlePathStatusFresh(CandlePathAudit.RolloverStatus status){
@@ -448,19 +447,11 @@ public final class MarketMonitoringService extends Service
                 &&CandlePathAudit.statusFresh(status,System.currentTimeMillis());
     }
     private synchronized void speakCandlePathStatus(CandlePathAudit.RolloverStatus status){
-        if(voiceSettings==null||!candlePathStatusFresh(status))return;
-        if(NotificationSettings.pathPopupEnabled(voiceSettings))CandlePathPopup.showStatus(this,status);
-        if(voice!=null&&NotificationSettings.pathVoiceEnabled(voiceSettings))
+        if(voice!=null&&candlePathStatusFresh(status))
             voice.speakCandlePathStatus(status,()->candlePathStatusFresh(status));
     }
     private synchronized void speakCandleForecast(CandleForecastEngine.Forecast f,CandlePathVoice path){
-        if(path!=null){
-            if(!candlePathFresh(path))return;
-            if(NotificationSettings.pathPopupEnabled(voiceSettings))CandlePathPopup.showPath(this,path);
-            if(voice!=null&&NotificationSettings.pathVoiceEnabled(voiceSettings))
-                voice.speakCandlePath(path,()->candlePathFresh(path));
-            return;
-        }
+        if(path!=null){if(voice!=null&&pathVoiceFresh(path))voice.speakCandlePath(path,()->pathVoiceFresh(path));return;}
         if(voice!=null&&Double.isFinite(forecastVoicePrice(f)))
             voice.speakForecast(f,()->Double.isFinite(forecastVoicePrice(f)),()->forecastVoicePrice(f));
     }
@@ -470,7 +461,7 @@ public final class MarketMonitoringService extends Service
     private synchronized void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh,long epoch,long confirmedAtNs){
         if(epoch!=marketEpoch)return;
         SharedPreferences p=getSharedPreferences("notification_settings",MODE_PRIVATE);
-        boolean enabled=p.getBoolean("notifications_enabled",true),voiceOn=p.getBoolean("voice_enabled",true);
+        boolean voiceOn=p.getBoolean("voice_enabled",true);
         int cooldown=Math.max(0,Math.min(1440,p.getInt("cooldown_minutes",5)));
         Set<String> types=p.getStringSet("alert_types",null);
         for(MarketAlertEngine.Alert a:events){
@@ -488,7 +479,7 @@ public final class MarketMonitoringService extends Service
             com.xauusdpro99.notification.MarketReplayStore.record(this,id,a,latestAlertAnalysis,now);
             alertEngine.acknowledgeLiveZoneClaim(a,System.currentTimeMillis());
             if(!alertLive(a)){android.util.Log.w("AlertTiming","ALERT_CLAIM_WITHHELD owner=service id="+id+" tf="+a.timeframe+" type="+a.type.name());continue;}
-            if(enabled&&alertLive(a)){
+            if(NotificationSettings.marketPopupEnabled(p,MarketAlertEngine.isTradeAlert(a.type))&&alertLive(a)){
                 double preDispatchMid=latestTick.mid;
                 if(notifications.show(this,id,title,msg,VoiceEngine.needsPopupSoundFallback(voiceOn,voice))){
                     MarketAlertOutcomeAudit.notificationReturn(a,System.currentTimeMillis());

@@ -52,7 +52,6 @@ import com.xauusdpro99.notification.MarketReplay;
 import com.xauusdpro99.notification.MarketReplayStore;
 import com.xauusdpro99.notification.NotificationPolicy;
 import com.xauusdpro99.notification.NotificationSettings;
-import com.xauusdpro99.notification.CandlePathPopup;
 import com.xauusdpro99.monitoring.MarketMonitoringService;
 import com.xauusdpro99.monitoring.MonitoringWorkScheduler;
 import java.util.ArrayList;
@@ -497,18 +496,6 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             updateCandlePathVoiceSwitch();
         });
         signalPage.addView(candlePathVoiceSwitch,matchWrap());
-        Button pathPopupSwitch=new Button(this);
-        pathPopupSwitch.setContentDescription("CANDLE_PATH_POPUP_SWITCH");
-        Runnable renderPopupSwitch=()->pathPopupSwitch.setText("POP-UP PREDIKSI CANDLE DUA ARAH: "+
-                (NotificationSettings.pathPopupEnabled(notificationPrefs)?"ON":"OFF"));
-        renderPopupSwitch.run();
-        pathPopupSwitch.setOnClickListener(v->{
-            boolean enabled=!NotificationSettings.pathPopupEnabled(notificationPrefs);
-            notificationPrefs.edit().putBoolean(NotificationSettings.PATH_POPUP,enabled).apply();
-            if(enabled)requestNotificationPermission();else CandlePathPopup.dismiss(this);
-            renderPopupSwitch.run();
-        });
-        signalPage.addView(pathPopupSwitch,matchWrap());
         Button decisionHistory=new Button(this);
         decisionHistory.setText("RIWAYAT & STATISTIK SINYAL");
         decisionHistory.setContentDescription("SIGNAL_DECISION_HISTORY");
@@ -1032,7 +1019,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         latestQuoteReceivedAtMs = receivedAt;
         quoteObservation = new QuoteObservation(tick,receivedAt);
         if(!backgroundMonitoring&&!MarketMonitoringService.isActive())CandlePathAudit.tick(tick,receivedAt,sourceAt,voiceMarketFresh(),
-                NotificationSettings.anyPathNotificationEnabled(notificationPrefs)?
+                NotificationSettings.pathVoiceEnabled(notificationPrefs)?
                 status->runOnUiThread(()->speakCandlePathStatus(status)):null);
         if(!backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceMarketFresh()){
             MarketAlertOutcomeAudit.observe(tick,receivedAt,System.currentTimeMillis());
@@ -1408,6 +1395,18 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         Button test=new Button(this);test.setText("TEST VOICE (BELL → SUARA)");test.setOnClickListener(v->{if(voiceEngine!=null)voiceEngine.testVoice();});root.addView(test,matchWrap());
         Button voices=new Button(this);voices.setText("PILIH SUARA");voices.setOnClickListener(v->showVoiceChoices());root.addView(voices,matchWrap());
         Button notif=new Button(this);notif.setText("NOTIFIKASI: "+(notificationsEnabled?"AKTIF":"NONAKTIF"));notif.setOnClickListener(v->{notificationsEnabled=!notificationsEnabled;saveNotificationSettings();notif.setText("NOTIFIKASI: "+(notificationsEnabled?"AKTIF":"NONAKTIF"));if(notificationsEnabled)requestNotificationPermission();});root.addView(notif,matchWrap());
+        Button pricePopup=new Button(this);
+        pricePopup.setContentDescription("PRICE_MONITOR_POPUP_SWITCH");
+        Runnable renderPricePopup=()->pricePopup.setText("POP-UP PANTAU HARGA: "+
+                (NotificationSettings.priceMonitorPopupEnabled(notificationPrefs)?"ON":"OFF"));
+        renderPricePopup.run();
+        pricePopup.setOnClickListener(v->{
+            boolean enabled=!NotificationSettings.priceMonitorPopupEnabled(notificationPrefs);
+            notificationPrefs.edit().putBoolean(NotificationSettings.PRICE_MONITOR_POPUP,enabled).apply();
+            if(enabled&&notificationsEnabled)requestNotificationPermission();
+            renderPricePopup.run();
+        });
+        root.addView(pricePopup,matchWrap());
         Button sound=new Button(this);sound.setText("SUARA: "+(voiceEnabled?"AKTIF":"NONAKTIF"));sound.setOnClickListener(v->{voiceEnabled=!voiceEnabled;saveNotificationSettings();updateCandlePathVoiceSwitch();sound.setText("SUARA: "+(voiceEnabled?"AKTIF":"NONAKTIF"));});root.addView(sound,matchWrap());
         Button types=new Button(this);types.setText("PILIH JENIS ALERT");types.setOnClickListener(v->showAlertTypes());root.addView(types,matchWrap());
         Button cooldown=new Button(this);cooldown.setText("COOLDOWN: "+cooldownMinutes+" MENIT");cooldown.setOnClickListener(v->showCooldownDialog(cooldown));root.addView(cooldown,matchWrap());
@@ -1624,9 +1623,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         BiquoteTick t=o.tick;
         return CandleForecastEngine.voiceTargetValid(f,t.bid,t.ask,t.spread,System.currentTimeMillis())?t.mid:Double.NaN;
     }
-    private boolean candlePathFresh(CandlePathVoice path){
+    private boolean pathVoiceFresh(CandlePathVoice path){
         QuoteObservation o=quoteObservation;
-        return !isFinishing()&&!isDestroyed()&&!backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceMarketFresh(o)
+        return !isFinishing()&&!isDestroyed()&&!backgroundMonitoring&&!MarketMonitoringService.isActive()&&NotificationSettings.pathVoiceEnabled(notificationPrefs)&&voiceMarketFresh(o)
             &&CandlePathAudit.voiceFresh(path,System.currentTimeMillis(),o.tick.bid,o.tick.ask);
     }
     private boolean candlePathStatusFresh(CandlePathAudit.RolloverStatus status){
@@ -1634,19 +1633,11 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 &&voiceMarketFresh()&&CandlePathAudit.statusFresh(status,System.currentTimeMillis());
     }
     private void speakCandlePathStatus(CandlePathAudit.RolloverStatus status){
-        if(!candlePathStatusFresh(status))return;
-        if(NotificationSettings.pathPopupEnabled(notificationPrefs))CandlePathPopup.showStatus(this,status);
-        if(voiceEngine!=null&&NotificationSettings.pathVoiceEnabled(notificationPrefs))
+        if(voiceEngine!=null&&candlePathStatusFresh(status))
             voiceEngine.speakCandlePathStatus(status,()->candlePathStatusFresh(status));
     }
     private void speakCandleForecast(CandleForecastEngine.Forecast f,CandlePathVoice path){
-        if(path!=null){
-            if(!candlePathFresh(path))return;
-            if(NotificationSettings.pathPopupEnabled(notificationPrefs))CandlePathPopup.showPath(this,path);
-            if(voiceEngine!=null&&NotificationSettings.pathVoiceEnabled(notificationPrefs))
-                voiceEngine.speakCandlePath(path,()->candlePathFresh(path));
-            return;
-        }
+        if(path!=null){if(voiceEngine!=null&&pathVoiceFresh(path))voiceEngine.speakCandlePath(path,()->pathVoiceFresh(path));return;}
         if(voiceEngine!=null&&Double.isFinite(forecastVoicePrice(f)))
             voiceEngine.speakForecast(f,()->Double.isFinite(forecastVoicePrice(f)),()->forecastVoicePrice(f));
     }
@@ -1665,7 +1656,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         long dispatchAt=System.currentTimeMillis();
         long quoteAge=dispatchAt-latestQuoteReceivedAtMs;
         if(quoteAge<0 || quoteAge>15000L)return;
-        if(notificationsEnabled&&alertLive(a)){
+        if(NotificationSettings.marketPopupEnabled(notificationPrefs,MarketAlertEngine.isTradeAlert(a.type))&&alertLive(a)){
             QuoteObservation beforePopup=quoteObservation;
             double preDispatchMid=beforePopup==null||beforePopup.tick==null?Double.NaN:beforePopup.tick.mid;
             if(notificationCenter.show(this,id,title,message,VoiceEngine.needsPopupSoundFallback(voiceEnabled,voiceEngine))){

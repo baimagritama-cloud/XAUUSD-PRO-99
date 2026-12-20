@@ -5,14 +5,15 @@ import android.content.SharedPreferences;
 
 public final class NotificationSettings {
     public static final String PATH_VOICE = "candle_path_voice_enabled";
-    public static final String PATH_POPUP = "candle_path_popup_enabled";
+    public static final String PRICE_MONITOR_POPUP = "price_monitor_popup_enabled";
 
-    public static boolean pathPopupEnabled(SharedPreferences settings) {
-        return settings.getBoolean(PATH_POPUP,false);
+    public static boolean priceMonitorPopupEnabled(SharedPreferences settings) {
+        return settings.getBoolean(PRICE_MONITOR_POPUP,true);
     }
 
-    public static boolean anyPathNotificationEnabled(SharedPreferences settings) {
-        return pathVoiceEnabled(settings)||pathPopupEnabled(settings);
+    public static boolean marketPopupEnabled(SharedPreferences settings,boolean tradeSignal) {
+        return settings.getBoolean("notifications_enabled",true)
+                &&(tradeSignal||priceMonitorPopupEnabled(settings));
     }
 
     private NotificationSettings() {}
