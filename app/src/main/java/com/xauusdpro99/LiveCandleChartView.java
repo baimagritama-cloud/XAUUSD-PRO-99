@@ -42,6 +42,7 @@ public final class LiveCandleChartView extends View {
     private Zone selectedZone;
     private boolean selectedUpper;
     private float zonePlotLeft,zonePlotRight;
+    private float zonePriceLabelLeft,zonePriceLabelRight;
     private final List<String> displayedZonePrices=new ArrayList<>(2);
 
     private static final class ZoneLines {
@@ -109,6 +110,10 @@ public final class LiveCandleChartView extends View {
     int chartEmaRenderedPoints(){return emaRenderedPoints;}
     int chartTipGlowCount(){return tipGlowCount;}
     List<String> chartDisplayedZonePrices(){return new ArrayList<>(displayedZonePrices);}
+    boolean chartZonePricesStayOnLeft(){
+        return displayedZonePrices.size()==2&&zonePriceLabelLeft>zonePlotLeft&&
+                zonePriceLabelRight<=(zonePlotLeft+zonePlotRight)*.5f;
+    }
     float chartZoneBoundaryY(int index,boolean upper){
         ZoneLines line=zoneLines.get(index);
         return upper?line.upperY:line.lowerY;
@@ -117,7 +122,7 @@ public final class LiveCandleChartView extends View {
     private int emaRenderedPoints,tipGlowCount;
     public void setEma(String value){ema=value==null?"OFF":value;invalidate();}
     @Override protected void onDraw(Canvas c){
-        super.onDraw(c);emaRenderedPoints=0;tipGlowCount=0;labelRows.clear();fullLabels.clear();omittedLabels=0;levelFooter="";zoneLines.clear();displayedZonePrices.clear();float w=getWidth(),h=getHeight();if(w<80||h<100)return;
+        super.onDraw(c);emaRenderedPoints=0;tipGlowCount=0;labelRows.clear();fullLabels.clear();omittedLabels=0;levelFooter="";zoneLines.clear();displayedZonePrices.clear();zonePriceLabelLeft=zonePriceLabelRight=Float.NaN;float w=getWidth(),h=getHeight();if(w<80||h<100)return;
         float left=dp(6),right=w-priceGutter(w),top=dp(20),bottom=h-dp(25);if(right<=left||bottom<=top)return;float plotW=right-left,plotH=bottom-top;
         p.setColor(0xFFB9C7D8);p.setTextSize(dp(10));p.setStyle(Paint.Style.FILL);String header=timeframe+"  |  "+candles.size()+" CLOSED CANDLES  |  DRAG / PINCH / DOUBLE TAP RESET";
         if(p.measureText(header)>w-left-dp(4))header=timeframe+" | "+candles.size()+" CLOSED CANDLES";
@@ -206,11 +211,14 @@ public final class LiveCandleChartView extends View {
             String lower=kind+" "+String.format(Locale.US,"%.2f",lines.zone.lower);
             float half=dp(8),gap=dp(18);
             p.setTextSize(dp(11));
-            float available=right-left-dp(16),maxText=Math.max(p.measureText(upper),p.measureText(lower));
+            // Keep the complete callout inside the left half of the plot, away from recent candles.
+            float x=left+dp(5),maxWidth=(right-left)*.5f-dp(6);
+            float available=maxWidth-dp(10),maxText=Math.max(p.measureText(upper),p.measureText(lower));
             if(available<dp(8))return;
             if(maxText>available)p.setTextSize(p.getTextSize()*available/maxText);
-            float width=Math.max(p.measureText(upper),p.measureText(lower))+dp(10);
-            float x=right-width-dp(5);
+            float width=Math.min(maxWidth,Math.max(p.measureText(upper),p.measureText(lower))+dp(10));
+            zonePriceLabelLeft=x;
+            zonePriceLabelRight=x+width;
             float upperCenter=Math.max(top+half,Math.min(bottom-half-gap,lines.upperY));
             float lowerCenter=Math.max(upperCenter+gap,Math.min(bottom-half,lines.lowerY));
             if(!selectedUpper&&lowerCenter>lines.lowerY&&lines.lowerY>=top+half+gap){

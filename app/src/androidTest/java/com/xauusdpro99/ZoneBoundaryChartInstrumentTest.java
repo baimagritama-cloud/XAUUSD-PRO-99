@@ -42,6 +42,7 @@ public class ZoneBoundaryChartInstrumentTest {
                         tap(view,x,view.chartZoneBoundaryY(0,false),when+=80L);
                         view.draw(canvas);
                         assertEquals(Arrays.asList("D 3655.25","D 3649.50"),view.chartDisplayedZonePrices());
+                        assertTrue("Demand labels must stay left "+tf+" at "+size[0]+"dp",view.chartZonePricesStayOnLeft());
                         tap(view,x,view.chartZoneBoundaryY(0,false),when+=80L);
                         view.draw(canvas);
                         assertTrue("Repeated boundary tap must hide both prices",view.chartDisplayedZonePrices().isEmpty());
@@ -51,6 +52,7 @@ public class ZoneBoundaryChartInstrumentTest {
                         tap(view,x,view.chartZoneBoundaryY(1,true),when+=80L);
                         view.draw(canvas);
                         assertEquals(Arrays.asList("S 3676.75","S 3674.25"),view.chartDisplayedZonePrices());
+                        assertTrue("Supply labels must stay left "+tf+" at "+size[0]+"dp",view.chartZonePricesStayOnLeft());
                         view.setData(Collections.singletonList(sample),Arrays.asList(demand,new LiveCandleChartView.Zone(3674.25,3676.75,false,"REFRESHED")),tf.name(),Double.NaN,Double.NaN);
                         view.draw(canvas);
                         assertEquals(Arrays.asList("S 3676.75","S 3674.25"),view.chartDisplayedZonePrices());
@@ -67,6 +69,7 @@ public class ZoneBoundaryChartInstrumentTest {
                 }finally{bitmap.recycle();}
             }
             android.util.Log.i("ChartUiTest","ZONE_BOUNDARY_PRICES_TOUCH_TOGGLE_ALL_12_TIMEFRAMES_VERIFIED");
+            android.util.Log.i("ChartUiTest","ZONE_BOUNDARY_PRICES_LEFT_HALF_BOTH_VIEWPORTS_VERIFIED");
         });
     }
 
