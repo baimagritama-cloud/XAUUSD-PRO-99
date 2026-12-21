@@ -329,8 +329,10 @@ if [[ "${original_size:-$physical_size}" != 1080x1920 ]]; then
 fi
 adb shell wm density 160
 wait_for_stable_framework stage1-full-hd
-# Previous landscape run reached page four at the old 600-second cap.
-# Extend this single wall-clock allowance; all UI assertions and 1920x1080 checks remain.
+# Chart interactions and six-page rendering each need a bounded, independent run.
+# Both are required; never retry or pass a failed assertion based on screenshots.
+instrumentation_timeout=900 run_orchestrated stage1-chart-controls fullHdLandscapeChartControls
+export_instrumentation_evidence
 instrumentation_timeout=900 run_orchestrated stage1 allSixPagesRenderInLandscape
 stop_live_evidence_capture
 if [[ "$changed_size" == true ]]; then adb shell wm size "${original_size:-reset}"; fi

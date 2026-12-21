@@ -579,17 +579,26 @@ public final class SixPageUiTest {
     }
 
     @Test
-    public void allSixPagesRenderInLandscape() throws Exception {
+    public void fullHdLandscapeChartControls() throws Exception {
         UiDevice device = device();
-        File output = outputDirectory();
         launchApp(device, false);
+        android.util.Log.i("ChartUiTest", "FULL_HD_CHART_CHECKS_BEGIN");
         verifyCompactChartRendering();
         verifyCandleTipGlowPixels();
         verifyTimeframeTrendButtons();
         verifyCandleBorderIsStatic();
         verifyLandscapeNavigationReorder(device);
         verifyM1ForecastPanelBounds(device);
+        android.util.Log.i("ChartUiTest", "FULL_HD_CHART_CONTROLS_BEGIN");
         exerciseChartControls(device);
+        android.util.Log.i("ChartUiTest", "FULL_HD_CHART_CONTROLS_VERIFIED");
+    }
+
+    @Test
+    public void allSixPagesRenderInLandscape() throws Exception {
+        UiDevice device = device();
+        File output = outputDirectory();
+        launchApp(device, false);
         captureAllPages(device, output, "landscape");
         assertScreenshots(output, "landscape");
         android.util.Log.i("ChartUiTest","STANDARD_LANDSCAPE_VERIFIED");
