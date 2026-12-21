@@ -14,6 +14,8 @@
     <application
         android:allowBackup="false"
         android:label="XAUUSD PRO 99"
+        android:icon="@drawable/ic_xauusd_launcher"
+        android:roundIcon="@drawable/ic_xauusd_launcher"
         android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">
