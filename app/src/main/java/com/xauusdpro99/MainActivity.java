@@ -146,6 +146,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private final ChartTimeframeForecast cardForecasts=new ChartTimeframeForecast();
     private final java.text.NumberFormat cardPriceFormat=java.text.NumberFormat.getNumberInstance(new java.util.Locale("id","ID"));
     private TextView m1ForecastPanelText;
+    private long m1DiagnosticMinute=-1L;
+    private String m1DiagnosticState="";
     private void renderTimeframeTrends(){
         MarketAlertEngine.Input source=null;
         boolean serviceOwner=backgroundMonitoring||MarketMonitoringService.isActive();
@@ -227,7 +229,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if(m1ForecastPanelText==null)return;
         boolean bullish="bullish".equals(forecast.direction),bearish="bearish".equals(forecast.direction);
         boolean sideways="sideways".equals(forecast.direction);
-        String wording=sideways?"SIDEWAYS • potensi mendatar":"MIXED • arah belum jelas";
+        String wording=sideways?"SIDEWAYS • potensi mendatar":"MIXED • sudah dihitung, arah belum jelas";
         if(bullish||bearish){
             String side=bullish?"Potensi naik":"Potensi turun";
             wording=Double.isFinite(forecast.target)?
@@ -237,8 +239,18 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         switch(forecast.dataStatus){
             case QUOTE_PENDING: wording="Menunggu harga LIVE"; break;
             case CANDLE_PENDING: wording="Menunggu candle M1 tertutup"; break;
-            case TOO_LATE: wording="Belum ada prediksi valid"; break;
+            case CANDLE_GAP: wording="Data candle M1 belum berurutan"; break;
+            case TOO_LATE: wording="Data M1 terlambat untuk prediksi"; break;
             default: break;
+        }
+        if(chartActivityResumed&&m1ForecastPanelText.isShown()){
+            String state=forecast.dataStatus.name()+":"+forecast.direction;
+            if(m1DiagnosticMinute!=forecast.minuteOpenMs||!m1DiagnosticState.equals(state)){
+                m1DiagnosticMinute=forecast.minuteOpenMs;
+                m1DiagnosticState=state;
+                android.util.Log.i("M1Forecast","M1_CARD_STATE minute="+m1DiagnosticMinute+" state="+state+
+                        " hasTechnicalTarget="+Double.isFinite(forecast.target));
+            }
         }
         wording=m1MinuteFormat.format(new Date(forecast.minuteOpenMs))+" • "+wording;
         if(!android.text.TextUtils.equals(m1ForecastPanelText.getText(),wording)){

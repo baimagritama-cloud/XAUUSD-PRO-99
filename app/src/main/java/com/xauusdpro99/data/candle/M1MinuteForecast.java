@@ -22,7 +22,7 @@ public final class M1MinuteForecast {
         return Math.min(sourceAt,receivedAt);
     }
 
-    public enum DataStatus { QUOTE_PENDING, CANDLE_PENDING, TOO_LATE, EVALUATED }
+    public enum DataStatus { QUOTE_PENDING, CANDLE_PENDING, CANDLE_GAP, TOO_LATE, EVALUATED }
 
     static long minuteOpen(long now) { return now-Math.floorMod(now,CandleTimeframe.M1.durationMs); }
 
@@ -59,6 +59,7 @@ public final class M1MinuteForecast {
         if(now-open>OPENING_WINDOW_MS)return noDirection(open,DataStatus.TOO_LATE);
         // Only use the exact prior native close, not a cached direction from the previous minute.
         if(!M1ForecastFeed.ready(snapshot,open,now))return noDirection(open,DataStatus.CANDLE_PENDING);
+        if(!continuousEvidence(snapshot.closed,open,now))return noDirection(open,DataStatus.CANDLE_GAP);
         locked=FastTimeframeTrend.direction(snapshot,CandleTimeframe.M1,now,liveMid);
         if(locked==null){
             if(!isConsolidating(snapshot.closed,open,now,liveMid))return noDirection(open,DataStatus.EVALUATED);
@@ -68,6 +69,16 @@ public final class M1MinuteForecast {
         boolean up="bullish".equals(locked);
         target=selectTarget(snapshot.closed,open,now,liveMid,up,up?resistance:support);
         return new Reading(locked,target,false,open,DataStatus.EVALUATED);
+    }
+
+    private static boolean continuousEvidence(List<Candle> bars,long open,long now){
+        int end=bars.size();
+        if(end<8)return false;
+        for(int j=end-8;j<end;j++){
+            Candle c=bars.get(j);
+            if(!valid(c,open,now)||c.closeTimeMs()!=open-(end-1-j)*CandleTimeframe.M1.durationMs)return false;
+        }
+        return true;
     }
 
     private static boolean isConsolidating(List<Candle> bars,long open,long now,double liveMid){

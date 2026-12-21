@@ -52,6 +52,21 @@ public class M1MinuteForecastTest {
         assertEquals("bullish",c.direction);
     }
 
+    @Test public void aGapIsNeverReportedAsAnEvaluatedMixedForecast(){
+        CandleEngine.Snapshot base=snapshot(OPEN,false);
+        List<Candle> gapped=new ArrayList<>(base.closed);
+        Candle first=gapped.remove(0);
+        gapped.remove(2);
+        long earlier=first.openTimeMs-M;
+        gapped.add(0,first);
+        gapped.add(0,new Candle("XAUUSD",CandleTimeframe.M1,earlier,100,100.5,99.5,100,0,0,false,"fixture",earlier+M));
+        CandleEngine.Snapshot bad=new CandleEngine.Snapshot(CandleTimeframe.M1,gapped,null,CandleEngine.DataKind.NATIVE,
+                CandleEngine.SourceStatus.LIVE,"fixture",OPEN,OPEN-M,0,1);
+        M1MinuteForecast f=new M1MinuteForecast();
+        assertEquals(M1MinuteForecast.DataStatus.CANDLE_GAP,f.update(bad,OPEN+2000,OPEN+1900,100.82,null,null).dataStatus);
+        assertEquals(M1MinuteForecast.DataStatus.EVALUATED,f.update(base,OPEN+7000,OPEN+6900,100.82,null,null).dataStatus);
+    }
+
     @Test public void acceptsOneSecondSourceClockLeadButNeverBorrowsTicksAcrossMinutes(){
         long now=OPEN+7000, received=OPEN+6900;
         Long adjusted=M1MinuteForecast.quoteTimeForChart(received+1000,received,now);
