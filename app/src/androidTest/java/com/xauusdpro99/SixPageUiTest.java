@@ -1761,7 +1761,7 @@ public final class SixPageUiTest {
             // Isolated native row fixture: all four states and exact label, no fake market injection.
             Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
             float density=context.getResources().getDisplayMetrics().density;
-            TimeframeTrendButton sample=new TimeframeTrendButton(context,"M15");
+            TimeframeTrendButton sample=new TimeframeTrendButton(context,"M5");
             sample.setTextSize(11);sample.setIncludeFontPadding(false);sample.setGravity(android.view.Gravity.CENTER);
             sample.setPadding(Math.round(5*density),0,Math.round(5*density),Math.round(14*density));
             int w=Math.round(74*density),h=Math.round(40*density);
@@ -1773,7 +1773,7 @@ public final class SixPageUiTest {
                 for(String state:new String[]{"bullish","bearish","sideways","belum terkonfirmasi"}){
                     sample.setTrend(state);
                     sample.draw(new android.graphics.Canvas(img));
-                    assertEquals("M15",sample.getText().toString());
+                    assertEquals("M5",sample.getText().toString());
                     assertEquals(state.equals("belum terkonfirmasi")?"MIXED":state.toUpperCase(java.util.Locale.ROOT),sample.badgeText());
                     assertTrue("Status overlaps timeframe text or is clipped "+state,sample.badgeFits());
                     colors.add(sample.badgeColor());
@@ -1807,6 +1807,29 @@ public final class SixPageUiTest {
                 assertEquals("PRED. MIXED",m1.badgeText());
                 android.util.Log.i("ChartUiTest","M1_MINUTE_FORECAST_BADGE_ISOLATED_VERIFIED");
             }finally{img.recycle();}
+            int wide=Math.round(181*density), tall=Math.round(54*density);
+            android.graphics.Bitmap cardImage=android.graphics.Bitmap.createBitmap(wide,tall,android.graphics.Bitmap.Config.ARGB_8888);
+            try{
+                for(String tf:new String[]{"M15","H1","D1"}){
+                    TimeframeTrendButton card=new TimeframeTrendButton(context,tf);
+                    card.setTextSize(11);card.setIncludeFontPadding(false);card.setGravity(android.view.Gravity.CENTER);
+                    card.setPadding(Math.round(5*density),0,Math.round(5*density),Math.round(28*density));
+                    card.measure(android.view.View.MeasureSpec.makeMeasureSpec(wide,android.view.View.MeasureSpec.EXACTLY),
+                            android.view.View.MeasureSpec.makeMeasureSpec(tall,android.view.View.MeasureSpec.EXACTLY));
+                    card.layout(0,0,wide,tall);
+                    card.setTrend("bearish");
+                    card.setCardOutlook("Tren BEARISH ke 3.668,00","Pred. BULLISH dari 3.674,00 ke 3.681,00",0xFFB9FFCD);
+                    card.draw(new android.graphics.Canvas(cardImage));
+                    assertEquals(tf,card.getText().toString());
+                    assertTrue("Two lines must fit on "+tf,card.badgeFits());
+                    if(android.os.Build.VERSION.SDK_INT>=30){
+                        String desc=String.valueOf(card.getStateDescription());
+                        assertTrue(desc.contains("Tren BEARISH ke 3.668,00"));
+                        assertTrue(desc.contains("Pred. BULLISH dari 3.674,00 ke 3.681,00"));
+                    }
+                }
+            }finally{cardImage.recycle();}
+            android.util.Log.i("ChartUiTest","M15_H1_D1_OUTLOOK_ROWS_VERIFIED");
             android.util.Log.i("ChartUiTest","ALL_12_TIMEFRAME_TREND_BADGES_VERIFIED");
             android.util.Log.i("ChartUiTest","TIMEFRAME_TREND_BACKGROUND_COLORS_VERIFIED");
         });

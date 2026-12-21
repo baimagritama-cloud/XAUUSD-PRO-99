@@ -14,9 +14,13 @@ final class TimeframeTrendButton extends Button {
     private TimeframeTrendPalette palette=TimeframeTrendPalette.UNKNOWN;
     private float badgeBaseline;
     private boolean minuteForecast;
+    private final boolean expanded;
+    private String trendRow="Tren MIXED",forecastRow="Pred. menunggu data";
+    private int forecastColor=0xFFEAF2FF;
     TimeframeTrendButton(Context c,String timeframe){
         super(c);
         this.timeframe=timeframe;
+        this.expanded="M15".equals(timeframe)||"H1".equals(timeframe)||"D1".equals(timeframe);
         setText(timeframe);
         trendPaint.setTypeface(Typeface.create(Typeface.DEFAULT,Typeface.BOLD));
         updateDescription();
@@ -33,10 +37,19 @@ final class TimeframeTrendButton extends Button {
         applyTrendBackground();
         invalidate();
     }
+    void setCardOutlook(String trend,String prediction,int color){
+        if(!expanded||(trendRow.equals(trend)&&forecastRow.equals(prediction)&&forecastColor==color))return;
+        trendRow=trend;
+        forecastRow=prediction;
+        forecastColor=color;
+        updateDescription();
+        invalidate();
+    }
     private void updateDescription(){
         String role=minuteForecast?"Prediksi candle ":"Trend ";
-        if(Build.VERSION.SDK_INT>=30)setStateDescription(role+palette.accessible);
-        else setContentDescription(timeframe+", "+role+palette.accessible);
+        String detail=expanded?trendRow+", "+forecastRow+("D1".equals(timeframe)?", sesi berikutnya":""):role+palette.accessible;
+        if(Build.VERSION.SDK_INT>=30)setStateDescription(detail);
+        else setContentDescription(timeframe+", "+detail);
     }
     String trendLabel(){return palette.label;}
     String badgeText(){return minuteForecast?"PRED. "+palette.badge:palette.badge;}
@@ -62,6 +75,12 @@ final class TimeframeTrendButton extends Button {
     private float dp(float n){return n*getResources().getDisplayMetrics().density;}
     @Override protected void onDraw(Canvas canvas){
         super.onDraw(canvas);
+        if(expanded){
+            drawCardRow(canvas,trendRow,badgeColor(),getHeight()-dp(21));
+            badgeBaseline=getHeight()-dp(6);
+            drawCardRow(canvas,forecastRow,forecastColor,badgeBaseline);
+            return;
+        }
         trendPaint.setTextSize(10f*getResources().getDisplayMetrics().scaledDensity);
         float width=Math.max(1,getWidth()-dp(8));
         String badge=badgeText();
@@ -74,7 +93,18 @@ final class TimeframeTrendButton extends Button {
         badgeBaseline=getHeight()-dp(4)-trendPaint.descent();
         canvas.drawText(badge,getWidth()/2f,badgeBaseline,trendPaint);
     }
+    private void drawCardRow(Canvas canvas,String text,int color,float baseline){
+        trendPaint.setTextSize(Math.min(dp(11),10f*getResources().getDisplayMetrics().scaledDensity));
+        float measured=trendPaint.measureText(text);
+        float available=Math.max(1,getWidth()-dp(10));
+        if(measured>available)trendPaint.setTextSize(trendPaint.getTextSize()*available/measured);
+        trendPaint.setColor(color);
+        trendPaint.setTextAlign(Paint.Align.CENTER);
+        canvas.drawText(text,getWidth()/2f,baseline,trendPaint);
+    }
     boolean badgeFits(){
+        if(expanded)return badgeBaseline>0&&getBaseline()+getPaint().descent()<getHeight()-dp(29)&&
+                trendPaint.measureText(forecastRow)<=getWidth()-dp(9)&&badgeBaseline+trendPaint.descent()<=getHeight();
         return badgeBaseline>0&&trendPaint.measureText(badgeText())<=getWidth()-dp(7)&&
                 badgeBaseline+trendPaint.descent()<=getHeight()&&
                 badgeBaseline+trendPaint.ascent()>=getBaseline()+getPaint().descent();

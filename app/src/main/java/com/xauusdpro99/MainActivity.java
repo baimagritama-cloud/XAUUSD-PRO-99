@@ -33,6 +33,7 @@ import com.xauusdpro99.data.prediction.CandleForecastAudit;
 import com.xauusdpro99.data.prediction.CandlePathAudit;
 import com.xauusdpro99.data.prediction.CandlePathVoice;
 import com.xauusdpro99.data.prediction.CandleForecastEngine;
+import com.xauusdpro99.data.prediction.ChartTimeframeForecast;
 import com.xauusdpro99.data.connection.BiquoteTick;
 import com.xauusdpro99.data.candle.Candle;
 import com.xauusdpro99.data.candle.CandleEngine;
@@ -142,6 +143,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private final com.xauusdpro99.data.candle.M1ForecastFeed m1ForecastFeed=new com.xauusdpro99.data.candle.M1ForecastFeed();
     private final java.text.SimpleDateFormat m1MinuteFormat=new java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault());
     private boolean chartActivityResumed;
+    private final ChartTimeframeForecast cardForecasts=new ChartTimeframeForecast();
+    private final java.text.NumberFormat cardPriceFormat=java.text.NumberFormat.getNumberInstance(new java.util.Locale("id","ID"));
     private TextView m1ForecastPanelText;
     private void renderTimeframeTrends(){
         MarketAlertEngine.Input source=null;
@@ -188,8 +191,37 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                     if(label==null)label=MonitoringTrendContext.label(source,tf,now);
                 }
             }else label=MonitoringTrendContext.label(source,tf,now);
+            if(ChartTimeframeForecast.supports(tf)){
+                double mid=freshQuote?quote.tick.mid:Double.NaN;
+                double trendTarget=cardForecasts.trendTarget(source,tf,now,mid,label);
+                ChartTimeframeForecast.Reading prediction=cardForecasts.update(source,tf,now,mid);
+                String trend="Tren "+TimeframeTrendPalette.from(label).badge;
+                if(Double.isFinite(trendTarget))trend+=" ke "+formatCardPrice(trendTarget);
+                String outlook="Pred. menunggu data";
+                int color=0xFFEAF2FF;
+                if(prediction!=null){
+                    switch(prediction.direction){
+                        case BULLISH: color=0xFFB9FFCD; break;
+                        case BEARISH: color=0xFFFFB8C4; break;
+                        case DOJI: color=0xFFFFDF87; break;
+                        default: break;
+                    }
+                    outlook="Pred. "+(prediction.direction==CandleForecastEngine.Direction.DOJI?"SIDEWAYS":prediction.direction.name());
+                    if(Double.isFinite(prediction.target)){
+                        if(prediction.reached(mid))outlook+=" • Target tersentuh";
+                        else outlook+=" dari "+formatCardPrice(prediction.anchor)+" ke "+formatCardPrice(prediction.target);
+                    }else if(prediction.direction==CandleForecastEngine.Direction.BULLISH||
+                            prediction.direction==CandleForecastEngine.Direction.BEARISH)outlook+=" • Target belum valid";
+                }
+                button.setCardOutlook(trend,outlook,color);
+            }
             button.setTrend(label);
         }
+    }
+    private String formatCardPrice(double value){
+        cardPriceFormat.setMinimumFractionDigits(2);
+        cardPriceFormat.setMaximumFractionDigits(2);
+        return cardPriceFormat.format(value);
     }
     private void renderM1ForecastPanel(com.xauusdpro99.data.candle.M1MinuteForecast.Reading forecast){
         if(m1ForecastPanelText==null)return;
@@ -495,14 +527,17 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         timeframeScroll=tfScroll;
         tfScroll.setContentDescription("CHART_TIMEFRAME_NAVIGATION");
         tfScroll.addOnLayoutChangeListener((v,l,top,r,b,ol,ot,or,ob)->{if(r-l!=or-ol)revealSelectedTimeframe();});
-        for(CandleTimeframe tf:CandleTimeframe.values()){final CandleTimeframe choice=tf;TimeframeTrendButton t=new TimeframeTrendButton(this,tf.name());t.setTextSize(11);styleCompactButton(t);t.setMinWidth(0);t.setMinimumWidth(0);t.setIncludeFontPadding(false);t.setPadding(dp(5),0,dp(5),dp(14));t.setOnClickListener(v->{selectedTimeframe=choice;timeframeBlinkOn=true;renderTimeframeMarker();revealSelectedTimeframe();updateChartFromSnapshots();});timeframeButtons.put(tf,t);tfRow.addView(t,new LinearLayout.LayoutParams(dp(74),dp(40)));}
+        for(CandleTimeframe tf:CandleTimeframe.values()){final CandleTimeframe choice=tf;TimeframeTrendButton t=new TimeframeTrendButton(this,tf.name());t.setTextSize(11);styleCompactButton(t);t.setMinWidth(0);t.setMinimumWidth(0);t.setIncludeFontPadding(false);t.setPadding(dp(5),0,dp(5),dp(ChartTimeframeForecast.supports(tf)?28:14));t.setOnClickListener(v->{selectedTimeframe=choice;timeframeBlinkOn=true;renderTimeframeMarker();revealSelectedTimeframe();updateChartFromSnapshots();});timeframeButtons.put(tf,t);boolean forecastCard=ChartTimeframeForecast.supports(tf);
+            LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(dp(forecastCard?181:74),dp(forecastCard?54:40));
+            cardParams.gravity=Gravity.CENTER_VERTICAL;
+            tfRow.addView(t,cardParams);}
         renderTimeframeMarker();
         tfScroll.addView(tfRow);
         if(landscape){
             LinearLayout chartControls=new LinearLayout(this);
             chartControls.setOrientation(LinearLayout.HORIZONTAL);
             chartControls.addView(actions,new LinearLayout.LayoutParams(dp(180),dp(40)));
-            chartControls.addView(tfScroll,new LinearLayout.LayoutParams(0,dp(40),1));
+            chartControls.addView(tfScroll,new LinearLayout.LayoutParams(0,dp(54),1));
             livePage.addView(chartControls,matchWrap());
         }else livePage.addView(tfScroll,matchWrap());
         chartView=new LiveCandleChartView(this);chartView.setContentDescription("LIVE_CANDLE_CHART");livePage.addView(chartView,new LinearLayout.LayoutParams(-1,0,1));

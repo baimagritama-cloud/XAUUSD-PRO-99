@@ -52,6 +52,15 @@ public final class CandleForecastEngine {
     }
     static Forecast forecast(MarketAlertEngine.Input in,CandleTimeframe tf,long now){
         if(!supports(tf))return null;
+        return evaluateFrame(in,tf,now,false);
+    }
+    // Separate caller and timing rules for visual cards; no change to notification publication.
+    static Forecast chartForecast(MarketAlertEngine.Input in,CandleTimeframe tf,long now){
+        if(!ChartTimeframeForecast.supports(tf)||in==null||in.candles==null||in.indicators==null||
+                in.structures==null||in.nowMs<=0||now<in.nowMs||now-in.nowMs>120_000L)return null;
+        return evaluateFrame(in,tf,now,true);
+    }
+    private static Forecast evaluateFrame(MarketAlertEngine.Input in,CandleTimeframe tf,long now,boolean chart){
         CandleEngine.Snapshot snap=in.candles.get(tf);
         IndicatorEngine.Result i=in.indicators.get(tf);MarketStructureEngine.Result m=in.structures.get(tf);
         if(snap==null||snap.timeframe!=tf||snap.sourceStatus!=CandleEngine.SourceStatus.LIVE||snap.closed.size()<50||
@@ -71,10 +80,16 @@ public final class CandleForecastEngine {
         }
         int n=bars.size();
         long target=last.closeTimeMs();
-        if(!onTime(target,now)||snap.lastResponseAtMs<target||snap.lastResponseAtMs>now||
+        boolean frameTime=chart?chartCloseIsCurrent(snap,tf,target,now):onTime(target,now);
+        if(!frameTime||snap.lastResponseAtMs<target||snap.lastResponseAtMs>now||
             i.closedBars!=n||m.closedBars!=n||i.updatedAtMs<target||i.updatedAtMs>now||
             m.updatedAtMs<target||m.updatedAtMs>now)return null;
-        for(int j=n-3;j<n;j++)if(j>n-3&&bars.get(j).openTimeMs-bars.get(j-1).openTimeMs!=tf.durationMs)return null;
+        for(int j=n-2;j<n;j++){
+            long gap=bars.get(j).openTimeMs-bars.get(j-1).openTimeMs;
+            // Native daily bars may skip non-trading days. Do not synthesize replacement candles.
+            if(chart&&tf==CandleTimeframe.D1){if(gap<tf.durationMs||gap>4*tf.durationMs)return null;}
+            else if(gap!=tf.durationMs)return null;
+        }
 
         int body=0,doji=0;
         for(int j=n-3;j<n;j++){
@@ -110,7 +125,13 @@ public final class CandleForecastEngine {
         return new Forecast(tf,target,now,direction,bull,bear,notes.toString(),technicalTarget);
     }
     /** A target is an observed nearby level, never an invented ATR price or guaranteed close. */
-    private static double technicalTarget(Direction direction,double close,double atr,IndicatorEngine.Result i,SupplyDemandEngine.Result zones,long cutoff,long now){
+    private static boolean chartCloseIsCurrent(CandleEngine.Snapshot snap,CandleTimeframe tf,long close,long now){
+        if(close<=0||close>now)return false;
+        if(tf!=CandleTimeframe.D1)return now-close<tf.durationMs;
+        return snap.running!=null&&snap.running.openTimeMs>=close&&snap.running.openTimeMs-close<=4*tf.durationMs&&
+                snap.running.openTimeMs<=now&&now<snap.running.closeTimeMs();
+    }
+    static double technicalTarget(Direction direction,double close,double atr,IndicatorEngine.Result i,SupplyDemandEngine.Result zones,long cutoff,long now){
         if(direction!=Direction.BULLISH&&direction!=Direction.BEARISH)return Double.NaN;
         List<Double> levels=new ArrayList<>(direction==Direction.BULLISH?i.swingResistances:i.swingSupports);
         if(zones!=null&&zones.updatedAtMs>=cutoff&&zones.updatedAtMs<=now&&zones.validity!=null&&zones.validity.startsWith("VALID CLOSED OHLC")){
