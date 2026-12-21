@@ -1,27 +1,114 @@
 package com.xauusdpro99.data.candle;
 
-/** One prospective chart badge per current M1 candle; no notification or trade consumer. */
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+/** One prospective chart forecast per current M1 candle; no notification or trade consumer. */
 public final class M1MinuteForecast {
     static final long OPENING_WINDOW_MS=25_000L;
     static final long MAX_SOURCE_AGE_MS=15_000L;
     private static final String MIXED="belum terkonfirmasi";
     private long minute=-1L;
     private String locked;
+    private double target=Double.NaN;
+    private boolean reached;
+
+    public static final class Reading {
+        public final String direction;
+        public final double target;
+        public final boolean reached;
+        private Reading(String direction,double target,boolean reached){
+            this.direction=direction;this.target=target;this.reached=reached;
+        }
+    }
+    private static final Reading WAITING=new Reading(MIXED,Double.NaN,false);
 
     public String label(CandleEngine.Snapshot snapshot,long now,Long sourceAt,double liveMid){
-        if(now<=0)return MIXED;
+        return update(snapshot,now,sourceAt,liveMid,Collections.emptyList(),Collections.emptyList()).direction;
+    }
+
+    public Reading update(CandleEngine.Snapshot snapshot,long now,Long sourceAt,double liveMid,
+                          List<Double> resistance,List<Double> support){
+        if(now<=0)return WAITING;
         long open=now-Math.floorMod(now,CandleTimeframe.M1.durationMs);
-        if(open<minute)return MIXED;
-        if(open!=minute){minute=open;locked=null;}
+        if(open<minute)return WAITING;
+        if(open!=minute){minute=open;locked=null;target=Double.NaN;reached=false;}
         if(sourceAt==null||sourceAt<open||sourceAt>now||now-sourceAt>MAX_SOURCE_AGE_MS||
-                !Double.isFinite(liveMid)||liveMid<=0)return MIXED;
-        if(locked!=null)return locked;
+                !Double.isFinite(liveMid)||liveMid<=0)return WAITING;
+        if(locked!=null){
+            if(Double.isFinite(target)&&("bullish".equals(locked)?liveMid>=target:liveMid<=target))reached=true;
+            return new Reading(locked,target,reached);
+        }
         if(now-open>OPENING_WINDOW_MS||snapshot==null||snapshot.timeframe!=CandleTimeframe.M1||
-                snapshot.closed.isEmpty())return MIXED;
+                snapshot.closed.isEmpty())return WAITING;
         Candle prior=snapshot.closed.get(snapshot.closed.size()-1);
         // The previous candle must close at this exact boundary; don't carry an old direction over.
-        if(prior==null||prior.closeTimeMs()!=open)return MIXED;
+        if(prior==null||prior.closeTimeMs()!=open)return WAITING;
         locked=FastTimeframeTrend.direction(snapshot,CandleTimeframe.M1,now,liveMid);
-        return locked==null?MIXED:locked;
+        if(locked==null){
+            if(!isConsolidating(snapshot.closed,open,now,liveMid))return WAITING;
+            locked="sideways";
+            return new Reading(locked,Double.NaN,false);
+        }
+        boolean up="bullish".equals(locked);
+        target=selectTarget(snapshot.closed,open,now,liveMid,up,up?resistance:support);
+        return new Reading(locked,target,false);
+    }
+
+    private static boolean isConsolidating(List<Candle> bars,long open,long now,double liveMid){
+        if(bars.size()<8)return false;
+        int n=bars.size();
+        double[] ranges=new double[6];
+        for(int k=n-8;k<n;k++){
+            Candle c=bars.get(k);
+            if(!valid(c,open,now)||(k>n-8&&bars.get(k-1).closeTimeMs()!=c.openTimeMs))return false;
+            if(k<n-2)ranges[k-(n-8)]=c.high-c.low;
+        }
+        Arrays.sort(ranges);
+        double typical=(ranges[2]+ranges[3])*.5;
+        if(!Double.isFinite(typical)||typical<.02)return false;
+        Candle a=bars.get(n-2),b=bars.get(n-1);
+        double span=Math.max(a.high,b.high)-Math.min(a.low,b.low);
+        return span<=typical*.85&&Math.abs(a.close-a.open)<=typical*.25&&
+                Math.abs(b.close-b.open)<=typical*.25&&Math.abs(a.close-b.close)<=typical*.28&&
+                liveMid>=Math.min(a.low,b.low)&&liveMid<=Math.max(a.high,b.high);
+    }
+
+    private static double selectTarget(List<Candle> bars,long open,long now,double mid,boolean up,List<Double> levels){
+        int count=bars.size();
+        if(count<8)return Double.NaN;
+        double[] ranges=new double[6];
+        for(int j=0;j<6;j++){
+            Candle c=bars.get(count-8+j);
+            if(!valid(c,open,now))return Double.NaN;
+            ranges[j]=c.high-c.low;
+        }
+        Arrays.sort(ranges);
+        double typical=(ranges[2]+ranges[3])*.5;
+        if(!Double.isFinite(typical)||typical<.02)return Double.NaN;
+        double min=Math.max(.02,typical*.05),max=typical*1.25,best=Double.NaN;
+        if(levels!=null)for(Double level:levels)if(level!=null)best=closer(best,level,mid,up,min,max);
+        for(int j=Math.max(1,count-24);j<count-1;j++){
+            Candle l=bars.get(j-1),c=bars.get(j),r=bars.get(j+1);
+            if(!valid(l,open,now)||!valid(c,open,now)||!valid(r,open,now)||
+                    l.closeTimeMs()!=c.openTimeMs||c.closeTimeMs()!=r.openTimeMs)continue;
+            if(up&&c.high>l.high&&c.high>r.high)best=closer(best,c.high,mid,true,min,max);
+            if(!up&&c.low<l.low&&c.low<r.low)best=closer(best,c.low,mid,false,min,max);
+        }
+        return best;
+    }
+
+    private static boolean valid(Candle c,long open,long now){
+        return c!=null&&!c.isOpen&&c.timeframe==CandleTimeframe.M1&&c.closeTimeMs()<=open&&
+            c.receivedAtMs>=c.closeTimeMs()&&c.receivedAtMs<=now&&CandleEngine.isValid(c,now);
+    }
+
+    private static double closer(double best,double level,double mid,boolean up,double min,double max){
+        if(!Double.isFinite(level)||level<=0)return best;
+        double rounded=Math.round(level*100d)/100d;
+        double gap=up?rounded-mid:mid-rounded;
+        if(gap<min||gap>max)return best;
+        return !Double.isFinite(best)||(up?rounded<best:rounded>best)?rounded:best;
     }
 }

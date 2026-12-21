@@ -139,6 +139,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         }
     }
     private final com.xauusdpro99.data.candle.M1MinuteForecast m1MinuteForecast=new com.xauusdpro99.data.candle.M1MinuteForecast();
+    private TextView m1ForecastPanelText;
     private void renderTimeframeTrends(){
         MarketAlertEngine.Input source=null;
         boolean serviceOwner=backgroundMonitoring||MarketMonitoringService.isActive();
@@ -155,8 +156,21 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             CandleTimeframe tf=entry.getKey();
             TimeframeTrendButton button=(TimeframeTrendButton)entry.getValue();
             if(tf==CandleTimeframe.M1){
-                button.setMinuteForecast(m1MinuteForecast.label(fastSnapshots.get(tf),now,
-                        freshQuote?quote.sourceAt:null,freshQuote?quote.tick.mid:Double.NaN));
+                List<Double> highs=new ArrayList<>(),lows=new ArrayList<>();
+                long open=now-Math.floorMod(now,CandleTimeframe.M1.durationMs);
+                SupplyDemandEngine.Result levels=source==null||source.zones==null?null:source.zones.get(tf);
+                if(levels!=null&&"M1".equals(levels.timeframe)&&levels.updatedAtMs>=open&&levels.updatedAtMs<=now&&
+                        levels.validity!=null&&levels.validity.startsWith("VALID CLOSED OHLC")){
+                    for(SupplyDemandEngine.Zone z:levels.activeZones()){
+                        if(z.confirmedAtMs<=0||z.confirmedAtMs>open||z.lower>=z.upper)continue;
+                        if(z.type==SupplyDemandEngine.ZoneType.SUPPLY)highs.add(z.lower);
+                        else if(z.type==SupplyDemandEngine.ZoneType.DEMAND)lows.add(z.upper);
+                    }
+                }
+                com.xauusdpro99.data.candle.M1MinuteForecast.Reading forecast=m1MinuteForecast.update(fastSnapshots.get(tf),now,
+                        freshQuote?quote.sourceAt:null,freshQuote?quote.tick.mid:Double.NaN,highs,lows);
+                button.setMinuteForecast(forecast.direction);
+                renderM1ForecastPanel(forecast);
                 continue;
             }
             String label;
@@ -168,6 +182,22 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 }
             }else label=MonitoringTrendContext.label(source,tf,now);
             button.setTrend(label);
+        }
+    }
+    private void renderM1ForecastPanel(com.xauusdpro99.data.candle.M1MinuteForecast.Reading forecast){
+        if(m1ForecastPanelText==null)return;
+        boolean bullish="bullish".equals(forecast.direction),bearish="bearish".equals(forecast.direction);
+        boolean sideways="sideways".equals(forecast.direction);
+        String wording=sideways?"SIDEWAYS • potensi mendatar":"MIXED • arah belum jelas";
+        if(bullish||bearish){
+            String side=bullish?"Potensi naik":"Potensi turun";
+            wording=Double.isFinite(forecast.target)?
+                    side+" ke "+fmt(forecast.target)+(forecast.reached?" • tersentuh":""):
+                    side+" • target belum valid";
+        }
+        if(!android.text.TextUtils.equals(m1ForecastPanelText.getText(),wording)){
+            m1ForecastPanelText.setText(wording);
+            m1ForecastPanelText.setTextColor(bullish?0xFF56EF72:bearish?0xFFFF7889:sideways?0xFFFFD166:0xFFEAF2FF);
         }
     }
     private String selectedEma="OFF",selectedChartIndicator="RSI14";
@@ -393,6 +423,24 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             LinearLayout quoteRow=new LinearLayout(this);
             quoteRow.setGravity(Gravity.CENTER_VERTICAL);
             quoteRow.addView(price,new LinearLayout.LayoutParams(-2,-2));
+            LinearLayout forecastBox=new LinearLayout(this);
+            forecastBox.setOrientation(LinearLayout.VERTICAL);
+            forecastBox.setGravity(Gravity.CENTER);
+            forecastBox.setContentDescription("LIVE_M1_FORECAST_PANEL");
+            forecastBox.setBackground(neonSurface(0xFF41C7F3,0xFF12344D,0xFF0B1220));
+            forecastBox.setPadding(dp(6),dp(4),dp(6),dp(4));
+            TextView m1Title=text("PREDIKSI CANDLE M1",10,0xFFBCD5ED);
+            m1Title.setGravity(Gravity.CENTER);
+            m1Title.setSingleLine(true);
+            forecastBox.addView(m1Title,matchWrap());
+            m1ForecastPanelText=text("MIXED • arah belum jelas",12,0xFFEAF2FF);
+            m1ForecastPanelText.setGravity(Gravity.CENTER);
+            m1ForecastPanelText.setMaxLines(2);
+            m1ForecastPanelText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            forecastBox.addView(m1ForecastPanelText,matchWrap());
+            LinearLayout.LayoutParams forecastParams=new LinearLayout.LayoutParams(0,-2,1.15f);
+            forecastParams.setMargins(dp(6),0,dp(6),0);
+            quoteRow.addView(forecastBox,forecastParams);
             LinearLayout quoteDetails=new LinearLayout(this);quoteDetails.setOrientation(LinearLayout.VERTICAL);
             quoteDetails.addView(bidAsk,matchWrap());
             LinearLayout meta=new LinearLayout(this);
@@ -418,7 +466,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 meta.addView(source,new LinearLayout.LayoutParams(-2,-2));
                 quoteDetails.addView(meta,matchWrap());
             }
-            quoteRow.addView(quoteDetails,new LinearLayout.LayoutParams(0,-2,1));
+            quoteRow.addView(quoteDetails,new LinearLayout.LayoutParams(0,-2,1.35f));
             livePage.addView(quoteRow,matchWrap());
         }else{
             livePage.addView(price,matchWrap());livePage.addView(bidAsk,matchWrap());

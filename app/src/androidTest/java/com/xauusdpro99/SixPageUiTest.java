@@ -549,6 +549,7 @@ public final class SixPageUiTest {
         verifyTimeframeTrendButtons();
         verifyCandleBorderIsStatic();
         verifyLandscapeNavigationReorder(device);
+        verifyM1ForecastPanelBounds(device);
         exerciseChartControls(device);
         captureAllPages(device, output, "landscape");
         assertScreenshots(output, "landscape");
@@ -1888,6 +1889,17 @@ public final class SixPageUiTest {
         android.util.Log.i("ChartUiTest","COMPACT_LEVEL_DETAILS_VERIFIED count="+opened.size());
     }
 
+    private static void verifyM1ForecastPanelBounds(UiDevice device){
+        UiObject2 box=device.wait(Until.findObject(By.desc("LIVE_M1_FORECAST_PANEL")),10000L);
+        UiObject2 strip=device.wait(Until.findObject(By.desc("CHART_TIMEFRAME_NAVIGATION")),10000L);
+        assertNotNull("M1 landscape panel missing",box);
+        assertNotNull("Timeframe controls missing",strip);
+        android.graphics.Rect panel=box.getVisibleBounds(),controls=strip.getVisibleBounds();
+        assertTrue("Forecast panel too narrow",panel.width()>=device.getDisplayWidth()/4);
+        assertTrue("Forecast panel must remain above timeframe buttons",panel.bottom<=controls.top);
+        android.util.Log.i("ChartUiTest","M1_PRICE_FORECAST_PANEL_LAYOUT_VERIFIED width="+device.getDisplayWidth());
+    }
+
     private static void verifyCompactSixPageNavigation(UiDevice device,File output) throws Exception {
         String originalSize=device.executeShellCommand("wm size");
         String originalDensity=device.executeShellCommand("wm density");
@@ -1906,6 +1918,7 @@ public final class SixPageUiTest {
                 Thread.sleep(500);
             }
             assertTrue("Compact 4:3 display not applied: "+device.getDisplayWidth()+"x"+device.getDisplayHeight(),device.getDisplayWidth()==640&&device.getDisplayHeight()==480);
+            verifyM1ForecastPanelBounds(device);
             File compact=new File(output,"compact-4x3");
             assertTrue("Cannot create compact evidence directory",compact.isDirectory()||compact.mkdirs());
             android.util.Log.i("ChartUiTest","COMPACT_CAPTURE_BEGIN");

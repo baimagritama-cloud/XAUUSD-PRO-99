@@ -50,4 +50,43 @@ public class M1MinuteForecastTest {
         assertEquals(MIXED,f.label(s,OPEN+8000,OPEN+7900,101));
         assertEquals(MIXED,f.label(s,OPEN+26000,OPEN+25900,99.18));
     }
+    @Test public void selectsOnlyAReachableLevelInTheForecastDirectionAndKeepsIt(){
+        M1MinuteForecast f=new M1MinuteForecast();
+        CandleEngine.Snapshot s=snapshot(OPEN,true);
+        M1MinuteForecast.Reading first=f.update(s,OPEN+2000,OPEN+1900,99.18,
+                java.util.Arrays.asList(99.50),java.util.Arrays.asList(99.16,99.60,94.00,98.85,98.60));
+        assertEquals("bearish",first.direction);
+        assertEquals(98.85,first.target,.001);
+        assertFalse(first.reached);
+        M1MinuteForecast.Reading touched=f.update(s,OPEN+7000,OPEN+6900,98.80,
+                java.util.Collections.emptyList(),java.util.Arrays.asList(98.05));
+        assertEquals(98.85,touched.target,.001);
+        assertTrue(touched.reached);
+        long next=OPEN+M;
+        M1MinuteForecast.Reading expired=f.update(s,next+1000,next+900,98.80,
+                java.util.Collections.emptyList(),java.util.Collections.emptyList());
+        assertTrue(Double.isNaN(expired.target));
+        assertFalse(expired.reached);
+    }
+
+    @Test public void doesNotInventATargetWhenNoTechnicalLevelIsWithinReach(){
+        M1MinuteForecast f=new M1MinuteForecast();
+        M1MinuteForecast.Reading reading=f.update(snapshot(OPEN,false),OPEN+2000,OPEN+1900,100.82,
+                java.util.Arrays.asList(105.00,99.00),java.util.Arrays.asList(100.20));
+        assertEquals("bullish",reading.direction);
+        assertTrue(Double.isNaN(reading.target));
+    }
+    @Test public void flatRangeIsSidewaysOnlyWithValidClosedCandlesAndLivePriceInside(){
+        CandleEngine.Snapshot reference=snapshot(OPEN,true);
+        List<Candle> bars=new ArrayList<>(reference.closed);
+        for(int i=6;i<8;i++){
+            long at=OPEN-(8-i)*M;
+            bars.set(i,new Candle("XAUUSD",CandleTimeframe.M1,at,99.95,100.15,99.80,100.03,0,0,false,"fixture",at+M));
+        }
+        CandleEngine.Snapshot flat=new CandleEngine.Snapshot(CandleTimeframe.M1,bars,null,CandleEngine.DataKind.NATIVE,
+                CandleEngine.SourceStatus.LIVE,"fixture",OPEN,OPEN-M,0,0);
+        M1MinuteForecast f=new M1MinuteForecast();
+        assertEquals("sideways",f.label(flat,OPEN+2000,OPEN+1900,100.01));
+        assertEquals(MIXED,new M1MinuteForecast().label(flat,OPEN+2000,OPEN+1900,100.28));
+    }
 }
