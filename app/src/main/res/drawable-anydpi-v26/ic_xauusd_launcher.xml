@@ -4,9 +4,9 @@
     <foreground>
         <inset
             android:drawable="@drawable/ic_xauusd_launcher_foreground"
-            android:insetLeft="24dp"
+            android:insetLeft="22dp"
             android:insetTop="22dp"
-            android:insetRight="24dp"
+            android:insetRight="22dp"
             android:insetBottom="22dp" />
     </foreground>
 </adaptive-icon>
