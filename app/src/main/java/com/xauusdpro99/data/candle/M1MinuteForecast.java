@@ -14,15 +14,24 @@ public final class M1MinuteForecast {
     private double target=Double.NaN;
     private boolean reached;
 
+    public enum DataStatus { QUOTE_PENDING, CANDLE_PENDING, TOO_LATE, EVALUATED }
+
+    static long minuteOpen(long now) { return now-Math.floorMod(now,CandleTimeframe.M1.durationMs); }
+
     public static final class Reading {
         public final String direction;
         public final double target;
         public final boolean reached;
-        private Reading(String direction,double target,boolean reached){
+        public final long minuteOpenMs;
+        public final DataStatus dataStatus;
+        private Reading(String direction,double target,boolean reached,long minuteOpenMs,DataStatus dataStatus){
             this.direction=direction;this.target=target;this.reached=reached;
+            this.minuteOpenMs=minuteOpenMs;this.dataStatus=dataStatus;
         }
     }
-    private static final Reading WAITING=new Reading(MIXED,Double.NaN,false);
+    private Reading noDirection(long open,DataStatus status){
+        return new Reading(MIXED,Double.NaN,false,open,status);
+    }
 
     public String label(CandleEngine.Snapshot snapshot,long now,Long sourceAt,double liveMid){
         return update(snapshot,now,sourceAt,liveMid,Collections.emptyList(),Collections.emptyList()).direction;
@@ -30,30 +39,27 @@ public final class M1MinuteForecast {
 
     public Reading update(CandleEngine.Snapshot snapshot,long now,Long sourceAt,double liveMid,
                           List<Double> resistance,List<Double> support){
-        if(now<=0)return WAITING;
-        long open=now-Math.floorMod(now,CandleTimeframe.M1.durationMs);
-        if(open<minute)return WAITING;
+        long open=minuteOpen(now);
+        if(now<=0||open<minute)return noDirection(open,DataStatus.QUOTE_PENDING);
         if(open!=minute){minute=open;locked=null;target=Double.NaN;reached=false;}
         if(sourceAt==null||sourceAt<open||sourceAt>now||now-sourceAt>MAX_SOURCE_AGE_MS||
-                !Double.isFinite(liveMid)||liveMid<=0)return WAITING;
+                !Double.isFinite(liveMid)||liveMid<=0)return noDirection(open,DataStatus.QUOTE_PENDING);
         if(locked!=null){
             if(Double.isFinite(target)&&("bullish".equals(locked)?liveMid>=target:liveMid<=target))reached=true;
-            return new Reading(locked,target,reached);
+            return new Reading(locked,target,reached,open,DataStatus.EVALUATED);
         }
-        if(now-open>OPENING_WINDOW_MS||snapshot==null||snapshot.timeframe!=CandleTimeframe.M1||
-                snapshot.closed.isEmpty())return WAITING;
-        Candle prior=snapshot.closed.get(snapshot.closed.size()-1);
-        // The previous candle must close at this exact boundary; don't carry an old direction over.
-        if(prior==null||prior.closeTimeMs()!=open)return WAITING;
+        if(now-open>OPENING_WINDOW_MS)return noDirection(open,DataStatus.TOO_LATE);
+        // Only use the exact prior native close, not a cached direction from the previous minute.
+        if(!M1ForecastFeed.ready(snapshot,open,now))return noDirection(open,DataStatus.CANDLE_PENDING);
         locked=FastTimeframeTrend.direction(snapshot,CandleTimeframe.M1,now,liveMid);
         if(locked==null){
-            if(!isConsolidating(snapshot.closed,open,now,liveMid))return WAITING;
+            if(!isConsolidating(snapshot.closed,open,now,liveMid))return noDirection(open,DataStatus.EVALUATED);
             locked="sideways";
-            return new Reading(locked,Double.NaN,false);
+            return new Reading(locked,Double.NaN,false,open,DataStatus.EVALUATED);
         }
         boolean up="bullish".equals(locked);
         target=selectTarget(snapshot.closed,open,now,liveMid,up,up?resistance:support);
-        return new Reading(locked,target,false);
+        return new Reading(locked,target,false,open,DataStatus.EVALUATED);
     }
 
     private static boolean isConsolidating(List<Candle> bars,long open,long now,double liveMid){

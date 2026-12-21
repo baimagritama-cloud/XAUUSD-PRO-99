@@ -37,13 +37,22 @@ public final class BiquoteOhlcClient {
         }
     }
 
+    // The visible M1 forecast needs only recent bars and must not wait for an all-timeframe refresh.
+    List<Candle> fetchM1ForecastBars() throws Exception {
+        return fetchOnce(CandleTimeframe.M1, 40, 3_000);
+    }
+
     private List<Candle> fetchOnce(CandleTimeframe timeframe) throws Exception {
-        String address = BASE_URL + "?interval=" + timeframe.biquoteInterval + "&limit=" + CandleEngine.REQUEST_LIMIT;
+        return fetchOnce(timeframe, CandleEngine.REQUEST_LIMIT, 5_000);
+    }
+
+    private List<Candle> fetchOnce(CandleTimeframe timeframe, int limit, int timeoutMs) throws Exception {
+        String address = BASE_URL + "?interval=" + timeframe.biquoteInterval + "&limit=" + limit;
         HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
         try {
             connection.setRequestMethod("GET");
-            connection.setConnectTimeout(5_000);
-            connection.setReadTimeout(5_000);
+            connection.setConnectTimeout(timeoutMs);
+            connection.setReadTimeout(timeoutMs);
             connection.setRequestProperty("Accept", "application/json");
             int code = connection.getResponseCode();
             InputStream stream = code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream();

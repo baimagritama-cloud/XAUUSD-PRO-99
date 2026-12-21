@@ -139,6 +139,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         }
     }
     private final com.xauusdpro99.data.candle.M1MinuteForecast m1MinuteForecast=new com.xauusdpro99.data.candle.M1MinuteForecast();
+    private final com.xauusdpro99.data.candle.M1ForecastFeed m1ForecastFeed=new com.xauusdpro99.data.candle.M1ForecastFeed();
+    private final java.text.SimpleDateFormat m1MinuteFormat=new java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault());
+    private boolean chartActivityResumed;
     private TextView m1ForecastPanelText;
     private void renderTimeframeTrends(){
         MarketAlertEngine.Input source=null;
@@ -167,7 +170,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                         else if(z.type==SupplyDemandEngine.ZoneType.DEMAND)lows.add(z.upper);
                     }
                 }
-                com.xauusdpro99.data.candle.M1MinuteForecast.Reading forecast=m1MinuteForecast.update(fastSnapshots.get(tf),now,
+                boolean chartVisible=chartActivityResumed&&!appPages.isEmpty()&&appPages.get(0).isShown();
+                CandleEngine.Snapshot minuteData=m1ForecastFeed.snapshot(now,chartVisible&&freshQuote,fastSnapshots.get(tf));
+                com.xauusdpro99.data.candle.M1MinuteForecast.Reading forecast=m1MinuteForecast.update(minuteData,now,
                         freshQuote?quote.sourceAt:null,freshQuote?quote.tick.mid:Double.NaN,highs,lows);
                 button.setMinuteForecast(forecast.direction);
                 renderM1ForecastPanel(forecast);
@@ -195,6 +200,13 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                     side+" ke "+fmt(forecast.target)+(forecast.reached?" • tersentuh":""):
                     side+" • target belum valid";
         }
+        switch(forecast.dataStatus){
+            case QUOTE_PENDING: wording="Menunggu harga LIVE"; break;
+            case CANDLE_PENDING: wording="Menunggu candle M1 tertutup"; break;
+            case TOO_LATE: wording="Belum ada prediksi valid"; break;
+            default: break;
+        }
+        wording=m1MinuteFormat.format(new Date(forecast.minuteOpenMs))+" • "+wording;
         if(!android.text.TextUtils.equals(m1ForecastPanelText.getText(),wording)){
             m1ForecastPanelText.setText(wording);
             m1ForecastPanelText.setTextColor(bullish?0xFF56EF72:bearish?0xFFFF7889:sideways?0xFFFFD166:0xFFEAF2FF);
@@ -270,6 +282,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
 
     @Override protected void onResume(){
         super.onResume();
+        chartActivityResumed=true;
         timeframeHandler.removeCallbacks(clockPulse);
         clockPulse.run();
         timeframeHandler.removeCallbacks(timeframeBlink);
@@ -288,6 +301,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         refreshMonitoringStatus();
     }
     @Override protected void onPause(){
+        chartActivityResumed=false;
         timeframeHandler.removeCallbacks(timeframeBlink);
         timeframeHandler.removeCallbacks(clockPulse);
         super.onPause();
@@ -1797,6 +1811,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     @Override protected void onDestroy() {
         if(signalHistoryDialog!=null) signalHistoryDialog.dismiss();
         signalHistoryExecutor.shutdownNow();
+        m1ForecastFeed.close();
         if(voiceChoicesDialog!=null){voiceChoicesDialog.dismiss();voiceChoicesDialog=null;}
         if (engine != null) engine.disconnect();
         if (candleEngine != null) candleEngine.close();

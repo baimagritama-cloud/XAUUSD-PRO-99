@@ -33,6 +33,40 @@ public class M1MinuteForecastTest {
         assertEquals("bullish",f.label(snapshot(next,false),next+5000,next+4900,100.82));
     }
 
+    @Test public void cardTracksThreeMinuteBoundariesEvenIfDirectionDoesNotChange(){
+        M1MinuteForecast f=new M1MinuteForecast();
+        M1MinuteForecast.Reading a=f.update(snapshot(OPEN,true),OPEN+2000,OPEN+1900,99.18,null,null);
+        assertEquals(OPEN,a.minuteOpenMs);
+        assertEquals("bearish",a.direction);
+        long second=OPEN+M, third=second+M;
+        M1MinuteForecast.Reading waiting=f.update(snapshot(OPEN,true),second+1000,second+900,99.18,null,null);
+        assertEquals(second,waiting.minuteOpenMs);
+        assertEquals(M1MinuteForecast.DataStatus.CANDLE_PENDING,waiting.dataStatus);
+        assertEquals(MIXED,waiting.direction);
+        M1MinuteForecast.Reading b=f.update(snapshot(second,true),second+8500,second+8400,99.18,null,null);
+        assertEquals(second,b.minuteOpenMs);
+        assertEquals(M1MinuteForecast.DataStatus.EVALUATED,b.dataStatus);
+        assertEquals(a.direction,b.direction);
+        M1MinuteForecast.Reading c=f.update(snapshot(third,false),third+7000,third+6950,100.82,null,null);
+        assertEquals(third,c.minuteOpenMs);
+        assertEquals("bullish",c.direction);
+    }
+
+    @Test public void dedicatedM1RefreshRetriesWithoutWaitingForOtherTimeframes(){
+        M1ForecastFeed.Schedule s=new M1ForecastFeed.Schedule();
+        assertFalse(s.claim(OPEN));
+        assertTrue(s.claim(OPEN+1000));
+        assertFalse(s.claim(OPEN+6999));
+        assertTrue(s.claim(OPEN+7000));
+        assertTrue(s.claim(OPEN+13000));
+        assertFalse(s.claim(OPEN+20000));
+        assertFalse(s.claim(OPEN+M+26000));
+        assertTrue(s.claim(OPEN+2*M+1000));
+        assertFalse(s.claim(OPEN+M+1000));
+        assertTrue(M1ForecastFeed.ready(snapshot(OPEN,false),OPEN,OPEN+7000));
+        assertFalse(M1ForecastFeed.ready(snapshot(OPEN,false),OPEN+M,OPEN+M+7000));
+    }
+
     @Test public void oneCallPerMinuteEvenIfPriceReversesAndNoStaleDisplay(){
         M1MinuteForecast f=new M1MinuteForecast();
         CandleEngine.Snapshot s=snapshot(OPEN,true);
