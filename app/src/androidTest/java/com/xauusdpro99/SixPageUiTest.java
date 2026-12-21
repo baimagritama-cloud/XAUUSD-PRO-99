@@ -981,7 +981,8 @@ public final class SixPageUiTest {
                 tick.setAccessible(true);at.setAccessible(true);status.setAccessible(true);
                 java.lang.reflect.Field observation=MainActivity.class.getDeclaredField("quoteObservation");
                 observation.setAccessible(true);
-                java.lang.reflect.Constructor<?> observationConstructor=observation.getType().getDeclaredConstructor(com.xauusdpro99.data.connection.BiquoteTick.class,long.class);
+                java.lang.reflect.Constructor<?> observationConstructor=observation.getType().getDeclaredConstructor(
+                        com.xauusdpro99.data.connection.BiquoteTick.class,long.class,Long.class);
                 observationConstructor.setAccessible(true);
                 java.lang.reflect.Method fresh=MainActivity.class.getDeclaredMethod("voiceMarketFresh");
                 fresh.setAccessible(true);
@@ -991,7 +992,7 @@ public final class SixPageUiTest {
                 fixture.symbol="XAUUSD";fixture.mid=2000.0;fixture.bid=1999.9;fixture.ask=2000.1;fixture.stale=false;fixture.marketState="open";fixture.quoteAgeSeconds=0.0;
                 tick.set(activity,fixture);
                 at.setLong(activity,System.currentTimeMillis());
-                observation.set(activity,observationConstructor.newInstance(fixture,at.getLong(activity)));
+                observation.set(activity,observationConstructor.newInstance(fixture,at.getLong(activity),null));
                 status.set(activity,com.xauusdpro99.data.connection.BiquoteConnectionEngine.Status.LIVE);
                 assertTrue("Fixture must pass freshness",(Boolean)fresh.invoke(activity));
                 // Null alert is deliberate: any fall-through past the guard fails immediately.
@@ -1001,11 +1002,11 @@ public final class SixPageUiTest {
                 deliver.invoke(activity,null,true,android.os.SystemClock.elapsedRealtimeNanos());
                 status.set(activity,com.xauusdpro99.data.connection.BiquoteConnectionEngine.Status.LIVE);
                 at.setLong(activity,System.currentTimeMillis()-16000L);
-                observation.set(activity,observationConstructor.newInstance(fixture,at.getLong(activity)));
+                observation.set(activity,observationConstructor.newInstance(fixture,at.getLong(activity),null));
                 assertTrue("Expired tick must fail freshness",!(Boolean)fresh.invoke(activity));
                 deliver.invoke(activity,null,true,android.os.SystemClock.elapsedRealtimeNanos());
                 at.setLong(activity,System.currentTimeMillis()+60000L);
-                observation.set(activity,observationConstructor.newInstance(fixture,at.getLong(activity)));
+                observation.set(activity,observationConstructor.newInstance(fixture,at.getLong(activity),null));
                 assertTrue("Future receipt must fail freshness",!(Boolean)fresh.invoke(activity));
                 deliver.invoke(activity,null,true,android.os.SystemClock.elapsedRealtimeNanos());
             } catch(Throwable t){failure.set(t);}
