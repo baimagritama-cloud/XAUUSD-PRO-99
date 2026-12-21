@@ -140,13 +140,27 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     }
     private void renderTimeframeTrends(){
         MarketAlertEngine.Input source=null;
+        boolean serviceOwner=backgroundMonitoring||MarketMonitoringService.isActive();
         if(connectionStatus==BiquoteConnectionEngine.Status.LIVE){
-            source=backgroundMonitoring||MarketMonitoringService.isActive()?MarketMonitoringService.currentTrendAnalysis():latestAlertAnalysis;
+            source=serviceOwner?MarketMonitoringService.currentTrendAnalysis():latestAlertAnalysis;
         }
+        Map<CandleTimeframe,CandleEngine.Snapshot> fastSnapshots=serviceOwner?
+                MarketMonitoringService.currentCandleSnapshots():latestSnapshots;
+        QuoteObservation quote=quoteObservation;
+        boolean freshQuote=voiceMarketFresh(quote);
         long now=System.currentTimeMillis();
         for(Map.Entry<CandleTimeframe,Button> entry:timeframeButtons.entrySet()){
-            if(entry.getValue() instanceof TimeframeTrendButton)
-                ((TimeframeTrendButton)entry.getValue()).setTrend(MonitoringTrendContext.label(source,entry.getKey(),now));
+            if(!(entry.getValue() instanceof TimeframeTrendButton))continue;
+            CandleTimeframe tf=entry.getKey();
+            String label;
+            if(com.xauusdpro99.data.candle.FastTimeframeTrend.supports(tf)){
+                if(!freshQuote)label="belum terkonfirmasi";
+                else{
+                    label=com.xauusdpro99.data.candle.FastTimeframeTrend.direction(fastSnapshots.get(tf),tf,now,quote.tick.mid);
+                    if(label==null)label=MonitoringTrendContext.label(source,tf,now);
+                }
+            }else label=MonitoringTrendContext.label(source,tf,now);
+            ((TimeframeTrendButton)entry.getValue()).setTrend(label);
         }
     }
     private String selectedEma="OFF",selectedChartIndicator="RSI14";
