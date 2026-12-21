@@ -38,9 +38,15 @@ public class CandlePathVoiceInstrumentTest {
             long deadline=SystemClock.elapsedRealtime()+30000;
             while(!voice.isReady()&&SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(100);
             assertTrue("Actual Indonesian TTS not ready",voice.isReady());
-            long open=1_800_000L,lock=open+500;
-            Plan p=select(CandleTimeframe.M5,open,lock,true,4,new Quote(lock,lock,100),Arrays.asList(new Zone(true,98,99,open),new Zone(false,101,102,open)));
+            long open=1_800_000L,lock=open+4000;
+            java.util.List<Quote> ticks=new java.util.ArrayList<>();
+            double[] quotes={99.65,99.74,99.85,99.90,100};
+            for(int i=0;i<quotes.length;i++)ticks.add(new Quote(open+i*1000,open+i*1000,quotes[i]));
+            // V1 would announce down first. The same live tape must make V2 say up first.
+            Plan p=selectOrdered(CandleTimeframe.M5,open,lock,4,ticks.get(4),
+                  Arrays.asList(new Zone(true,98,99,open),new Zone(false,101,102,open)),ticks,DOWN);
             assertNotNull(p);
+            assertFalse(p.downFirst);
             CandlePathVoice message=new CandlePathVoice(p,1);
             int accepted=voice.getAcceptedPassCount(),completed=voice.getCompletedPassCount();
             assertFalse(NotificationSettings.pathVoiceEnabled(settings));
@@ -61,6 +67,9 @@ public class CandlePathVoiceInstrumentTest {
             deadline=SystemClock.elapsedRealtime()+35000;
             while(!message.message().equals(VoiceEngine.visualSpeechText())&&SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(50);
             assertEquals(message.message(),VoiceEngine.visualSpeechText());
+            assertTrue(message.message().contains("naik dulu"));
+            assertTrue(message.message().contains("lalu turun"));
+            android.util.Log.i("CandlePathVoiceTest","CANDLE_PATH_V2_REVERSED_ORDER_ACTUAL_SPEECH_VERIFIED");
             deadline=SystemClock.elapsedRealtime()+70000;
             while(voice.getCompletedPassCount()==completed&&SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(100);
             assertEquals(completed+1,voice.getCompletedPassCount());
@@ -68,7 +77,7 @@ public class CandlePathVoiceInstrumentTest {
             instrument.waitForIdleSync();
             SystemClock.sleep(3500);
             assertEquals(accepted+1,voice.getAcceptedPassCount());
-            assertEquals(lock-500,announced.getLong("M5",0L));
+            assertEquals(open,announced.getLong("M5",0L));
             assertTrue(voice.getLastTtsStartLatencyMs()>=0);
             android.util.Log.i("CandlePathVoiceTest","PATH_VOICE_SINGLE_SWITCH_ISOLATION_VERIFIED");
             // The same candle cannot produce both a spoken path and a fallback status.

@@ -22,7 +22,7 @@ import static com.xauusdpro99.data.prediction.CandlePathEngine.*;
 
 /** Observes actual BiQuote source timestamps. Does not write into the trade or notification ledgers. */
 public final class CandlePathAudit {
-    private static final String TAG="CandlePathAudit", VERSION="PATH_V1";
+    private static final String TAG="CandlePathAudit", VERSION="PATH_V2";
     private static final ThreadPoolExecutor DISK=new ThreadPoolExecutor(1,1,30,TimeUnit.SECONDS,new ArrayBlockingQueue<>(256),r->new Thread(r,"candle-path-audit"));
     private static final AtomicLong STREAM_EPOCH=new AtomicLong();
     static {DISK.allowCoreThreadTimeOut(true);}
@@ -32,6 +32,19 @@ public final class CandlePathAudit {
     private final Map<String,CandlePathVoice> voices=new HashMap<>();
     private static String key(CandleTimeframe frame,long open){return frame.name()+":"+open;}
     private volatile Quote last;
+    private final Deque<Quote> tape=new ArrayDeque<>();
+    private final EnumMap<CandleTimeframe,PathInput> awaiting=new EnumMap<>(CandleTimeframe.class);
+    private long unreliableThrough;
+
+    private static final class PathInput {
+        final CandleForecastEngine.Forecast forecast;
+        final double atr;
+        final List<Zone> zones;
+        final BiConsumer<CandleForecastEngine.Forecast,CandlePathVoice> speech;
+        PathInput(CandleForecastEngine.Forecast f,double atr,List<Zone> zones,BiConsumer<CandleForecastEngine.Forecast,CandlePathVoice> speech){
+            this.forecast=f;this.atr=atr;this.zones=zones;this.speech=speech;
+        }
+    }
     private final EnumMap<CandleTimeframe,Long> statusOffered=new EnumMap<>(CandleTimeframe.class);
     private long epoch;
     private CandlePathAudit(Context c){store=new Store(c);}
@@ -59,6 +72,7 @@ public final class CandlePathAudit {
         long current=STREAM_EPOCH.get();
         if(current==epoch)return;
         epoch=current;last=null;
+        tape.clear();awaiting.clear();unreliableThrough=System.currentTimeMillis();
         for(Tracker t:pending.values())t.breakCoverage();
         for(CandlePathVoice voice:voices.values())voice.cancel();
         flush();
@@ -87,6 +101,7 @@ public final class CandlePathAudit {
             a.reconcile();
             if(queuedEpoch!=a.epoch)return;
             a.observeQuote(quote,now);
+            if(quote!=null&&quote==a.last&&quote.valid(now))a.retryPaths(System.currentTimeMillis());
             if(statusSpeech!=null&&quote!=null&&quote==a.last&&quote.valid(now))
                 a.offerStatus(quote,now,statusSpeech);
         });
@@ -102,11 +117,18 @@ public final class CandlePathAudit {
     private void observeQuote(Quote q,long now){
         expire(now);
         if(q==null||!q.valid(now)){
-            last=null;
+            if(last!=null)unreliableThrough=Math.max(unreliableThrough,now);
+            last=null;tape.clear();
             for(Tracker t:pending.values())t.breakCoverage();
         }else{
-            if(last==null||q.source>last.source)last=q;
-            else if(q.source==last.source&&q.mid!=last.mid)last=null;
+            Quote previous=tape.peekLast();
+            if(previous!=null&&(q.source<previous.source||(q.source==previous.source&&q.mid!=previous.mid))){
+                unreliableThrough=Math.max(unreliableThrough,previous.source);
+                last=null;tape.clear();
+            }else if(previous==null||q.source>previous.source){
+                last=q;tape.addLast(q);
+                while(tape.size()>192||q.source-tape.peekFirst().source>35_000L)tape.removeFirst();
+            }
             for(Tracker t:pending.values())t.observe(q,now);
         }
         for(Map.Entry<String,CandlePathVoice> entry:voices.entrySet())entry.getValue().update(pending.get(entry.getKey()),last);
@@ -122,7 +144,15 @@ public final class CandlePathAudit {
                 CandlePathVoice voice=null;
                 try{
                     a.reconcile();long now=System.currentTimeMillis();a.expire(now);a.flush();
-                    if(queuedEpoch==a.epoch)voice=a.lock(input,f,now,speech!=null);
+                    if(queuedEpoch==a.epoch){
+                        a.store.observeOpportunity(f,now);
+                        PathInput candidate=prepare(input,f,speech);
+                        if(candidate!=null&&CandleForecastEngine.onTime(f.targetOpen,now)){
+                            Plan plan=a.tryLock(candidate,now);
+                            if(plan!=null)voice=a.track(plan,speech!=null);
+                            else a.awaiting.put(f.frame,candidate);
+                        }
+                    }
                 }catch(RuntimeException e){Log.w(TAG,"PATH_LOCK_FAILED",e);}
                 dispatchSpeech(speech,f,voice);
             }
@@ -131,11 +161,8 @@ public final class CandlePathAudit {
     private static void dispatchSpeech(BiConsumer<CandleForecastEngine.Forecast,CandlePathVoice> hook,CandleForecastEngine.Forecast f,CandlePathVoice voice){
         if(hook!=null)try{hook.accept(f,voice);}catch(RuntimeException e){Log.w(TAG,"PATH_VOICE_DISPATCH_FAILED",e);}
     }
-    private CandlePathVoice lock(MarketAlertEngine.Input input,CandleForecastEngine.Forecast f,long now,boolean narrate){
-        boolean bullish=f.direction==CandleForecastEngine.Direction.BULLISH;
-        if(!bullish&&f.direction!=CandleForecastEngine.Direction.BEARISH)return null;
-        String id=key(f.frame,f.targetOpen);
-        if(pending.containsKey(id))return null;
+    private static PathInput prepare(MarketAlertEngine.Input input,CandleForecastEngine.Forecast f,
+                                     BiConsumer<CandleForecastEngine.Forecast,CandlePathVoice> speech){
         IndicatorEngine.Result indicator=input.indicators.get(f.frame);
         SupplyDemandEngine.Result source=input.zones.get(f.frame);
         if(indicator==null||indicator.atr14==null||source==null||!f.frame.name().equals(source.timeframe)||
@@ -144,8 +171,30 @@ public final class CandlePathAudit {
         List<Zone> zones=new ArrayList<>();
         for(SupplyDemandEngine.Zone z:source.activeZones())
             zones.add(new Zone(z.type==SupplyDemandEngine.ZoneType.DEMAND,z.lower,z.upper,z.confirmedAtMs));
-        Plan plan=select(f.frame,f.targetOpen,now,bullish,indicator.atr14,last,zones);
-        if(plan==null||!store.insert(plan))return null;
+        return new PathInput(f,indicator.atr14,zones,speech);
+    }
+    private Plan tryLock(PathInput input,long now){
+        CandleForecastEngine.Forecast f=input.forecast;
+        if(unreliableThrough>=f.targetOpen||pending.containsKey(key(f.frame,f.targetOpen)))return null;
+        int legacy=f.direction==CandleForecastEngine.Direction.BULLISH?DOWN:
+            f.direction==CandleForecastEngine.Direction.BEARISH?UP:UNKNOWN;
+        Plan plan=selectOrdered(f.frame,f.targetOpen,now,input.atr,last,input.zones,new ArrayList<>(tape),legacy);
+        return plan!=null&&store.insert(plan)?plan:null;
+    }
+    private void retryPaths(long now){
+        Iterator<PathInput> it=awaiting.values().iterator();
+        while(it.hasNext()){
+            PathInput candidate=it.next();
+            if(!CandleForecastEngine.onTime(candidate.forecast.targetOpen,now)||unreliableThrough>=candidate.forecast.targetOpen){it.remove();continue;}
+            Plan plan=tryLock(candidate,now);
+            if(plan==null)continue;
+            it.remove();
+            CandlePathVoice voice=track(plan,candidate.speech!=null);
+            if(voice!=null)dispatchSpeech(candidate.speech,candidate.forecast,voice);
+        }
+    }
+    private CandlePathVoice track(Plan plan,boolean narrate){
+        String id=key(plan.frame,plan.open);
         pending.put(id,new Tracker(plan));
         if(!narrate)return null;
         CandlePathVoice voice=new CandlePathVoice(plan,epoch);voices.put(id,voice);
@@ -159,8 +208,10 @@ public final class CandlePathAudit {
         Iterator<Tracker> it=pending.values().iterator();
         while(it.hasNext()){
             Tracker t=it.next();
+            if(t.plan.version==2&&t.verifiedFirst!=UNKNOWN&&!t.firstSaved){store.saveFirst(t);t.firstSaved=true;}
             if(t.outcome!=Outcome.PENDING){
                 CandlePathVoice voice=voices.remove(key(t.plan.frame,t.plan.open));if(voice!=null)voice.cancel();
+                if(t.waitingForFirstProof())continue;
                 store.finish(t);it.remove();
             }
         }
@@ -191,15 +242,33 @@ public final class CandlePathAudit {
     }}
     static final class Store extends SQLiteOpenHelper {
         Store(Context c){this(c,"xauusd_candle_paths.db");}
-        Store(Context c,String name){super(c,name,null,1);}
+        Store(Context c,String name){super(c,name,null,2);}
         @Override public void onCreate(SQLiteDatabase db){
-            db.execSQL("CREATE TABLE paths (frame TEXT NOT NULL, candle INTEGER NOT NULL, locked INTEGER NOT NULL, ends INTEGER NOT NULL, description TEXT NOT NULL, result TEXT NOT NULL, first_at INTEGER NOT NULL DEFAULT 0, second_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(frame,candle))");
+            db.execSQL("CREATE TABLE paths (frame TEXT NOT NULL, candle INTEGER NOT NULL, locked INTEGER NOT NULL, ends INTEGER NOT NULL, description TEXT NOT NULL, result TEXT NOT NULL, first_at INTEGER NOT NULL DEFAULT 0, second_at INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1, pick INTEGER NOT NULL DEFAULT 0, nearest INTEGER NOT NULL DEFAULT 0, legacy INTEGER NOT NULL DEFAULT 0, first_verified INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(frame,candle))");
+            opportunityTable(db);
         }
-        @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion){}
+        @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion){
+            if(oldVersion<2){
+                for(String name:new String[]{"version","pick","nearest","legacy","first_verified"})
+                    db.execSQL("ALTER TABLE paths ADD COLUMN "+name+" INTEGER NOT NULL DEFAULT "+("version".equals(name)?1:0));
+                opportunityTable(db);
+            }
+        }
+        private static void opportunityTable(SQLiteDatabase db){
+            db.execSQL("CREATE TABLE path_v2_windows (frame TEXT NOT NULL, candle INTEGER NOT NULL, PRIMARY KEY(frame,candle))");
+        }
+        void observeOpportunity(CandleForecastEngine.Forecast f,long now){
+            if(!CandleForecastEngine.onTime(f.targetOpen,now))return;
+            ContentValues values=new ContentValues();values.put("frame",f.frame.name());values.put("candle",f.targetOpen);
+            SQLiteDatabase db=getWritableDatabase();
+            if(db.insertWithOnConflict("path_v2_windows",null,values,SQLiteDatabase.CONFLICT_IGNORE)>=0)
+                db.execSQL("DELETE FROM path_v2_windows WHERE frame=? AND candle IN (SELECT candle FROM path_v2_windows WHERE frame=? ORDER BY candle DESC LIMIT -1 OFFSET 300)",new Object[]{f.frame.name(),f.frame.name()});
+        }
         boolean insert(Plan p){
             ContentValues v=new ContentValues();
             v.put("frame",p.frame.name());v.put("candle",p.open);v.put("locked",p.locked);v.put("ends",p.close);
             v.put("result",Outcome.PENDING.name());
+            v.put("version",p.version);v.put("pick",p.downFirst?DOWN:UP);v.put("nearest",p.nearest);v.put("legacy",p.legacy);
             v.put("description",p.downFirst?"Turun ke A "+level(p.first.low)+"–"+level(p.first.high)+", lalu naik ke B "+level(p.second.low)+"–"+level(p.second.high)+" | Batal ≤ "+level(p.invalidation):
                 "Naik ke A "+level(p.first.low)+"–"+level(p.first.high)+", lalu turun ke B "+level(p.second.low)+"–"+level(p.second.high)+" | Batal ≥ "+level(p.invalidation));
             SQLiteDatabase db=getWritableDatabase();
@@ -208,13 +277,18 @@ public final class CandlePathAudit {
             db.execSQL("DELETE FROM paths WHERE frame=? AND candle IN (SELECT candle FROM paths WHERE frame=? ORDER BY candle DESC LIMIT -1 OFFSET 300)",new Object[]{p.frame.name(),p.frame.name()});
             return true;
         }
+        void saveFirst(Tracker t){
+            ContentValues v=new ContentValues();v.put("first_verified",t.verifiedFirst);
+            v.put("first_at",t.firstAt);v.put("second_at",t.secondAt);
+            getWritableDatabase().update("paths",v,"frame=? AND candle=? AND result=?",new String[]{t.plan.frame.name(),Long.toString(t.plan.open),Outcome.PENDING.name()});
+        }
         void finish(Tracker t){
-            ContentValues v=new ContentValues();v.put("result",t.outcome.name());v.put("first_at",t.firstAt);v.put("second_at",t.secondAt);
+            ContentValues v=new ContentValues();v.put("result",t.outcome.name());v.put("first_at",t.firstAt);v.put("second_at",t.secondAt);v.put("first_verified",t.verifiedFirst);
             getWritableDatabase().update("paths",v,"frame=? AND candle=? AND result=?",new String[]{t.plan.frame.name(),Long.toString(t.plan.open),Outcome.PENDING.name()});
         }
         String report(long now,Map<String,Tracker> active){
             SQLiteDatabase db=getReadableDatabase();
-            StringBuilder s=new StringBuilder("Eksperimen "+VERSION+" | bukan sinyal entry\nPrediksi dikunci sebelum tick yang dinilai. Dua zona dari supply/demand terkonfirmasi. Bila bukti kurang: MIXED / menunggu. Audit menggunakan mid BiQuote, bukan OHLC atau harga transaksi. Celah tick >10 detik, loncatan ambigu, atau proses terputus tidak dinilai.\n");
+            StringBuilder s=new StringBuilder("Eksperimen "+VERSION+" | bukan sinyal entry\nGerakan pertama dinilai terpisah dari arah penutupan. Prediksi dikunci sebelum tick yang dinilai. Dua zona dari supply/demand terkonfirmasi. Bila bukti kurang: MIXED / menunggu. Audit menggunakan mid BiQuote, bukan OHLC atau harga transaksi. Celah tick >10 detik, loncatan ambigu, atau proses terputus tidak dinilai.\n");
             for(CandleTimeframe tf:CandleForecastEngine.FRAMES){
                 s.append("\n").append(tf).append("\n");
                 try(Cursor c=db.rawQuery("SELECT candle,locked,ends,description,result,first_at,second_at FROM paths WHERE frame=? ORDER BY candle DESC LIMIT 1",new String[]{tf.name()})){
@@ -227,18 +301,43 @@ public final class CandlePathAudit {
                          .append(" | B ").append(chartTime(t!=null?t.secondAt:c.getLong(6))).append('\n');
                     }
                 }
-                EnumMap<Outcome,Integer> counts=new EnumMap<>(Outcome.class);
-                try(Cursor c=db.rawQuery("SELECT result,COUNT(*) FROM paths WHERE frame=? GROUP BY result",new String[]{tf.name()})){
-                    while(c.moveToNext())counts.put(Outcome.valueOf(c.getString(0)),c.getInt(1));
+                int analyzed=0,lockedV2=0;
+                try(Cursor c=db.rawQuery("SELECT COUNT(*), COUNT(p.candle) FROM path_v2_windows w LEFT JOIN paths p ON p.frame=w.frame AND p.candle=w.candle AND p.version=2 WHERE w.frame=?",new String[]{tf.name()})){
+                    if(c.moveToFirst()){analyzed=c.getInt(0);lockedV2=c.getInt(1);}
                 }
-                int ordered=counts.getOrDefault(Outcome.BOTH_ORDERED,0),wrong=counts.getOrDefault(Outcome.SECOND_BEFORE_FIRST,0),
-                    invalid=counts.getOrDefault(Outcome.INVALIDATED,0),firstOnly=counts.getOrDefault(Outcome.FIRST_ONLY,0),neither=counts.getOrDefault(Outcome.NEITHER,0),eligible=ordered+wrong+invalid+firstOnly+neither;
-                s.append("A→B: ").append(eligible==0?"belum teruji":ForecastAccuracy.rate(ordered,eligible))
-                 .append(" | B dahulu ").append(wrong).append(" | Invalid ").append(invalid).append(" | Hanya A ").append(firstOnly)
-                 .append(" | Tanpa sentuhan ").append(neither).append(" | Data kurang ").append(counts.getOrDefault(Outcome.INCOMPLETE,0))
-                 .append(" | Menunggu ").append(counts.getOrDefault(Outcome.PENDING,0)).append('\n');
+                s.append("V2: ").append(lockedV2).append('/').append(analyzed).append(" analisis mengunci jalur | Tanpa jalur ").append(analyzed-lockedV2).append('\n');
+                resultSummary(db,s,tf,2);
+                pairedFirst(db,s,tf,"nearest","zona terdekat");
+                pairedFirst(db,s,tf,"legacy","aturan lama pada titik yang sama");
+                resultSummary(db,s,tf,1);
             }
             return s.append("\nPersentase adalah hasil observasi historis, bukan jaminan. Retensi 300 jalur per timeframe.").toString();
+        }
+        private static void resultSummary(SQLiteDatabase db,StringBuilder s,CandleTimeframe tf,int version){
+            EnumMap<Outcome,Integer> counts=new EnumMap<>(Outcome.class);
+            try(Cursor c=db.rawQuery("SELECT result,COUNT(*) FROM paths WHERE frame=? AND version=? GROUP BY result",new String[]{tf.name(),Integer.toString(version)})){
+                while(c.moveToNext())counts.put(Outcome.valueOf(c.getString(0)),c.getInt(1));
+            }
+            if(version==1&&counts.isEmpty())return;
+            int ordered=counts.getOrDefault(Outcome.BOTH_ORDERED,0),wrong=counts.getOrDefault(Outcome.SECOND_BEFORE_FIRST,0),
+                invalid=counts.getOrDefault(Outcome.INVALIDATED,0),firstOnly=counts.getOrDefault(Outcome.FIRST_ONLY,0),
+                neither=counts.getOrDefault(Outcome.NEITHER,0),eligible=ordered+wrong+invalid+firstOnly+neither;
+            s.append(version==2?"V2 A→B: ":"Histori V1 A→B: ").append(eligible==0?"belum teruji":ForecastAccuracy.rate(ordered,eligible))
+                .append(" | B dahulu ").append(wrong).append(" | Invalid ").append(invalid).append(" | Hanya A ").append(firstOnly)
+                .append(" | Tanpa sentuhan ").append(neither).append(" | Data kurang ").append(counts.getOrDefault(Outcome.INCOMPLETE,0))
+                .append(" | Menunggu ").append(counts.getOrDefault(Outcome.PENDING,0)).append('\n');
+        }
+
+        private static void pairedFirst(SQLiteDatabase db,StringBuilder s,CandleTimeframe tf,String comparator,String name){
+            int seen=0,engine=0,baseline=0;
+            // The only callers pass fixed schema column names, never user or provider input.
+            try(Cursor c=db.rawQuery("SELECT pick, first_verified, "+comparator+" FROM paths WHERE frame=? AND version=2 AND first_verified<>0 AND "+comparator+"<>0",new String[]{tf.name()})){
+                while(c.moveToNext()){seen++;if(c.getInt(0)==c.getInt(1))engine++;if(c.getInt(2)==c.getInt(1))baseline++;}
+            }
+            s.append("Zona pertama vs ").append(name).append(": ");
+            if(seen==0)s.append("belum teruji");
+            else s.append("V2 ").append(ForecastAccuracy.rate(engine,seen)).append(" | pembanding ").append(ForecastAccuracy.rate(baseline,seen));
+            s.append('\n');
         }
     }
 }

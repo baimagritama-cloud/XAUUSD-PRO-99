@@ -33,7 +33,42 @@ public class CandlePathStoreTest {
                 String report=db.report(p.close+1,Collections.emptyMap());
                 assertTrue(report.contains("A lalu B teramati"));assertTrue(report.contains("100.0% (1/1) [sampel kecil]"));
                 android.util.Log.i("CandlePathAudit","CANDLE_PATH_SQLITE_PROSPECTIVE_ORDER_VERIFIED");
+                verifyV2PairedEvidence(context);
             }
+        }finally{context.deleteDatabase(name);}
+    }
+    private static void verifyV2PairedEvidence(Context context){
+        String name="test_path_v2_"+System.nanoTime()+".db";
+        long open=1_800_000L,lock=open+4_000L;
+        // Upgrade a real legacy schema, not just a fresh v2 database.
+        try{
+            try(android.database.sqlite.SQLiteDatabase legacy=context.openOrCreateDatabase(name,Context.MODE_PRIVATE,null)){
+                legacy.execSQL("CREATE TABLE paths (frame TEXT NOT NULL, candle INTEGER NOT NULL, locked INTEGER NOT NULL, ends INTEGER NOT NULL, description TEXT NOT NULL, result TEXT NOT NULL, first_at INTEGER NOT NULL DEFAULT 0, second_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(frame,candle))");
+                legacy.execSQL("INSERT INTO paths(frame,candle,locked,ends,description,result) VALUES ('M5',1500000,1501000,1800000,'fixture lama','FIRST_ONLY')");
+                legacy.setVersion(1);
+            }
+            java.util.List<Quote> tape=new java.util.ArrayList<>();
+            double[] prices={100.35,100.28,100.15,100.10,100.02};
+            for(int i=0;i<prices.length;i++)tape.add(new Quote(open+i*1000,open+i*1000,prices[i]));
+            Plan v2=selectOrdered(CandleTimeframe.M5,open,lock,4,tape.get(4),
+                  Arrays.asList(new Zone(true,98,99,open),new Zone(false,101,102,open)),tape,UP);
+            assertNotNull(v2);assertTrue(v2.downFirst);assertEquals(UP,v2.nearest);
+            try(CandlePathAudit.Store db=new CandlePathAudit.Store(context,name)){
+                CandleForecastEngine.Forecast f=new CandleForecastEngine.Forecast(CandleTimeframe.M5,open,lock,CandleForecastEngine.Direction.BEARISH,0,4,"fixture");
+                db.observeOpportunity(f,lock);db.observeOpportunity(f,lock);
+                assertTrue(db.insert(v2));
+                Tracker t=new Tracker(v2);
+                t.observe(new Quote(lock+500,lock+500,99),lock+500);
+                t.observe(new Quote(lock+600,lock+600,99.1),lock+600);
+                assertEquals(DOWN,t.verifiedFirst);
+                db.saveFirst(t);
+                t.breakCoverage();db.finish(t);
+                String report=db.report(lock+900,Collections.emptyMap());
+                assertTrue(report.contains("V2: 1/1 analisis mengunci jalur"));
+                assertTrue(report.contains("zona terdekat: V2 100.0% (1/1) [sampel kecil] | pembanding 0.0% (0/1)"));
+                assertTrue(report.contains("Histori V1 A→B:"));
+            }
+            android.util.Log.i("CandlePathAudit","CANDLE_PATH_V2_PAIRED_FIRST_AND_LEGACY_MIGRATION_VERIFIED");
         }finally{context.deleteDatabase(name);}
     }
 }
