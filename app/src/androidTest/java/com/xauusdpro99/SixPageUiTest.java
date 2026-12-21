@@ -2054,7 +2054,9 @@ public final class SixPageUiTest {
         exerciseChartPanBounds(device);
         exerciseChartLabelGestures(device);
         android.graphics.Rect resetBounds=awaitNativeChartBounds(device);
-        int resetX=resetBounds.left+resetBounds.width()/4,resetY=resetBounds.centerY();
+        // Use the chart header, away from the touch-sensitive price boundaries.
+        int resetX=resetBounds.left+resetBounds.width()/4,resetY=resetBounds.top+Math.round(8*
+                InstrumentationRegistry.getInstrumentation().getTargetContext().getResources().getDisplayMetrics().density);
         InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
             for(android.app.Activity activity:androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)){
                 android.view.View view=findChart(activity.getWindow().getDecorView());

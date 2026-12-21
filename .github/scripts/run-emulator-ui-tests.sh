@@ -310,6 +310,10 @@ stop_live_evidence_capture
 export_instrumentation_evidence
 echo "STAGE 0 PASSED: empty notification history open/close/reopen."
 
+# Real chart gesture and drawing fixture (isolated from live data and notifications).
+run_orchestrated chart-zone-boundary-price togglesOnlyTouchedZoneAcrossTimeframes com.xauusdpro99.ZoneBoundaryChartInstrumentTest
+export_instrumentation_evidence
+
 # Stage 1: independently test both orientations.
 echo "STAGE 1/2: six-page landscape UI test"
 start_live_evidence_capture stage1
