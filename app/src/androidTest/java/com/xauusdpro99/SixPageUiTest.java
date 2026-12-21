@@ -432,28 +432,25 @@ public final class SixPageUiTest {
                     if(!device.hasObject(title))findSettingsControl(device,By.desc("SIGNAL_DECISION_HISTORY"),"SIGNAL_DECISION_HISTORY").click();
                 }
                 assertTrue("History dialog missing",device.wait(Until.hasObject(title),10000L));
-                click(device,"TUTUP");
-                assertTrue("History dialog did not dismiss",device.wait(Until.gone(title),10000L));
+                closeSignalHistoryDialog(device,title,"initial_"+portrait);
                 findSettingsControl(device,By.desc("SIGNAL_DECISION_HISTORY"),"SIGNAL_DECISION_HISTORY").click();
                 assertTrue("History report missing",device.wait(Until.hasObject(report),30000L));
                 assertTrue("History read failed",!device.hasObject(By.textContains("RIWAYAT SQLITE: READ FAILED")));
                 File debug=new File(outputDirectory(),"debug");
                 assertTrue(debug.isDirectory()||debug.mkdirs());
                 assertTrue(device.takeScreenshot(new File(debug,"signal-history-"+portrait+".png")));
-                click(device,"TUTUP");
-                assertTrue(device.wait(Until.gone(title),10000L));
+                closeSignalHistoryDialog(device,title,"report_"+portrait);
             }
             findSettingsControl(device,By.desc("SIGNAL_DECISION_HISTORY"),"SIGNAL_DECISION_HISTORY").click();
             assertTrue(device.wait(Until.hasObject(title),10000L));
             device.setOrientationLandscape();
             awaitOrientation(device,false);
-            if(device.hasObject(title)) click(device,"TUTUP");
+            if(device.hasObject(title))closeSignalHistoryDialog(device,title,"rotation");
             assertTrue(device.wait(Until.gone(title),10000L));
             click(device,"SIGNAL CENTER");
             findSettingsControl(device,By.desc("SIGNAL_DECISION_HISTORY"),"SIGNAL_DECISION_HISTORY").click();
             assertTrue("Report missing after rotation",device.wait(Until.hasObject(report),30000L));
-            click(device,"TUTUP");
-            assertTrue(device.wait(Until.gone(title),10000L));
+            closeSignalHistoryDialog(device,title,"reopened_after_rotation");
         }finally{
             String restore=headsUp.equals("null")?"settings delete global heads_up_notifications_enabled"
                     :"settings put global heads_up_notifications_enabled "+headsUp;
@@ -462,6 +459,48 @@ public final class SixPageUiTest {
                     device.executeShellCommand("settings get global heads_up_notifications_enabled").trim()));
             if(device.hasObject(title))device.pressBack();
             device.setOrientationLandscape();
+        }
+    }
+
+    private static void closeSignalHistoryDialog(UiDevice device,BySelector title,String phase){
+        // Capture the actual positive button and its bounds in the same poll.
+        // UiAutomator may replace its active root while the SQLite report expands;
+        // a separate hasObject(TUTUP) followed by findObject(TUTUP) lost that node.
+        BySelector positive=By.res("android","button1").pkg(PACKAGE).text("TUTUP");
+        androidx.test.uiautomator.Configurator config=androidx.test.uiautomator.Configurator.getInstance();
+        long oldIdle=config.getWaitForIdleTimeout();
+        android.graphics.Rect prior=null;
+        try{
+            config.setWaitForIdleTimeout(0L);
+            long deadline=android.os.SystemClock.elapsedRealtime()+15000L;
+            do{
+                android.graphics.Rect bounds=null;
+                try{
+                    UiObject2 control=device.findObject(positive);
+                    if(control!=null&&control.isEnabled()&&control.isClickable()
+                            &&PACKAGE.equals(device.getCurrentPackageName())&&device.hasObject(title)){
+                        bounds=control.getVisibleBounds();
+                    }
+                }catch(androidx.test.uiautomator.StaleObjectException transientRoot){
+                    android.util.Log.i("SignalHistoryUi","CLOSE_NODE_REACQUIRE "+phase);
+                }
+                if(bounds!=null&&!bounds.isEmpty()&&bounds.equals(prior)){
+                    android.util.Log.i("SignalHistoryUi","CLOSE_TAP "+phase+" "+bounds);
+                    assertTrue("Riwayat Sinyal close touch failed: "+phase,device.click(bounds.centerX(),bounds.centerY()));
+                    if(!device.wait(Until.gone(title),10000L)){
+                        captureSettingsFailure(device,"signal_history_close_did_not_dismiss_"+phase);
+                        throw new AssertionError("Riwayat Sinyal did not dismiss: "+phase);
+                    }
+                    android.util.Log.i("SignalHistoryUi","CLOSE_VERIFIED "+phase);
+                    return;
+                }
+                prior=bounds;
+                android.os.SystemClock.sleep(150L);
+            }while(android.os.SystemClock.elapsedRealtime()<deadline);
+            captureSettingsFailure(device,"signal_history_close_not_visible_"+phase);
+            throw new AssertionError("Visible Riwayat Sinyal TUTUP button not found: "+phase);
+        }finally{
+            config.setWaitForIdleTimeout(oldIdle);
         }
     }
 
