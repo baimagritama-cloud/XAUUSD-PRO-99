@@ -240,7 +240,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             case QUOTE_PENDING: wording="Menunggu harga LIVE"; break;
             case CANDLE_PENDING: wording="Menunggu candle M1 tertutup"; break;
             case CANDLE_GAP: wording="Data candle M1 belum berurutan"; break;
-            case TOO_LATE: wording="Data M1 terlambat untuk prediksi"; break;
+            case TOO_LATE: wording="Prediksi belum sempat dihitung"; break;
             default: break;
         }
         if(chartActivityResumed&&m1ForecastPanelText.isShown()){

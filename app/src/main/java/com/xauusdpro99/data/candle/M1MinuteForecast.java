@@ -11,6 +11,7 @@ public final class M1MinuteForecast {
     private static final String MIXED="belum terkonfirmasi";
     private long minute=-1L;
     private String locked;
+    private boolean evaluated;
     private double target=Double.NaN;
     private boolean reached;
 
@@ -49,17 +50,20 @@ public final class M1MinuteForecast {
                           List<Double> resistance,List<Double> support){
         long open=minuteOpen(now);
         if(now<=0||open<minute)return noDirection(open,DataStatus.QUOTE_PENDING);
-        if(open!=minute){minute=open;locked=null;target=Double.NaN;reached=false;}
+        if(open!=minute){minute=open;locked=null;evaluated=false;target=Double.NaN;reached=false;}
         if(sourceAt==null||sourceAt<open||sourceAt>now||now-sourceAt>MAX_SOURCE_AGE_MS||
                 !Double.isFinite(liveMid)||liveMid<=0)return noDirection(open,DataStatus.QUOTE_PENDING);
         if(locked!=null){
             if(Double.isFinite(target)&&("bullish".equals(locked)?liveMid>=target:liveMid<=target))reached=true;
             return new Reading(locked,target,reached,open,DataStatus.EVALUATED);
         }
-        if(now-open>OPENING_WINDOW_MS)return noDirection(open,DataStatus.TOO_LATE);
+        // MIXED is a valid result if the engine already evaluated this minute. Closing
+        // the opening window must not relabel an evaluated result as missing data.
+        if(now-open>OPENING_WINDOW_MS)return noDirection(open,evaluated?DataStatus.EVALUATED:DataStatus.TOO_LATE);
         // Only use the exact prior native close, not a cached direction from the previous minute.
-        if(!M1ForecastFeed.ready(snapshot,open,now))return noDirection(open,DataStatus.CANDLE_PENDING);
-        if(!continuousEvidence(snapshot.closed,open,now))return noDirection(open,DataStatus.CANDLE_GAP);
+        if(!M1ForecastFeed.ready(snapshot,open,now))return noDirection(open,evaluated?DataStatus.EVALUATED:DataStatus.CANDLE_PENDING);
+        if(!continuousEvidence(snapshot.closed,open,now))return noDirection(open,evaluated?DataStatus.EVALUATED:DataStatus.CANDLE_GAP);
+        evaluated=true;
         locked=FastTimeframeTrend.direction(snapshot,CandleTimeframe.M1,now,liveMid);
         if(locked==null){
             if(!isConsolidating(snapshot.closed,open,now,liveMid))return noDirection(open,DataStatus.EVALUATED);

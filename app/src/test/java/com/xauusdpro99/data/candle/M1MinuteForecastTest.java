@@ -113,6 +113,32 @@ public class M1MinuteForecastTest {
         assertEquals(MIXED,f.label(s,OPEN+8000,OPEN+7900,101));
         assertEquals(MIXED,f.label(s,OPEN+26000,OPEN+25900,99.18));
     }
+    @Test public void evaluatedMixedSurvivesTheOpeningWindowButNotTheMinuteRollover(){
+        M1MinuteForecast f=new M1MinuteForecast();
+        CandleEngine.Snapshot s=snapshot(OPEN,true);
+        M1MinuteForecast.Reading first=f.update(s,OPEN+8000,OPEN+7900,101,null,null);
+        assertEquals(MIXED,first.direction);
+        assertEquals(M1MinuteForecast.DataStatus.EVALUATED,first.dataStatus);
+        M1MinuteForecast.Reading late=f.update(s,OPEN+56000,OPEN+55000,101,null,null);
+        assertEquals(MIXED,late.direction);
+        assertEquals(M1MinuteForecast.DataStatus.EVALUATED,late.dataStatus);
+        assertEquals(OPEN,late.minuteOpenMs);
+        assertEquals(M1MinuteForecast.DataStatus.TOO_LATE,
+                new M1MinuteForecast().update(s,OPEN+56000,OPEN+55000,101,null,null).dataStatus);
+        assertEquals(M1MinuteForecast.DataStatus.CANDLE_PENDING,
+                f.update(s,OPEN+M+2000,OPEN+M+1900,101,null,null).dataStatus);
+    }
+
+    @Test public void mixedCanImproveBeforeTheWindowClosesButNotAfter(){
+        M1MinuteForecast f=new M1MinuteForecast();
+        CandleEngine.Snapshot s=snapshot(OPEN,true);
+        assertEquals(MIXED,f.label(s,OPEN+8000,OPEN+7900,101));
+        assertEquals("bearish",f.label(s,OPEN+12000,OPEN+11900,99.18));
+        M1MinuteForecast another=new M1MinuteForecast();
+        assertEquals(MIXED,another.label(s,OPEN+8000,OPEN+7900,101));
+        assertEquals(MIXED,another.label(s,OPEN+30000,OPEN+29900,99.18));
+    }
+
     @Test public void selectsOnlyAReachableLevelInTheForecastDirectionAndKeepsIt(){
         M1MinuteForecast f=new M1MinuteForecast();
         CandleEngine.Snapshot s=snapshot(OPEN,true);
