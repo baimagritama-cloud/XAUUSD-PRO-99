@@ -172,8 +172,10 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 }
                 boolean chartVisible=chartActivityResumed&&!appPages.isEmpty()&&appPages.get(0).isShown();
                 CandleEngine.Snapshot minuteData=m1ForecastFeed.snapshot(now,chartVisible&&freshQuote,fastSnapshots.get(tf));
+                Long quoteAt=freshQuote?com.xauusdpro99.data.candle.M1MinuteForecast
+                        .quoteTimeForChart(quote.sourceAt,quote.receivedAt,now):null;
                 com.xauusdpro99.data.candle.M1MinuteForecast.Reading forecast=m1MinuteForecast.update(minuteData,now,
-                        freshQuote?quote.sourceAt:null,freshQuote?quote.tick.mid:Double.NaN,highs,lows);
+                        quoteAt,freshQuote?quote.tick.mid:Double.NaN,highs,lows);
                 button.setMinuteForecast(forecast.direction);
                 renderM1ForecastPanel(forecast);
                 continue;

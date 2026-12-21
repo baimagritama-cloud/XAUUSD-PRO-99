@@ -52,6 +52,20 @@ public class M1MinuteForecastTest {
         assertEquals("bullish",c.direction);
     }
 
+    @Test public void acceptsOneSecondSourceClockLeadButNeverBorrowsTicksAcrossMinutes(){
+        long now=OPEN+7000, received=OPEN+6900;
+        Long adjusted=M1MinuteForecast.quoteTimeForChart(received+1000,received,now);
+        assertEquals(Long.valueOf(received),adjusted);
+        assertEquals("bullish",new M1MinuteForecast().label(snapshot(OPEN,false),now,adjusted,100.82));
+        Long previous=M1MinuteForecast.quoteTimeForChart(OPEN+500,OPEN-500,OPEN+600);
+        assertEquals(MIXED,new M1MinuteForecast().label(snapshot(OPEN,false),OPEN+600,previous,100.82));
+        assertNull(M1MinuteForecast.quoteTimeForChart(received+2001,received,now));
+        assertNull(M1MinuteForecast.quoteTimeForChart(null,received,now));
+        assertNull(M1MinuteForecast.quoteTimeForChart(now,now+1,now));
+        Long stale=M1MinuteForecast.quoteTimeForChart(OPEN+1000,OPEN+18000,OPEN+18000);
+        assertEquals(MIXED,new M1MinuteForecast().label(snapshot(OPEN,false),OPEN+18000,stale,100.82));
+    }
+
     @Test public void dedicatedM1RefreshRetriesWithoutWaitingForOtherTimeframes(){
         M1ForecastFeed.Schedule s=new M1ForecastFeed.Schedule();
         assertFalse(s.claim(OPEN));

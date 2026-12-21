@@ -14,6 +14,14 @@ public final class M1MinuteForecast {
     private double target=Double.NaN;
     private boolean reached;
 
+    // A future provider timestamp cannot become evidence before the phone received that tick.
+    // Match the connection's ordinary two-second clock tolerance, only on this chart.
+    public static Long quoteTimeForChart(Long sourceAt,long receivedAt,long now){
+        if(sourceAt==null||sourceAt<=0||receivedAt<=0||receivedAt>now||
+                sourceAt-receivedAt>2_000L)return null;
+        return Math.min(sourceAt,receivedAt);
+    }
+
     public enum DataStatus { QUOTE_PENDING, CANDLE_PENDING, TOO_LATE, EVALUATED }
 
     static long minuteOpen(long now) { return now-Math.floorMod(now,CandleTimeframe.M1.durationMs); }
