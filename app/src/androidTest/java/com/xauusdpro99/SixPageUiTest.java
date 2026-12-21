@@ -1751,6 +1751,20 @@ public final class SixPageUiTest {
                 }
                 assertEquals("Each trend state distinct color",4,colors.size());
                 if(android.os.Build.VERSION.SDK_INT>=30)assertEquals("Trend MIXED, belum terkonfirmasi",String.valueOf(sample.getStateDescription()));
+                TimeframeTrendButton m1=new TimeframeTrendButton(context,"M1");
+                m1.setTextSize(11);m1.setIncludeFontPadding(false);m1.setGravity(android.view.Gravity.CENTER);
+                m1.setPadding(Math.round(5*density),0,Math.round(5*density),Math.round(14*density));
+                m1.measure(android.view.View.MeasureSpec.makeMeasureSpec(w,android.view.View.MeasureSpec.EXACTLY),
+                        android.view.View.MeasureSpec.makeMeasureSpec(h,android.view.View.MeasureSpec.EXACTLY));
+                m1.layout(0,0,w,h);
+                m1.setMinuteForecast("bearish");
+                m1.draw(new android.graphics.Canvas(img));
+                assertEquals("M1",m1.getText().toString());
+                assertEquals("PRED. BEARISH",m1.badgeText());
+                assertTrue("M1 forecast badge must fit",m1.badgeFits());
+                m1.setMinuteForecast("belum terkonfirmasi");
+                assertEquals("PRED. MIXED",m1.badgeText());
+                android.util.Log.i("ChartUiTest","M1_MINUTE_FORECAST_BADGE_ISOLATED_VERIFIED");
             }finally{img.recycle();}
             android.util.Log.i("ChartUiTest","ALL_12_TIMEFRAME_TREND_BADGES_VERIFIED");
             android.util.Log.i("ChartUiTest","TIMEFRAME_TREND_BACKGROUND_COLORS_VERIFIED");

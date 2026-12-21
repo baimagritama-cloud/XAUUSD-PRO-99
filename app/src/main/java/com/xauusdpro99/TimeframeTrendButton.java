@@ -13,6 +13,7 @@ final class TimeframeTrendButton extends Button {
     private final Paint trendPaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
     private TimeframeTrendPalette palette=TimeframeTrendPalette.UNKNOWN;
     private float badgeBaseline;
+    private boolean minuteForecast;
     TimeframeTrendButton(Context c,String timeframe){
         super(c);
         this.timeframe=timeframe;
@@ -21,20 +22,24 @@ final class TimeframeTrendButton extends Button {
         updateDescription();
         applyTrendBackground();
     }
-    void setTrend(String value){
+    void setTrend(String value){setBadge(value,false);}
+    void setMinuteForecast(String value){setBadge(value,true);}
+    private void setBadge(String value,boolean forecast){
         TimeframeTrendPalette next=TimeframeTrendPalette.from(value);
-        if(palette==next)return;
+        if(palette==next&&minuteForecast==forecast)return;
         palette=next;
+        minuteForecast=forecast;
         updateDescription();
         applyTrendBackground();
         invalidate();
     }
     private void updateDescription(){
-        if(Build.VERSION.SDK_INT>=30)setStateDescription("Trend "+palette.accessible);
-        else setContentDescription(timeframe+", trend "+palette.accessible);
+        String role=minuteForecast?"Prediksi candle ":"Trend ";
+        if(Build.VERSION.SDK_INT>=30)setStateDescription(role+palette.accessible);
+        else setContentDescription(timeframe+", "+role+palette.accessible);
     }
     String trendLabel(){return palette.label;}
-    String badgeText(){return palette.badge;}
+    String badgeText(){return minuteForecast?"PRED. "+palette.badge:palette.badge;}
     int badgeColor(){return palette.badgeColor;}
     void applyTrendBackground(){
         // Only the selected outline is gold; the fill always retains the current market state.
@@ -59,17 +64,18 @@ final class TimeframeTrendButton extends Button {
         super.onDraw(canvas);
         trendPaint.setTextSize(10f*getResources().getDisplayMetrics().scaledDensity);
         float width=Math.max(1,getWidth()-dp(8));
-        float measured=trendPaint.measureText(palette.badge);
+        String badge=badgeText();
+        float measured=trendPaint.measureText(badge);
         if(measured>width)trendPaint.setTextSize(trendPaint.getTextSize()*width/measured);
         // Reserve the lower row inside the existing 40dp button, independent of selected marker.
         if(trendPaint.getTextSize()>dp(11))trendPaint.setTextSize(dp(11));
         trendPaint.setColor(badgeColor());
         trendPaint.setTextAlign(Paint.Align.CENTER);
         badgeBaseline=getHeight()-dp(4)-trendPaint.descent();
-        canvas.drawText(palette.badge,getWidth()/2f,badgeBaseline,trendPaint);
+        canvas.drawText(badge,getWidth()/2f,badgeBaseline,trendPaint);
     }
     boolean badgeFits(){
-        return badgeBaseline>0&&trendPaint.measureText(palette.badge)<=getWidth()-dp(7)&&
+        return badgeBaseline>0&&trendPaint.measureText(badgeText())<=getWidth()-dp(7)&&
                 badgeBaseline+trendPaint.descent()<=getHeight()&&
                 badgeBaseline+trendPaint.ascent()>=getBaseline()+getPaint().descent();
     }

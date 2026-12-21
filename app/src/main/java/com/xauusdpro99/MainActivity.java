@@ -138,6 +138,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             button.setCompoundDrawables(dot,null,null,null);
         }
     }
+    private final com.xauusdpro99.data.candle.M1MinuteForecast m1MinuteForecast=new com.xauusdpro99.data.candle.M1MinuteForecast();
     private void renderTimeframeTrends(){
         MarketAlertEngine.Input source=null;
         boolean serviceOwner=backgroundMonitoring||MarketMonitoringService.isActive();
@@ -152,6 +153,12 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         for(Map.Entry<CandleTimeframe,Button> entry:timeframeButtons.entrySet()){
             if(!(entry.getValue() instanceof TimeframeTrendButton))continue;
             CandleTimeframe tf=entry.getKey();
+            TimeframeTrendButton button=(TimeframeTrendButton)entry.getValue();
+            if(tf==CandleTimeframe.M1){
+                button.setMinuteForecast(m1MinuteForecast.label(fastSnapshots.get(tf),now,
+                        freshQuote?quote.sourceAt:null,freshQuote?quote.tick.mid:Double.NaN));
+                continue;
+            }
             String label;
             if(com.xauusdpro99.data.candle.FastTimeframeTrend.supports(tf)){
                 if(!freshQuote)label="belum terkonfirmasi";
@@ -160,7 +167,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                     if(label==null)label=MonitoringTrendContext.label(source,tf,now);
                 }
             }else label=MonitoringTrendContext.label(source,tf,now);
-            ((TimeframeTrendButton)entry.getValue()).setTrend(label);
+            button.setTrend(label);
         }
     }
     private String selectedEma="OFF",selectedChartIndicator="RSI14";
@@ -186,7 +193,10 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private volatile long latestQuoteReceivedAtMs;
     private static final class QuoteObservation {
         final BiquoteTick tick; final long receivedAt;
-        QuoteObservation(BiquoteTick tick,long receivedAt){this.tick=tick;this.receivedAt=receivedAt;}
+        final Long sourceAt;
+        QuoteObservation(BiquoteTick tick,long receivedAt,Long sourceAt){
+            this.tick=tick;this.receivedAt=receivedAt;this.sourceAt=sourceAt;
+        }
     }
     private volatile QuoteObservation quoteObservation;
     private final SignalScoringEngine signalEngine = new SignalScoringEngine();
@@ -1031,7 +1041,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         dispatchEconomicAlerts(System.currentTimeMillis());
         latestTick = tick;
         latestQuoteReceivedAtMs = receivedAt;
-        quoteObservation = new QuoteObservation(tick,receivedAt);
+        quoteObservation = new QuoteObservation(tick,receivedAt,sourceAt);
         if(!backgroundMonitoring&&!MarketMonitoringService.isActive())CandlePathAudit.tick(tick,receivedAt,sourceAt,voiceMarketFresh(),
                 NotificationSettings.pathVoiceEnabled(notificationPrefs)?
                 status->runOnUiThread(()->speakCandlePathStatus(status)):null);
