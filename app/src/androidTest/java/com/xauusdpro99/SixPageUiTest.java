@@ -2668,6 +2668,9 @@ public final class SixPageUiTest {
         selected.setAccessible(true);
         for(boolean portrait:new boolean[]{true,false}){
             launchApp(d,portrait);
+            // Recheck after Activity startup: configuration can change as a
+            // previous audit returns from another window.
+            awaitOrientation(d,portrait);
             if(!portrait)verifyM1ForecastPanelBounds(d);
             for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values()){
                 clickStableTimeframe(d,tf.name(),selected,out);
@@ -2675,6 +2678,7 @@ public final class SixPageUiTest {
                 UiObject2 chart=d.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),10000L);
                 assertNotNull(chart);
                 assertTrue("Chart bounds "+tf,chart.getVisibleBounds().width()>0&&chart.getVisibleBounds().height()>0);
+                assertEquals("Orientation changed before timeframe capture "+tf,portrait,d.getDisplayHeight()>d.getDisplayWidth());
                 String name=(portrait?"portrait_":"landscape_")+tf.name();
                 assertTrue("Screenshot "+name,d.takeScreenshot(new File(out,name+".png")));
                 d.dumpWindowHierarchy(new File(out,name+".xml"));
@@ -3069,7 +3073,7 @@ public final class SixPageUiTest {
                     + "; foreground=" + device.getCurrentPackageName()
                     + "; expected text contains=" + anchor);
             }
-            if (page.equals("SIGNAL CENTER")) auditRenderedScores(device);
+            boolean historicalRiskExpected=page.equals("SIGNAL CENTER")&&auditRenderedScores(device);
             if (exerciseControls && page.equals("NOTIFICATIONS")) {
                 // Exercise both states, then leave voice enabled for acceptance screenshots.
                 if (!device.hasObject(By.text("SUARA: AKTIF")))
@@ -3115,7 +3119,7 @@ public final class SixPageUiTest {
             if (!exerciseControls && page.equals("INDICATOR CENTER")) auditActualZoneBounds();
             if (!exerciseControls && page.equals("SIGNAL CENTER")) auditHistoricalRiskReplay();
             if (page.equals("SIGNAL CENTER")) {
-                auditRiskEvidence(device, debug, orientation);
+                auditRiskEvidence(device, debug, orientation,historicalRiskExpected);
             }
             // Capture the resting News page before deliberately triggering manual
             // feedback. Keep the manual refresh and configuration dialog checks.
@@ -3937,17 +3941,60 @@ public final class SixPageUiTest {
         assertTrue("Voice choices dialog did not close",device.wait(Until.gone(By.text("Pilih suara perangkat")),10000L));
     }
 
+    private static BySelector historyFixtureRow(String state,String title,String message){
+        String prefix=java.util.regex.Pattern.quote(state+" | ");
+        String suffix=java.util.regex.Pattern.quote(title+" — "+message);
+        return By.pkg(PACKAGE).text(java.util.regex.Pattern.compile("^"+prefix+"[^\\n]*\\n"+suffix+"$"));
+    }
+
+    private static UiObject2 revealHistoryFixtureRow(UiDevice device,BySelector row){
+        BySelector listSelector=By.pkg(PACKAGE).clazz("android.widget.ListView");
+        UiObject2 list=device.wait(Until.findObject(listSelector),10000L);
+        if(list==null)return null;
+        for(int attempt=0;attempt<50;attempt++){
+            list=device.findObject(listSelector);
+            if(list==null)return null;
+            UiObject2 target=list.findObject(row);
+            if(target!=null&&target.getVisibleBounds().height()>0)return target;
+            if(!list.isScrollable())break;
+            boolean more=list.scroll(androidx.test.uiautomator.Direction.DOWN,0.6f);
+            device.waitForIdle(700L);
+            if(!more){
+                UiObject2 end=device.findObject(listSelector);
+                return end==null?null:end.findObject(row);
+            }
+        }
+        return null;
+    }
+
     private static void auditNotificationHistory(UiDevice device) throws Exception {
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         com.xauusdpro99.notification.NotificationCenter history=new com.xauusdpro99.notification.NotificationCenter(context);
         String title="UI TEST ONLY — history "+System.nanoTime();
-        long id=history.record(title,"Local read-state test; not a market alert",System.currentTimeMillis());
+        String message="Local read-state test; not a market alert";
+        BySelector historyControl=By.pkg(PACKAGE).text("RIWAYAT NOTIFIKASI");
+        // Reveal the settings control first so live writes cannot displace this
+        // fixture while the test is still scrolling through the settings page.
+        findSettingsControl(device,historyControl,"RIWAYAT NOTIFIKASI");
+        long id=history.record(title,message,System.currentTimeMillis());
         assertTrue("History test record insert failed",id>0);
         try{
-            findSettingsControl(device,By.pkg(PACKAGE).text("RIWAYAT NOTIFIKASI"),"RIWAYAT NOTIFIKASI").click();
+            tapFreshSettingsControl(device,historyControl,"RIWAYAT NOTIFIKASI");
             assertTrue("History dialog missing",device.wait(Until.hasObject(By.text("Pilih item untuk tandai dibaca")),10000L));
-            UiObject2 item=device.wait(Until.findObject(By.textContains(title)),10000L);
-            assertTrue("History record not rendered",item!=null&&item.getText().startsWith("BARU"));
+            BySelector unreadRow=historyFixtureRow("BARU",title,message);
+            UiObject2 item=revealHistoryFixtureRow(device,unreadRow);
+            if(item==null){
+                captureSettingsFailure(device,"history_unread_row_failure");
+                int rank=0;
+                for(com.xauusdpro99.notification.NotificationCenter.Item row:history.recent(50)){
+                    rank++;
+                    if(row.id==id){
+                        android.util.Log.e("SettingsUiAudit","HISTORY_FIXTURE_DB_PRESENT rank="+rank+" read="+row.read);
+                        break;
+                    }
+                }
+                assertNotNull("Exact unread history fixture was not rendered in the dialog",item);
+            }
             // Force the selected item outside recent(50) after opening the dialog.
             // The real renderer must keep the original row and mark its exact SQLite ID.
             android.database.sqlite.SQLiteDatabase db=history.getWritableDatabase();
@@ -3959,10 +4006,10 @@ public final class SixPageUiTest {
             }finally{db.endTransaction();}
             for(com.xauusdpro99.notification.NotificationCenter.Item row:history.recent(50))
                 assertTrue("Fixture did not push original row outside latest 50",row.id!=id);
-            item=device.wait(Until.findObject(By.textContains(title)),10000L);
+            item=device.wait(Until.findObject(unreadRow),10000L);
             assertNotNull("Original snapshot row lost before tap",item);
             item.click();
-            BySelector readRow=By.text(java.util.regex.Pattern.compile("(?s)^DIBACA.*"+java.util.regex.Pattern.quote(title)+".*"));
+            BySelector readRow=historyFixtureRow("DIBACA",title,message);
             if(!device.wait(Until.hasObject(readRow),10000L)){
                 File debug=new File(outputDirectory(),"debug");
                 if(debug.isDirectory()||debug.mkdirs()){
@@ -4294,14 +4341,21 @@ public final class SixPageUiTest {
     }
 
     // Risk plan is below the long score summary; capture separate evidence without replacing the six-page screenshots.
-    private static void auditRiskEvidence(UiDevice device, File debug, String orientation) throws Exception {
+    private static void auditRiskEvidence(UiDevice device, File debug, String orientation, boolean historicalRiskExpected) throws Exception {
         UiObject2 risk = null;
         for (int attempt = 0; attempt < 30; attempt++) {
             risk = device.findObject(By.pkg(PACKAGE).textStartsWith("ENTRY / STOP LOSS / TAKE PROFIT"));
             if (risk != null) break;
-            if (device.hasObject(By.pkg(PACKAGE).textStartsWith("ENTRY / RISK PLAN — DITAHAN"))) {
-                android.util.Log.i("RiskUiAudit", "STALE_WITHHELD "+orientation);
-                return;
+            UiObject2 withheld=device.findObject(By.pkg(PACKAGE).textStartsWith("ENTRY / RISK PLAN — DITAHAN"));
+            if(withheld!=null){
+                android.graphics.Rect bounds=withheld.getVisibleBounds();
+                if(bounds.width()>0&&bounds.height()>0){
+                    assertTrue("Historical risk must withhold all targets",withheld.getText().contains("TP1–TP3 belum tersedia"));
+                    device.dumpWindowHierarchy(new File(debug,orientation+"_risk_withheld.xml"));
+                    assertTrue("Withheld risk screenshot failed",device.takeScreenshot(new File(debug,orientation+"_risk_withheld.png")));
+                    android.util.Log.i("RiskUiAudit","STALE_WITHHELD "+orientation);
+                    return;
+                }
             }
             UiObject2 scroll=device.findObject(By.pkg(PACKAGE).clazz("android.widget.ScrollView").scrollable(true));
             if(scroll==null)break;
@@ -4312,6 +4366,7 @@ public final class SixPageUiTest {
             device.waitForIdle(1000L);
         }
         if (risk == null) {
+            assertFalse("Historical risk card was not reachable by scrolling",historicalRiskExpected&&auditHistoricalRiskPair());
             android.util.Log.w("RiskUiAudit", "NOT_VERIFIED: actual risk plan not visible "+orientation);
             return;
         }
@@ -4359,21 +4414,53 @@ public final class SixPageUiTest {
         android.util.Log.i("RiskUiAudit","RISK_SCROLL_END_CAPTURED "+orientation);
     }
 
+    private static boolean auditHistoricalRiskPair() {
+        final String[] widgets=new String[2];
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                if(!(activity instanceof MainActivity))continue;
+                try{
+                    String[] names={"signalSummary","entryRiskSummary"};
+                    for(int i=0;i<names.length;i++){
+                        java.lang.reflect.Field field=MainActivity.class.getDeclaredField(names[i]);
+                        field.setAccessible(true);
+                        widgets[i]=((android.widget.TextView)field.get(activity)).getText().toString();
+                    }
+                }catch(ReflectiveOperationException e){throw new AssertionError("Signal Center rendered fields",e);}
+                break;
+            }
+        });
+        assertNotNull("Signal Center rendering unavailable",widgets[0]);
+        assertNotNull("Risk card rendering unavailable",widgets[1]);
+        if(!widgets[0].startsWith("SIGNAL CENTER — STALE HISTORIS")){
+            // A real feed transition between the accessibility sample and the
+            // atomic snapshot is not evidence of an incorrect historical risk card.
+            android.util.Log.i("SignalUiAudit","STALE_RENDER_CHANGED_BEFORE_RISK_SNAPSHOT");
+            return false;
+        }
+        assertTrue("Historical signal must explicitly block entry",widgets[0].contains("NO TRADE"));
+        assertTrue("Historical score must remain unevaluated",widgets[0].contains("skor belum dievaluasi"));
+        assertTrue("Historical risk withholding not rendered",widgets[1].startsWith("ENTRY / RISK PLAN — DITAHAN"));
+        assertTrue("Historical risk must withhold all targets",widgets[1].contains("TP1–TP3 belum tersedia"));
+        android.util.Log.i("SignalUiAudit","STALE_NO_TRADE_AND_RISK_WITHHOLDING_VERIFIED");
+        return true;
+    }
+
     // Validate the actual rendered production evaluation, without injecting market data.
-    private static void auditRenderedScores(UiDevice device) {
+    private static boolean auditRenderedScores(UiDevice device) {
         UiObject2 summary = device.findObject(By.pkg(PACKAGE).textStartsWith("SIGNAL QUALITY"));
         if (summary == null) {
             UiObject2 cached = device.findObject(By.pkg(PACKAGE).textStartsWith("SIGNAL CENTER — STALE HISTORIS"));
             if (cached != null) {
                 assertTrue("Historical signal must explicitly block entry", cached.getText().contains("NO TRADE"));
                 assertTrue("Historical score must remain unevaluated", cached.getText().contains("skor belum dievaluasi"));
-                UiObject2 risk = device.findObject(By.pkg(PACKAGE).textStartsWith("ENTRY / RISK PLAN — DITAHAN"));
-                assertTrue("Historical risk withholding not visible", risk != null);
-                assertTrue("Historical risk must withhold all targets", risk.getText().contains("TP1–TP3 belum tersedia"));
-                android.util.Log.i("SignalUiAudit", "STALE_NO_TRADE_AND_RISK_WITHHOLDING_VERIFIED");
+                // Compact screens can put the next card below the fold. Check the
+                // paired rendered widgets in one UI-thread snapshot; separately
+                // auditRiskEvidence scrolls the actual viewport and captures it.
+                return auditHistoricalRiskPair();
             }
             android.util.Log.w("SignalUiAudit", "NOT_VERIFIED: evaluated score not visible");
-            return;
+            return false;
         }
         String value = summary.getText();
         java.util.regex.Matcher rows = java.util.regex.Pattern.compile(
@@ -4420,6 +4507,7 @@ public final class SixPageUiTest {
             count++;
         }
         assertTrue("Evaluated summary contains no parseable score rows", count > 0);
+        return false;
     }
 
     private static void assertScreenshots(File output, String orientation) {
