@@ -1897,6 +1897,11 @@ public final class SixPageUiTest {
         android.graphics.Rect panel=box.getVisibleBounds(),controls=strip.getVisibleBounds();
         assertTrue("Forecast panel too narrow",panel.width()>=device.getDisplayWidth()/4);
         assertTrue("Forecast panel must remain above timeframe buttons",panel.bottom<=controls.top);
+        UiObject2 chart=device.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),10000L);
+        assertNotNull("Candle chart missing below forecast header",chart);
+        android.graphics.Rect chartBounds=chart.getVisibleBounds();
+        assertTrue("Forecast header must leave a usable chart below timeframe buttons",
+            chartBounds.top>=controls.bottom&&chartBounds.height()>=device.getDisplayHeight()/8);
         android.util.Log.i("ChartUiTest","M1_PRICE_FORECAST_PANEL_LAYOUT_VERIFIED width="+device.getDisplayWidth());
     }
 
@@ -2663,6 +2668,7 @@ public final class SixPageUiTest {
         selected.setAccessible(true);
         for(boolean portrait:new boolean[]{true,false}){
             launchApp(d,portrait);
+            if(!portrait)verifyM1ForecastPanelBounds(d);
             for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values()){
                 clickStableTimeframe(d,tf.name(),selected,out);
                 assertEquals("Selected timeframe",tf.name(),selectedTimeframeName(selected));

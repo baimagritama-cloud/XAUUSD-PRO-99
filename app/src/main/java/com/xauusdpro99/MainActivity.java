@@ -421,6 +421,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         price.setPadding(dp(5),dp(2),dp(5),dp(2));
         if(landscape){
             LinearLayout quoteRow=new LinearLayout(this);
+            quoteRow.setBaselineAligned(false);
             quoteRow.setGravity(Gravity.CENTER_VERTICAL);
             quoteRow.addView(price,new LinearLayout.LayoutParams(-2,-2));
             LinearLayout forecastBox=new LinearLayout(this);
@@ -442,30 +443,25 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             forecastParams.setMargins(dp(6),0,dp(6),0);
             quoteRow.addView(forecastBox,forecastParams);
             LinearLayout quoteDetails=new LinearLayout(this);quoteDetails.setOrientation(LinearLayout.VERTICAL);
-            quoteDetails.addView(bidAsk,matchWrap());
-            LinearLayout meta=new LinearLayout(this);
-            if(getResources().getConfiguration().screenWidthDp<=720){
-                // A long connection error must not consume the source column's width
-                // or grow the quote header until the timeframe strip is clipped.
-                // The full, unmodified quote metadata remains accessible on tap.
-                for(TextView detail:new TextView[]{bidAsk,status,source,timestamp}){
-                    detail.setMinWidth(0);
-                    detail.setMaxLines(2);
-                    detail.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                    detail.setPadding(0,dp(2),0,dp(2));
-                    detail.setOnClickListener(v->showCompactQuoteDetails());
-                }
-                status.setPadding(0,dp(2),dp(8),dp(2));
-                meta.addView(status,new LinearLayout.LayoutParams(0,-2,3));
-                meta.addView(source,new LinearLayout.LayoutParams(0,-2,2));
-                quoteDetails.addView(meta,matchWrap());
-                quoteDetails.addView(timestamp,matchWrap());
-            }else{
-                meta.addView(status,new LinearLayout.LayoutParams(-2,-2));
-                meta.addView(timestamp,new LinearLayout.LayoutParams(0,-2,1));
-                meta.addView(source,new LinearLayout.LayoutParams(-2,-2));
-                quoteDetails.addView(meta,matchWrap());
+            // Keep the timestamp out of the horizontal status/source row. At a narrow
+            // measured column, a live timestamp could wrap to dozens of lines and
+            // consume the space reserved for the timeframe strip and candle chart.
+            int metadataLines=getResources().getConfiguration().screenWidthDp<=720?2:1;
+            for(TextView detail:new TextView[]{bidAsk,status,source,timestamp}){
+                detail.setMinWidth(0);
+                detail.setMaxLines(metadataLines);
+                detail.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                detail.setPadding(0,dp(2),0,dp(2));
+                detail.setOnClickListener(v->showCompactQuoteDetails());
             }
+            status.setPadding(0,dp(2),dp(8),dp(2));
+            LinearLayout meta=new LinearLayout(this);
+            meta.setBaselineAligned(false);
+            meta.addView(status,new LinearLayout.LayoutParams(0,-2,3));
+            meta.addView(source,new LinearLayout.LayoutParams(0,-2,2));
+            quoteDetails.addView(bidAsk,matchWrap());
+            quoteDetails.addView(meta,matchWrap());
+            quoteDetails.addView(timestamp,matchWrap());
             quoteRow.addView(quoteDetails,new LinearLayout.LayoutParams(0,-2,1.35f));
             livePage.addView(quoteRow,matchWrap());
         }else{
