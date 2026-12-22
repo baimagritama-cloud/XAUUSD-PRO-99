@@ -1998,6 +1998,33 @@ public final class SixPageUiTest {
         android.graphics.Rect chartBounds=chart.getVisibleBounds();
         assertTrue("Forecast header must leave a usable chart below timeframe buttons",
             chartBounds.top>=controls.bottom&&chartBounds.height()>=device.getDisplayHeight()/8);
+        // Verify the production layout contract, not just a chance screenshot:
+        // live forecast/quote text may change from one line to two at minute rollover.
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            boolean found=false;
+            for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                if(!(activity instanceof MainActivity))continue;
+                try{
+                    java.lang.reflect.Field field=MainActivity.class.getDeclaredField("m1ForecastPanelText");
+                    field.setAccessible(true);
+                    android.widget.TextView forecast=(android.widget.TextView)field.get(activity);
+                    assertNotNull("Forecast body",forecast);
+                    assertEquals("Fixed forecast body minimum lines",2,forecast.getMinLines());
+                    assertEquals("Fixed forecast body maximum lines",2,forecast.getMaxLines());
+                    int expected=activity.getResources().getConfiguration().screenWidthDp<=720?2:1;
+                    for(String name:new String[]{"bidAsk","status","source","timestamp"}){
+                        java.lang.reflect.Field meta=MainActivity.class.getDeclaredField(name);
+                        meta.setAccessible(true);
+                        android.widget.TextView detail=(android.widget.TextView)meta.get(activity);
+                        assertEquals("Fixed metadata minimum lines "+name,expected,detail.getMinLines());
+                        assertEquals("Fixed metadata maximum lines "+name,expected,detail.getMaxLines());
+                    }
+                    found=true;
+                }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+            }
+            assertTrue("Resumed MainActivity for stable quote row",found);
+        });
+        android.util.Log.i("ChartUiTest","M1_QUOTE_ROW_LINE_COUNTS_FIXED");
         android.util.Log.i("ChartUiTest","M1_PRICE_FORECAST_PANEL_LAYOUT_VERIFIED width="+device.getDisplayWidth());
     }
 

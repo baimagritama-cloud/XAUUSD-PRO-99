@@ -577,10 +577,16 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             TextView m1Title=text("PREDIKSI CANDLE M1",10,0xFFBCD5ED);
             m1Title.setGravity(Gravity.CENTER);
             m1Title.setSingleLine(true);
+            // Remove default text() vertical padding so the reserved two-line body
+            // does not take extra room from the candle chart.
+            m1Title.setPadding(0,0,0,0);
             forecastBox.addView(m1Title,matchWrap());
             m1ForecastPanelText=text("MIXED • arah belum jelas",12,0xFFEAF2FF);
             m1ForecastPanelText.setGravity(Gravity.CENTER);
-            m1ForecastPanelText.setMaxLines(2);
+            // Reserve both forecast lines even when the status fits on one. The quote row
+            // must not change height at M1 preview/close and move the timeframe controls.
+            m1ForecastPanelText.setLines(2);
+            m1ForecastPanelText.setPadding(0,0,0,0);
             m1ForecastPanelText.setEllipsize(android.text.TextUtils.TruncateAt.END);
             forecastBox.addView(m1ForecastPanelText,matchWrap());
             LinearLayout.LayoutParams forecastParams=new LinearLayout.LayoutParams(0,-2,1.15f);
@@ -593,7 +599,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             int metadataLines=getResources().getConfiguration().screenWidthDp<=720?2:1;
             for(TextView detail:new TextView[]{bidAsk,status,source,timestamp}){
                 detail.setMinWidth(0);
-                detail.setMaxLines(metadataLines);
+                // Reserve the bounded metadata rows even for short/disconnected quotes.
+                detail.setLines(metadataLines);
                 detail.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 detail.setPadding(0,dp(2),0,dp(2));
                 detail.setOnClickListener(v->showCompactQuoteDetails());

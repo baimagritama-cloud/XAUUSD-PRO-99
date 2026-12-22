@@ -344,6 +344,10 @@ if [[ "$changed_size" == true ]]; then adb shell wm size "${original_size:-reset
 adb shell wm density "${original_density:-reset}"
 wait_for_stable_framework stage1-display-restored
 
+# Fail fast on the previously failing geometry audit, with actual live data and taps.
+run_orchestrated premium-timeframes premiumAllTimeframeVisualEvidence com.xauusdpro99.SixPageUiTest
+export_instrumentation_evidence
+
 # Export screenshots immediately, before another instrumentation invocation can
 # alter the runner package's private cache.
 export_instrumentation_evidence
@@ -489,7 +493,6 @@ wait_for_stable_framework m1-forecast-voice
 run_orchestrated m1-forecast-voice enabledM1SpeaksPreviewOnceWithoutBellOrPriceVoice com.xauusdpro99.voice.M1ForecastVoiceInstrumentTest
 # Deferred; keep the instrumentation method and APK prayer behavior intact.
 echo "SKIPPED (deferred): robot-prayer-double-tap"
-run_orchestrated premium-timeframes premiumAllTimeframeVisualEvidence com.xauusdpro99.SixPageUiTest
 run_orchestrated premium-robot-voice premiumRobotVoiceEvidence com.xauusdpro99.SixPageUiTest
 export_instrumentation_evidence
 run_orchestrated stage6-8-notification-atomic atomicNotificationClaimAcrossHelpers com.xauusdpro99.SixPageUiTest
