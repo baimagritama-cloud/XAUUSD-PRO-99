@@ -1985,7 +1985,57 @@ public final class SixPageUiTest {
         android.util.Log.i("ChartUiTest","COMPACT_LEVEL_DETAILS_VERIFIED count="+opened.size());
     }
 
+    private static void verifyBaimHeaderAndQuotePrivacy(){
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            boolean found=false;
+            for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                if(!(activity instanceof MainActivity))continue;
+                BaimHeaderView header=(BaimHeaderView)activity.getWindow().getDecorView().findViewWithTag("BAIM_BRAND_HEADER");
+                assertNotNull("BAIM PRO animated header",header);
+                assertTrue("Header visible",header.isShown()&&header.getWidth()>0&&header.getHeight()>0);
+                assertEquals("Exact accessible branding and Arabic",BaimHeaderView.BRAND+" • "+BaimHeaderView.SHOLAWAT,header.getContentDescription().toString());
+                android.graphics.RectF o=header.starGlyphBounds(), track=header.runningTextTrack();
+                assertTrue("Star fitted within O glyph",o.width()>0&&o.height()>0&&header.starRadius()>0&&2*header.starRadius()<Math.min(o.width(),o.height()));
+                assertTrue("Reserved gap after BAIM PRO",!track.isEmpty()&&track.left>o.right);
+                assertTrue("Running text stays within its own area",header.runningTextWidth()>0
+                        &&header.runningEndX()>=track.left&&header.runningStartX()>header.runningEndX()
+                        &&header.runningStartX()+header.runningTextWidth()<=track.right+1);
+                try{
+                    for(String name:new String[]{"source","timestamp"}){
+                        java.lang.reflect.Field f=MainActivity.class.getDeclaredField(name);
+                        f.setAccessible(true);
+                        android.widget.TextView hidden=(android.widget.TextView)f.get(activity);
+                        assertNotNull("Quote diagnostic retained "+name,hidden);
+                        assertTrue("Quote diagnostic must not be shown on the live header "+name,hidden.getParent()==null&&!hidden.isShown());
+                    }
+                    java.lang.reflect.Field dayField=MainActivity.class.getDeclaredField("liveDateLabel");
+                    dayField.setAccessible(true);
+                    android.widget.TextView day=(android.widget.TextView)dayField.get(activity);
+                    java.lang.reflect.Field receivedField=MainActivity.class.getDeclaredField("latestQuoteReceivedAtMs");
+                    receivedField.setAccessible(true);
+                    long receivedAt=receivedField.getLong(activity);
+                    java.text.SimpleDateFormat receivedFormat=new java.text.SimpleDateFormat("dd MMM yyyy",new java.util.Locale("id","ID"));
+                    receivedFormat.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Jakarta"));
+                    assertTrue("One-line received timestamp date below LIVE status",
+                            day.isShown()&&day.getMinLines()==1&&day.getMaxLines()==1);
+                    assertEquals("Timestamp date must use actual receivedAt, never the device clock",
+                            receivedAt>0?receivedFormat.format(new java.util.Date(receivedAt)):"—",day.getText().toString());
+                    for(String name:new String[]{"bidAsk","status"}){
+                        java.lang.reflect.Field f=MainActivity.class.getDeclaredField(name);
+                        f.setAccessible(true);
+                        android.widget.TextView visible=(android.widget.TextView)f.get(activity);
+                        assertTrue("Live quote remains visible and opens detail "+name,visible.isShown()&&visible.isClickable());
+                    }
+                }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+                found=true;
+            }
+            assertTrue("MainActivity resumed for BAIM header audit",found);
+        });
+        android.util.Log.i("ChartUiTest","BAIM_HEADER_O_STAR_SEPARATE_ARABIC_TRACK_PRIVATE_QUOTE_DETAILS_VERIFIED");
+    }
+
     private static void verifyM1ForecastPanelBounds(UiDevice device){
+        verifyBaimHeaderAndQuotePrivacy();
         UiObject2 box=device.wait(Until.findObject(By.desc("LIVE_M1_FORECAST_PANEL")),10000L);
         UiObject2 strip=device.wait(Until.findObject(By.desc("CHART_TIMEFRAME_NAVIGATION")),10000L);
         assertNotNull("M1 landscape panel missing",box);
@@ -3024,7 +3074,7 @@ public final class SixPageUiTest {
             // Anchors are matched against both initial and live-rendered TextViews
             // in MainActivity. Indicator and signal summaries change their full heading
             // after data arrives, so use stable shared keywords for those two pages.
-            String anchor = page.equals("LIVE CHART") ? "XAUUSD PRO 99"
+            String anchor = page.equals("LIVE CHART") ? "LIVE_CANDLE_CHART"
                 : page.equals("MARKET JOURNEY") ? "MARKET JOURNEY"
                 : page.equals("INDICATOR CENTER") ? "INDICATOR"
                 : page.equals("SIGNAL CENTER") ? "SIGNAL"
@@ -3032,7 +3082,7 @@ public final class SixPageUiTest {
                 : page.equals("NOTIFICATIONS") ? "VOICE ENGINE & NOTIFICATION CENTER"
                 : null;
             assertTrue("No audited content anchor configured for page: " + page, anchor != null);
-            BySelector contentSelector = page.equals("INDICATOR CENTER") ? By.pkg(PACKAGE).clazz("android.widget.TextView").text(java.util.regex.Pattern.compile("(?s).*(INDICATOR|INDIKATOR).*")) : By.pkg(PACKAGE).clazz("android.widget.TextView").textContains(anchor);
+            BySelector contentSelector = page.equals("LIVE CHART") ? By.pkg(PACKAGE).desc("LIVE_CANDLE_CHART") : page.equals("INDICATOR CENTER") ? By.pkg(PACKAGE).clazz("android.widget.TextView").text(java.util.regex.Pattern.compile("(?s).*(INDICATOR|INDIKATOR).*")) : By.pkg(PACKAGE).clazz("android.widget.TextView").textContains(anchor);
             boolean contentVisible = device.wait(Until.hasObject(contentSelector), 15_000L);
             // Reacquire the exact button inside the navigation strip, not a page text node.
             // The failed hierarchy showed NEWS still visible and NOTIFICATIONS fully visible.
@@ -3045,6 +3095,7 @@ public final class SixPageUiTest {
                 if(bounds.width()>0&&bounds.height()>0)device.click(bounds.centerX(),bounds.centerY());
                 contentVisible=device.wait(Until.hasObject(contentSelector),10_000L);
             }
+            if(page.equals("LIVE CHART")&&contentVisible)verifyBaimHeaderAndQuotePrivacy();
             if (!exerciseControls && page.equals("LIVE CHART") && contentVisible) {
                 // Exercise every actual compact timeframe button, including off-screen choices.
                 java.lang.reflect.Field selected = MainActivity.class.getDeclaredField("selectedTimeframe");
