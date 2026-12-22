@@ -65,12 +65,9 @@ final class TimeframeTrendButton extends Button {
                 android.content.res.ColorStateList.valueOf(0x44FFFFFF),states,null));
         setPadding(l,t,r,b);
     }
-    private android.graphics.drawable.GradientDrawable surface(boolean selected){
-        android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,new int[]{palette.top,palette.bottom});
-        d.setCornerRadius(dp(7));
-        d.setStroke(Math.round(dp(2)),palette.border(selected));
-        return d;
+    private android.graphics.drawable.Drawable surface(boolean selected){
+        return new RoboticFrameDrawable(getResources().getDisplayMetrics().density,
+                palette.border(selected),palette.top,palette.bottom);
     }
     private float dp(float n){return n*getResources().getDisplayMetrics().density;}
     @Override protected void onDraw(Canvas canvas){

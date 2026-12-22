@@ -24,6 +24,8 @@ public final class BaimHeaderView extends View {
     private static final long TWINKLE_MS = 1500L;
     private final Paint brand = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
     private final Bitmap brandArtwork;
+    private final Bitmap sholawatArtwork;
+    private final RectF sholawatBounds = new RectF();
     private final RectF brandBounds = new RectF();
     private final TextPaint arabic = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private final Paint sparkle = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -37,6 +39,7 @@ public final class BaimHeaderView extends View {
     public BaimHeaderView(Context context, Typeface displayFont) {
         super(context);
         brandArtwork=BitmapFactory.decodeResource(getResources(),R.drawable.baim_robotics_logo);
+        sholawatArtwork=BitmapFactory.decodeResource(getResources(),R.drawable.sholawat_robotic_gold);
         arabic.setTypeface(Typeface.create("serif", Typeface.NORMAL));
         arabic.setColor(0xFFFFFFFF);
         setContentDescription(BRAND + " • " + SUBTITLE + " • " + SHOLAWAT);
@@ -49,6 +52,7 @@ public final class BaimHeaderView extends View {
     @Override protected void onSizeChanged(int w,int h,int oldw,int oldh) {
         super.onSizeChanged(w,h,oldw,oldh);
         arabicLayout=null;
+        sholawatBounds.setEmpty();
         star.reset();
         oBounds.setEmpty();
         textTrack.setEmpty();
@@ -71,8 +75,8 @@ public final class BaimHeaderView extends View {
         for (int i=0;i<10;i++) {
             double angle=-Math.PI/2+i*Math.PI/5;
             float radius=i%2==0?starRadius:starRadius*.42f;
-            float x=cx+(float)Math.cos(angle)*radius,y=cy+(float)Math.sin(angle)*radius;
-            if(i==0)star.moveTo(x,y); else star.lineTo(x,y);
+            float starX=cx+(float)Math.cos(angle)*radius,starY=cy+(float)Math.sin(angle)*radius;
+            if(i==0)star.moveTo(starX,starY); else star.lineTo(starX,starY);
         }
         star.close();
 
@@ -82,6 +86,19 @@ public final class BaimHeaderView extends View {
         float available=right-left;
         if(available<dp(12)) return;
         textTrack.set(left,0,right,h);
+        if(sholawatArtwork!=null){
+            // Use the exact approved silver glyph faces and gold edge artwork;
+            // preserve proportions and the pre-existing animation track.
+            float arabicAspect=sholawatArtwork.getWidth()/(float)sholawatArtwork.getHeight();
+            int width=Math.max(1,(int)Math.floor(Math.min(available*.78f,h*.90f*arabicAspect)));
+            float height=width/arabicAspect;
+            textY=(h-height)/2f;
+            sholawatBounds.set(0,0,width,height);
+            startX=Math.max(left,right-width);
+            endX=Math.max(left,startX-dp(96));
+            return;
+        }
+        // Accessible native Arabic fallback, if the approved resource cannot be decoded.
         arabic.setTextSize(Math.min(sp(19),h*.58f));
         float desired=Layout.getDesiredWidth(SHOLAWAT,arabic);
         float maxTextWidth=available*.78f;
@@ -117,7 +134,7 @@ public final class BaimHeaderView extends View {
             sparkle.setShadowLayer(dp(1.4f),0,0,(alpha<<24)|0xFFFFFF);
             canvas.drawPath(star,sparkle);
         }
-        if(arabicLayout!=null&&!textTrack.isEmpty()){
+        if((arabicLayout!=null||!sholawatBounds.isEmpty())&&!textTrack.isEmpty()){
             float phase=(elapsed%SCROLL_MS)/(float)SCROLL_MS;
             float opacity=Math.max(0f,Math.min(1f,Math.min(phase/.07f,(1f-phase)/.16f)));
             float x=startX+(endX-startX)*phase;
@@ -125,7 +142,8 @@ public final class BaimHeaderView extends View {
             canvas.clipRect(textTrack);
             int layer=canvas.saveLayerAlpha(textTrack,(int)(255*opacity));
             canvas.translate(x,textY);
-            arabicLayout.draw(canvas);
+            if(sholawatArtwork!=null&&!sholawatBounds.isEmpty())canvas.drawBitmap(sholawatArtwork,null,sholawatBounds,brand);
+            else if(arabicLayout!=null)arabicLayout.draw(canvas);
             canvas.restoreToCount(layer);
             canvas.restoreToCount(clip);
         }
@@ -146,5 +164,6 @@ public final class BaimHeaderView extends View {
     RectF runningTextTrack(){return new RectF(textTrack);}
     float runningStartX(){return startX;}
     float runningEndX(){return endX;}
-    int runningTextWidth(){return arabicLayout==null?0:arabicLayout.getWidth();}
+    boolean hasApprovedSholawatArtwork(){return sholawatArtwork!=null&&sholawatArtwork.getWidth()==1100&&sholawatArtwork.getHeight()==198;}
+    int runningTextWidth(){return !sholawatBounds.isEmpty()?Math.round(sholawatBounds.width()):arabicLayout==null?0:arabicLayout.getWidth();}
 }

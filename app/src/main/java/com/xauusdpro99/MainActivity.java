@@ -611,6 +611,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             forecastParams.setMargins(dp(6),0,dp(6),0);
             quoteRow.addView(forecastBox,forecastParams);
             LinearLayout quoteDetails=new LinearLayout(this);quoteDetails.setOrientation(LinearLayout.VERTICAL);
+            quoteDetails.setBackground(neonSurface(0xFF287D91,0xFF142431,0xFF080F1D));
+            quoteDetails.setPadding(dp(4),0,dp(4),0);
             // Keep the visible quote row height fixed under live updates. The hidden
             // source and timestamp TextViews retain their full data for the detail dialog.
             int metadataLines=getResources().getConfiguration().screenWidthDp<=720?2:1;
@@ -631,8 +633,14 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             quoteRow.addView(quoteDetails,new LinearLayout.LayoutParams(0,-2,1.35f));
             livePage.addView(quoteRow,matchWrap());
         }else{
-            livePage.addView(price,matchWrap());livePage.addView(bidAsk,matchWrap());
-            livePage.addView(status,new LinearLayout.LayoutParams(-1,dp(25)));livePage.addView(timestampTicker,new LinearLayout.LayoutParams(-1,dp(22)));
+            livePage.addView(price,matchWrap());
+            LinearLayout quoteDetails=new LinearLayout(this);quoteDetails.setOrientation(LinearLayout.VERTICAL);
+            quoteDetails.setBackground(neonSurface(0xFF287D91,0xFF142431,0xFF080F1D));
+            quoteDetails.setPadding(dp(4),0,dp(4),0);
+            quoteDetails.addView(bidAsk,matchWrap());
+            quoteDetails.addView(status,new LinearLayout.LayoutParams(-1,dp(25)));
+            quoteDetails.addView(timestampTicker,new LinearLayout.LayoutParams(-1,dp(22)));
+            livePage.addView(quoteDetails,matchWrap());
             for(TextView detail:new TextView[]{price,bidAsk,status})detail.setOnClickListener(v->showCompactQuoteDetails());
         }
         LinearLayout actions=new LinearLayout(this);actions.setOrientation(LinearLayout.HORIZONTAL);
@@ -1071,12 +1079,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         accent.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         return accent;
     }
-    private android.graphics.drawable.GradientDrawable neonSurface(int edge,int top,int bottom) {
-        android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,new int[]{top,bottom});
-        d.setCornerRadius(dp(7));
-        d.setStroke(dp(2),edge);
-        return d;
+    private android.graphics.drawable.Drawable neonSurface(int edge,int top,int bottom) {
+        return new RoboticFrameDrawable(getResources().getDisplayMetrics().density,edge,top,bottom);
     }
     // Native vector icons: no bitmap scaling or external font dependency.
     /** Icon-only navigation editor when docked; keeps the original finish label in edit mode. */

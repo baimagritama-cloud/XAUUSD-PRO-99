@@ -1997,6 +1997,8 @@ public final class SixPageUiTest {
                 assertTrue("Header visible",header.isShown()&&header.getWidth()>0&&header.getHeight()>0);
                 assertEquals("Exact accessible branding and Arabic",BaimHeaderView.BRAND+" • "+BaimHeaderView.SUBTITLE+" • "+BaimHeaderView.SHOLAWAT,header.getContentDescription().toString());
                 assertTrue("Approved mixed-color robotic logo resource loaded",header.hasApprovedArtwork());
+                assertTrue("Approved titanium and gold Arabic resource loaded",header.hasApprovedSholawatArtwork());
+                assertTrue("Header uses static robotic frame",((android.view.View)header.getParent()).getBackground() instanceof RoboticFrameDrawable);
                 android.graphics.RectF logo=header.brandArtworkBounds(),o=header.starGlyphBounds(),track=header.runningTextTrack();
                 assertTrue("Logo and full-width subtitle fit header",logo.width()>0&&logo.height()>0&&logo.left>=0&&logo.top>=0&&logo.right<=header.getWidth()&&logo.bottom<=header.getHeight());
                 assertTrue("O counter inside approved artwork",logo.contains(o));
@@ -2048,7 +2050,31 @@ public final class SixPageUiTest {
             }
             assertTrue("MainActivity resumed for BAIM header audit",found);
         });
+        verifyRoboticFramePixels();
         android.util.Log.i("ChartUiTest","BAIM_HEADER_O_STAR_SEPARATE_ARABIC_TRACK_PRIVATE_QUOTE_DETAILS_VERIFIED");
+    }
+
+    private static void verifyRoboticFramePixels(){
+        android.graphics.Bitmap a=android.graphics.Bitmap.createBitmap(120,48,android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Bitmap b=android.graphics.Bitmap.createBitmap(120,48,android.graphics.Bitmap.Config.ARGB_8888);
+        try{
+            RoboticFrameDrawable frame=new RoboticFrameDrawable(1f,0xFF28A9FF,0xFF123D70,0xFF071D42);
+            frame.setBounds(0,0,120,48);
+            frame.draw(new android.graphics.Canvas(a));
+            frame.draw(new android.graphics.Canvas(b));
+            assertEquals("Chamfer leaves corner unpainted",0,android.graphics.Color.alpha(a.getPixel(0,0)));
+            assertTrue("Outer neon edge visible",android.graphics.Color.blue(a.getPixel(60,0))>100);
+            assertTrue("Native frame is static across draws",a.sameAs(b));
+            android.graphics.Rect p=new android.graphics.Rect();
+            assertFalse("Frame must not add layout padding",frame.getPadding(p));
+            int untouched=0xFF772288;
+            b.eraseColor(untouched);
+            RoboticFrameDrawable.outline(new android.graphics.Canvas(b),
+                    new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG),new android.graphics.Path(),
+                    0f,0f,120f,48f,1f,0xFFFFC107,255);
+            assertEquals("Chart outline cannot paint over plot center",untouched,b.getPixel(60,24));
+        }finally{a.recycle();b.recycle();}
+        android.util.Log.i("ChartUiTest","ROBOTIC_FRAME_CHAMFER_STATIC_NO_LAYOUT_PADDING_NO_CHART_FILL_VERIFIED");
     }
 
     private static void verifyM1ForecastPanelBounds(UiDevice device){
@@ -2346,6 +2372,7 @@ public final class SixPageUiTest {
                     android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(chart.getWidth(),chart.getHeight(),android.graphics.Bitmap.Config.ARGB_8888);
                     try{chart.draw(new android.graphics.Canvas(bitmap));}finally{bitmap.recycle();}
                     int points=chart.chartEmaRenderedPoints();
+                    android.util.Log.i("ChartUiTest","EMA_RENDER_GEOMETRY period="+expected+" size="+chart.getWidth()+"x"+chart.getHeight()+" closed="+chart.chartClosedCount()+" visible="+chart.chartVisibleBars()+" pan="+chart.chartPanBars()+" points="+points);
                     if("OFF".equals(expected))org.junit.Assert.assertEquals("OFF must draw no EMA points",0,points);
                     else if(chart.chartClosedCount()>=Integer.parseInt(expected)+1)
                         assertTrue("EMA must render a path for "+expected,points>=2);

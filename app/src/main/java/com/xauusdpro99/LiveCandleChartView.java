@@ -25,12 +25,11 @@ public final class LiveCandleChartView extends View {
     }
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
     private final Paint borderPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
-    /** A quiet, fixed outline for the chart: no moving strip or traveling highlight. */
+    private final Path borderPath=new Path();
+    /** Fixed chamfered double outline: no animation, fill, or clipping of plotted candles. */
     private void drawStaticBorder(Canvas canvas,float left,float top,float right,float bottom){
-        borderPaint.setStyle(Paint.Style.STROKE);
-        borderPaint.setStrokeWidth(dp(1));
-        borderPaint.setColor(0xFF9C771F);
-        canvas.drawRoundRect(left,top,right,bottom,dp(5),dp(5),borderPaint);
+        RoboticFrameDrawable.outline(canvas,borderPaint,borderPath,left,top,right,bottom,
+                getResources().getDisplayMetrics().density,0xFF9C771F,255);
     }
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
