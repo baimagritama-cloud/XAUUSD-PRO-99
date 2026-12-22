@@ -90,17 +90,19 @@ public class M1MinuteForecastTest {
     @Test public void dedicatedM1RefreshRetriesWithoutWaitingForOtherTimeframes(){
         M1ForecastFeed.Schedule s=new M1ForecastFeed.Schedule();
         assertFalse(s.claim(OPEN));
-        assertTrue(s.claim(OPEN+1000));
-        assertFalse(s.claim(OPEN+2999));
-        assertTrue(s.claim(OPEN+3000));
-        assertTrue(s.claim(OPEN+5000));
-        assertFalse(s.claim(OPEN+8999));
-        assertTrue(s.claim(OPEN+9000));
-        assertTrue(s.claim(OPEN+15000));
-        assertFalse(s.claim(OPEN+24000));
-        assertTrue(s.claim(OPEN+25000));
-        assertTrue(s.claim(OPEN+37000));
-        assertTrue(s.claim(OPEN+49000));
+        assertFalse(s.claim(OPEN+249));
+        assertTrue(s.claim(OPEN+250));
+        assertFalse(s.claim(OPEN+1749));
+        assertTrue(s.claim(OPEN+1750));
+        assertTrue(s.claim(OPEN+3750));
+        assertFalse(s.claim(OPEN+7749));
+        assertTrue(s.claim(OPEN+7750));
+        assertTrue(s.claim(OPEN+13750));
+        assertFalse(s.claim(OPEN+23749));
+        assertTrue(s.claim(OPEN+23750));
+        assertTrue(s.claim(OPEN+35750));
+        assertTrue(s.claim(OPEN+47750));
+        assertFalse(s.claim(OPEN+55000));
         assertFalse(s.claim(OPEN+56000));
         assertTrue(s.claim(OPEN+M+26000));
         assertTrue(s.claim(OPEN+2*M+1000));
@@ -261,6 +263,32 @@ public class M1MinuteForecastTest {
             assertEquals(mid,first.anchor,0);
             assertEquals(first.direction,f.label(s,OPEN+30000,OPEN+29900,mirror?mid-.8:mid+.8));
         }
+    }
+
+    @Test public void preclosePreviewIsIsolatedFromConfirmedForecastAndRejectsStaleOpenData(){
+        long now=OPEN-2500;
+        CandleEngine.Snapshot setup=closeSetup(true,false);
+        java.util.List<Candle> bars=new java.util.ArrayList<>();
+        // Add a ninth bar so eight verified closed candles precede the partial observation.
+        Candle first=setup.closed.get(0);
+        bars.add(new Candle("XAUUSD",CandleTimeframe.M1,first.openTimeMs-M,
+                first.open,first.high,first.low,first.close,0,0,false,"BiQuote OHLC REST",first.openTimeMs));
+        bars.addAll(setup.closed.subList(0,setup.closed.size()-1));
+        Candle last=setup.closed.get(setup.closed.size()-1);
+        Candle running=new Candle("XAUUSD",CandleTimeframe.M1,last.openTimeMs,last.open,last.high,last.low,last.close,
+                0,0,true,"BiQuote OHLC REST",now);
+        CandleEngine.Snapshot partial=new CandleEngine.Snapshot(CandleTimeframe.M1,bars,running,CandleEngine.DataKind.NATIVE,
+                CandleEngine.SourceStatus.LIVE,"BiQuote OHLC REST",now,last.openTimeMs-M,0,0);
+        M1MinuteForecast.Preview preview=M1MinuteForecast.preview(partial,now,now,last.close,null,null);
+        assertNotNull(preview);
+        assertEquals("bearish",preview.direction);
+        assertEquals(OPEN,preview.targetMinute);
+        assertNull(M1MinuteForecast.preview(partial,OPEN,OPEN,last.close,null,null));
+        assertNull(M1MinuteForecast.preview(partial,now,now-6000,last.close,null,null));
+        M1MinuteForecast f=new M1MinuteForecast();
+        assertEquals(M1MinuteForecast.DataStatus.CANDLE_PENDING,
+                f.update(partial,OPEN+250,OPEN+250,last.close,null,null).dataStatus);
+        assertEquals("bearish",f.update(setup,OPEN+250,OPEN+250,last.close,null,null).direction);
     }
 
     @Test public void anticipatesModerateStructuralBreakoutWithoutTwoLargeCloses(){

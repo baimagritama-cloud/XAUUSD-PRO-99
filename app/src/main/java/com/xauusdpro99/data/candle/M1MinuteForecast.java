@@ -1,6 +1,7 @@
 package com.xauusdpro99.data.candle;
 
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -107,6 +108,58 @@ public final class M1MinuteForecast {
         double candidate=selectTarget(snapshot.closed,open,now,liveMid,!up,up?support:resistance);
         projectedStart=conditionalStart(snapshot.closed,open,now,liveMid,target,candidate,up);
         return new Reading(locked,target,false,open,DataStatus.EVALUATED,lateEstimate,anchor,anchorAt,projectedStart,evidence);
+    }
+
+    public static final long PREVIEW_WINDOW_MS=5_000L;
+    public static boolean inPreviewWindow(long now){
+        return now>0&&now-minuteOpen(now)>=CandleTimeframe.M1.durationMs-PREVIEW_WINDOW_MS;
+    }
+
+    // Separate, provisional reading for the NEXT candle during the final five seconds.
+    // It does not change the locked current-minute forecast, database or trading signals.
+    public static final class Preview {
+        public final String direction;
+        public final double target;
+        public final long targetMinute;
+        Preview(String direction,double target,long targetMinute){
+            this.direction=direction;this.target=target;this.targetMinute=targetMinute;
+        }
+    }
+    static boolean previewUsable(CandleEngine.Snapshot snapshot,long now){
+        if(!inPreviewWindow(now)||snapshot==null||snapshot.timeframe!=CandleTimeframe.M1||
+                snapshot.kind!=CandleEngine.DataKind.NATIVE||snapshot.sourceStatus!=CandleEngine.SourceStatus.LIVE||
+                snapshot.lastResponseAtMs>now||snapshot.lastResponseAtMs<minuteOpen(now)+CandleTimeframe.M1.durationMs-PREVIEW_WINDOW_MS||
+                !continuousEvidence(snapshot.closed,minuteOpen(now),now))return false;
+        Candle running=snapshot.running;
+        return running!=null&&running.isOpen&&CandleEngine.nativeRest(running)&&
+                running.openTimeMs==minuteOpen(now)&&running.receivedAtMs>=minuteOpen(now)+CandleTimeframe.M1.durationMs-PREVIEW_WINDOW_MS&&
+                running.receivedAtMs<=now&&CandleEngine.isValid(running,now);
+    }
+    public static Preview preview(CandleEngine.Snapshot snapshot,long now,Long quoteAt,double liveMid,
+                                  List<Double> resistance,List<Double> support){
+        if(!previewUsable(snapshot,now)||quoteAt==null||quoteAt>now||now-quoteAt>PREVIEW_WINDOW_MS||
+                !Double.isFinite(liveMid)||liveMid<=0)return null;
+        long next=minuteOpen(now)+CandleTimeframe.M1.durationMs;
+        List<Candle> observations=new ArrayList<>(snapshot.closed);
+        observations.add(snapshot.running); // remains OPEN; geometry only, never passed to the closed model.
+        ClosedSetup setup=closedSetup(observations);
+        double normal=typicalRange(observations);
+        if(setup==ClosedSetup.NONE||!Double.isFinite(normal)||normal<.02||
+                (setup.bullish?liveMid<snapshot.running.close-.25*normal:liveMid>snapshot.running.close+.25*normal))
+            return new Preview(MIXED,Double.NaN,next);
+        boolean up=setup.bullish;
+        double best=Double.NaN,min=Math.max(.02,normal*.05),max=1.25*normal;
+        List<Double> levels=up?resistance:support;
+        if(levels!=null)for(Double level:levels)if(level!=null)best=closer(best,level,liveMid,up,min,max);
+        List<Candle> bars=snapshot.closed;
+        for(int j=Math.max(1,bars.size()-24);j<bars.size()-1;j++){
+            Candle l=bars.get(j-1),c=bars.get(j),r=bars.get(j+1);
+            if(!valid(l,minuteOpen(now),now)||!valid(c,minuteOpen(now),now)||!valid(r,minuteOpen(now),now)||
+                    l.closeTimeMs()!=c.openTimeMs||c.closeTimeMs()!=r.openTimeMs)continue;
+            if(up&&c.high>l.high&&c.high>r.high)best=closer(best,c.high,liveMid,true,min,max);
+            if(!up&&c.low<l.low&&c.low<r.low)best=closer(best,c.low,liveMid,false,min,max);
+        }
+        return new Preview(up?"bullish":"bearish",best,next);
     }
 
     private enum ClosedSetup {

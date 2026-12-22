@@ -149,6 +149,85 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private TextView m1ForecastPanelText;
     private long m1DiagnosticMinute=-1L;
     private String m1DiagnosticState="";
+    private long m1LastEvaluatedMinute=-1L;
+    private String m1PreviewDiagnostic="";
+    private boolean m1ChartVisible(){
+        return chartActivityResumed&&!appPages.isEmpty()&&appPages.get(0).isShown();
+    }
+    private final Runnable m1DataReady=()->timeframeHandler.post(()->{
+        if(m1ChartVisible()&&!isDestroyed())renderM1ForecastOnly();
+    });
+    // The first request is aligned to the minute, rather than drifting behind the
+    // one-second all-timeframe/indicator render. Quote arrivals and the REST callback
+    // can independently complete the render once both required inputs are ready.
+    private final Runnable m1BoundaryPulse=new Runnable(){
+        @Override public void run(){
+            if(!chartActivityResumed)return;
+            if(m1ChartVisible())renderM1ForecastOnly();
+            long now=System.currentTimeMillis();
+            long offset=Math.floorMod(now,CandleTimeframe.M1.durationMs);
+            long first=com.xauusdpro99.data.candle.M1ForecastFeed.FIRST_REQUEST_MS;
+            long previewAt=CandleTimeframe.M1.durationMs-com.xauusdpro99.data.candle.M1MinuteForecast.PREVIEW_WINDOW_MS;
+            long delay=offset<first?first-offset:offset<previewAt?previewAt-offset:CandleTimeframe.M1.durationMs-offset+first;
+            timeframeHandler.postDelayed(this,Math.max(1L,delay));
+        }
+    };
+    private void renderM1ForecastOnly(){
+        Button raw=timeframeButtons.get(CandleTimeframe.M1);
+        if(!(raw instanceof TimeframeTrendButton))return;
+        boolean serviceOwner=backgroundMonitoring||MarketMonitoringService.isActive();
+        MarketAlertEngine.Input source=connectionStatus==BiquoteConnectionEngine.Status.LIVE?
+                (serviceOwner?MarketMonitoringService.currentTrendAnalysis():latestAlertAnalysis):null;
+        CandleEngine.Snapshot shared=(serviceOwner?MarketMonitoringService.currentCandleSnapshots():latestSnapshots).get(CandleTimeframe.M1);
+        QuoteObservation quote=quoteObservation;
+        boolean fresh=voiceMarketFresh(quote);
+        long now=System.currentTimeMillis();
+        Long at=fresh?com.xauusdpro99.data.candle.M1MinuteForecast.quoteTimeForChart(
+                quote.sourceAt,quote.receivedAt,now,quote.tick.quoteAgeSeconds):null;
+        renderM1ForecastOnly((TimeframeTrendButton)raw,source,shared,quote,at,now,fresh);
+    }
+    private void renderM1ForecastOnly(TimeframeTrendButton button,MarketAlertEngine.Input source,
+                                      CandleEngine.Snapshot shared,QuoteObservation quote,
+                                      Long chartQuoteAt,long now,boolean freshQuote){
+        List<Double> highs=new ArrayList<>(),lows=new ArrayList<>();
+        long open=now-Math.floorMod(now,CandleTimeframe.M1.durationMs);
+        SupplyDemandEngine.Result levels=source==null||source.zones==null?null:source.zones.get(CandleTimeframe.M1);
+        if(levels!=null&&"M1".equals(levels.timeframe)&&levels.updatedAtMs>=open&&levels.updatedAtMs<=now&&
+                levels.validity!=null&&levels.validity.startsWith("VALID CLOSED OHLC")){
+            for(SupplyDemandEngine.Zone z:levels.activeZones()){
+                if(z.confirmedAtMs<=0||z.confirmedAtMs>open||z.lower>=z.upper)continue;
+                if(z.type==SupplyDemandEngine.ZoneType.SUPPLY)highs.add(z.lower);
+                else if(z.type==SupplyDemandEngine.ZoneType.DEMAND)lows.add(z.upper);
+            }
+        }
+        boolean chartVisible=chartActivityResumed&&!appPages.isEmpty()&&appPages.get(0).isShown();
+        CandleEngine.Snapshot minuteData=m1ForecastFeed.snapshot(now,chartVisible&&freshQuote,shared,m1DataReady);
+        com.xauusdpro99.data.candle.M1MinuteForecast.Reading forecast=m1MinuteForecast.update(minuteData,now,
+                chartQuoteAt,chartQuoteAt!=null&&now-chartQuoteAt<=15_000L?quote.tick.mid:Double.NaN,highs,lows);
+        button.setMinuteForecast(forecast.direction);
+        if(forecast.dataStatus==com.xauusdpro99.data.candle.M1MinuteForecast.DataStatus.EVALUATED)
+            m1LastEvaluatedMinute=forecast.minuteOpenMs;
+        renderM1ForecastPanel(forecast);
+        if(chartVisible&&m1ForecastPanelText!=null&&com.xauusdpro99.data.candle.M1MinuteForecast.inPreviewWindow(now)){
+            CandleEngine.Snapshot previewData=m1ForecastFeed.preview(now,freshQuote,shared,m1DataReady);
+            com.xauusdpro99.data.candle.M1MinuteForecast.Preview preview=
+                    com.xauusdpro99.data.candle.M1MinuteForecast.preview(previewData,now,chartQuoteAt,
+                            freshQuote?quote.tick.mid:Double.NaN,highs,lows);
+            long next=open+CandleTimeframe.M1.durationMs;
+            boolean up=preview!=null&&"bullish".equals(preview.direction),down=preview!=null&&"bearish".equals(preview.direction);
+            String line=m1MinuteFormat.format(new Date(next))+" • ESTIMASI "+
+                    (preview==null?"menunggu data candle berjalan":up?"BULLISH":down?"BEARISH":"MIXED");
+            if(preview!=null&&Double.isFinite(preview.target))line+=" ke "+fmt(preview.target);
+            m1ForecastPanelText.setText(line);
+            m1ForecastPanelText.setTextColor(up?0xFF56EF72:down?0xFFFF7889:0xFFFFD166);
+            String diagnostic=next+":"+(preview==null?"PENDING":preview.direction);
+            if(!diagnostic.equals(m1PreviewDiagnostic)){
+                m1PreviewDiagnostic=diagnostic;
+                android.util.Log.i("M1Forecast","M1_PREVIEW_DISPLAY targetMinute="+next+" remaining_ms="+
+                        (next-now)+" state="+diagnostic);
+            }
+        }
+    }
     private void renderTimeframeTrends(){
         MarketAlertEngine.Input source=null;
         boolean serviceOwner=backgroundMonitoring||MarketMonitoringService.isActive();
@@ -168,23 +247,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             CandleTimeframe tf=entry.getKey();
             TimeframeTrendButton button=(TimeframeTrendButton)entry.getValue();
             if(tf==CandleTimeframe.M1){
-                List<Double> highs=new ArrayList<>(),lows=new ArrayList<>();
-                long open=now-Math.floorMod(now,CandleTimeframe.M1.durationMs);
-                SupplyDemandEngine.Result levels=source==null||source.zones==null?null:source.zones.get(tf);
-                if(levels!=null&&"M1".equals(levels.timeframe)&&levels.updatedAtMs>=open&&levels.updatedAtMs<=now&&
-                        levels.validity!=null&&levels.validity.startsWith("VALID CLOSED OHLC")){
-                    for(SupplyDemandEngine.Zone z:levels.activeZones()){
-                        if(z.confirmedAtMs<=0||z.confirmedAtMs>open||z.lower>=z.upper)continue;
-                        if(z.type==SupplyDemandEngine.ZoneType.SUPPLY)highs.add(z.lower);
-                        else if(z.type==SupplyDemandEngine.ZoneType.DEMAND)lows.add(z.upper);
-                    }
-                }
-                boolean chartVisible=chartActivityResumed&&!appPages.isEmpty()&&appPages.get(0).isShown();
-                CandleEngine.Snapshot minuteData=m1ForecastFeed.snapshot(now,chartVisible&&freshQuote,fastSnapshots.get(tf));
-                com.xauusdpro99.data.candle.M1MinuteForecast.Reading forecast=m1MinuteForecast.update(minuteData,now,
-                        chartQuoteAt,freshForecastQuote?quote.tick.mid:Double.NaN,highs,lows);
-                button.setMinuteForecast(forecast.direction);
-                renderM1ForecastPanel(forecast);
+                renderM1ForecastOnly(button,source,fastSnapshots.get(tf),quote,chartQuoteAt,now,freshQuote);
                 continue;
             }
             String label;
@@ -260,6 +323,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 m1DiagnosticMinute=forecast.minuteOpenMs;
                 m1DiagnosticState=state;
                 android.util.Log.i("M1Forecast","M1_CARD_STATE minute="+m1DiagnosticMinute+" state="+state+
+                        " close_to_render_ms="+(System.currentTimeMillis()-forecast.minuteOpenMs)+
                         " evidence="+forecast.evidence+" hasTechnicalTarget="+Double.isFinite(forecast.target));
             }
         }
@@ -350,6 +414,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         renderTimeframeMarker();
         timeframeHandler.postDelayed(timeframeBlink,600L);
         renderTimeframeTrends();
+        timeframeHandler.removeCallbacks(m1BoundaryPulse);
+        m1BoundaryPulse.run();
         if(monitoringPrefs!=null && (!backgroundMonitoring || !MarketMonitoringService.isActive())){
             try {
                 MarketMonitoringService.start(this);
@@ -362,6 +428,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     }
     @Override protected void onPause(){
         chartActivityResumed=false;
+        timeframeHandler.removeCallbacks(m1BoundaryPulse);
         timeframeHandler.removeCallbacks(timeframeBlink);
         timeframeHandler.removeCallbacks(clockPulse);
         super.onPause();
@@ -1172,6 +1239,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         latestTick = tick;
         latestQuoteReceivedAtMs = receivedAt;
         quoteObservation = new QuoteObservation(tick,receivedAt,sourceAt);
+        long m1Now=System.currentTimeMillis();
+        if(m1ChartVisible()&&m1LastEvaluatedMinute!=m1Now-Math.floorMod(m1Now,CandleTimeframe.M1.durationMs))
+            renderM1ForecastOnly();
         if(!backgroundMonitoring&&!MarketMonitoringService.isActive())CandlePathAudit.tick(tick,receivedAt,sourceAt,voiceMarketFresh(),
                 NotificationSettings.pathVoiceEnabled(notificationPrefs)?
                 status->runOnUiThread(()->speakCandlePathStatus(status)):null);
@@ -1884,6 +1954,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     @Override protected void onDestroy() {
         if(signalHistoryDialog!=null) signalHistoryDialog.dismiss();
         signalHistoryExecutor.shutdownNow();
+        timeframeHandler.removeCallbacks(m1BoundaryPulse);
         m1ForecastFeed.close();
         if(voiceChoicesDialog!=null){voiceChoicesDialog.dismiss();voiceChoicesDialog=null;}
         if (engine != null) engine.disconnect();
