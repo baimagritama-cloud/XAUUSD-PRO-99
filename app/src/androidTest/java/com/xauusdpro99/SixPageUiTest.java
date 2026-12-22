@@ -2884,60 +2884,65 @@ public final class SixPageUiTest {
             // Live quote updates and blinking marker can prevent accessibility idle.
             config.setWaitForIdleTimeout(0L);
             compactTimeframeBounds(name,true);
-            android.graphics.Rect previous=null,stable=null,previousAccessibility=null;
+            android.graphics.Rect previous=null,previousAccessibility=null;
             String lastSample="no sample";
+            String before=selectedTimeframeName(selected);
             int matches=0,samples=0;
-            // Preserve three independent matching snapshots on loaded CI emulators.
+            boolean tapped=false;
+            // Require three matching snapshots; validate and inject the real touch in the
+            // same bounded loop. Never repeat a touch after injection.
             long deadline=android.os.SystemClock.elapsedRealtime()+45000L;
             while(android.os.SystemClock.elapsedRealtime()<deadline){
                 long sampleStart=android.os.SystemClock.elapsedRealtime();
                 samples++;
                 android.graphics.Rect nativeBounds=compactTimeframeBounds(name,matches==0);
-                UiObject2 strip=device.findObject(By.desc("CHART_TIMEFRAME_NAVIGATION"));
-                UiObject2 button=strip==null?null:strip.findObject(By.text(name).clazz("android.widget.Button"));
-                android.graphics.Rect accessibility=button==null?null:button.getVisibleBounds();
-                lastSample="native="+nativeBounds+" accessibility="+accessibility+" package="+device.getCurrentPackageName();
-                if(nativeBounds!=null&&accessibility!=null&&accessibility.contains(nativeBounds.centerX(),nativeBounds.centerY())
-                        &&nativeBounds.contains(accessibility.centerX(),accessibility.centerY())
-                        &&new android.graphics.Rect(0,0,device.getDisplayWidth(),device.getDisplayHeight()).contains(nativeBounds)
-                        &&button.isEnabled()&&button.isClickable()
-                        &&PACKAGE.equals(device.getCurrentPackageName())){
-                    matches=nativeBounds.equals(previous)&&accessibility.equals(previousAccessibility)?matches+1:1;
-                    if(matches>=3){
-                        // Recheck within the same bounded settling loop; live layout can
-                        // move between the third snapshot and the final pre-touch check.
-                        android.graphics.Rect fresh=compactTimeframeBounds(name,false);
-                        UiObject2 freshStrip=device.findObject(By.desc("CHART_TIMEFRAME_NAVIGATION"));
-                        UiObject2 freshButton=freshStrip==null?null:freshStrip.findObject(By.text(name).clazz("android.widget.Button"));
-                        if(nativeBounds.equals(fresh)&&freshButton!=null
-                                &&freshButton.getVisibleBounds().contains(fresh.centerX(),fresh.centerY())
-                                &&freshButton.isEnabled()&&freshButton.isClickable()){
-                            stable=fresh;break;
+                android.graphics.Rect accessibility=null;
+                try{
+                    UiObject2 strip=device.findObject(By.desc("CHART_TIMEFRAME_NAVIGATION"));
+                    UiObject2 button=strip==null?null:strip.findObject(By.text(name).clazz("android.widget.Button"));
+                    accessibility=button==null?null:button.getVisibleBounds();
+                    String pkg=device.getCurrentPackageName();
+                    lastSample="native="+nativeBounds+" accessibility="+accessibility+" package="+pkg;
+                    if(nativeBounds!=null&&accessibility!=null&&accessibility.contains(nativeBounds.centerX(),nativeBounds.centerY())
+                            &&nativeBounds.contains(accessibility.centerX(),accessibility.centerY())
+                            &&new android.graphics.Rect(0,0,device.getDisplayWidth(),device.getDisplayHeight()).contains(nativeBounds)
+                            &&button.isEnabled()&&button.isClickable()&&PACKAGE.equals(pkg)){
+                        matches=nativeBounds.equals(previous)&&accessibility.equals(previousAccessibility)?matches+1:1;
+                        if(matches>=3){
+                            UiObject2 freshStrip=device.findObject(By.desc("CHART_TIMEFRAME_NAVIGATION"));
+                            UiObject2 freshButton=freshStrip==null?null:freshStrip.findObject(By.text(name).clazz("android.widget.Button"));
+                            android.graphics.Rect freshAccessibility=freshButton==null?null:freshButton.getVisibleBounds();
+                            boolean actionable=freshButton!=null&&freshButton.isEnabled()&&freshButton.isClickable()
+                                    &&PACKAGE.equals(device.getCurrentPackageName());
+                            // Native geometry LAST: accessibility can block during live layout.
+                            android.graphics.Rect current=compactTimeframeBounds(name,false);
+                            if(actionable&&nativeBounds.equals(current)&&accessibility.equals(freshAccessibility)
+                                    &&freshAccessibility.contains(current.centerX(),current.centerY())){
+                                android.util.Log.i("ChartUiTest","COMPACT_TIMEFRAME_TAP "+name+" before="+before+" bounds="+current);
+                                assertTrue("Compact timeframe touch injection failed: "+name,device.click(current.centerX(),current.centerY()));
+                                tapped=true;
+                                break;
+                            }
+                            lastSample="pre-touch native="+nativeBounds+" -> "+current+
+                                    " accessibility="+accessibility+" -> "+freshAccessibility+" actionable="+actionable;
+                            android.util.Log.i("ChartUiTest","COMPACT_PRE_TOUCH_RECHECK "+name+" "+lastSample);
+                            matches=0;
                         }
+                    }else{
+                        android.util.Log.i("ChartUiTest","COMPACT_BOUNDS_MISMATCH "+name+" "+lastSample);
                         matches=0;
                     }
-                }else {
-                    android.util.Log.i("ChartUiTest","COMPACT_BOUNDS_MISMATCH "+name+" native="+nativeBounds+" accessibility="+accessibility+" package="+device.getCurrentPackageName());
+                }catch(androidx.test.uiautomator.StaleObjectException stale){
+                    lastSample="stale accessibility before touch: "+name;
+                    android.util.Log.i("ChartUiTest","COMPACT_PRE_TOUCH_RECHECK "+lastSample);
                     matches=0;
                 }
-                lastSample+=" enabled="+(button!=null&&button.isEnabled())+" clickable="+(button!=null&&button.isClickable())+" samples="+samples+" matches="+matches+" sampleMs="+(android.os.SystemClock.elapsedRealtime()-sampleStart);
+                lastSample+=" samples="+samples+" matches="+matches+" sampleMs="+(android.os.SystemClock.elapsedRealtime()-sampleStart);
                 previous=nativeBounds;
                 previousAccessibility=accessibility;
                 android.os.SystemClock.sleep(150L);
             }
-            assertTrue("Compact timeframe bounds not settled: "+name+" "+lastSample,stable!=null);
-            // Keep idle waiting disabled until the touch is injected; a live redraw
-            // can move the target while UiAutomator waits for idle.
-            String before=selectedTimeframeName(selected);
-            android.graphics.Rect current=compactTimeframeBounds(name,false);
-            UiObject2 currentStrip=device.findObject(By.desc("CHART_TIMEFRAME_NAVIGATION"));
-            UiObject2 currentButton=currentStrip==null?null:currentStrip.findObject(By.text(name).clazz("android.widget.Button"));
-            assertNotNull("Timeframe disappeared before tap: "+name,currentButton);
-            assertNotNull("Native timeframe disappeared before tap: "+name,current);
-            assertTrue("Timeframe bounds changed before tap: "+name,current.equals(stable)&&currentButton.getVisibleBounds().contains(current.centerX(),current.centerY()));
-            assertTrue("Timeframe disabled before tap: "+name,currentButton.isEnabled()&&currentButton.isClickable());
-            android.util.Log.i("ChartUiTest","COMPACT_TIMEFRAME_TAP "+name+" before="+before+" bounds="+current);
-            assertTrue("Compact timeframe touch injection failed: "+name,device.click(current.centerX(),current.centerY()));
+            assertTrue("Compact timeframe bounds not settled/tapped: "+name+" "+lastSample,tapped);
             long stateDeadline=android.os.SystemClock.elapsedRealtime()+15000L;
             String actual=null;
             while(android.os.SystemClock.elapsedRealtime()<stateDeadline){
