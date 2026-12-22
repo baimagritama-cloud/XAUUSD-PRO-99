@@ -2903,7 +2903,19 @@ public final class SixPageUiTest {
                         &&button.isEnabled()&&button.isClickable()
                         &&PACKAGE.equals(device.getCurrentPackageName())){
                     matches=nativeBounds.equals(previous)&&accessibility.equals(previousAccessibility)?matches+1:1;
-                    if(matches>=3){stable=nativeBounds;break;}
+                    if(matches>=3){
+                        // Recheck within the same bounded settling loop; live layout can
+                        // move between the third snapshot and the final pre-touch check.
+                        android.graphics.Rect fresh=compactTimeframeBounds(name,false);
+                        UiObject2 freshStrip=device.findObject(By.desc("CHART_TIMEFRAME_NAVIGATION"));
+                        UiObject2 freshButton=freshStrip==null?null:freshStrip.findObject(By.text(name).clazz("android.widget.Button"));
+                        if(nativeBounds.equals(fresh)&&freshButton!=null
+                                &&freshButton.getVisibleBounds().contains(fresh.centerX(),fresh.centerY())
+                                &&freshButton.isEnabled()&&freshButton.isClickable()){
+                            stable=fresh;break;
+                        }
+                        matches=0;
+                    }
                 }else {
                     android.util.Log.i("ChartUiTest","COMPACT_BOUNDS_MISMATCH "+name+" native="+nativeBounds+" accessibility="+accessibility+" package="+device.getCurrentPackageName());
                     matches=0;
