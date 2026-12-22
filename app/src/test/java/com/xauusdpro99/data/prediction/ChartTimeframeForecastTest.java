@@ -41,6 +41,17 @@ public class ChartTimeframeForecastTest {
                 Arrays.asList(3577.0))));
     }
 
+    @Test public void rollingCardAndOneCandleTargetsScaleWithTheirOwnAtr(){
+        assertTrue(ChartTimeframeForecast.supports(CandleTimeframe.H4));
+        java.util.List<Double> levels=Arrays.asList(99.7,99.0,97.0,94.0,88.0,104.0);
+        assertEquals(99.0,CandleForecastEngine.horizonLevel(DOWN,100,2,1,levels),0);
+        assertEquals(97.0,CandleForecastEngine.horizonLevel(DOWN,100,5,1,levels),0);
+        assertEquals(94.0,CandleForecastEngine.horizonLevel(DOWN,100,10,1,levels),0);
+        assertEquals(88.0,CandleForecastEngine.horizonLevel(DOWN,100,20,1,levels),0);
+        assertEquals(97.0,CandleForecastEngine.horizonLevel(DOWN,100,10,.25,levels),0);
+        assertTrue(Double.isNaN(CandleForecastEngine.horizonLevel(DOWN,100,10,1,Arrays.asList(99.7,88.0,104.0))));
+    }
+
     @Test public void exhaustedRangeInvalidSessionAndMixedDoNotInventTargets(){
         long now=OPEN+DAY/4;
         Candle day=running(now,3696,3615);

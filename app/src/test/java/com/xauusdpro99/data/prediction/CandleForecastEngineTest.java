@@ -66,11 +66,11 @@ public class CandleForecastEngineTest {
         assertTrue(CandleForecastEngine.evaluate(null,NOW,true).isEmpty());
     }
     @Test public void chartCardsHaveSeparateHorizonsWithoutAddingVoiceTimeframes(){
-        CandleTimeframe m=CandleTimeframe.M15,h=CandleTimeframe.H1,d=CandleTimeframe.D1;
+        CandleTimeframe m=CandleTimeframe.M15,h=CandleTimeframe.H1,h4=CandleTimeframe.H4,d=CandleTimeframe.D1;
         MarketAlertEngine.Input in=input(snapshot(m,1,90,true),snapshot(h,1,90,true),
                 snapshot(CandleTimeframe.H4,1,90,true),snapshot(d,1,90,true));
         ChartTimeframeForecast cards=new ChartTimeframeForecast();
-        for(CandleTimeframe tf:new CandleTimeframe[]{m,h,d}){
+        for(CandleTimeframe tf:new CandleTimeframe[]{m,h,h4,d}){
             CandleEngine.Snapshot snap=in.candles.get(tf);
             double anchor=snap.closed.get(89).close;
             ChartTimeframeForecast.Reading r=cards.update(in,tf,NOW,anchor);
@@ -83,6 +83,8 @@ public class CandleForecastEngineTest {
         }
         assertFalse(CandleForecastEngine.supports(h));
         assertFalse(CandleForecastEngine.supports(d));
+        assertFalse(CandleForecastEngine.supports(h4));
+        assertTrue(CandleForecastEngine.chartForecast(in,h4,NOW).evidence.contains("; D1 "));
         assertEquals(1,CandleForecastEngine.evaluate(in,NOW,true).size());
         assertNull(cards.update(in,CandleTimeframe.M1,NOW,2000));
     }

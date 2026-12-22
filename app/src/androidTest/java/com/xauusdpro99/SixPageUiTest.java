@@ -1819,7 +1819,7 @@ public final class SixPageUiTest {
             int wide=Math.round(181*density), tall=Math.round(54*density);
             android.graphics.Bitmap cardImage=android.graphics.Bitmap.createBitmap(wide,tall,android.graphics.Bitmap.Config.ARGB_8888);
             try{
-                for(String tf:new String[]{"M15","H1","D1"}){
+                for(String tf:new String[]{"M15","H1","H4","D1"}){
                     TimeframeTrendButton card=new TimeframeTrendButton(context,tf);
                     card.setTextSize(11);card.setIncludeFontPadding(false);card.setGravity(android.view.Gravity.CENTER);
                     card.setPadding(Math.round(5*density),0,Math.round(5*density),Math.round(28*density));
@@ -1838,7 +1838,7 @@ public final class SixPageUiTest {
                     }
                 }
             }finally{cardImage.recycle();}
-            android.util.Log.i("ChartUiTest","M15_H1_D1_OUTLOOK_ROWS_VERIFIED");
+            android.util.Log.i("ChartUiTest","M15_H1_H4_D1_OUTLOOK_ROWS_VERIFIED");
             android.util.Log.i("ChartUiTest","ALL_12_TIMEFRAME_TREND_BADGES_VERIFIED");
             android.util.Log.i("ChartUiTest","TIMEFRAME_TREND_BACKGROUND_COLORS_VERIFIED");
         });

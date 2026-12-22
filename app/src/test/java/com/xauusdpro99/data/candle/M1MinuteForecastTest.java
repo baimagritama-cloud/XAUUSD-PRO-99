@@ -160,6 +160,15 @@ public class M1MinuteForecastTest {
         assertFalse(next.lateEstimate);
     }
 
+    @Test public void lateEstimateRejectsTargetOutsideRemainingMinuteRange(){
+        M1MinuteForecast f=new M1MinuteForecast();
+        M1MinuteForecast.Reading late=f.update(snapshot(OPEN,true),OPEN+49000,OPEN+48900,99.18,
+                java.util.Collections.emptyList(),java.util.Arrays.asList(98.30));
+        assertEquals("bearish",late.direction);
+        assertTrue(late.lateEstimate);
+        assertTrue(Double.isNaN(late.target));
+    }
+
     @Test public void lateEstimateNeverUsesMissingOrStaleData(){
         M1MinuteForecast f=new M1MinuteForecast();
         assertEquals(M1MinuteForecast.DataStatus.CANDLE_PENDING,

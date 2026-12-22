@@ -11,7 +11,7 @@ import java.util.*;
 /** Initial rule-based, prospective one-candle forecast. No probability or trade authorization. */
 public final class CandleForecastEngine {
     public static final long MAX_DELAY_MS=30_000L;
-    public static final String VERSION="RULE_V1";
+    public static final String VERSION="RULE_V2_HORIZON";
     static final CandleTimeframe[] FRAMES={CandleTimeframe.M3,CandleTimeframe.M5,CandleTimeframe.M15};
     public enum Direction{BULLISH,BEARISH,DOJI,MIXED}
     public static final class Forecast{
@@ -106,10 +106,17 @@ public final class CandleForecastEngine {
                 m.trend==MarketStructureEngine.Trend.BEARISH&&!MarketStructureEngine.transitionOpposes(m.transition,false)?-1:0;
         int pattern=patternVote(in,tf,target);
         int zone=zoneVote(in,tf,last,i.atr14,target,now);
-        int h1=higher(in,CandleTimeframe.H1,target,now),h4=higher(in,CandleTimeframe.H4,target,now);
-        int higher=h1!=0&&h1==h4?h1:0;
+        // A chart card must use higher-timeframe context, never vote twice
+        // for its own frame. The independent M3/M5/M15 notification context
+        // retains H1/H4.
+        CandleTimeframe first=CandleTimeframe.H1,second=CandleTimeframe.H4;
+        if(chart&&tf==CandleTimeframe.H1){first=CandleTimeframe.H4;second=CandleTimeframe.D1;}
+        if(chart&&tf==CandleTimeframe.H4){first=CandleTimeframe.D1;second=CandleTimeframe.W1;}
+        if(chart&&tf==CandleTimeframe.D1){first=CandleTimeframe.W1;second=null;}
+        int h1=higher(in,first,target,now),h4=second==null?0:higher(in,second,target,now);
+        int higher=second==null?h1:h1!=0&&h1==h4?h1:0;
         int[] votes={ohlc,ema,momentum,structure,pattern,zone,higher};
-        String[] names={"OHLC 3 candle","ema/ADX/DI","RSI/momentum","struktur","pola candle","suplai/demand","H1/H4"};
+        String[] names={"OHLC 3 candle","ema/ADX/DI","RSI/momentum","struktur","pola candle","suplai/demand",first.name()+(second==null?"":"/"+second.name())};
         int bull=0,bear=0;
         StringBuilder notes=new StringBuilder();
         for(int j=0;j<votes.length;j++){
@@ -118,10 +125,15 @@ public final class CandleForecastEngine {
         }
         Direction direction=choose(bull,bear,ohlc,ema,structure,doji,i.adx14,m.trend);
         if(notes.length()==0)notes.append("Bukti arah belum cukup");
-        notes.append("; H1 ").append(h1>0?"bullish":h1<0?"bearish":"belum terkonfirmasi").append(", H4 ").append(h4>0?"bullish":h4<0?"bearish":"belum terkonfirmasi");
+        notes.append("; ").append(first.name()).append(" ").append(h1>0?"bullish":h1<0?"bearish":"belum terkonfirmasi");
+        if(second!=null)notes.append(", ").append(second.name()).append(" ").append(h4>0?"bullish":h4<0?"bearish":"belum terkonfirmasi");
         if(direction==Direction.DOJI)notes.append("; dua atau lebih doji dan ADX lemah");
         if(direction==Direction.MIXED)notes.append("; tidak memberi prediksi arah");
-        double technicalTarget=technicalTarget(direction,last.close,i.atr14,i,in.zones==null?null:in.zones.get(tf),target,now);
+        // A prospective one-candle target is distinct from nearest support/resistance.
+        // Real technical levels only, scaled by time remaining after the lock.
+        double remaining=(target+tf.durationMs-now)/(double)tf.durationMs;
+        double technicalTarget=chart?Double.NaN:horizonTechnicalTarget(direction,last.close,i.atr14,i,
+                in.zones==null?null:in.zones.get(tf),target,now,remaining);
         return new Forecast(tf,target,now,direction,bull,bear,notes.toString(),technicalTarget);
     }
     /** A target is an observed nearby level, never an invented ATR price or guaranteed close. */
@@ -133,6 +145,13 @@ public final class CandleForecastEngine {
     }
     static double technicalTarget(Direction direction,double close,double atr,IndicatorEngine.Result i,SupplyDemandEngine.Result zones,long cutoff,long now){
         if(direction!=Direction.BULLISH&&direction!=Direction.BEARISH)return Double.NaN;
+        return nearestTechnicalTarget(direction,close,atr,technicalLevels(direction,i,zones,cutoff,now));
+    }
+    static double horizonTechnicalTarget(Direction direction,double close,double atr,IndicatorEngine.Result i,SupplyDemandEngine.Result zones,long cutoff,long now,double fraction){
+        if(direction!=Direction.BULLISH&&direction!=Direction.BEARISH)return Double.NaN;
+        return horizonLevel(direction,close,atr,fraction,technicalLevels(direction,i,zones,cutoff,now));
+    }
+    private static List<Double> technicalLevels(Direction direction,IndicatorEngine.Result i,SupplyDemandEngine.Result zones,long cutoff,long now){
         List<Double> levels=new ArrayList<>(direction==Direction.BULLISH?i.swingResistances:i.swingSupports);
         if(zones!=null&&zones.updatedAtMs>=cutoff&&zones.updatedAtMs<=now&&zones.validity!=null&&zones.validity.startsWith("VALID CLOSED OHLC")){
             for(SupplyDemandEngine.Zone z:zones.activeZones())if(z.confirmedAtMs>0&&z.confirmedAtMs<=cutoff&&z.lower<z.upper){
@@ -140,7 +159,26 @@ public final class CandleForecastEngine {
                 if(direction==Direction.BEARISH&&z.type==SupplyDemandEngine.ZoneType.DEMAND)levels.add(z.upper);
             }
         }
-        return nearestTechnicalTarget(direction,close,atr,levels);
+        return levels;
+    }
+    // Real technical levels around a horizon-appropriate fraction of ATR.
+    // No near-level fallback labelled as a full-horizon target.
+    static double horizonLevel(Direction direction,double close,double atr,double fraction,Collection<Double> levels){
+        if((direction!=Direction.BULLISH&&direction!=Direction.BEARISH)||!positive(close)||
+                !positive(atr)||!Double.isFinite(fraction)||fraction<=0||fraction>1||levels==null)return Double.NaN;
+        double scale=atr*Math.sqrt(fraction),minimum=Math.max(.02,.20*scale),ideal=.65*scale;
+        double best=Double.NaN,error=Double.POSITIVE_INFINITY;
+        for(Double level:levels){
+            if(!positive(level))continue;
+            double rounded=Math.round(level*100d)/100d;
+            double distance=direction==Direction.BULLISH?rounded-close:close-rounded;
+            if(distance<minimum||distance>scale)continue;
+            double delta=Math.abs(distance-ideal);
+            if(delta<error||(delta==error&&(direction==Direction.BULLISH?rounded<best:rounded>best))){
+                best=rounded;error=delta;
+            }
+        }
+        return best;
     }
     static double nearestTechnicalTarget(Direction direction,double close,double atr,Collection<Double> levels){
         if((direction!=Direction.BULLISH&&direction!=Direction.BEARISH)||!positive(close)||!positive(atr)||levels==null)return Double.NaN;

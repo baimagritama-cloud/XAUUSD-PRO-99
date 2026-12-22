@@ -124,8 +124,8 @@ final class CandleForecastStore extends SQLiteOpenHelper {
             }
             if(byVersion.isEmpty())out.append("Akurasi historis: belum teruji (0 sampel)\n");
             for(Map.Entry<String,ForecastAccuracy> entry:byVersion.entrySet())out.append("Versi ").append(entry.getKey()).append('\n').append(entry.getValue().report());
-            try(Cursor c=getReadableDatabase().rawQuery("SELECT COUNT(*),SUM(CASE WHEN (prediction='BULLISH' AND actual_high>=target_price) OR (prediction='BEARISH' AND actual_low<=target_price) THEN 1 ELSE 0 END) FROM forecasts WHERE frame=? AND target_price IS NOT NULL AND actual_high IS NOT NULL AND actual_low IS NOT NULL",new String[]{tf.name()})){
-                if(c.moveToFirst())out.append("Target tersentuh dalam range candle: ").append(c.getInt(1)).append("/").append(c.getInt(0)).append(" (bukan bukti sesudah suara).\n");
+            try(Cursor c=getReadableDatabase().rawQuery("SELECT version,COUNT(*),SUM(CASE WHEN (prediction='BULLISH' AND actual_high>=target_price) OR (prediction='BEARISH' AND actual_low<=target_price) THEN 1 ELSE 0 END) FROM forecasts WHERE frame=? AND target_price IS NOT NULL AND actual_high IS NOT NULL AND actual_low IS NOT NULL GROUP BY version ORDER BY version",new String[]{tf.name()})){
+                while(c.moveToNext())out.append("Target tersentuh dalam range candle [").append(c.getString(0)).append("]: ").append(c.getInt(2)).append("/").append(c.getInt(1)).append(" (bukan bukti sesudah suara).\n");
             }
         }
         out.append("\n10 hasil terakhir: prediksi → aktual\n");

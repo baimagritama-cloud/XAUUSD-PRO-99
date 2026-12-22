@@ -16,7 +16,7 @@ public final class ChartTimeframeForecast {
     private final EnumMap<CandleTimeframe,Reading> active=new EnumMap<>(CandleTimeframe.class);
 
     public static boolean supports(CandleTimeframe tf){
-        return tf==CandleTimeframe.M15||tf==CandleTimeframe.H1||tf==CandleTimeframe.D1;
+        return tf==CandleTimeframe.M15||tf==CandleTimeframe.H1||tf==CandleTimeframe.H4||tf==CandleTimeframe.D1;
     }
 
     public static final class Reading {
@@ -52,7 +52,7 @@ public final class ChartTimeframeForecast {
         IndicatorEngine.Result i=in.indicators.get(tf);
         SupplyDemandEngine.Result zones=in.zones==null?null:in.zones.get(tf);
         double target=tf==CandleTimeframe.D1?dailyTarget(f.direction,mid,i,snap,zones,f.targetOpen,now):
-                CandleForecastEngine.technicalTarget(f.direction,mid,i.atr14,i,zones,f.targetOpen,now);
+                CandleForecastEngine.horizonTechnicalTarget(f.direction,mid,i.atr14,i,zones,f.targetOpen,now,1d);
         long until=tf==CandleTimeframe.D1?snap.running.closeTimeMs():now+tf.durationMs;
         Reading result=new Reading(f.direction,mid,target,now,until,session);
         // If no scenario can be displayed, allow the next valid refresh to find one.

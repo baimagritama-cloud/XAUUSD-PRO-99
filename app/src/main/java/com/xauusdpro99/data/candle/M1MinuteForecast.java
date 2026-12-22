@@ -122,7 +122,10 @@ public final class M1MinuteForecast {
         Arrays.sort(ranges);
         double typical=(ranges[2]+ranges[3])*.5;
         if(!Double.isFinite(typical)||typical<.02)return Double.NaN;
-        double min=Math.max(.02,typical*.05),max=typical*1.25,best=Double.NaN;
+        double remaining=(open+CandleTimeframe.M1.durationMs-now)/(double)CandleTimeframe.M1.durationMs;
+        // A late estimate cannot use a full minute's price budget.
+        double fraction=now-open>OPENING_WINDOW_MS?Math.sqrt(Math.max(0,remaining)):1d;
+        double min=Math.max(.02,typical*.05),max=typical*1.25*fraction,best=Double.NaN;
         if(levels!=null)for(Double level:levels)if(level!=null)best=closer(best,level,mid,up,min,max);
         for(int j=Math.max(1,count-24);j<count-1;j++){
             Candle l=bars.get(j-1),c=bars.get(j),r=bars.get(j+1);
