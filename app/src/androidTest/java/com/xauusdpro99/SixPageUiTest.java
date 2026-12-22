@@ -1827,14 +1827,14 @@ public final class SixPageUiTest {
                             android.view.View.MeasureSpec.makeMeasureSpec(tall,android.view.View.MeasureSpec.EXACTLY));
                     card.layout(0,0,wide,tall);
                     card.setTrend("bearish");
-                    card.setCardOutlook("Tren BEARISH ke 3.668,00","Pred. BULLISH dari 3.674,00 ke 3.681,00",0xFFB9FFCD);
+                    card.setCardOutlook("Tren BEARISH ke 3.668,00","Pred. BULLISH jika 3.674,00→3.681,00",0xFFB9FFCD);
                     card.draw(new android.graphics.Canvas(cardImage));
                     assertEquals(tf,card.getText().toString());
                     assertTrue("Two lines must fit on "+tf,card.badgeFits());
                     if(android.os.Build.VERSION.SDK_INT>=30){
                         String desc=String.valueOf(card.getStateDescription());
                         assertTrue(desc.contains("Tren BEARISH ke 3.668,00"));
-                        assertTrue(desc.contains("Pred. BULLISH dari 3.674,00 ke 3.681,00"));
+                        assertTrue(desc.contains("Pred. BULLISH jika 3.674,00→3.681,00"));
                     }
                 }
             }finally{cardImage.recycle();}

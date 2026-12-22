@@ -73,9 +73,11 @@ public class CandleForecastEngineTest {
         for(CandleTimeframe tf:new CandleTimeframe[]{m,h,h4,d}){
             CandleEngine.Snapshot snap=in.candles.get(tf);
             double anchor=snap.closed.get(89).close;
-            ChartTimeframeForecast.Reading r=cards.update(in,tf,NOW,anchor);
+            ChartTimeframeForecast.Reading r=cards.update(in,tf,NOW,anchor,NOW-100);
             assertNotNull(tf.name(),r);
             assertEquals(anchor,r.anchor,0);
+            assertEquals(NOW-100,r.anchorAt);
+            assertNull(cards.update(in,tf,NOW,anchor,NOW-15001));
             assertEquals(tf==d?snap.running.closeTimeMs():NOW+tf.durationMs,r.expiresAt);
             assertEquals(tf==d?snap.running.openTimeMs:0,r.session);
             assertNull(cards.update(in,tf,NOW,Double.NaN));
@@ -87,6 +89,12 @@ public class CandleForecastEngineTest {
         assertTrue(CandleForecastEngine.chartForecast(in,h4,NOW).evidence.contains("; D1 "));
         assertEquals(1,CandleForecastEngine.evaluate(in,NOW,true).size());
         assertNull(cards.update(in,CandleTimeframe.M1,NOW,2000));
+    }
+    @Test public void projectedStartingLevelIsConditionalAndNotTheLiveReference(){
+        assertEquals(104,ChartTimeframeForecast.conditionalStart(CandleForecastEngine.Direction.BEARISH,100,93,104,12,1),0);
+        assertEquals(96,ChartTimeframeForecast.conditionalStart(CandleForecastEngine.Direction.BULLISH,100,107,96,12,1),0);
+        assertTrue(Double.isNaN(ChartTimeframeForecast.conditionalStart(CandleForecastEngine.Direction.BEARISH,100,93,100,12,1)));
+        assertTrue(Double.isNaN(ChartTimeframeForecast.conditionalStart(CandleForecastEngine.Direction.BEARISH,100,93,104,12,.25)));
     }
     @Test public void dailyCardWaitsForAnActualProviderSession(){
         CandleTimeframe tf=CandleTimeframe.D1;

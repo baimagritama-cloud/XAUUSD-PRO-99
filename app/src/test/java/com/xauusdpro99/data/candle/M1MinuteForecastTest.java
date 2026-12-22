@@ -78,6 +78,9 @@ public class M1MinuteForecastTest {
         Long previous=M1MinuteForecast.quoteTimeForChart(OPEN+500,OPEN-500,OPEN+600);
         assertEquals(MIXED,new M1MinuteForecast().label(snapshot(OPEN,false),OPEN+600,previous,100.82));
         assertNull(M1MinuteForecast.quoteTimeForChart(received+2001,received,now));
+        assertEquals(Long.valueOf(received),M1MinuteForecast.quoteTimeForChart(received+2500,received,now,1d));
+        assertNull(M1MinuteForecast.quoteTimeForChart(received+10001,received,now,1d));
+        assertNull(M1MinuteForecast.quoteTimeForChart(received+2500,received,now,16d));
         assertNull(M1MinuteForecast.quoteTimeForChart(null,received,now));
         assertNull(M1MinuteForecast.quoteTimeForChart(now,now+1,now));
         Long stale=M1MinuteForecast.quoteTimeForChart(OPEN+1000,OPEN+18000,OPEN+18000);
@@ -186,10 +189,14 @@ public class M1MinuteForecastTest {
                 java.util.Arrays.asList(99.50),java.util.Arrays.asList(99.16,99.60,94.00,98.85,98.60));
         assertEquals("bearish",first.direction);
         assertEquals(98.85,first.target,.001);
+        assertEquals(99.18,first.anchor,.001);
+        assertEquals(OPEN+1900,first.anchorAt);
         assertFalse(first.reached);
         M1MinuteForecast.Reading touched=f.update(s,OPEN+7000,OPEN+6900,98.80,
                 java.util.Collections.emptyList(),java.util.Arrays.asList(98.05));
         assertEquals(98.85,touched.target,.001);
+        assertEquals(first.anchor,touched.anchor,0);
+        assertEquals(first.anchorAt,touched.anchorAt);
         assertTrue(touched.reached);
         long next=OPEN+M;
         M1MinuteForecast.Reading expired=f.update(s,next+1000,next+900,98.80,

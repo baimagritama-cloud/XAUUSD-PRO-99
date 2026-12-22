@@ -142,6 +142,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private final com.xauusdpro99.data.candle.M1MinuteForecast m1MinuteForecast=new com.xauusdpro99.data.candle.M1MinuteForecast();
     private final com.xauusdpro99.data.candle.M1ForecastFeed m1ForecastFeed=new com.xauusdpro99.data.candle.M1ForecastFeed();
     private final java.text.SimpleDateFormat m1MinuteFormat=new java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault());
+    private final java.text.SimpleDateFormat forecastAnchorFormat=new java.text.SimpleDateFormat("HH:mm:ss",java.util.Locale.getDefault());
     private boolean chartActivityResumed;
     private final ChartTimeframeForecast cardForecasts=new ChartTimeframeForecast();
     private final java.text.NumberFormat cardPriceFormat=java.text.NumberFormat.getNumberInstance(new java.util.Locale("id","ID"));
@@ -159,6 +160,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         QuoteObservation quote=quoteObservation;
         boolean freshQuote=voiceMarketFresh(quote);
         long now=System.currentTimeMillis();
+        Long chartQuoteAt=freshQuote?com.xauusdpro99.data.candle.M1MinuteForecast
+                .quoteTimeForChart(quote.sourceAt,quote.receivedAt,now,quote.tick.quoteAgeSeconds):null;
+        boolean freshForecastQuote=chartQuoteAt!=null&&now-chartQuoteAt<=15_000L;
         for(Map.Entry<CandleTimeframe,Button> entry:timeframeButtons.entrySet()){
             if(!(entry.getValue() instanceof TimeframeTrendButton))continue;
             CandleTimeframe tf=entry.getKey();
@@ -177,10 +181,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 }
                 boolean chartVisible=chartActivityResumed&&!appPages.isEmpty()&&appPages.get(0).isShown();
                 CandleEngine.Snapshot minuteData=m1ForecastFeed.snapshot(now,chartVisible&&freshQuote,fastSnapshots.get(tf));
-                Long quoteAt=freshQuote?com.xauusdpro99.data.candle.M1MinuteForecast
-                        .quoteTimeForChart(quote.sourceAt,quote.receivedAt,now):null;
                 com.xauusdpro99.data.candle.M1MinuteForecast.Reading forecast=m1MinuteForecast.update(minuteData,now,
-                        quoteAt,freshQuote?quote.tick.mid:Double.NaN,highs,lows);
+                        chartQuoteAt,freshForecastQuote?quote.tick.mid:Double.NaN,highs,lows);
                 button.setMinuteForecast(forecast.direction);
                 renderM1ForecastPanel(forecast);
                 continue;
@@ -196,7 +198,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             if(ChartTimeframeForecast.supports(tf)){
                 double mid=freshQuote?quote.tick.mid:Double.NaN;
                 double trendTarget=cardForecasts.trendTarget(source,tf,now,mid,label);
-                ChartTimeframeForecast.Reading prediction=cardForecasts.update(source,tf,now,mid);
+                ChartTimeframeForecast.Reading prediction=freshForecastQuote?
+                        cardForecasts.update(source,tf,now,mid,chartQuoteAt):null;
                 String trend="Tren "+TimeframeTrendPalette.from(label).badge;
                 if(Double.isFinite(trendTarget))trend+=" ke "+formatCardPrice(trendTarget);
                 String outlook="Pred. menunggu data";
@@ -211,7 +214,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                     outlook="Pred. "+(prediction.direction==CandleForecastEngine.Direction.DOJI?"SIDEWAYS":prediction.direction.name());
                     if(Double.isFinite(prediction.target)){
                         if(prediction.reached(mid))outlook+=" • Target tersentuh";
-                        else outlook+=" dari "+formatCardPrice(prediction.anchor)+" ke "+formatCardPrice(prediction.target);
+                        else if(Double.isFinite(prediction.projectedStart))
+                            outlook+=" jika "+formatCardPrice(prediction.projectedStart)+"→"+formatCardPrice(prediction.target);
+                        else outlook+=" ke "+formatCardPrice(prediction.target)+" • Awal belum valid";
                     }else if(prediction.direction==CandleForecastEngine.Direction.BULLISH||
                             prediction.direction==CandleForecastEngine.Direction.BEARISH)outlook+=" • Target belum valid";
                 }
@@ -233,7 +238,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if(bullish||bearish){
             String side=bullish?"Potensi naik":"Potensi turun";
             wording=Double.isFinite(forecast.target)?
-                    side+" ke "+fmt(forecast.target)+(forecast.reached?" • tersentuh":""):
+                    side+(Double.isFinite(forecast.projectedStart)?" jika "+fmt(forecast.projectedStart)+" ke ":" ke ")+
+                            fmt(forecast.target)+(forecast.reached?" • tersentuh":Double.isFinite(forecast.projectedStart)?"":" • Awal belum valid"):
                     side+" • target belum valid";
         }
         switch(forecast.dataStatus){
@@ -254,7 +260,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         }
         if(forecast.lateEstimate&&forecast.dataStatus==com.xauusdpro99.data.candle.M1MinuteForecast.DataStatus.EVALUATED)
             wording="Sisa menit: "+wording;
-        wording=m1MinuteFormat.format(new Date(forecast.minuteOpenMs))+" • "+wording;
+        wording=(forecast.anchorAt>0?forecastAnchorFormat.format(new Date(forecast.anchorAt)):
+                m1MinuteFormat.format(new Date(forecast.minuteOpenMs)))+" • "+wording;
         if(!android.text.TextUtils.equals(m1ForecastPanelText.getText(),wording)){
             m1ForecastPanelText.setText(wording);
             m1ForecastPanelText.setTextColor(bullish?0xFF56EF72:bearish?0xFFFF7889:sideways?0xFFFFD166:0xFFEAF2FF);

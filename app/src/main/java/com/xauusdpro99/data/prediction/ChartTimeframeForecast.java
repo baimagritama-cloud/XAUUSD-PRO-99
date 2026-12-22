@@ -21,13 +21,13 @@ public final class ChartTimeframeForecast {
 
     public static final class Reading {
         public final CandleForecastEngine.Direction direction;
-        public final double anchor,target;
-        public final long generatedAt,expiresAt,session;
+        public final double anchor,target,projectedStart;
+        public final long generatedAt,expiresAt,session,anchorAt;
         private boolean touched;
         private Reading(CandleForecastEngine.Direction direction,double anchor,double target,
-                        long generatedAt,long expiresAt,long session){
+                        long generatedAt,long expiresAt,long session,long anchorAt,double projectedStart){
             this.direction=direction; this.anchor=anchor; this.target=target;
-            this.generatedAt=generatedAt; this.expiresAt=expiresAt; this.session=session;
+            this.generatedAt=generatedAt; this.expiresAt=expiresAt; this.session=session;this.anchorAt=anchorAt;this.projectedStart=projectedStart;
         }
         public boolean reached(double mid){
             if(Double.isFinite(target)&&Double.isFinite(mid)&&
@@ -37,6 +37,10 @@ public final class ChartTimeframeForecast {
     }
 
     public Reading update(MarketAlertEngine.Input in,CandleTimeframe tf,long now,double mid){
+        return update(in,tf,now,mid,now);
+    }
+    public Reading update(MarketAlertEngine.Input in,CandleTimeframe tf,long now,double mid,long quoteAt){
+        if(quoteAt<=0||quoteAt>now||now-quoteAt>15_000L)return null;
         if(!supports(tf)||!CandleForecastEngine.positive(mid)||in==null||in.candles==null||
                 in.nowMs<=0||in.nowMs>now||now-in.nowMs>120_000L)return null;
         CandleEngine.Snapshot snap=in.candles.get(tf);
@@ -54,7 +58,12 @@ public final class ChartTimeframeForecast {
         double target=tf==CandleTimeframe.D1?dailyTarget(f.direction,mid,i,snap,zones,f.targetOpen,now):
                 CandleForecastEngine.horizonTechnicalTarget(f.direction,mid,i.atr14,i,zones,f.targetOpen,now,1d);
         long until=tf==CandleTimeframe.D1?snap.running.closeTimeMs():now+tf.durationMs;
-        Reading result=new Reading(f.direction,mid,target,now,until,session);
+        double fraction=tf==CandleTimeframe.D1?(until-now)/(double)tf.durationMs:1d;
+        CandleForecastEngine.Direction opposite=f.direction==CandleForecastEngine.Direction.BULLISH?
+                CandleForecastEngine.Direction.BEARISH:CandleForecastEngine.Direction.BULLISH;
+        double candidate=CandleForecastEngine.technicalTarget(opposite,mid,i.atr14,i,zones,f.targetOpen,now);
+        double start=conditionalStart(f.direction,mid,target,candidate,i.atr14,fraction);
+        Reading result=new Reading(f.direction,mid,target,now,until,session,quoteAt,start);
         // If no scenario can be displayed, allow the next valid refresh to find one.
         if(Double.isFinite(target))active.put(tf,result);
         return result;
@@ -118,6 +127,21 @@ public final class ChartTimeframeForecast {
             }
         }
         return best;
+    }
+
+    // A support/demand or resistance/supply retest is only a conditional
+    // directional starting point, not the live reference or a claim of tick order.
+    static double conditionalStart(CandleForecastEngine.Direction direction,double mid,double target,double candidate,double atr,double fraction){
+        boolean up=direction==CandleForecastEngine.Direction.BULLISH;
+        if((!up&&direction!=CandleForecastEngine.Direction.BEARISH)||!CandleForecastEngine.positive(mid)||
+                !CandleForecastEngine.positive(target)||!CandleForecastEngine.positive(candidate)||
+                !CandleForecastEngine.positive(atr)||!Double.isFinite(fraction)||fraction<=0||fraction>1)return Double.NaN;
+        double scale=atr*Math.sqrt(fraction);
+        double approach=up?mid-candidate:candidate-mid;
+        double leg=up?target-candidate:candidate-target;
+        if((up?target<=mid:target>=mid)||approach<.02||approach>.35*scale||
+                leg<=0||approach+leg>1.35*scale)return Double.NaN;
+        return candidate;
     }
 
     public double trendTarget(MarketAlertEngine.Input in,CandleTimeframe tf,long now,double mid,String trend){
