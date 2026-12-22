@@ -2020,6 +2020,12 @@ public final class SixPageUiTest {
                             day.isShown()&&day.getMinLines()==1&&day.getMaxLines()==1);
                     assertEquals("Timestamp date must use actual receivedAt, never the device clock",
                             receivedAt>0?receivedFormat.format(new java.util.Date(receivedAt)):"—",day.getText().toString());
+                    java.lang.reflect.Field jawaField=MainActivity.class.getDeclaredField("javaneseDateLabel");
+                    jawaField.setAccessible(true);
+                    android.widget.TextView jawa=(android.widget.TextView)jawaField.get(activity);
+                    assertTrue("Javanese date displayed independently in one line",jawa.isShown()&&jawa.getMinLines()==1&&jawa.getMaxLines()==1);
+                    assertEquals("Weton and Javanese lunar date from the actual received timestamp",
+                            JavaneseDate.formatReceivedAt(receivedAt),jawa.getText().toString());
                     for(String name:new String[]{"bidAsk","status"}){
                         java.lang.reflect.Field f=MainActivity.class.getDeclaredField(name);
                         f.setAccessible(true);
