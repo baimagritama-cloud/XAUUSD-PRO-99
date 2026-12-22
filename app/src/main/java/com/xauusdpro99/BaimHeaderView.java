@@ -4,7 +4,8 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.Rect;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.os.SystemClock;
@@ -17,26 +18,28 @@ import android.view.View;
 /** Fixed-size animated brand. Animation only invalidates drawing, never remeasures the header. */
 public final class BaimHeaderView extends View {
     static final String BRAND = "BAIM PRO";
+    static final String SUBTITLE = "Robotic XAUUSD Trading Analyzer";
     static final String SHOLAWAT = "صَلَّى اللَّهُ عَلَىٰ مُحَمَّدٍ";
     private static final long SCROLL_MS = 9000L;
     private static final long TWINKLE_MS = 1500L;
-    private final Paint brand = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+    private final Paint brand = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+    private final Bitmap brandArtwork;
+    private final RectF brandBounds = new RectF();
     private final TextPaint arabic = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
     private final Paint sparkle = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path star = new Path();
     private final RectF oBounds = new RectF();
     private final RectF textTrack = new RectF();
     private StaticLayout arabicLayout;
-    private float brandX, brandBaseline, startX, endX, textY, starRadius;
+    private float startX, endX, textY, starRadius;
     private final long animationEpoch = SystemClock.uptimeMillis();
 
     public BaimHeaderView(Context context, Typeface displayFont) {
         super(context);
-        brand.setTypeface(displayFont);
-        brand.setColor(0xFFFFD740);
+        brandArtwork=BitmapFactory.decodeResource(getResources(),R.drawable.baim_robotics_logo);
         arabic.setTypeface(Typeface.create("serif", Typeface.NORMAL));
         arabic.setColor(0xFFFFFFFF);
-        setContentDescription(BRAND + " • " + SHOLAWAT);
+        setContentDescription(BRAND + " • " + SUBTITLE + " • " + SHOLAWAT);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
 
@@ -49,23 +52,22 @@ public final class BaimHeaderView extends View {
         star.reset();
         oBounds.setEmpty();
         textTrack.setEmpty();
+        brandBounds.setEmpty();
         if (w<=0 || h<=0) return;
 
-        brandX=dp(3);
-        brand.setTextSize(Math.min(sp(18),h*.68f));
-        float brandCap=Math.max(1f,w*.38f-brandX);
-        float brandWidth=brand.measureText(BRAND);
-        if (brandWidth>brandCap) brand.setTextSize(brand.getTextSize()*brandCap/brandWidth);
-        Paint.FontMetrics fm=brand.getFontMetrics();
-        brandBaseline=h/2f-(fm.ascent+fm.descent)/2f;
-
-        // Find the actual last glyph with the same Orbitron paint used to draw the title.
-        Rect glyph=new Rect();
-        brand.getTextBounds("O",0,1,glyph);
-        float oLeft=brandX+brand.measureText("BAIM PR");
-        oBounds.set(oLeft+glyph.left,brandBaseline+glyph.top,oLeft+glyph.right,brandBaseline+glyph.bottom);
+        // Approved logo artwork is drawn as a single, aspect-preserving lockup.
+        // Its subtitle is already aligned to the full wordmark; star is drawn separately.
+        if(brandArtwork==null)return;
+        float aspect=brandArtwork.getWidth()/(float)brandArtwork.getHeight();
+        float x=dp(3),maxWidth=Math.max(1f,w*.52f-x);
+        float logoWidth=Math.min(maxWidth,h*.94f*aspect),logoHeight=logoWidth/aspect;
+        float top=(h-logoHeight)/2f;
+        brandBounds.set(x,top,x+logoWidth,top+logoHeight);
+        // Exact normalized bounds of the final O's hollow in the approved cropped artwork.
+        oBounds.set(x+logoWidth*.889f,top+logoHeight*.203f,
+                x+logoWidth*.959f,top+logoHeight*.574f);
         float cx=oBounds.centerX(), cy=oBounds.centerY();
-        starRadius=Math.max(0f,Math.min(oBounds.width(),oBounds.height())*.23f);
+        starRadius=Math.max(0f,Math.min(oBounds.width(),oBounds.height())*.32f);
         for (int i=0;i<10;i++) {
             double angle=-Math.PI/2+i*Math.PI/5;
             float radius=i%2==0?starRadius:starRadius*.42f;
@@ -75,7 +77,7 @@ public final class BaimHeaderView extends View {
         star.close();
 
         // Reserve a permanent gap after the entire title; the running text fades before it.
-        float brandRight=brandX+brand.measureText(BRAND);
+        float brandRight=brandBounds.right;
         float left=brandRight+Math.max(dp(16),w*.06f),right=w-dp(6);
         float available=right-left;
         if(available<dp(12)) return;
@@ -105,7 +107,7 @@ public final class BaimHeaderView extends View {
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        canvas.drawText(BRAND,brandX,brandBaseline,brand);
+        if(brandArtwork!=null&&!brandBounds.isEmpty())canvas.drawBitmap(brandArtwork,null,brandBounds,brand);
         long elapsed=Math.max(0L,SystemClock.uptimeMillis()-animationEpoch);
         if(starRadius>0){
             double phase=(elapsed%TWINKLE_MS)/(double)TWINKLE_MS;
@@ -137,6 +139,8 @@ public final class BaimHeaderView extends View {
     }
 
     // Native geometry evidence for instrumentation; not used by market logic.
+    RectF brandArtworkBounds(){return new RectF(brandBounds);}
+    boolean hasApprovedArtwork(){return brandArtwork!=null&&brandArtwork.getWidth()==980&&brandArtwork.getHeight()==172;}
     RectF starGlyphBounds(){return new RectF(oBounds);}
     float starRadius(){return starRadius;}
     RectF runningTextTrack(){return new RectF(textTrack);}

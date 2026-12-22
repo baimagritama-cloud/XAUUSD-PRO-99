@@ -1995,10 +1995,13 @@ public final class SixPageUiTest {
                 BaimHeaderView header=(BaimHeaderView)activity.getWindow().getDecorView().findViewWithTag("BAIM_BRAND_HEADER");
                 assertNotNull("BAIM PRO animated header",header);
                 assertTrue("Header visible",header.isShown()&&header.getWidth()>0&&header.getHeight()>0);
-                assertEquals("Exact accessible branding and Arabic",BaimHeaderView.BRAND+" • "+BaimHeaderView.SHOLAWAT,header.getContentDescription().toString());
-                android.graphics.RectF o=header.starGlyphBounds(), track=header.runningTextTrack();
+                assertEquals("Exact accessible branding and Arabic",BaimHeaderView.BRAND+" • "+BaimHeaderView.SUBTITLE+" • "+BaimHeaderView.SHOLAWAT,header.getContentDescription().toString());
+                assertTrue("Approved mixed-color robotic logo resource loaded",header.hasApprovedArtwork());
+                android.graphics.RectF logo=header.brandArtworkBounds(),o=header.starGlyphBounds(),track=header.runningTextTrack();
+                assertTrue("Logo and full-width subtitle fit header",logo.width()>0&&logo.height()>0&&logo.left>=0&&logo.top>=0&&logo.right<=header.getWidth()&&logo.bottom<=header.getHeight());
+                assertTrue("O counter inside approved artwork",logo.contains(o));
                 assertTrue("Star fitted within O glyph",o.width()>0&&o.height()>0&&header.starRadius()>0&&2*header.starRadius()<Math.min(o.width(),o.height()));
-                assertTrue("Reserved gap after BAIM PRO",!track.isEmpty()&&track.left>o.right);
+                assertTrue("Reserved gap after BAIM PRO",!track.isEmpty()&&track.left>logo.right);
                 assertTrue("Running text stays within its own area",header.runningTextWidth()>0
                         &&header.runningEndX()>=track.left&&header.runningStartX()>header.runningEndX()
                         &&header.runningStartX()+header.runningTextWidth()<=track.right+1);
