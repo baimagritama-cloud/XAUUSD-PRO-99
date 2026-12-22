@@ -20,7 +20,7 @@ final class TimeframeTrendButton extends Button {
     TimeframeTrendButton(Context c,String timeframe){
         super(c);
         this.timeframe=timeframe;
-        this.expanded="M15".equals(timeframe)||"H1".equals(timeframe)||"D1".equals(timeframe);
+        this.expanded="M15".equals(timeframe)||"H1".equals(timeframe)||"H4".equals(timeframe)||"D1".equals(timeframe);
         setText(timeframe);
         trendPaint.setTypeface(Typeface.create(Typeface.DEFAULT,Typeface.BOLD));
         updateDescription();
