@@ -19,9 +19,9 @@ public final class M1ForecastFeed implements AutoCloseable {
     public CandleEngine.Snapshot snapshot(long now, boolean visibleWithLiveQuote,
                                            CandleEngine.Snapshot shared) {
         long minute = M1MinuteForecast.minuteOpen(now);
-        if (ready(shared, minute, now)) return shared;
+        if (usable(shared, minute, now)) return shared;
         CandleEngine.Snapshot cached = recent;
-        if (ready(cached, minute, now)) return cached;
+        if (usable(cached, minute, now)) return cached;
         if (!closed && visibleWithLiveQuote && running.compareAndSet(false, true)) {
             if (schedule.claim(now)) {
                 try {
@@ -38,12 +38,15 @@ public final class M1ForecastFeed implements AutoCloseable {
         try {
             long before = System.currentTimeMillis();
             if (closed || M1MinuteForecast.minuteOpen(before) != minute ||
-                    before - minute > M1MinuteForecast.OPENING_WINDOW_MS) return;
+                    before - minute > M1MinuteForecast.LAST_ESTIMATE_MS) return;
             List<Candle> bars = client.fetchM1ForecastBars();
             long now = System.currentTimeMillis();
             if (closed || M1MinuteForecast.minuteOpen(now) != minute) return;
             engine.replaceFromServer(bars, now, "BiQuote OHLC REST (M1 forecast)");
             recent = engine.snapshot(now);
+            android.util.Log.i("M1Forecast", "M1_REST minute="+minute+" elapsed="+(now-minute)+
+                    " lastClose="+(recent.closed.isEmpty()?0:recent.closed.get(recent.closed.size()-1).closeTimeMs())+
+                    " usable="+usable(recent,minute,now));
         } catch (Exception e) {
             android.util.Log.w("M1Forecast", "Recent M1 OHLC unavailable: " + e.getClass().getSimpleName());
         } finally {
@@ -58,19 +61,23 @@ public final class M1ForecastFeed implements AutoCloseable {
                 snapshot.closed.get(snapshot.closed.size()-1).closeTimeMs() == minute;
     }
 
+    static boolean usable(CandleEngine.Snapshot snapshot,long minute,long now){
+        return ready(snapshot,minute,now)&&M1MinuteForecast.continuousEvidence(snapshot.closed,minute,now);
+    }
+
     static final class Schedule {
         private long minute = -1L;
         private long lastAttempt;
         private int attempts;
 
-        // Called only by the chart; three staggered attempts allow the provider time to finalize.
+        // Three early attempts, then slower recovery attempts until the remaining-minute deadline.
         boolean claim(long now) {
             long open = M1MinuteForecast.minuteOpen(now);
             long elapsed = now - open;
             if (now <= 0 || open < minute || elapsed < 1_000L ||
-                    elapsed > M1MinuteForecast.OPENING_WINDOW_MS) return false;
+                    elapsed > M1MinuteForecast.LAST_ESTIMATE_MS) return false;
             if (minute != open) { minute = open; attempts = 0; lastAttempt = 0L; }
-            if (attempts >= 3 || (attempts > 0 && now - lastAttempt < 6_000L)) return false;
+            if (attempts >= 6 || (attempts > 0 && now - lastAttempt < (attempts < 3 ? 6_000L : 12_000L))) return false;
             attempts++;
             lastAttempt = now;
             return true;

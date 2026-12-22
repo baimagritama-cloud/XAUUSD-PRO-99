@@ -7,11 +7,13 @@ import java.util.List;
 /** One prospective chart forecast per current M1 candle; no notification or trade consumer. */
 public final class M1MinuteForecast {
     static final long OPENING_WINDOW_MS=25_000L;
+    static final long LAST_ESTIMATE_MS=55_000L;
     static final long MAX_SOURCE_AGE_MS=15_000L;
     private static final String MIXED="belum terkonfirmasi";
     private long minute=-1L;
     private String locked;
     private boolean evaluated;
+    private boolean lateEstimate;
     private double target=Double.NaN;
     private boolean reached;
 
@@ -33,13 +35,14 @@ public final class M1MinuteForecast {
         public final boolean reached;
         public final long minuteOpenMs;
         public final DataStatus dataStatus;
-        private Reading(String direction,double target,boolean reached,long minuteOpenMs,DataStatus dataStatus){
+        public final boolean lateEstimate;
+        private Reading(String direction,double target,boolean reached,long minuteOpenMs,DataStatus dataStatus,boolean lateEstimate){
             this.direction=direction;this.target=target;this.reached=reached;
-            this.minuteOpenMs=minuteOpenMs;this.dataStatus=dataStatus;
+            this.minuteOpenMs=minuteOpenMs;this.dataStatus=dataStatus;this.lateEstimate=lateEstimate;
         }
     }
     private Reading noDirection(long open,DataStatus status){
-        return new Reading(MIXED,Double.NaN,false,open,status);
+        return new Reading(MIXED,Double.NaN,false,open,status,status==DataStatus.EVALUATED&&lateEstimate);
     }
 
     public String label(CandleEngine.Snapshot snapshot,long now,Long sourceAt,double liveMid){
@@ -50,32 +53,35 @@ public final class M1MinuteForecast {
                           List<Double> resistance,List<Double> support){
         long open=minuteOpen(now);
         if(now<=0||open<minute)return noDirection(open,DataStatus.QUOTE_PENDING);
-        if(open!=minute){minute=open;locked=null;evaluated=false;target=Double.NaN;reached=false;}
+        if(open!=minute){minute=open;locked=null;evaluated=false;lateEstimate=false;target=Double.NaN;reached=false;}
         if(sourceAt==null||sourceAt<open||sourceAt>now||now-sourceAt>MAX_SOURCE_AGE_MS||
                 !Double.isFinite(liveMid)||liveMid<=0)return noDirection(open,DataStatus.QUOTE_PENDING);
         if(locked!=null){
             if(Double.isFinite(target)&&("bullish".equals(locked)?liveMid>=target:liveMid<=target))reached=true;
-            return new Reading(locked,target,reached,open,DataStatus.EVALUATED);
+            return new Reading(locked,target,reached,open,DataStatus.EVALUATED,lateEstimate);
         }
         // MIXED is a valid result if the engine already evaluated this minute. Closing
         // the opening window must not relabel an evaluated result as missing data.
-        if(now-open>OPENING_WINDOW_MS)return noDirection(open,evaluated?DataStatus.EVALUATED:DataStatus.TOO_LATE);
+        if(evaluated&&now-open>OPENING_WINDOW_MS)return noDirection(open,DataStatus.EVALUATED);
         // Only use the exact prior native close, not a cached direction from the previous minute.
         if(!M1ForecastFeed.ready(snapshot,open,now))return noDirection(open,evaluated?DataStatus.EVALUATED:DataStatus.CANDLE_PENDING);
         if(!continuousEvidence(snapshot.closed,open,now))return noDirection(open,evaluated?DataStatus.EVALUATED:DataStatus.CANDLE_GAP);
+        // A late first calculation is a remaining-minute estimate, not an opening forecast.
+        if(now-open>LAST_ESTIMATE_MS)return noDirection(open,DataStatus.TOO_LATE);
         evaluated=true;
+        lateEstimate=now-open>OPENING_WINDOW_MS;
         locked=FastTimeframeTrend.direction(snapshot,CandleTimeframe.M1,now,liveMid);
         if(locked==null){
             if(!isConsolidating(snapshot.closed,open,now,liveMid))return noDirection(open,DataStatus.EVALUATED);
             locked="sideways";
-            return new Reading(locked,Double.NaN,false,open,DataStatus.EVALUATED);
+            return new Reading(locked,Double.NaN,false,open,DataStatus.EVALUATED,lateEstimate);
         }
         boolean up="bullish".equals(locked);
         target=selectTarget(snapshot.closed,open,now,liveMid,up,up?resistance:support);
-        return new Reading(locked,target,false,open,DataStatus.EVALUATED);
+        return new Reading(locked,target,false,open,DataStatus.EVALUATED,lateEstimate);
     }
 
-    private static boolean continuousEvidence(List<Candle> bars,long open,long now){
+    static boolean continuousEvidence(List<Candle> bars,long open,long now){
         int end=bars.size();
         if(end<8)return false;
         for(int j=end-8;j<end;j++){

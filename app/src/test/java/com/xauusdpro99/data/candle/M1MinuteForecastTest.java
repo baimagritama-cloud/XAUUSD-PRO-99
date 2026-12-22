@@ -63,6 +63,9 @@ public class M1MinuteForecastTest {
         CandleEngine.Snapshot bad=new CandleEngine.Snapshot(CandleTimeframe.M1,gapped,null,CandleEngine.DataKind.NATIVE,
                 CandleEngine.SourceStatus.LIVE,"fixture",OPEN,OPEN-M,0,1);
         M1MinuteForecast f=new M1MinuteForecast();
+        assertTrue(M1ForecastFeed.ready(bad,OPEN,OPEN+2000));
+        assertFalse(M1ForecastFeed.usable(bad,OPEN,OPEN+2000));
+        assertTrue(M1ForecastFeed.usable(base,OPEN,OPEN+2000));
         assertEquals(M1MinuteForecast.DataStatus.CANDLE_GAP,f.update(bad,OPEN+2000,OPEN+1900,100.82,null,null).dataStatus);
         assertEquals(M1MinuteForecast.DataStatus.EVALUATED,f.update(base,OPEN+7000,OPEN+6900,100.82,null,null).dataStatus);
     }
@@ -89,7 +92,11 @@ public class M1MinuteForecastTest {
         assertTrue(s.claim(OPEN+7000));
         assertTrue(s.claim(OPEN+13000));
         assertFalse(s.claim(OPEN+20000));
-        assertFalse(s.claim(OPEN+M+26000));
+        assertTrue(s.claim(OPEN+25000));
+        assertTrue(s.claim(OPEN+37000));
+        assertTrue(s.claim(OPEN+49000));
+        assertFalse(s.claim(OPEN+56000));
+        assertTrue(s.claim(OPEN+M+26000));
         assertTrue(s.claim(OPEN+2*M+1000));
         assertFalse(s.claim(OPEN+M+1000));
         assertTrue(M1ForecastFeed.ready(snapshot(OPEN,false),OPEN,OPEN+7000));
@@ -137,6 +144,30 @@ public class M1MinuteForecastTest {
         M1MinuteForecast another=new M1MinuteForecast();
         assertEquals(MIXED,another.label(s,OPEN+8000,OPEN+7900,101));
         assertEquals(MIXED,another.label(s,OPEN+30000,OPEN+29900,99.18));
+    }
+
+    @Test public void lateNativeCloseProducesExplicitRemainingMinuteEstimateAndExpires(){
+        M1MinuteForecast f=new M1MinuteForecast();
+        assertEquals(M1MinuteForecast.DataStatus.CANDLE_PENDING,
+                f.update(snapshot(OPEN-M,true),OPEN+5000,OPEN+4900,99.18,null,null).dataStatus);
+        M1MinuteForecast.Reading late=f.update(snapshot(OPEN,true),OPEN+49000,OPEN+48900,99.18,null,null);
+        assertEquals("bearish",late.direction);
+        assertEquals(M1MinuteForecast.DataStatus.EVALUATED,late.dataStatus);
+        assertTrue(late.lateEstimate);
+        assertTrue(f.update(snapshot(OPEN,true),OPEN+58000,OPEN+57900,99.18,null,null).lateEstimate);
+        M1MinuteForecast.Reading next=f.update(snapshot(OPEN+M,false),OPEN+M+3000,OPEN+M+2900,100.82,null,null);
+        assertEquals("bullish",next.direction);
+        assertFalse(next.lateEstimate);
+    }
+
+    @Test public void lateEstimateNeverUsesMissingOrStaleData(){
+        M1MinuteForecast f=new M1MinuteForecast();
+        assertEquals(M1MinuteForecast.DataStatus.CANDLE_PENDING,
+                f.update(snapshot(OPEN-M,false),OPEN+49000,OPEN+48900,100.82,null,null).dataStatus);
+        assertEquals(M1MinuteForecast.DataStatus.QUOTE_PENDING,
+                f.update(snapshot(OPEN,false),OPEN+49000,OPEN+30000,100.82,null,null).dataStatus);
+        assertEquals(M1MinuteForecast.DataStatus.TOO_LATE,
+                f.update(snapshot(OPEN,false),OPEN+56000,OPEN+55900,100.82,null,null).dataStatus);
     }
 
     @Test public void selectsOnlyAReachableLevelInTheForecastDirectionAndKeepsIt(){

@@ -244,7 +244,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             default: break;
         }
         if(chartActivityResumed&&m1ForecastPanelText.isShown()){
-            String state=forecast.dataStatus.name()+":"+forecast.direction;
+            String state=forecast.dataStatus.name()+":"+forecast.direction+(forecast.lateEstimate?":LATE":"");
             if(m1DiagnosticMinute!=forecast.minuteOpenMs||!m1DiagnosticState.equals(state)){
                 m1DiagnosticMinute=forecast.minuteOpenMs;
                 m1DiagnosticState=state;
@@ -252,6 +252,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                         " hasTechnicalTarget="+Double.isFinite(forecast.target));
             }
         }
+        if(forecast.lateEstimate&&forecast.dataStatus==com.xauusdpro99.data.candle.M1MinuteForecast.DataStatus.EVALUATED)
+            wording="Sisa menit: "+wording;
         wording=m1MinuteFormat.format(new Date(forecast.minuteOpenMs))+" • "+wording;
         if(!android.text.TextUtils.equals(m1ForecastPanelText.getText(),wording)){
             m1ForecastPanelText.setText(wording);
