@@ -64,6 +64,7 @@ public final class LiveCandleChartView extends View {
     private double support=Double.NaN,resistance=Double.NaN;
     private double livePrice=Double.NaN;
     private long liveReceivedAt;
+    static final int LIVE_LINE_TOSCA=0xFF00FFD5;
     static final int LIVE_PRICE_NEUTRAL=0xFFEAF2FF,LIVE_PRICE_UP=0xFF56EF72,LIVE_PRICE_DOWN=0xFFFF5365;
     private int livePriceColor=LIVE_PRICE_NEUTRAL;
     private float liveLineY=Float.NaN,liveLabelLeft=Float.NaN,liveLabelRight=Float.NaN;
@@ -208,7 +209,7 @@ public final class LiveCandleChartView extends View {
             if(i<demandZones.size())zoneLabel(c,demandZones.get(i),right,min,max,top,bottom);
         }
         if(Float.isFinite(liveLineY)){
-            p.setColor(livePriceColor);p.setStrokeWidth(dp(1.15f));p.setStyle(Paint.Style.FILL);
+            p.setColor(LIVE_LINE_TOSCA);p.setStrokeWidth(dp(1.15f));p.setStyle(Paint.Style.FILL);
             c.drawLine(left,liveLineY,right,liveLineY,p);
         }
         float step=plotW/Math.max(1,(end-start));float body=Math.max(0.5f,Math.min(8f,step*.62f));
@@ -255,16 +256,16 @@ public final class LiveCandleChartView extends View {
         if(!Float.isFinite(center)||width<dp(12))return;
         String number=String.format(Locale.US,"%.2f",livePrice);
         String heading="LIVE"+offscreen;
-        p.setStyle(Paint.Style.FILL);p.setColor(livePriceColor);
+        p.setStyle(Paint.Style.FILL);p.setColor(LIVE_LINE_TOSCA);
         if(Float.isFinite(liveLineY)){p.setStrokeWidth(dp(1));c.drawLine(right,liveLineY,x,center,p);}
         p.setColor(0xFF101C30);
         c.drawRoundRect(x,center-dp(11),end,center+dp(11),dp(3),dp(3),p);
-        p.setColor(livePriceColor);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));
+        p.setColor(LIVE_LINE_TOSCA);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));
         c.drawRoundRect(x,center-dp(11),end,center+dp(11),dp(3),dp(3),p);
         p.setStyle(Paint.Style.FILL);p.setTextSize(dp(8));
         if(p.measureText(heading)>width-dp(3))p.setTextSize(p.getTextSize()*(width-dp(3))/p.measureText(heading));
         c.drawText(heading,x+(width-p.measureText(heading))*.5f,center-dp(3),p);
-        p.setTextSize(dp(10));
+        p.setColor(livePriceColor);p.setTextSize(dp(10));
         if(p.measureText(number)>width-dp(3))p.setTextSize(p.getTextSize()*(width-dp(3))/p.measureText(number));
         c.drawText(number,x+(width-p.measureText(number))*.5f,center+dp(8),p);
         liveLabelText=number;liveLabelLeft=x;liveLabelRight=end;

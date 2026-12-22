@@ -43,10 +43,10 @@ public class LivePriceChartInstrumentTest {
                         assertTrue("Higher real price must move line upwards",view.chartLiveLineY()<low);
                         assertEquals("3670.34",view.chartLiveLabelText());
                         assertEquals(LiveCandleChartView.LIVE_PRICE_UP,view.chartLivePriceColor());
-                        assertLinePixel(bitmap,Math.round(24*d),Math.round(view.chartLiveLineY()),d,LiveCandleChartView.LIVE_PRICE_UP);
+                        assertLinePixel(bitmap,Math.round(24*d),Math.round(view.chartLiveLineY()),d,LiveCandleChartView.LIVE_LINE_TOSCA);
                         view.setLivePrice(3660.22,now);view.draw(canvas);
                         assertEquals(LiveCandleChartView.LIVE_PRICE_DOWN,view.chartLivePriceColor());
-                        assertLinePixel(bitmap,Math.round(24*d),Math.round(view.chartLiveLineY()),d,LiveCandleChartView.LIVE_PRICE_DOWN);
+                        assertLinePixel(bitmap,Math.round(24*d),Math.round(view.chartLiveLineY()),d,LiveCandleChartView.LIVE_LINE_TOSCA);
                         view.setLivePrice(3660.221,now);view.draw(canvas);
                         assertEquals("Same displayed price retains color",LiveCandleChartView.LIVE_PRICE_DOWN,view.chartLivePriceColor());
                         assertTrue(view.chartLiveLabelOutsidePlot());
@@ -74,7 +74,7 @@ public class LivePriceChartInstrumentTest {
                     assertEquals(0,view.chartClosedCount());
                 }finally{bitmap.recycle();}
             }
-            android.util.Log.i("ChartUiTest","LIVE_MID_LINE_ALL_12_TIMEFRAMES_PRICE_COLOR_AND_STALE_VERIFIED");
+            android.util.Log.i("ChartUiTest","LIVE_MID_TOSCA_LINE_ALL_12_TIMEFRAMES_PRICE_COLOR_AND_STALE_VERIFIED");
         });
     }
     private static void assertLinePixel(Bitmap bitmap,int x,int y,float density,int expected){
