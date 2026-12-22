@@ -235,6 +235,11 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         boolean bullish="bullish".equals(forecast.direction),bearish="bearish".equals(forecast.direction);
         boolean sideways="sideways".equals(forecast.direction);
         String wording=sideways?"SIDEWAYS • potensi mendatar":"MIXED • sudah dihitung, arah belum jelas";
+        if(!bullish&&!bearish&&!sideways){
+            if("CLOSED_SETUP_LIVE_VETO".equals(forecast.evidence))wording="MIXED • harga LIVE berlawanan";
+            else if("CONFLICT".equals(forecast.evidence))wording="MIXED • pola dan momentum bertentangan";
+            else if("NO_CLOSED_SETUP".equals(forecast.evidence))wording="MIXED • pola candle belum cukup";
+        }
         if(bullish||bearish){
             String side=bullish?"Potensi naik":"Potensi turun";
             wording=Double.isFinite(forecast.target)?
@@ -255,7 +260,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 m1DiagnosticMinute=forecast.minuteOpenMs;
                 m1DiagnosticState=state;
                 android.util.Log.i("M1Forecast","M1_CARD_STATE minute="+m1DiagnosticMinute+" state="+state+
-                        " hasTechnicalTarget="+Double.isFinite(forecast.target));
+                        " evidence="+forecast.evidence+" hasTechnicalTarget="+Double.isFinite(forecast.target));
             }
         }
         if(forecast.lateEstimate&&forecast.dataStatus==com.xauusdpro99.data.candle.M1MinuteForecast.DataStatus.EVALUATED)

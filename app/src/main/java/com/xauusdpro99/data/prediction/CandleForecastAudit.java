@@ -31,12 +31,23 @@ public final class CandleForecastAudit {
         CandleForecastStore current=store;
         if(current==null||input==null||input.candles==null)return;
         try{
+            long analysisStarted=android.os.SystemClock.elapsedRealtime();
             List<CandleForecastEngine.Forecast> predictions=CandleForecastEngine.evaluate(input,now,live);
+            long queued=android.os.SystemClock.elapsedRealtime();
             DISK.execute(()->{
                 try{
+                    long began=android.os.SystemClock.elapsedRealtime();
                     List<CandleForecastEngine.Forecast> inserted=current.apply(input.candles,predictions,now,System.currentTimeMillis());
-                    latest=current.latest();
+                    long committed=android.os.SystemClock.elapsedRealtime();
+                    long committedWall=System.currentTimeMillis();
+                    for(CandleForecastEngine.Forecast f:inserted)Log.i("CandleForecast","FORECAST_LATENCY tf="+f.frame+
+                        " close_to_analysis_ms="+(f.generatedAt-f.targetOpen)+" calculation_ms="+(queued-analysisStarted)+
+                        " disk_queue_ms="+(began-queued)+" persist_ms="+(committed-began)+
+                        " close_to_insert_ms="+(committedWall-f.targetOpen));
+                    // Dispatch only AFTER the forecast has been inserted. The dashboard
+                    // read is independent and must not hold up valid path/voice delivery.
                     CandlePathAudit.onInserted(input,inserted,onInserted);
+                    latest=current.latest();
                 }catch(RuntimeException e){Log.e("CandleForecast","FORECAST_WRITE_FAILED",e);}
             });
         }catch(RejectedExecutionException e){Log.w("CandleForecast","FORECAST_QUEUE_FULL",e);}

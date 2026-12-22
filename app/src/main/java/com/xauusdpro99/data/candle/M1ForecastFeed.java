@@ -70,14 +70,16 @@ public final class M1ForecastFeed implements AutoCloseable {
         private long lastAttempt;
         private int attempts;
 
-        // Three early attempts, then slower recovery attempts until the remaining-minute deadline.
+        // Retry the newly closed bar sooner while the provider finalizes it, then
+        // back off. The single worker/running guard prevents overlapping requests.
+        private static final long[] RETRY_GAPS={0L,2_000L,2_000L,4_000L,6_000L,10_000L,12_000L,12_000L};
         boolean claim(long now) {
             long open = M1MinuteForecast.minuteOpen(now);
             long elapsed = now - open;
             if (now <= 0 || open < minute || elapsed < 1_000L ||
                     elapsed > M1MinuteForecast.LAST_ESTIMATE_MS) return false;
             if (minute != open) { minute = open; attempts = 0; lastAttempt = 0L; }
-            if (attempts >= 6 || (attempts > 0 && now - lastAttempt < (attempts < 3 ? 6_000L : 12_000L))) return false;
+            if (attempts >= RETRY_GAPS.length || (attempts > 0 && now - lastAttempt < RETRY_GAPS[attempts])) return false;
             attempts++;
             lastAttempt = now;
             return true;

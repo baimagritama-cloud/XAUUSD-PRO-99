@@ -12,6 +12,7 @@ public final class M1MinuteForecast {
     private static final String MIXED="belum terkonfirmasi";
     private long minute=-1L;
     private String locked;
+    private String evidence="NONE";
     private boolean evaluated;
     private boolean lateEstimate;
     private double target=Double.NaN,anchor=Double.NaN,projectedStart=Double.NaN;
@@ -38,20 +39,20 @@ public final class M1MinuteForecast {
     static long minuteOpen(long now) { return now-Math.floorMod(now,CandleTimeframe.M1.durationMs); }
 
     public static final class Reading {
-        public final String direction;
+        public final String direction,evidence;
         public final double target,anchor,projectedStart;
         public final long anchorAt;
         public final boolean reached;
         public final long minuteOpenMs;
         public final DataStatus dataStatus;
         public final boolean lateEstimate;
-        private Reading(String direction,double target,boolean reached,long minuteOpenMs,DataStatus dataStatus,boolean lateEstimate,double anchor,long anchorAt,double projectedStart){
-            this.direction=direction;this.target=target;this.reached=reached;
+        private Reading(String direction,double target,boolean reached,long minuteOpenMs,DataStatus dataStatus,boolean lateEstimate,double anchor,long anchorAt,double projectedStart,String evidence){
+            this.direction=direction;this.evidence=evidence;this.target=target;this.reached=reached;
             this.minuteOpenMs=minuteOpenMs;this.dataStatus=dataStatus;this.lateEstimate=lateEstimate;this.anchor=anchor;this.anchorAt=anchorAt;this.projectedStart=projectedStart;
         }
     }
     private Reading noDirection(long open,DataStatus status){
-        return new Reading(MIXED,Double.NaN,false,open,status,status==DataStatus.EVALUATED&&lateEstimate,Double.NaN,-1L,Double.NaN);
+        return new Reading(MIXED,Double.NaN,false,open,status,status==DataStatus.EVALUATED&&lateEstimate,Double.NaN,-1L,Double.NaN,status==DataStatus.EVALUATED?evidence:"NONE");
     }
 
     public String label(CandleEngine.Snapshot snapshot,long now,Long sourceAt,double liveMid){
@@ -62,12 +63,12 @@ public final class M1MinuteForecast {
                           List<Double> resistance,List<Double> support){
         long open=minuteOpen(now);
         if(now<=0||open<minute)return noDirection(open,DataStatus.QUOTE_PENDING);
-        if(open!=minute){minute=open;locked=null;evaluated=false;lateEstimate=false;target=Double.NaN;anchor=Double.NaN;anchorAt=-1L;projectedStart=Double.NaN;reached=false;}
+        if(open!=minute){minute=open;locked=null;evidence="NONE";evaluated=false;lateEstimate=false;target=Double.NaN;anchor=Double.NaN;anchorAt=-1L;projectedStart=Double.NaN;reached=false;}
         if(sourceAt==null||sourceAt<open||sourceAt>now||now-sourceAt>MAX_SOURCE_AGE_MS||
                 !Double.isFinite(liveMid)||liveMid<=0)return noDirection(open,DataStatus.QUOTE_PENDING);
         if(locked!=null){
             if(Double.isFinite(target)&&("bullish".equals(locked)?liveMid>=target:liveMid<=target))reached=true;
-            return new Reading(locked,target,reached,open,DataStatus.EVALUATED,lateEstimate,anchor,anchorAt,projectedStart);
+            return new Reading(locked,target,reached,open,DataStatus.EVALUATED,lateEstimate,anchor,anchorAt,projectedStart,evidence);
         }
         // MIXED is a valid result if the engine already evaluated this minute. Closing
         // the opening window must not relabel an evaluated result as missing data.
@@ -79,19 +80,78 @@ public final class M1MinuteForecast {
         if(now-open>LAST_ESTIMATE_MS)return noDirection(open,DataStatus.TOO_LATE);
         evaluated=true;
         lateEstimate=now-open>OPENING_WINDOW_MS;
-        locked=FastTimeframeTrend.direction(snapshot,CandleTimeframe.M1,now,liveMid);
+        String momentum=FastTimeframeTrend.direction(snapshot,CandleTimeframe.M1,now,liveMid);
+        ClosedSetup setup=closedSetup(snapshot.closed);
+        if(setup!=ClosedSetup.NONE){
+            // The pattern is selected using closed OHLC alone. A current quote can
+            // veto a dislocated entry, but cannot create or reverse the setup.
+            String direction=setup.bullish?"bullish":"bearish";
+            Candle last=snapshot.closed.get(snapshot.closed.size()-1);
+            double normal=typicalRange(snapshot.closed);
+            boolean displaced=setup.bullish?liveMid<last.close-.25*normal:liveMid>last.close+.25*normal;
+            if(displaced){evidence="CLOSED_SETUP_LIVE_VETO";return noDirection(open,DataStatus.EVALUATED);}
+            if(momentum!=null&&!momentum.equals(direction)){evidence="CONFLICT";return noDirection(open,DataStatus.EVALUATED);}
+            locked=direction;evidence=setup.name();
+        }else{
+            locked=momentum;evidence=locked==null?"NO_CLOSED_SETUP":"MOMENTUM";
+        }
         if(locked==null){
             if(!isConsolidating(snapshot.closed,open,now,liveMid))return noDirection(open,DataStatus.EVALUATED);
-            locked="sideways";
+            locked="sideways";evidence="CONSOLIDATION";
             anchor=liveMid;anchorAt=sourceAt;
-            return new Reading(locked,Double.NaN,false,open,DataStatus.EVALUATED,lateEstimate,anchor,anchorAt,projectedStart);
+            return new Reading(locked,Double.NaN,false,open,DataStatus.EVALUATED,lateEstimate,anchor,anchorAt,projectedStart,evidence);
         }
         anchor=liveMid;anchorAt=sourceAt;
         boolean up="bullish".equals(locked);
         target=selectTarget(snapshot.closed,open,now,liveMid,up,up?resistance:support);
         double candidate=selectTarget(snapshot.closed,open,now,liveMid,!up,up?support:resistance);
         projectedStart=conditionalStart(snapshot.closed,open,now,liveMid,target,candidate,up);
-        return new Reading(locked,target,false,open,DataStatus.EVALUATED,lateEstimate,anchor,anchorAt,projectedStart);
+        return new Reading(locked,target,false,open,DataStatus.EVALUATED,lateEstimate,anchor,anchorAt,projectedStart,evidence);
+    }
+
+    private enum ClosedSetup {
+        NONE(false), BULLISH_REJECTION(true), BEARISH_REJECTION(false),
+        BULLISH_BREAKOUT(true), BEARISH_BREAKOUT(false);
+        final boolean bullish;
+        ClosedSetup(boolean bullish){this.bullish=bullish;}
+    }
+
+    // All eight closed bars have already been validated, including exact minute
+    // continuity and observed receipt times. The six earlier ranges define scale.
+    private static double typicalRange(List<Candle> bars){
+        int n=bars.size();
+        double[] ranges=new double[6];
+        for(int i=0;i<6;i++){Candle b=bars.get(n-8+i);ranges[i]=b.high-b.low;}
+        Arrays.sort(ranges);
+        return (ranges[2]+ranges[3])*.5;
+    }
+
+    private static ClosedSetup closedSetup(List<Candle> bars){
+        int n=bars.size();
+        double normal=typicalRange(bars);
+        if(!Double.isFinite(normal)||normal<.02)return ClosedSetup.NONE;
+        Candle c=bars.get(n-1),p=bars.get(n-2),q=bars.get(n-3);
+        double range=c.high-c.low;
+        if(!Double.isFinite(range)||range<.02)return ClosedSetup.NONE;
+        double upper=c.high-Math.max(c.open,c.close),lower=Math.min(c.open,c.close)-c.low;
+        double location=(c.close-c.low)/range,body=(c.close-c.open)/normal;
+        double high=Math.max(p.high,q.high),low=Math.min(p.low,q.low);
+        // A wick at a prior extreme with a close back inside shows rejection,
+        // even when the candle body is small or of the opposite color.
+        boolean downReject=c.high>=high-.15*normal&&c.close<high-.15*normal&&
+                upper>=.45*normal&&upper>=.50*range&&upper>=2*lower+.05*normal&&location<=.40;
+        boolean upReject=c.low<=low+.15*normal&&c.close>low+.15*normal&&
+                lower>=.45*normal&&lower>=.50*range&&lower>=2*upper+.05*normal&&location>=.60;
+        // A moderate close through BOTH prior bars can indicate continuation
+        // without requiring two same-direction bodies or a very large candle.
+        boolean downBreak=c.close<low-.03*normal&&body<=-.45&&location<=.22&&
+                c.close-p.close<=-.25*normal;
+        boolean upBreak=c.close>high+.03*normal&&body>=.45&&location>=.78&&
+                c.close-p.close>=.25*normal;
+        boolean up=upReject||upBreak,down=downReject||downBreak;
+        if(up==down)return ClosedSetup.NONE;
+        return up?(upReject?ClosedSetup.BULLISH_REJECTION:ClosedSetup.BULLISH_BREAKOUT):
+                (downReject?ClosedSetup.BEARISH_REJECTION:ClosedSetup.BEARISH_BREAKOUT);
     }
 
     static boolean continuousEvidence(List<Candle> bars,long open,long now){

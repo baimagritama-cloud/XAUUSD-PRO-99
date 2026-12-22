@@ -91,10 +91,13 @@ public class M1MinuteForecastTest {
         M1ForecastFeed.Schedule s=new M1ForecastFeed.Schedule();
         assertFalse(s.claim(OPEN));
         assertTrue(s.claim(OPEN+1000));
-        assertFalse(s.claim(OPEN+6999));
-        assertTrue(s.claim(OPEN+7000));
-        assertTrue(s.claim(OPEN+13000));
-        assertFalse(s.claim(OPEN+20000));
+        assertFalse(s.claim(OPEN+2999));
+        assertTrue(s.claim(OPEN+3000));
+        assertTrue(s.claim(OPEN+5000));
+        assertFalse(s.claim(OPEN+8999));
+        assertTrue(s.claim(OPEN+9000));
+        assertTrue(s.claim(OPEN+15000));
+        assertFalse(s.claim(OPEN+24000));
         assertTrue(s.claim(OPEN+25000));
         assertTrue(s.claim(OPEN+37000));
         assertTrue(s.claim(OPEN+49000));
@@ -224,5 +227,65 @@ public class M1MinuteForecastTest {
         M1MinuteForecast f=new M1MinuteForecast();
         assertEquals("sideways",f.label(flat,OPEN+2000,OPEN+1900,100.01));
         assertEquals(MIXED,new M1MinuteForecast().label(flat,OPEN+2000,OPEN+1900,100.28));
+    }
+
+    private static CandleEngine.Snapshot closeSetup(boolean rejection,boolean mirror){
+        List<Candle> bars=new ArrayList<>(snapshot(OPEN,false).closed);
+        // Six ordinary one-dollar range candles followed by two specific closes.
+        // Rejection: a small bullish body with a long upper wick rejects recent high.
+        // Breakout: a moderate bullish body closes outside the prior two highs.
+        double[][] values=rejection?new double[][]{{100.00,100.60,99.90,100.23},{100.20,101.03,100.15,100.26}}:
+                new double[][]{{100.00,100.48,99.90,100.05},{100.06,100.70,100.04,100.62}};
+        for(int i=0;i<2;i++){
+            double[] a=values[i];
+            long at=OPEN-(2-i)*M;
+            double o=mirror?200-a[0]:a[0],h=mirror?200-a[2]:a[1],
+                    l=mirror?200-a[1]:a[2],c=mirror?200-a[3]:a[3];
+            bars.set(6+i,new Candle("XAUUSD",CandleTimeframe.M1,at,o,h,l,c,0,0,false,"fixture",at+M));
+        }
+        return new CandleEngine.Snapshot(CandleTimeframe.M1,bars,null,CandleEngine.DataKind.NATIVE,
+                CandleEngine.SourceStatus.LIVE,"fixture",OPEN,OPEN-M,0,0);
+    }
+
+    @Test public void anticipatesRejectionFromClosedCandleBeforeNextPriceMoves(){
+        for(boolean mirror:new boolean[]{false,true}){
+            CandleEngine.Snapshot s=closeSetup(true,mirror);
+            double mid=s.closed.get(s.closed.size()-1).close;
+            assertNull("Old continuation gate does not identify this reversal",
+                    FastTimeframeTrend.direction(s,CandleTimeframe.M1,OPEN+1000,mid));
+            M1MinuteForecast f=new M1MinuteForecast();
+            M1MinuteForecast.Reading first=f.update(s,OPEN+1000,OPEN+900,mid,null,null);
+            assertEquals(mirror?"bullish":"bearish",first.direction);
+            assertEquals(mirror?"BULLISH_REJECTION":"BEARISH_REJECTION",first.evidence);
+            assertFalse(first.lateEstimate);
+            assertEquals(mid,first.anchor,0);
+            assertEquals(first.direction,f.label(s,OPEN+30000,OPEN+29900,mirror?mid-.8:mid+.8));
+        }
+    }
+
+    @Test public void anticipatesModerateStructuralBreakoutWithoutTwoLargeCloses(){
+        for(boolean mirror:new boolean[]{false,true}){
+            CandleEngine.Snapshot s=closeSetup(false,mirror);
+            double mid=s.closed.get(s.closed.size()-1).close;
+            assertNull(FastTimeframeTrend.direction(s,CandleTimeframe.M1,OPEN+1000,mid));
+            M1MinuteForecast.Reading r=new M1MinuteForecast().update(s,OPEN+1000,OPEN+900,mid,null,null);
+            assertEquals(mirror?"bearish":"bullish",r.direction);
+            assertEquals(mirror?"BEARISH_BREAKOUT":"BULLISH_BREAKOUT",r.evidence);
+        }
+    }
+
+    @Test public void freshQuoteMayVetoClosedRejectionButNeverCreateOppositeForecast(){
+        CandleEngine.Snapshot s=closeSetup(true,false);
+        double mid=s.closed.get(s.closed.size()-1).close;
+        M1MinuteForecast f=new M1MinuteForecast();
+        M1MinuteForecast.Reading r=f.update(s,OPEN+1000,OPEN+900,mid+.40,null,null);
+        assertEquals(MIXED,r.direction);
+        assertEquals("CLOSED_SETUP_LIVE_VETO",r.evidence);
+        assertEquals(M1MinuteForecast.DataStatus.EVALUATED,r.dataStatus);
+        assertEquals(MIXED,f.label(s,OPEN+33000,OPEN+32900,mid-.80));
+        // Do not convert a late observation into an opening forecast.
+        M1MinuteForecast.Reading late=new M1MinuteForecast().update(s,OPEN+33000,OPEN+32900,mid,null,null);
+        assertEquals("bearish",late.direction);
+        assertTrue(late.lateEstimate);
     }
 }

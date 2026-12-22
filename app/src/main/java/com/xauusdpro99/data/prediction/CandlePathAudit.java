@@ -159,7 +159,11 @@ public final class CandlePathAudit {
         }))for(CandleForecastEngine.Forecast f:inserted)dispatchSpeech(speech,f,null);
     }
     private static void dispatchSpeech(BiConsumer<CandleForecastEngine.Forecast,CandlePathVoice> hook,CandleForecastEngine.Forecast f,CandlePathVoice voice){
-        if(hook!=null)try{hook.accept(f,voice);}catch(RuntimeException e){Log.w(TAG,"PATH_VOICE_DISPATCH_FAILED",e);}
+        if(hook!=null)try{
+            Log.i(TAG,"FORECAST_VOICE_OFFER tf="+f.frame+" path="+(voice!=null)+
+                    " close_to_offer_ms="+(System.currentTimeMillis()-f.targetOpen));
+            hook.accept(f,voice);
+        }catch(RuntimeException e){Log.w(TAG,"PATH_VOICE_DISPATCH_FAILED",e);}
     }
     private static PathInput prepare(MarketAlertEngine.Input input,CandleForecastEngine.Forecast f,
                                      BiConsumer<CandleForecastEngine.Forecast,CandlePathVoice> speech){
