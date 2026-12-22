@@ -626,6 +626,9 @@ public final class SixPageUiTest {
 
     @Test public void landscapeAlertSettingsAudit() throws Exception {
         UiDevice device=device();
+        // Live heads-up banners must not intercept real touch events during this dialog audit.
+        // Keep the application's notifications enabled and restore the emulator setting on exit.
+        try(HeadsUpIsolation isolation=new HeadsUpIsolation(device)){
         launchApp(device,false);
         openNotificationPage(device);
         android.util.Log.i("SettingsUiAudit","ALERT_SETTINGS_BEGIN");
@@ -639,7 +642,7 @@ public final class SixPageUiTest {
                 assertTrue("Alert option not enabled/checkable",option.isEnabled()&&option.isCheckable());
                 assertTrue("Alert option has no visible hit target",!bounds.isEmpty());
                 android.util.Log.i("SettingsUiAudit","ALERT_TAP "+first+" original="+original+" bounds="+bounds);
-                assertTrue("Alert tap injection failed",device.click(bounds.centerX(),bounds.centerY()));
+                tapFreshSettingsControl(device,By.pkg(PACKAGE).text(first).checkable(true),first);
                 boolean changed=false;
                 String last="missing";
                 long deadline=android.os.SystemClock.elapsedRealtime()+10000L;
@@ -665,6 +668,7 @@ public final class SixPageUiTest {
                 assertTrue("Canceled alert change leaked into active settings",option!=null&&option.isChecked()==original);
                 click(device,"BATAL");
                 android.util.Log.i("SettingsUiAudit","Alert type cancel rollback verified");
+        }
 
     }
 
