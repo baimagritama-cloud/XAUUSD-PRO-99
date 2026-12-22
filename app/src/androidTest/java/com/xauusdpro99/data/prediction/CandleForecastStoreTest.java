@@ -42,7 +42,7 @@ public class CandleForecastStoreTest {
             assertEquals("BEARISH",store.latest().get(tf).result);
             assertTrue(store.summary(end+1001).contains("Arah bullish/bearish: 0.0% (0/1) [sampel kecil]"));
             assertTrue(store.summary(end+1001).contains("H1/H4 BULLISH: arah 0.0% (0/1)"));
-            assertTrue(store.summary(end+1001).contains("Target tersentuh dalam range candle: 1/1 (bukan bukti sesudah suara)"));
+            assertTrue(store.summary(end+1001).contains("Target tersentuh dalam range candle ["+CandleForecastEngine.VERSION+"]: 1/1 (bukan bukti sesudah suara)"));
             try(android.database.Cursor row=store.getReadableDatabase().rawQuery("SELECT actual_open,actual_close FROM forecasts WHERE frame=?",new String[]{"M5"})){
                 assertTrue(row.moveToFirst());assertEquals(100d,row.getDouble(0),0d);assertEquals(95d,row.getDouble(1),0d);
                 assertFalse(row.moveToNext());

@@ -2017,3 +2017,8 @@ Run 49755007748 main job 153275530898 and candidate-history job 153275531548 suc
 
 ### 22 Dec 2026 09:22 WIB — H4 outlook regression (gates 2/3/12)
 - HEAD 2276742ede8a363860cacb467b3ac97d8b245913; Build #1019 (50949907740) SUCCESS; UI #950 (50949907827) main FAILED, premium and candidate-history SUCCESS. Raw main job 157286442513 fails fullHdLandscapeChartControls at SixPageUiTest.java:1836, in expanded outlook accessibility assertions. Source inspection finds TimeframeTrendButton.expanded excludes H4 although the test and forecast UI include H4; setCardOutlook silently returns for H4. Add H4 to existing expanded predicate, preserve existing assertions and trading logic. CI acceptance pending. Unit index 337 tests, zero failures/errors, one skipped live-calendar test; not proof of live calendar acceptance. No new gate closed; visual screenshots and performance remain open.
+
+
+### 22 Dec 2026 12:22 WIB — forecast summary regression (#952)
+- HEAD a8ec06f5d45d4a5ad385e483d070c2ceca06ff15; Build #1021 (50969895237) SUCCESS; UI #952 (50969895257) main job 157352454962 FAILED, premium-resolution and candidate-history SUCCESS. Full HD layout, selector and gesture instrumentation completed; main advanced through live monitoring, calendar notification and ledger tests.
+- Failure at CandleForecastStoreTest.java:45: expected unversioned target-touch summary, whereas CandleForecastStore.java:128 emits the version-qualified label. Update assertion to require the current engine version and exact 1/1 count and caveat; no production logic or fixture values changed. Runtime verification pending. Main artifact 17513054900 metadata available; visual review not performed. No gate promoted; live calendar source, latency and real-market acceptance remain open.
