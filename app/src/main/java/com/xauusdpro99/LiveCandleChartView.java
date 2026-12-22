@@ -62,6 +62,38 @@ public final class LiveCandleChartView extends View {
         return zone!=null&&Double.isFinite(zone.lower)&&Double.isFinite(zone.upper)&&zone.lower<zone.upper;
     }
     private double support=Double.NaN,resistance=Double.NaN;
+    private double livePrice=Double.NaN;
+    private long liveReceivedAt;
+    static final int LIVE_PRICE_NEUTRAL=0xFFEAF2FF,LIVE_PRICE_UP=0xFF56EF72,LIVE_PRICE_DOWN=0xFFFF5365;
+    private int livePriceColor=LIVE_PRICE_NEUTRAL;
+    private float liveLineY=Float.NaN,liveLabelLeft=Float.NaN,liveLabelRight=Float.NaN;
+    private String liveLabelText="";
+    /** Independent LIVE mid-price overlay; never creates a candle or changes the viewport. */
+    public void setLivePrice(double price,long receivedAt){
+        boolean valid=Double.isFinite(price)&&price>0&&receivedAt>0;
+        double next=valid?price:Double.NaN;
+        long nextAt=valid?receivedAt:0L;
+        int nextColor=LIVE_PRICE_NEUTRAL;
+        if(valid&&Double.isFinite(livePrice)&&liveReceivedAt>0&&receivedAt>=liveReceivedAt&&receivedAt-liveReceivedAt<=15_000L){
+            // Match the visible two-decimal quote: an unchanged displayed price
+            // retains the previous color instead of flickering on sub-cent ticks.
+            long before=Math.round(livePrice*100d),after=Math.round(next*100d);
+            nextColor=after>before?LIVE_PRICE_UP:after<before?LIVE_PRICE_DOWN:livePriceColor;
+        }
+        boolean changed=Double.compare(livePrice,next)!=0||livePriceColor!=nextColor||
+                liveReceivedAt==0&&nextAt>0||liveReceivedAt>0&&nextAt==0;
+        livePrice=next;liveReceivedAt=nextAt;livePriceColor=nextColor;
+        if(changed)invalidate();
+    }
+    private boolean hasLivePrice(long now){
+        return replayBoundary<0&&Double.isFinite(livePrice)&&livePrice>0&&liveReceivedAt>0&&
+                now>=liveReceivedAt&&now-liveReceivedAt<=15_000L;
+    }
+    float chartLiveLineY(){return liveLineY;}
+    int chartLivePriceColor(){return livePriceColor;}
+    String chartLiveLabelText(){return liveLabelText;}
+    boolean chartLiveLabelOutsidePlot(){return !liveLabelText.isEmpty()&&liveLabelLeft>=getWidth()-priceGutter(getWidth())&&liveLabelRight<=levelLabelX(getWidth()-priceGutter(getWidth()));}
+
     private int replayBoundary=-1;
     private double replayPrice=Double.NaN;
     public void setReplayMarker(int before,double price){replayBoundary=before;replayPrice=price;invalidate();}
@@ -122,7 +154,7 @@ public final class LiveCandleChartView extends View {
     private int emaRenderedPoints,tipGlowCount;
     public void setEma(String value){ema=value==null?"OFF":value;invalidate();}
     @Override protected void onDraw(Canvas c){
-        super.onDraw(c);emaRenderedPoints=0;tipGlowCount=0;labelRows.clear();fullLabels.clear();omittedLabels=0;levelFooter="";zoneLines.clear();displayedZonePrices.clear();zonePriceLabelLeft=zonePriceLabelRight=Float.NaN;float w=getWidth(),h=getHeight();if(w<80||h<100)return;
+        super.onDraw(c);liveLineY=liveLabelLeft=liveLabelRight=Float.NaN;liveLabelText="";emaRenderedPoints=0;tipGlowCount=0;labelRows.clear();fullLabels.clear();omittedLabels=0;levelFooter="";zoneLines.clear();displayedZonePrices.clear();zonePriceLabelLeft=zonePriceLabelRight=Float.NaN;float w=getWidth(),h=getHeight();if(w<80||h<100)return;
         float left=dp(6),right=w-priceGutter(w),top=dp(20),bottom=h-dp(25);if(right<=left||bottom<=top)return;float plotW=right-left,plotH=bottom-top;
         p.setColor(0xFFB9C7D8);p.setTextSize(dp(10));p.setStyle(Paint.Style.FILL);String header=timeframe+"  |  "+candles.size()+" CLOSED CANDLES  |  DRAG / PINCH / DOUBLE TAP RESET";
         if(p.measureText(header)>w-left-dp(4))header=timeframe+" | "+candles.size()+" CLOSED CANDLES";
@@ -136,8 +168,24 @@ public final class LiveCandleChartView extends View {
         for(Zone z:zones)if(validZone(z)){min=Math.min(min,z.lower);max=Math.max(max,z.upper);}
         if(Double.isFinite(support))min=Math.min(min,support);if(Double.isFinite(resistance))max=Math.max(max,resistance);
         if(replayBoundary>=0&&Double.isFinite(replayPrice)){min=Math.min(min,replayPrice);max=Math.max(max,replayPrice);}
+        boolean showLive=hasLivePrice(System.currentTimeMillis());
+        // With the newest candles visible, the real quote must remain in range.
+        // While browsing older bars, preserve their scale instead of stretching it.
+        if(showLive&&panBars==0){min=Math.min(min,livePrice);max=Math.max(max,livePrice);}
         double pad=Math.max((max-min)*.08,.01);min-=pad;max+=pad;final double range=max-min;
-        for(int i=0;i<5;i++){double v=max-range*i/4d;float y=map(v,min,max,top,bottom);p.setColor(0xFF9AA9BC);p.setTextSize(dp(10));String price=String.format(Locale.US,"%.2f",v);float available=levelLabelX(right)-right-dp(5);float measured=p.measureText(price);if(available>0&&measured>available)p.setTextSize(p.getTextSize()*available/measured);if(available>0)c.drawText(price,right+dp(3),y+dp(3),p);}
+        float liveBadgeCenter=Float.NaN;
+        String offscreen="";
+        if(showLive){
+            if(livePrice>max){offscreen="↑";liveBadgeCenter=top+dp(12);}
+            else if(livePrice<min){offscreen="↓";liveBadgeCenter=bottom-dp(12);}
+            else{
+                liveLineY=map(livePrice,min,max,top,bottom);
+                liveBadgeCenter=Math.max(top+dp(12),Math.min(bottom-dp(12),liveLineY));
+            }
+        }
+        for(int i=0;i<5;i++){double v=max-range*i/4d;float y=map(v,min,max,top,bottom);
+            if(showLive&&Math.abs(y-liveBadgeCenter)<dp(16))continue;
+            p.setColor(0xFF9AA9BC);p.setTextSize(dp(10));String price=String.format(Locale.US,"%.2f",v);float available=levelLabelX(right)-right-dp(5);float measured=p.measureText(price);if(available>0&&measured>available)p.setTextSize(p.getTextSize()*available/measured);if(available>0)c.drawText(price,right+dp(3),y+dp(3),p);}
         // Paint all zones first, then reserve label rows for S/R and both zone directions.
         zonePlotLeft=left;zonePlotRight=right;
         for(Zone z:zones){
@@ -158,6 +206,10 @@ public final class LiveCandleChartView extends View {
         for(int i=0;i<Math.max(demandZones.size(),supplyZones.size());i++){
             if(i<supplyZones.size())zoneLabel(c,supplyZones.get(i),right,min,max,top,bottom);
             if(i<demandZones.size())zoneLabel(c,demandZones.get(i),right,min,max,top,bottom);
+        }
+        if(Float.isFinite(liveLineY)){
+            p.setColor(livePriceColor);p.setStrokeWidth(dp(1.15f));p.setStyle(Paint.Style.FILL);
+            c.drawLine(left,liveLineY,right,liveLineY,p);
         }
         float step=plotW/Math.max(1,(end-start));float body=Math.max(0.5f,Math.min(8f,step*.62f));
         for(int i=start;i<end;i++){
@@ -194,8 +246,28 @@ public final class LiveCandleChartView extends View {
         p.setColor(0xFF9AA9BC);p.setTextSize(dp(9));SimpleDateFormat fmt=new SimpleDateFormat("MM-dd HH:mm",Locale.US);fmt.setTimeZone(TimeZone.getTimeZone("UTC"));float lastRight=-1;for(int j=0;j<3;j++){int i=start+(end-start-1)*j/2;String t=fmt.format(new Date(candles.get(i).openTimeMs));float x=Math.max(left,Math.min(right-p.measureText(t),left+(i-start+.5f)*step-p.measureText(t)/2));if(x>lastRight+dp(3)){c.drawText(t,x,bottom+dp(12),p);lastRight=x+p.measureText(t);}}c.drawText("UTC | "+(end-start)+"/"+candles.size()+" bars",left,bottom+dp(23),p);if(!fullLabels.isEmpty())drawLevelFooter(c,right,bottom);
         drawSelectedZonePrices(c,left,right,top,bottom);
         drawStaticBorder(c,left,top,right,bottom);
+        if(showLive)drawLivePriceLabel(c,right,liveBadgeCenter,offscreen);
         // Only the existing white tip halo softly pulses; the outline itself never animates.
         if(isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)postInvalidateDelayed(100L);
+    }
+    private void drawLivePriceLabel(Canvas c,float right,float center,String offscreen){
+        float x=right+dp(1),end=levelLabelX(right)-dp(1),width=end-x;
+        if(!Float.isFinite(center)||width<dp(12))return;
+        String number=String.format(Locale.US,"%.2f",livePrice);
+        String heading="LIVE"+offscreen;
+        p.setStyle(Paint.Style.FILL);p.setColor(livePriceColor);
+        if(Float.isFinite(liveLineY)){p.setStrokeWidth(dp(1));c.drawLine(right,liveLineY,x,center,p);}
+        p.setColor(0xFF101C30);
+        c.drawRoundRect(x,center-dp(11),end,center+dp(11),dp(3),dp(3),p);
+        p.setColor(livePriceColor);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));
+        c.drawRoundRect(x,center-dp(11),end,center+dp(11),dp(3),dp(3),p);
+        p.setStyle(Paint.Style.FILL);p.setTextSize(dp(8));
+        if(p.measureText(heading)>width-dp(3))p.setTextSize(p.getTextSize()*(width-dp(3))/p.measureText(heading));
+        c.drawText(heading,x+(width-p.measureText(heading))*.5f,center-dp(3),p);
+        p.setTextSize(dp(10));
+        if(p.measureText(number)>width-dp(3))p.setTextSize(p.getTextSize()*(width-dp(3))/p.measureText(number));
+        c.drawText(number,x+(width-p.measureText(number))*.5f,center+dp(8),p);
+        liveLabelText=number;liveLabelLeft=x;liveLabelRight=end;
     }
     private void drawSelectedZonePrices(Canvas c,float left,float right,float top,float bottom){
         if(selectedZone==null)return;

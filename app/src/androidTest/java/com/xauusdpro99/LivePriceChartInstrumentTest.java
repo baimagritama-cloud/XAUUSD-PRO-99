@@ -1,0 +1,90 @@
+package com.xauusdpro99;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.view.View;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+import com.xauusdpro99.data.candle.Candle;
+import com.xauusdpro99.data.candle.CandleTimeframe;
+import java.util.Collections;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import static org.junit.Assert.*;
+
+@RunWith(AndroidJUnit4.class)
+public class LivePriceChartInstrumentTest {
+    @Test public void quoteMovesAcrossAllTimeframesWithoutChangingClosedCandles(){
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+            float d=c.getResources().getDisplayMetrics().density;
+            for(int[] size:new int[][]{{240,320},{640,240}}){
+                int w=Math.round(size[0]*d),h=Math.round(size[1]*d);
+                LiveCandleChartView view=new LiveCandleChartView(c);
+                view.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
+                view.layout(0,0,w,h);
+                Bitmap bitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+                try{
+                    Canvas canvas=new Canvas(bitmap);
+                    long now=System.currentTimeMillis();
+                    for(CandleTimeframe tf:CandleTimeframe.values()){
+                        now=System.currentTimeMillis();
+                        Candle bar=new Candle("XAUUSD",tf,1_800_000L,3660,3680,3640,3670,0,0,false,"fixture",1_800_000L+tf.durationMs);
+                        view.setData(Collections.singletonList(bar),Collections.emptyList(),tf.name(),Double.NaN,Double.NaN);
+                        view.setLivePrice(3650.12,now);view.draw(canvas);
+                        float low=view.chartLiveLineY();
+                        assertTrue(tf+" line missing",Float.isFinite(low));
+                        assertEquals("3650.12",view.chartLiveLabelText());
+                        assertTrue("Label outside plot "+tf,view.chartLiveLabelOutsidePlot());
+                        assertEquals(LiveCandleChartView.LIVE_PRICE_NEUTRAL,view.chartLivePriceColor());
+                        view.setLivePrice(3670.34,now);view.draw(canvas);
+                        assertTrue("Higher real price must move line upwards",view.chartLiveLineY()<low);
+                        assertEquals("3670.34",view.chartLiveLabelText());
+                        assertEquals(LiveCandleChartView.LIVE_PRICE_UP,view.chartLivePriceColor());
+                        assertLinePixel(bitmap,Math.round(24*d),Math.round(view.chartLiveLineY()),d,LiveCandleChartView.LIVE_PRICE_UP);
+                        view.setLivePrice(3660.22,now);view.draw(canvas);
+                        assertEquals(LiveCandleChartView.LIVE_PRICE_DOWN,view.chartLivePriceColor());
+                        assertLinePixel(bitmap,Math.round(24*d),Math.round(view.chartLiveLineY()),d,LiveCandleChartView.LIVE_PRICE_DOWN);
+                        view.setLivePrice(3660.221,now);view.draw(canvas);
+                        assertEquals("Same displayed price retains color",LiveCandleChartView.LIVE_PRICE_DOWN,view.chartLivePriceColor());
+                        assertTrue(view.chartLiveLabelOutsidePlot());
+                        assertEquals("No synthetic open bar added",1,view.chartClosedCount());
+                        assertEquals(300,view.chartVisibleBars());
+                        assertEquals(0,view.chartPanBars());
+                        view.setLivePrice(3700.56,now);view.draw(canvas);
+                        assertTrue("Newest viewport includes out-of-range live price",Float.isFinite(view.chartLiveLineY()));
+                        assertEquals("3700.56",view.chartLiveLabelText());
+                        view.setLivePrice(3700.56,now-16000);view.draw(canvas);
+                        assertTrue("Stale price must not draw a line",Float.isNaN(view.chartLiveLineY()));
+                        assertEquals("",view.chartLiveLabelText());
+                    }
+                    view.setLivePrice(3670.34,now+60000);view.draw(canvas);
+                    assertEquals("Future receipt is invalid","",view.chartLiveLabelText());
+                    view.setLivePrice(Double.NaN,0);view.draw(canvas);
+                    assertTrue(Float.isNaN(view.chartLiveLineY()));
+                    view.setLivePrice(3670.34,now);
+                    view.setReplayMarker(0,3660);view.draw(canvas);
+                    assertEquals("Replay must never display present market quote","",view.chartLiveLabelText());
+                    view.setReplayMarker(-1,Double.NaN);
+                    view.setData(Collections.emptyList(),Collections.emptyList(),"M1",Double.NaN,Double.NaN);
+                    view.draw(canvas);
+                    assertEquals("Without price scale no false live line","",view.chartLiveLabelText());
+                    assertEquals(0,view.chartClosedCount());
+                }finally{bitmap.recycle();}
+            }
+            android.util.Log.i("ChartUiTest","LIVE_MID_LINE_ALL_12_TIMEFRAMES_PRICE_COLOR_AND_STALE_VERIFIED");
+        });
+    }
+    private static void assertLinePixel(Bitmap bitmap,int x,int y,float density,int expected){
+        boolean visible=false;
+        for(int dy=-Math.max(2,Math.round(density));dy<=Math.max(2,Math.round(density));dy++){
+            int color=bitmap.getPixel(x,Math.max(0,Math.min(bitmap.getHeight()-1,y+dy)));
+            int red=(color>>16)&255,green=(color>>8)&255,blue=color&255;
+            int er=(expected>>16)&255,eg=(expected>>8)&255,eb=expected&255;
+            if(Math.abs(red-er)<90&&Math.abs(green-eg)<90&&Math.abs(blue-eb)<90){visible=true;break;}
+        }
+        assertTrue("Expected visible colored LIVE quote line pixels",visible);
+    }
+}

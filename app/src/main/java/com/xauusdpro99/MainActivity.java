@@ -285,7 +285,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             updateChartFromSnapshots();
             indicatorSummary.setText(buildIndicatorSummary(serviceData,null));
         }
-    }renderTimeframeTrends();renderForecastSummary();renderZonePosition();timeframeHandler.postDelayed(this,1000L);}};
+    }renderChartLivePrice();renderTimeframeTrends();renderForecastSummary();renderZonePosition();timeframeHandler.postDelayed(this,1000L);}};
     private void renderForecastSummary(){
         if(forecastSummary==null)return;
         String value=CandleForecastAudit.currentLine(System.currentTimeMillis(),voiceMarketFresh());
@@ -914,6 +914,15 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         return out.toString();
     }
 
+    // Same validated quote and mid price as the large LIVE display. No candle is
+    // synthesized from it and historical indicator/forecast inputs are unchanged.
+    private void renderChartLivePrice(){
+        if(chartView==null)return;
+        QuoteObservation q=quoteObservation;
+        if(voiceMarketFresh(q))chartView.setLivePrice(q.tick.mid,q.receivedAt);
+        else chartView.setLivePrice(Double.NaN,0L);
+    }
+
     private void updateChartFromSnapshots(){
         if(chartView==null)return;CandleEngine.Snapshot snap=latestSnapshots.get(selectedTimeframe);
         java.util.List<LiveCandleChartView.Zone> zones=new java.util.ArrayList<>();
@@ -927,7 +936,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             if(!ir.swingResistances.isEmpty())res=ir.swingResistances.get(ir.swingResistances.size()-1);
         }
         chartView.setData(snap==null?java.util.Collections.emptyList():snap.closed,zones,selectedTimeframe.name()+(snap!=null && snap.sourceStatus==CandleEngine.SourceStatus.STALE?" | STALE HISTORIS":""),sup,res);
-        chartView.setEma(selectedEma);updateChartIndicatorLabel();
+        chartView.setEma(selectedEma);renderChartLivePrice();updateChartIndicatorLabel();
     }
     private void updateChartIndicatorLabel(){
         if(chartIndicatorLabel==null)return;CandleEngine.Snapshot snap=latestSnapshots.get(selectedTimeframe);
@@ -1135,7 +1144,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if(changed&&value!=BiquoteConnectionEngine.Status.LIVE&&!backgroundMonitoring&&!MarketMonitoringService.isActive()){
             MarketAlertOutcomeAudit.invalidate("CONNECTION_NOT_LIVE");CandlePathAudit.invalidate();
         }
-        if(changed)updateChartIndicatorLabel();
+        if(changed){renderChartLivePrice();updateChartIndicatorLabel();}
         status.setText(value.name() + " — " + detail);
         status.setTextColor(value==BiquoteConnectionEngine.Status.LIVE?0xFF20C997:value==BiquoteConnectionEngine.Status.STALE?0xFFFF6677:0xFFFFC857);
     }
@@ -1174,6 +1183,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             for(MarketAlertEngine.Alert a:marketAlertEngine.evaluateLiveZones(latestAlertAnalysis,tick.mid,zoneNow))deliverAlert(a,true,zoneStart);
         }
         price.setText(String.format(java.util.Locale.US, "%.2f", tick.mid));
+        renderChartLivePrice();
         String bidPart="Bid: "+fmt(tick.bid), askPart="Ask: "+fmt(tick.ask);
         String spreadPart="Spread: "+fmt(tick.spread != null ? tick.spread
                 : (tick.ask != null && tick.bid != null ? tick.ask - tick.bid : null));

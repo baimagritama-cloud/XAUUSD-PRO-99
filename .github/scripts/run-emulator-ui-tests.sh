@@ -312,6 +312,7 @@ echo "STAGE 0 PASSED: empty notification history open/close/reopen."
 
 # Real chart gesture and drawing fixture (isolated from live data and notifications).
 run_orchestrated chart-zone-boundary-price togglesOnlyTouchedZoneAcrossTimeframes com.xauusdpro99.ZoneBoundaryChartInstrumentTest
+run_orchestrated chart-live-price quoteMovesAcrossAllTimeframesWithoutChangingClosedCandles com.xauusdpro99.LivePriceChartInstrumentTest
 export_instrumentation_evidence
 
 # Stage 1: independently test both orientations.
