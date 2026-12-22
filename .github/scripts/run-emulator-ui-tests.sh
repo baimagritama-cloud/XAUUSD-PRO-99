@@ -329,9 +329,13 @@ if [[ "${original_size:-$physical_size}" != 1080x1920 ]]; then
 fi
 adb shell wm density 160
 wait_for_stable_framework stage1-full-hd
-# Chart interactions and six-page rendering each need a bounded, independent run.
-# Both are required; never retry or pass a failed assertion based on screenshots.
+# Test each Full HD interaction group under its own bounded timeout.
+# All groups and six-page rendering are required; no failed assertions are bypassed.
 instrumentation_timeout=900 run_orchestrated stage1-chart-controls fullHdLandscapeChartControls
+export_instrumentation_evidence
+instrumentation_timeout=900 run_orchestrated stage1-chart-selectors fullHdLandscapeChartSelectors
+export_instrumentation_evidence
+instrumentation_timeout=900 run_orchestrated stage1-chart-gestures fullHdLandscapeChartGestures
 export_instrumentation_evidence
 instrumentation_timeout=900 run_orchestrated stage1 allSixPagesRenderInLandscape
 stop_live_evidence_capture

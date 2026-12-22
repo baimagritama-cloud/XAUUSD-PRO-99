@@ -589,8 +589,28 @@ public final class SixPageUiTest {
         verifyCandleBorderIsStatic();
         verifyLandscapeNavigationReorder(device);
         verifyM1ForecastPanelBounds(device);
-        android.util.Log.i("ChartUiTest", "FULL_HD_CHART_CONTROLS_BEGIN");
-        exerciseChartControls(device);
+        android.util.Log.i("ChartUiTest", "FULL_HD_CHART_LAYOUT_VERIFIED");
+    }
+
+    @Test
+    public void fullHdLandscapeChartSelectors() throws Exception {
+        UiDevice device = device();
+        launchApp(device, false);
+        android.util.Log.i("ChartUiTest", "FULL_HD_CHART_SELECTORS_BEGIN");
+        exerciseChartSelectors(device);
+        android.util.Log.i("ChartUiTest", "FULL_HD_CHART_SELECTORS_VERIFIED");
+    }
+
+    @Test
+    public void fullHdLandscapeChartGestures() throws Exception {
+        UiDevice device = device();
+        launchApp(device, false);
+        clickTimeframe(device, "M1");
+        selectEmaOffForEvidence(device);
+        click(device, "EMA: OFF");
+        assertTrue("EMA10 selection before gesture audit",device.wait(Until.hasObject(By.text("EMA: 10")),10000L));
+        android.util.Log.i("ChartUiTest", "FULL_HD_CHART_GESTURES_BEGIN");
+        exerciseChartGestures(device);
         android.util.Log.i("ChartUiTest", "FULL_HD_CHART_CONTROLS_VERIFIED");
     }
 
@@ -2119,6 +2139,11 @@ public final class SixPageUiTest {
     }
 
     private static void exerciseChartControls(UiDevice device) {
+        exerciseChartSelectors(device);
+        exerciseChartGestures(device);
+    }
+
+    private static void exerciseChartSelectors(UiDevice device) {
         click(device, "REFRESH");
         click(device, "REFRESH OHLC");
         exerciseTimeframes(device);
@@ -2144,7 +2169,9 @@ public final class SixPageUiTest {
         }
         verifyEmaRender(device);
         android.util.Log.i("ChartUiTest","CHART_SELECTOR_FULL_CYCLE_VERIFIED");
+    }
 
+    private static void exerciseChartGestures(UiDevice device) {
         UiObject2 chart=device.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),10000L);
         assertTrue("Chart missing or too short", chart!=null && chart.getVisibleBounds().height() >= device.getDisplayHeight()/6);
         org.junit.Assert.assertEquals("Default viewport must show up to 300 bars",300,chartState()[2]);
