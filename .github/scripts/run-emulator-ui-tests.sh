@@ -485,6 +485,8 @@ wait_for_stable_framework forecast-target-voice
 run_orchestrated forecast-target-voice forecastVoiceGroupsTargetAndUsesActualCallback com.xauusdpro99.SixPageUiTest
 wait_for_stable_framework candle-path-voice
 run_orchestrated candle-path-voice speaksBothZonesOnceAndRejectsStaleRequest com.xauusdpro99.data.prediction.CandlePathVoiceInstrumentTest
+wait_for_stable_framework m1-forecast-voice
+run_orchestrated m1-forecast-voice enabledM1SpeaksPreviewOnceWithoutBellOrPriceVoice com.xauusdpro99.voice.M1ForecastVoiceInstrumentTest
 # Deferred; keep the instrumentation method and APK prayer behavior intact.
 echo "SKIPPED (deferred): robot-prayer-double-tap"
 run_orchestrated premium-timeframes premiumAllTimeframeVisualEvidence com.xauusdpro99.SixPageUiTest

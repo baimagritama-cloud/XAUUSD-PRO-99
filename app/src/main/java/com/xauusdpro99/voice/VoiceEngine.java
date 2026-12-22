@@ -27,6 +27,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  private final java.util.concurrent.ConcurrentHashMap<String,String> visualPending=new java.util.concurrent.ConcurrentHashMap<>();
  public interface Listener{void onVoiceStatus(String status);}
  public static final String PATH_VOICE_HISTORY="path_voice_candle_history";
+ public static final String M1_VOICE_HISTORY="m1_voice_candle_history";
  private final Context context;private final Listener listener;private final Handler handler=new Handler(Looper.getMainLooper());private final Queue<VoiceRequest> queue=new ArrayDeque<>();private final ToneGenerator bell;private android.media.AudioTrack emergencyTrack;private final List<Voice> available=new ArrayList<>();
  private final java.util.concurrent.ConcurrentHashMap<String,String> ttsFrameLabels=new java.util.concurrent.ConcurrentHashMap<>();
  private final java.util.concurrent.ConcurrentHashMap<String,Long> ttsEnqueuedAt=new java.util.concurrent.ConcurrentHashMap<>();
@@ -35,6 +36,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  private final SharedPreferences.OnSharedPreferenceChangeListener candlePathVoiceListener=(prefs,key)->{
   if(NotificationSettings.PATH_VOICE.equals(key)&&!NotificationSettings.pathVoiceEnabled(prefs))
    handler.post(this::muteCandlePath);
+  if(NotificationSettings.M1_VOICE.equals(key)&&!NotificationSettings.m1VoiceEnabled(prefs))handler.post(this::muteM1Forecast);
  };
  private void muteCandlePath(){
   if(closed)return;
@@ -44,6 +46,24 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   try{if(bell!=null)bell.stopTone();}catch(RuntimeException ignored){}
   try{if(tts!=null)tts.stop();}catch(RuntimeException ignored){}
   finishSession();
+ }
+ private void muteM1Forecast(){
+  if(closed)return;
+  queue.removeIf(r->r.m1Forecast!=null);queuedDepth=queue.size();
+  if(activeRequest==null||activeRequest.m1Forecast==null)return;
+  try{if(tts!=null)tts.stop();}catch(RuntimeException ignored){}
+  finishSession();
+ }
+ public boolean m1AlreadyAnnounced(long minute){
+  return context.getSharedPreferences(M1_VOICE_HISTORY,Context.MODE_PRIVATE).getLong("M1",0L)>=minute;
+ }
+ public void speakM1Forecast(M1ForecastVoiceMessage message,java.util.function.BooleanSupplier freshness){
+  if(closed||initFailed||message==null||freshness==null||message.text()==null)return;
+  VoiceRequest request=new VoiceRequest(message.text(),false,freshness,true);
+  request.m1Forecast=message;request.frames.add("M1");
+  request.exposureStart=started->android.util.Log.i("M1Forecast","M1_VOICE_TTS_START targetMinute="+message.targetMinute+
+       " preview="+message.preview+" lead_ms="+(message.targetMinute-started));
+  enqueuePathVoice(request);
  }
  public VoiceEngine(Context c,Listener l){context=c.getApplicationContext();listener=l;ToneGenerator tone=null;try{tone=new ToneGenerator(AudioManager.STREAM_MUSIC,100);}catch(RuntimeException e){android.util.Log.e("VoiceEngine","Bell initialization failed",e);}bell=tone;tts=new TextToSpeech(context,this);voicePreferences().registerOnSharedPreferenceChangeListener(candlePathVoiceListener);}
  @Override public void onInit(int result){if(closed)return;if(result!=TextToSpeech.SUCCESS||tts==null){initFailed=true;update("TextToSpeech gagal diinisialisasi; periksa mesin TTS perangkat.");handler.post(()->{queue.clear();queuedDepth=0;robotPrayerPending=false;});return;}
@@ -161,7 +181,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
    if(!expiredBeforeStart(request)&&allowed(request)){queue.offer(request);queuedDepth=queue.size();scheduleQueuePrune();playNext();}
   });
  }
- private static final class VoiceRequest { final String message; final boolean manual,technical; boolean prayer,path; String pathFrame; long pathOpen; boolean singlePass(){return prayer||path;} final long queuedAt; String group; java.util.function.DoubleSupplier livePrice; double price,target=Double.NaN; final Set<String> frames=new LinkedHashSet<>(); String spokenFrames="UNSPECIFIED"; String directionReason; java.util.function.Supplier<String> trendContext; java.util.function.LongConsumer exposureStart; List<java.util.function.LongConsumer> spokenExposures=new ArrayList<>(); final List<VoiceRequest> members=new ArrayList<>(); final java.util.function.BooleanSupplier freshness; VoiceRequest(String m,boolean t,java.util.function.BooleanSupplier f,boolean tech){message=m;manual=t;freshness=f;technical=tech;queuedAt=android.os.SystemClock.elapsedRealtime();} }
+ private static final class VoiceRequest { final String message; final boolean manual,technical; boolean prayer,path; M1ForecastVoiceMessage m1Forecast; String pathFrame; long pathOpen; boolean lowPriority(){return path||m1Forecast!=null;} boolean singlePass(){return prayer||lowPriority();} final long queuedAt; String group; java.util.function.DoubleSupplier livePrice; double price,target=Double.NaN; final Set<String> frames=new LinkedHashSet<>(); String spokenFrames="UNSPECIFIED"; String directionReason; java.util.function.Supplier<String> trendContext; java.util.function.LongConsumer exposureStart; List<java.util.function.LongConsumer> spokenExposures=new ArrayList<>(); final List<VoiceRequest> members=new ArrayList<>(); final java.util.function.BooleanSupplier freshness; VoiceRequest(String m,boolean t,java.util.function.BooleanSupplier f,boolean tech){message=m;manual=t;freshness=f;technical=tech;queuedAt=android.os.SystemClock.elapsedRealtime();} }
  private void enqueueDirectional(String message,String group,String tf,double price,String reason,java.util.function.BooleanSupplier freshness,java.util.function.DoubleSupplier livePrice,java.util.function.LongConsumer exposureStart,java.util.function.Supplier<String> trendContext){
   VoiceRequest request=new VoiceRequest(message,false,freshness,true);
   request.group=group;request.exposureStart=exposureStart;request.trendContext=trendContext;request.directionReason=reason;request.livePrice=livePrice;request.frames.add(tf);request.price=price;request.target=DirectionalVoiceGroup.target(reason);
@@ -169,7 +189,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
    if(closed||initFailed)return;
    pruneQueue();
    if(expiredBeforeStart(request)||!allowed(request)){android.util.Log.i("VoiceEngine","VOICE_NOT_QUEUED stale_or_disabled");return;}
-   VoiceRequest tail=null;for(VoiceRequest q:queue)if(!q.path)tail=q;
+   VoiceRequest tail=null;for(VoiceRequest q:queue)if(!q.lowPriority())tail=q;
    if(tail==null&&speaking&&pass==1&&!firstSpeechRequested&&activeRequest!=null)tail=activeRequest;
    if(tail!=null&&DirectionalVoiceGroup.canMerge(tail.group,group,tail.frames,tf,request.queuedAt-tail.queuedAt)){
     tail.frames.add(tf);tail.members.add(request);
@@ -222,6 +242,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   if(request==null)return false;if(request.manual)return true;
   if(validMembers(request).isEmpty())return false;
   SharedPreferences prefs=voicePreferences();
+  if(request.m1Forecast!=null)return NotificationSettings.m1VoiceEnabled(prefs)&&request.m1Forecast.fresh(System.currentTimeMillis())&&!m1AlreadyAnnounced(request.m1Forecast.targetMinute);
   return request.path?NotificationSettings.pathVoiceEnabled(prefs)
       &&context.getSharedPreferences(PATH_VOICE_HISTORY,Context.MODE_PRIVATE).getLong(request.pathFrame,0L)<request.pathOpen
       :prefs.getBoolean("voice_enabled",true);
@@ -239,11 +260,11 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  // Preserve non-grouped alerts as FIFO barriers; prioritize only the contiguous directional segment.
  private VoiceRequest pollPrioritized(){
   VoiceRequest first=null;
-  for(VoiceRequest candidate:queue)if(!candidate.path){first=candidate;break;}
+  for(VoiceRequest candidate:queue)if(!candidate.lowPriority()){first=candidate;break;}
   if(first==null)return queue.poll();
   if(first.group==null){queue.remove(first);return first;}
   VoiceRequest best=first;
-  for(VoiceRequest candidate:queue){if(candidate.path)continue;if(candidate.group==null)break;
+  for(VoiceRequest candidate:queue){if(candidate.lowPriority())continue;if(candidate.group==null)break;
    if(DirectionalVoiceGroup.preferGroup(candidate.group,candidate.frames,best.group,best.frames))best=candidate;
   }
   queue.remove(best);return best;
@@ -300,7 +321,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   android.util.Log.i("VoiceEngine","ALERT_BELL_QUEUE_LATENCY_MS="+(android.os.SystemClock.elapsedRealtime()-activeRequest.queuedAt)+"; pass="+pass+" frames="+activeRequest.frames);
   refreshSavedVoice();
   final String id="xauusd-"+System.nanoTime();activeId=id;
-  if(activeRequest.prayer){requestSpeech(id);return;}
+  if(activeRequest.prayer||activeRequest.m1Forecast!=null){requestSpeech(id);return;}
   if(pass==2&&firstDoneElapsed>0){lastRepeatDelayMs=android.os.SystemClock.elapsedRealtime()-firstDoneElapsed;android.util.Log.i("VoiceEngine","Repeat delay before bell ms="+lastRepeatDelayMs+"; required="+REPEAT_DELAY_MS);}
   final long bellRequestedAt=android.os.SystemClock.elapsedRealtime();
   final boolean[] speechRequested={false};
@@ -342,6 +363,8 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
      // SharedPreferences.apply updates the in-process map synchronously.
      if(activeRequest.path)
        context.getSharedPreferences(PATH_VOICE_HISTORY,Context.MODE_PRIVATE).edit().putLong(activeRequest.pathFrame,activeRequest.pathOpen).apply();
+     if(activeRequest.m1Forecast!=null)
+       context.getSharedPreferences(M1_VOICE_HISTORY,Context.MODE_PRIVATE).edit().putLong("M1",activeRequest.m1Forecast.targetMinute).apply();
      if(pass==1&&!activeRequest.prayer)recordHistory(spoken);
      acceptedPassCount++;
      // Some OEM TTS services accept a request but omit start/done callbacks.

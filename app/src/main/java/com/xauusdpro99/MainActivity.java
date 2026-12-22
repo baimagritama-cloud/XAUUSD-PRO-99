@@ -400,7 +400,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         }
     };
     private boolean notificationsEnabled=true, voiceEnabled=true;
-    private Button candlePathVoiceSwitch;
+    private Button candlePathVoiceSwitch,m1VoiceSwitch;
+    private com.xauusdpro99.voice.M1VoiceMonitor m1VoiceMonitor;
+    private long m1VoiceEpoch;
     private int cooldownMinutes=5;
     private final Set<String> enabledAlertTypes=new HashSet<>();
 
@@ -468,6 +470,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         }
         loadNotificationSettings();
         voiceEngine = new VoiceEngine(this, message -> runOnUiThread(() -> { if (voiceStatus != null) voiceStatus.setText("VOICE: " + message); }));
+        m1VoiceMonitor=new com.xauusdpro99.voice.M1VoiceMonitor(this,this::m1VoiceSample,()->voiceEngine);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(10, 8, 10, 6);
@@ -708,6 +711,11 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             updateCandlePathVoiceSwitch();
         });
         signalPage.addView(candlePathVoiceSwitch,matchWrap());
+        m1VoiceSwitch=new Button(this);
+        m1VoiceSwitch.setContentDescription("M1_FORECAST_VOICE_SWITCH");
+        updateM1VoiceSwitch();
+        m1VoiceSwitch.setOnClickListener(v->{notificationPrefs.edit().putBoolean(NotificationSettings.M1_VOICE,!NotificationSettings.m1VoiceEnabled(notificationPrefs)).apply();updateM1VoiceSwitch();});
+        signalPage.addView(m1VoiceSwitch,matchWrap());
         Button decisionHistory=new Button(this);
         decisionHistory.setText("RIWAYAT & STATISTIK SINYAL");
         decisionHistory.setContentDescription("SIGNAL_DECISION_HISTORY");
@@ -1208,6 +1216,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     @Override public void onStatus(BiquoteConnectionEngine.Status value, String detail) {
         boolean changed=connectionStatus!=value;
         connectionStatus = value;
+        if(changed&&value!=BiquoteConnectionEngine.Status.LIVE)m1VoiceEpoch++;
         if(changed&&value!=BiquoteConnectionEngine.Status.LIVE&&!backgroundMonitoring&&!MarketMonitoringService.isActive()){
             MarketAlertOutcomeAudit.invalidate("CONNECTION_NOT_LIVE");CandlePathAudit.invalidate();
         }
@@ -1637,6 +1646,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         Button cooldown=new Button(this);cooldown.setText("COOLDOWN: "+cooldownMinutes+" MENIT");cooldown.setOnClickListener(v->showCooldownDialog(cooldown));root.addView(cooldown,matchWrap());
         Button voiceHistory=new Button(this);voiceHistory.setText("RIWAYAT SUARA");voiceHistory.setOnClickListener(v->showVoiceHistory());root.addView(voiceHistory,matchWrap());
     }
+    private void updateM1VoiceSwitch(){
+        if(m1VoiceSwitch!=null)m1VoiceSwitch.setText("SUARA PREDIKSI M1: "+(NotificationSettings.m1VoiceEnabled(notificationPrefs)?"ON":"OFF"));
+    }
     private void updateCandlePathVoiceSwitch(){
         if(candlePathVoiceSwitch!=null)candlePathVoiceSwitch.setText("SUARA PREDIKSI CANDLE DUA ARAH: "+
                 (NotificationSettings.pathVoiceEnabled(notificationPrefs)?"ON":"OFF"));
@@ -1842,6 +1854,14 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
 
     private boolean voiceMarketFresh(){return voiceMarketFresh(quoteObservation);}
     private boolean voiceMarketFresh(QuoteObservation o){BiquoteTick t=o==null?null:o.tick;long at=o==null?0:o.receivedAt,now=System.currentTimeMillis();return connectionStatus==BiquoteConnectionEngine.Status.LIVE&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&MarketAlertEngine.quoteFreshForAlert(t.quoteAgeSeconds,at,now);}
+    private com.xauusdpro99.voice.M1VoiceMonitor.Sample m1VoiceSample(){
+        QuoteObservation q=quoteObservation;
+        if(!chartActivityResumed||isFinishing()||isDestroyed()||backgroundMonitoring||MarketMonitoringService.isActive()||!voiceMarketFresh(q))return null;
+        long now=System.currentTimeMillis();
+        Long at=com.xauusdpro99.data.candle.M1MinuteForecast.quoteTimeForChart(q.sourceAt,q.receivedAt,now,q.tick.quoteAgeSeconds);
+        return at==null?null:new com.xauusdpro99.voice.M1VoiceMonitor.Sample(m1VoiceEpoch,at,q.tick.mid,
+                latestSnapshots.get(CandleTimeframe.M1),latestAlertAnalysis);
+    }
     private double forecastVoicePrice(CandleForecastEngine.Forecast f){
         QuoteObservation o=quoteObservation;
         if(isFinishing()||isDestroyed()||backgroundMonitoring||MarketMonitoringService.isActive()||!voiceEnabled||!voiceMarketFresh(o))return Double.NaN;
@@ -1955,6 +1975,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if(signalHistoryDialog!=null) signalHistoryDialog.dismiss();
         signalHistoryExecutor.shutdownNow();
         timeframeHandler.removeCallbacks(m1BoundaryPulse);
+        if(m1VoiceMonitor!=null)m1VoiceMonitor.close();
         m1ForecastFeed.close();
         if(voiceChoicesDialog!=null){voiceChoicesDialog.dismiss();voiceChoicesDialog=null;}
         if (engine != null) engine.disconnect();

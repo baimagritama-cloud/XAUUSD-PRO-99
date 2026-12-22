@@ -51,6 +51,7 @@ public final class MarketMonitoringService extends Service
     private MultiTimeframeEngine candleEngine;
     private NotificationCenter notifications;
     private VoiceEngine voice;
+    private com.xauusdpro99.voice.M1VoiceMonitor m1VoiceMonitor;
     private SharedPreferences voiceSettings;
     private EconomicNewsEngine news;
     private ConnectivityManager connectivity;
@@ -151,6 +152,7 @@ public final class MarketMonitoringService extends Service
         voice=new VoiceEngine(this,status->write("voice_status",status));
         voiceSettings=NotificationSettings.open(this);
         voiceSettings.registerOnSharedPreferenceChangeListener(voiceSelectionListener);
+        m1VoiceMonitor=new com.xauusdpro99.voice.M1VoiceMonitor(this,this::m1VoiceSample,()->voice);
         quoteEngine=new BiquoteConnectionEngine(this);
         candleEngine=new MultiTimeframeEngine(this, this);
         registerNetworkCallback();
@@ -214,6 +216,7 @@ public final class MarketMonitoringService extends Service
             if(activeInstance==this)activeInstance=null;
             if(signalDecisionStore!=null){signalDecisionStore.close();signalDecisionStore=null;}
         }
+        if(m1VoiceMonitor!=null)m1VoiceMonitor.close();
         scheduler.shutdownNow();calendarExecutor.shutdownNow();
         unregisterNetworkCallback();
         if(quoteEngine!=null)quoteEngine.disconnect();
@@ -432,6 +435,13 @@ public final class MarketMonitoringService extends Service
     private synchronized boolean voiceMarketFresh(){BiquoteTick t=latestTick;long at=latestTickAt,now=System.currentTimeMillis();return connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable&&!stopping&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&MarketAlertEngine.quoteFreshForAlert(t.quoteAgeSeconds,at,now);}
     private void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh){deliverMarketEvents(events,fresh,currentMarketEpoch());}
     private synchronized double livePriceForAlert(MarketAlertEngine.Alert a){return alertLive(a)?latestTick.mid:Double.NaN;}
+    private synchronized com.xauusdpro99.voice.M1VoiceMonitor.Sample m1VoiceSample(){
+        if(!voiceMarketFresh())return null;
+        long now=System.currentTimeMillis();
+        Long at=M1MinuteForecast.quoteTimeForChart(latestSourceAt,latestTickAt,now,latestTick.quoteAgeSeconds);
+        return at==null?null:new com.xauusdpro99.voice.M1VoiceMonitor.Sample(marketEpoch,at,latestTick.mid,
+                snapshots.get(CandleTimeframe.M1),latestAlertAnalysis);
+    }
     private synchronized double forecastVoicePrice(CandleForecastEngine.Forecast f){
         BiquoteTick t=latestTick;
         if(!voiceMarketFresh()||t==null||voiceSettings==null||!voiceSettings.getBoolean("voice_enabled",true))return Double.NaN;
