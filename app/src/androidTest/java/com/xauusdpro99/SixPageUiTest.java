@@ -1661,6 +1661,8 @@ public final class SixPageUiTest {
             assertEquals("Landscape order persisted to settings",changed,prefs.getString(LandscapeNavigationController.ORDER,null));
             // Free placement is a real two-axis touch gesture, including outside the navigation bar.
             UiObject2 edit=device.wait(Until.findObject(By.desc("ATUR NAVIGASI")),5000L);
+            assertNotNull("Navigation settings gear",edit);
+            assertTrue("Gear is icon-only when inactive",edit.getText()==null||edit.getText().isEmpty());
             assertNotNull(edit);edit.click();
             assertNotNull(device.wait(Until.findObject(By.desc("SELESAI ATUR NAVIGASI")),5000L));
             String first=PAGES[initial[0]],second=PAGES[initial[1]];
@@ -2008,24 +2010,30 @@ public final class SixPageUiTest {
                         assertNotNull("Quote diagnostic retained "+name,hidden);
                         assertTrue("Quote diagnostic must not be shown on the live header "+name,hidden.getParent()==null&&!hidden.isShown());
                     }
-                    java.lang.reflect.Field dayField=MainActivity.class.getDeclaredField("liveDateLabel");
-                    dayField.setAccessible(true);
-                    android.widget.TextView day=(android.widget.TextView)dayField.get(activity);
+                    java.lang.reflect.Field tickerField=MainActivity.class.getDeclaredField("timestampTicker");
+                    tickerField.setAccessible(true);
+                    TimestampTickerView ticker=(TimestampTickerView)tickerField.get(activity);
                     java.lang.reflect.Field receivedField=MainActivity.class.getDeclaredField("latestQuoteReceivedAtMs");
                     receivedField.setAccessible(true);
                     long receivedAt=receivedField.getLong(activity);
-                    java.text.SimpleDateFormat receivedFormat=new java.text.SimpleDateFormat("dd MMM yyyy",new java.util.Locale("id","ID"));
-                    receivedFormat.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Jakarta"));
-                    assertTrue("One-line received timestamp date below LIVE status",
-                            day.isShown()&&day.getMinLines()==1&&day.getMaxLines()==1);
-                    assertEquals("Timestamp date must use actual receivedAt, never the device clock",
-                            receivedAt>0?receivedFormat.format(new java.util.Date(receivedAt)):"—",day.getText().toString());
-                    java.lang.reflect.Field jawaField=MainActivity.class.getDeclaredField("javaneseDateLabel");
-                    jawaField.setAccessible(true);
-                    android.widget.TextView jawa=(android.widget.TextView)jawaField.get(activity);
-                    assertTrue("Javanese date displayed independently in one line",jawa.isShown()&&jawa.getMinLines()==1&&jawa.getMaxLines()==1);
-                    assertEquals("Weton and Javanese lunar date from the actual received timestamp",
-                            JavaneseDate.formatReceivedAt(receivedAt),jawa.getText().toString());
+                    assertTrue("Fixed one-line timestamp ticker",ticker.isShown()&&ticker.getWidth()>0&&ticker.getHeight()>0);
+                    assertEquals("Actual received WIB date, weton, lunar date and Hijri year",
+                            JavaneseDate.formatTickerReceivedAt(receivedAt),ticker.dateLine());
+                    java.lang.reflect.Field statusField=MainActivity.class.getDeclaredField("status");
+                    statusField.setAccessible(true);
+                    android.widget.TextView status=(android.widget.TextView)statusField.get(activity);
+                    java.lang.reflect.Field pulsingField=MainActivity.class.getDeclaredField("liveStatusPulsing");
+                    pulsingField.setAccessible(true);
+                    boolean pulse=pulsingField.getBoolean(activity);
+                    if(pulse){
+                        assertEquals("Exact background LIVE label, no separators or ellipses","LIVE Background Monitoring",status.getText().toString());
+                        assertTrue("Live label uses styled text",status.getText() instanceof android.text.Spanned);
+                        android.text.Spanned styled=(android.text.Spanned)status.getText();
+                        MainActivity.LivePulseSpan[] spans=styled.getSpans(0,styled.length(),MainActivity.LivePulseSpan.class);
+                        assertEquals("Exactly one blinking span",1,spans.length);
+                        assertEquals("Only LIVE blinking start",0,styled.getSpanStart(spans[0]));
+                        assertEquals("Only LIVE blinking end",4,styled.getSpanEnd(spans[0]));
+                    }
                     for(String name:new String[]{"bidAsk","status"}){
                         java.lang.reflect.Field f=MainActivity.class.getDeclaredField(name);
                         f.setAccessible(true);
@@ -2068,13 +2076,18 @@ public final class SixPageUiTest {
                     assertEquals("Fixed forecast body minimum lines",2,forecast.getMinLines());
                     assertEquals("Fixed forecast body maximum lines",2,forecast.getMaxLines());
                     int expected=activity.getResources().getConfiguration().screenWidthDp<=720?2:1;
-                    for(String name:new String[]{"bidAsk","status","source","timestamp"}){
+                    for(String name:new String[]{"bidAsk","source","timestamp"}){
                         java.lang.reflect.Field meta=MainActivity.class.getDeclaredField(name);
                         meta.setAccessible(true);
                         android.widget.TextView detail=(android.widget.TextView)meta.get(activity);
                         assertEquals("Fixed metadata minimum lines "+name,expected,detail.getMinLines());
                         assertEquals("Fixed metadata maximum lines "+name,expected,detail.getMaxLines());
                     }
+                    java.lang.reflect.Field statusField=MainActivity.class.getDeclaredField("status");
+                    statusField.setAccessible(true);
+                    android.widget.TextView fixedStatus=(android.widget.TextView)statusField.get(activity);
+                    assertEquals("Status line count fixed",1,fixedStatus.getMinLines());
+                    assertEquals("Status line count fixed",1,fixedStatus.getMaxLines());
                     found=true;
                 }catch(ReflectiveOperationException e){throw new AssertionError(e);}
             }
@@ -3235,7 +3248,7 @@ public final class SixPageUiTest {
                 long liveDeadline=android.os.SystemClock.elapsedRealtime()+60000L;
                 boolean liveReady=false;
                 while(android.os.SystemClock.elapsedRealtime()<liveDeadline){
-                    UiObject2 live=device.findObject(By.pkg(PACKAGE).textStartsWith("LIVE —"));
+                    UiObject2 live=device.findObject(By.pkg(PACKAGE).clazz("android.widget.TextView").text("LIVE Background Monitoring"));
                     UiObject2 stale=device.findObject(By.pkg(PACKAGE).textContains("STALE HISTORIS"));
                     if(live!=null && stale==null && chartState()[0]>=2){
                         // The canvas status is not exposed as a text node; verify
@@ -3250,7 +3263,7 @@ public final class SixPageUiTest {
                     }
                     android.os.SystemClock.sleep(500L);
                 }
-                android.util.Log.i("ChartUiTest","COMPACT_M1_UI_EVIDENCE liveLabel="+(device.findObject(By.pkg(PACKAGE).textStartsWith("LIVE —"))!=null)
+                android.util.Log.i("ChartUiTest","COMPACT_M1_UI_EVIDENCE liveLabel="+(device.findObject(By.pkg(PACKAGE).clazz("android.widget.TextView").text("LIVE Background Monitoring"))!=null)
                     +" staleLabel="+(device.findObject(By.pkg(PACKAGE).textContains("STALE HISTORIS"))!=null)
                     +" closed="+chartState()[0]);
                 android.util.Log.i("ChartUiTest",liveReady?"COMPACT_M1_LIVE_READY":"COMPACT_M1_LIVE_NOT_VERIFIED");

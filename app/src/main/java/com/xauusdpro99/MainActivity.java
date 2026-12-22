@@ -88,8 +88,17 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             else if(right>x+width)timeframeScroll.scrollTo(right-width,0);
         });
     }
-    private TextView digitalClock, robotSpeechCaption, liveDateLabel, javaneseDateLabel;
-    private final java.text.SimpleDateFormat receivedDateFormat=new java.text.SimpleDateFormat("dd MMM yyyy",new java.util.Locale("id","ID"));
+    private TextView digitalClock, robotSpeechCaption;
+    private TimestampTickerView timestampTicker;
+    private java.time.LocalDate lastTickerDate;
+    private String fullConnectionStatus="DISCONNECTED";
+    private boolean liveStatusPulsing;
+    static final class LivePulseSpan extends android.text.style.CharacterStyle implements android.text.style.UpdateAppearance {
+        @Override public void updateDrawState(android.text.TextPaint ds){
+            boolean bright=(android.os.SystemClock.uptimeMillis()/500L)%2L==0L;
+            ds.setColor(bright?0xFF20C997:0xFF0A4232);
+        }
+    }
     private Button liveChartNav;
     private final Runnable clockPulse=new Runnable(){
         @Override public void run(){
@@ -100,7 +109,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 if(!android.text.TextUtils.equals(digitalClock.getText(),clockText))digitalClock.setText(clockText);
                 boolean bright=(android.os.SystemClock.uptimeMillis()/500L)%2L==0L;
                 digitalClock.setTextColor(bright?0xFFFFD740:0xFFFFC060);
-                if(liveDateLabel!=null)liveDateLabel.setAlpha(bright?1f:.38f);
+                if(liveStatusPulsing&&status!=null)status.invalidate();
                 if(liveChartNav!=null)liveChartNav.setAlpha(bright?1f:.78f);
             }
             if(robotSpeechCaption!=null){
@@ -527,7 +536,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         android.widget.FrameLayout floatingNav=wideHeader?new android.widget.FrameLayout(this):null;
         if(wideHeader){
             LinearLayout navBar=new LinearLayout(this);navBar.setOrientation(LinearLayout.HORIZONTAL);
-            Button editNav=new Button(this);editNav.setText("ATUR");editNav.setTextSize(10);
+            Button editNav=new NavigationSettingsButton(this);editNav.setText("");editNav.setTextSize(10);
             styleCompactButton(editNav);editNav.setMinWidth(0);editNav.setMinimumWidth(0);
             editNav.setPadding(dp(3),0,dp(3),0);editNav.setContentDescription("ATUR NAVIGASI");
             Button resetNav=new Button(this);resetNav.setText("RESET");resetNav.setTextSize(10);
@@ -543,18 +552,17 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
 
         price=text("--",30,0xFFFFD740);price.setTypeface(premiumFont(true));bidAsk=text("Bid: DATA UNAVAILABLE  •  Ask: DATA UNAVAILABLE  •  Spread: DATA UNAVAILABLE",12,0xFFB8C7D9);
         timestamp=text("Timestamp: menunggu data",10,0xFF91A2B8);
-        status=text("DISCONNECTED",12,0xFFFFC857);source=text("Sumber: BiQuote",10,0xFF91A2B8);
-        receivedDateFormat.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Jakarta"));
-        liveDateLabel=text("—",10,0xFFFFD740);
-        liveDateLabel.setContentDescription("Tanggal timestamp penerimaan data WIB");
-        liveDateLabel.setLines(1);
-        liveDateLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        liveDateLabel.setPadding(0,dp(2),0,dp(2));
-        javaneseDateLabel=text("—",10,0xFFFFFFFF);
-        javaneseDateLabel.setContentDescription("Hari pasaran dan tanggal Jawa dari timestamp WIB");
-        javaneseDateLabel.setLines(1);
-        javaneseDateLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        javaneseDateLabel.setPadding(0,dp(1),0,dp(1));
+        status=text("DISCONNECTED",15,0xFFFFC857);source=text("Sumber: BiQuote",10,0xFF91A2B8);
+        status.setSingleLine(true);
+        status.setHorizontallyScrolling(false);
+        status.setLines(1);
+        status.setEllipsize(null);
+        status.setIncludeFontPadding(false);
+        status.setGravity(Gravity.CENTER_VERTICAL);
+        status.setPadding(0,0,0,0);
+        if(Build.VERSION.SDK_INT>=26)status.setAutoSizeTextTypeUniformWithConfiguration(8,15,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        timestampTicker=new TimestampTickerView(this);
+        timestampTicker.setTag("LIVE_TIMESTAMP_TICKER");
         candleSummary=text("OHLC: menunggu data",10,0xFFB8C7D9);
         indicatorSummary=text("INDICATOR CENTER — menunggu candle tertutup yang valid.",12,0xFFEAF2FF);
         patternSummary=text("CANDLE PATTERN ENGINE: menunggu data.",11,0xFFB8C7D9);
@@ -606,7 +614,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             // Keep the visible quote row height fixed under live updates. The hidden
             // source and timestamp TextViews retain their full data for the detail dialog.
             int metadataLines=getResources().getConfiguration().screenWidthDp<=720?2:1;
-            for(TextView detail:new TextView[]{bidAsk,status,source,timestamp}){
+            for(TextView detail:new TextView[]{bidAsk,source,timestamp}){
                 detail.setMinWidth(0);
                 // Reserve the bounded metadata rows even for short/disconnected quotes.
                 detail.setLines(metadataLines);
@@ -614,18 +622,17 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 detail.setPadding(0,dp(2),0,dp(2));
                 detail.setOnClickListener(v->showCompactQuoteDetails());
             }
-            status.setPadding(0,dp(2),dp(8),dp(2));
+            status.setOnClickListener(v->showCompactQuoteDetails());
             // The provider and received/source timestamps remain updated for quote
             // auditing, but are not attached to the compact live-chart header.
             quoteDetails.addView(bidAsk,matchWrap());
-            quoteDetails.addView(status,matchWrap());
-            quoteDetails.addView(liveDateLabel,matchWrap());
-            quoteDetails.addView(javaneseDateLabel,matchWrap());
+            quoteDetails.addView(status,new LinearLayout.LayoutParams(-1,dp(25)));
+            quoteDetails.addView(timestampTicker,new LinearLayout.LayoutParams(-1,dp(22)));
             quoteRow.addView(quoteDetails,new LinearLayout.LayoutParams(0,-2,1.35f));
             livePage.addView(quoteRow,matchWrap());
         }else{
             livePage.addView(price,matchWrap());livePage.addView(bidAsk,matchWrap());
-            livePage.addView(status,matchWrap());livePage.addView(liveDateLabel,matchWrap());livePage.addView(javaneseDateLabel,matchWrap());
+            livePage.addView(status,new LinearLayout.LayoutParams(-1,dp(25)));livePage.addView(timestampTicker,new LinearLayout.LayoutParams(-1,dp(22)));
             for(TextView detail:new TextView[]{price,bidAsk,status})detail.setOnClickListener(v->showCompactQuoteDetails());
         }
         LinearLayout actions=new LinearLayout(this);actions.setOrientation(LinearLayout.HORIZONTAL);
@@ -1072,6 +1079,32 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         return d;
     }
     // Native vector icons: no bitmap scaling or external font dependency.
+    /** Icon-only navigation editor when docked; keeps the original finish label in edit mode. */
+    private static final class NavigationSettingsButton extends Button {
+        private final android.graphics.Paint gearPaint=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path gearPath=new android.graphics.Path();
+        NavigationSettingsButton(android.content.Context context){super(context);}
+        @Override protected void onDraw(android.graphics.Canvas canvas){
+            super.onDraw(canvas);
+            if(getText().length()!=0)return;
+            float radius=Math.min(12f*getResources().getDisplayMetrics().density,Math.min(getWidth(),getHeight())*.38f);
+            if(radius<=0)return;
+            float cx=getWidth()/2f, cy=getHeight()/2f;
+            gearPath.reset();
+            gearPath.setFillType(android.graphics.Path.FillType.EVEN_ODD);
+            for(int i=0;i<32;i++){
+                double angle=-Math.PI/2+i*Math.PI*2/32.0;
+                float r=(i%4==0||i%4==3)?radius*.75f:radius;
+                float x=cx+(float)Math.cos(angle)*r,y=cy+(float)Math.sin(angle)*r;
+                if(i==0)gearPath.moveTo(x,y);else gearPath.lineTo(x,y);
+            }
+            gearPath.close();
+            gearPath.addCircle(cx,cy,radius*.38f,android.graphics.Path.Direction.CW);
+            gearPaint.setColor(0xFFEAF2FF);
+            canvas.drawPath(gearPath,gearPaint);
+        }
+    }
+
     private android.graphics.drawable.Drawable controlIcon(String label,int color){
         final String kind=label;
         if(!(kind.equals("LIVE CHART")||kind.equals("MARKET JOURNEY")||kind.equals("INDICATOR CENTER")||kind.equals("SIGNAL CENTER")||kind.equals("NEWS")||kind.equals("NOTIFICATIONS")||kind.equals("REFRESH")||kind.equals("REFRESH OHLC")||kind.startsWith("EMA:")||kind.startsWith("INDICATOR:")||kind.equals("DETAIL OHLC")))return null;
@@ -1169,7 +1202,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         LinearLayout details=new LinearLayout(this);
         details.setOrientation(LinearLayout.VERTICAL);
         for(TextView original:new TextView[]{price,bidAsk,status,source,timestamp}){
-            TextView line=text(original.getText().toString(),13,original.getCurrentTextColor());
+            TextView line=text(original==status?fullConnectionStatus:original.getText().toString(),13,original.getCurrentTextColor());
             line.setTextIsSelectable(true);
             details.addView(line,matchWrap());
         }
@@ -1237,7 +1270,19 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             MarketAlertOutcomeAudit.invalidate("CONNECTION_NOT_LIVE");CandlePathAudit.invalidate();
         }
         if(changed){renderChartLivePrice();updateChartIndicatorLabel();}
-        status.setText(value.name() + " — " + detail);
+        fullConnectionStatus=value.name()+" — "+detail;
+        boolean backgroundLive=value==BiquoteConnectionEngine.Status.LIVE
+                &&detail!=null&&detail.startsWith("Background Monitoring");
+        String shown=backgroundLive?"LIVE Background Monitoring":value.name()+(detail==null||detail.isEmpty()?"":" "+detail);
+        if(!shown.contentEquals(status.getText())||liveStatusPulsing!=backgroundLive){
+            if(backgroundLive){
+                android.text.SpannableString styled=new android.text.SpannableString(shown);
+                styled.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),0,4,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                styled.setSpan(new LivePulseSpan(),0,4,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                status.setText(styled);
+            }else status.setText(shown);
+        }
+        liveStatusPulsing=backgroundLive;
         status.setTextColor(value==BiquoteConnectionEngine.Status.LIVE?0xFF20C997:value==BiquoteConnectionEngine.Status.STALE?0xFFFF6677:0xFFFFC857);
     }
 
@@ -1293,11 +1338,12 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         timestamp.setText("Diterima: " + DateFormat.getDateTimeInstance().format(new Date(receivedAt))
                 + " | Sumber: " + sourceTime);
         source.setText("Sumber data: " + (tick.source == null ? "BiQuote (source tidak disertakan)" : tick.source));
-        if(liveDateLabel!=null&&receivedAt>0){
-            String receivedDay=receivedDateFormat.format(new Date(receivedAt));
-            if(!android.text.TextUtils.equals(liveDateLabel.getText(),receivedDay)){
-                liveDateLabel.setText(receivedDay);
-                if(javaneseDateLabel!=null)javaneseDateLabel.setText(JavaneseDate.formatReceivedAt(receivedAt));
+        if(timestampTicker!=null&&receivedAt>0){
+            java.time.LocalDate day=java.time.Instant.ofEpochMilli(receivedAt)
+                    .atZone(java.time.ZoneId.of("Asia/Jakarta")).toLocalDate();
+            if(!day.equals(lastTickerDate)){
+                lastTickerDate=day;
+                timestampTicker.setDateLine(JavaneseDate.formatTickerReceivedAt(receivedAt));
             }
         }
         // Reuse closed-candle analysis; only re-evaluate the quote-dependent journey.

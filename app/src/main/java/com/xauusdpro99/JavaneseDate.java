@@ -39,7 +39,14 @@ public final class JavaneseDate {
         return format(Instant.ofEpochMilli(receivedAt).atZone(WIB).toLocalDate());
     }
 
-    public static String format(LocalDate date){
+    public static String formatTickerReceivedAt(long receivedAt){
+        if(receivedAt<=0)return "—";
+        return format(Instant.ofEpochMilli(receivedAt).atZone(WIB).toLocalDate(),true);
+    }
+
+    public static String format(LocalDate date){return format(date,false);}
+
+    private static String format(LocalDate date,boolean ticker){
         if(date==null||date.getYear()<1936||date.getYear()>2053)return "—";
         long days=ChronoUnit.DAYS.between(ANCHOR,date);
         long remaining=days;
@@ -59,6 +66,11 @@ public final class JavaneseDate {
         }
         int weekday=date.getDayOfWeek().getValue()-1;
         int pasaran=Math.floorMod((int)(days%5)+4,5);
-        return DAYS[weekday]+" "+PASARAN[pasaran]+" • "+(remaining+1)+" "+MONTHS[month];
+        String weton=DAYS[weekday]+" "+PASARAN[pasaran];
+        if(!ticker)return weton+" • "+(remaining+1)+" "+MONTHS[month];
+        // The Jawa year shares the Hijri year number +512 in this kurup; the lunar
+        // day above remains the distinct Javanese date requested by the user.
+        String civil=date.format(java.time.format.DateTimeFormatter.ofPattern("dd MMMM uuuu",new java.util.Locale("id","ID")));
+        return civil+" / "+weton+" - "+(remaining+1)+" "+MONTHS[month]+" - "+(year-512)+" H";
     }
 }

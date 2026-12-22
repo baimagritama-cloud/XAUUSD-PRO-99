@@ -76,7 +76,7 @@ final class LandscapeNavigationController {
         if(nativeDragged!=null)return;
         cancelTouch();
         editing=enabled;
-        editButton.setText(enabled?"SELESAI":"ATUR");
+        editButton.setText(enabled?"SELESAI":"");
         editButton.setSelected(enabled);
         editButton.setContentDescription(enabled?"SELESAI ATUR NAVIGASI":"ATUR NAVIGASI");
         resetButton.setVisibility(enabled?View.VISIBLE:View.GONE);
