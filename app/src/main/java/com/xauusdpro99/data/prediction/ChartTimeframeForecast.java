@@ -1,11 +1,15 @@
 package com.xauusdpro99.data.prediction;
 
 import com.xauusdpro99.data.alert.MarketAlertEngine;
+import com.xauusdpro99.data.candle.Candle;
 import com.xauusdpro99.data.candle.CandleEngine;
 import com.xauusdpro99.data.candle.CandleTimeframe;
 import com.xauusdpro99.data.indicator.IndicatorEngine;
 import com.xauusdpro99.data.structure.SupplyDemandEngine;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumMap;
+import java.util.List;
 
 /** In-memory display forecasts only. No voice, notification, or trade-engine consumers. */
 public final class ChartTimeframeForecast {
@@ -47,12 +51,73 @@ public final class ChartTimeframeForecast {
         if(f==null)return null;
         IndicatorEngine.Result i=in.indicators.get(tf);
         SupplyDemandEngine.Result zones=in.zones==null?null:in.zones.get(tf);
-        double target=CandleForecastEngine.technicalTarget(f.direction,mid,i.atr14,i,zones,f.targetOpen,now);
+        double target=tf==CandleTimeframe.D1?dailyTarget(f.direction,mid,i,snap,zones,f.targetOpen,now):
+                CandleForecastEngine.technicalTarget(f.direction,mid,i.atr14,i,zones,f.targetOpen,now);
         long until=tf==CandleTimeframe.D1?snap.running.closeTimeMs():now+tf.durationMs;
         Reading result=new Reading(f.direction,mid,target,now,until,session);
         // If no scenario can be displayed, allow the next valid refresh to find one.
         if(Double.isFinite(target))active.put(tf,result);
         return result;
+    }
+
+    // Daily targets are distinct from the nearby technical target used by the
+    // shorter forecasts, alerts and the current-trend line. Use only confirmed
+    // D1 levels, and account for the real remaining daily session.
+    private static double dailyTarget(CandleForecastEngine.Direction direction,double mid,
+            IndicatorEngine.Result i,CandleEngine.Snapshot snap,SupplyDemandEngine.Result zones,long cutoff,long now){
+        if(i==null||!CandleForecastEngine.positive(i.atr14)||snap.closed.isEmpty())return Double.NaN;
+        boolean up=direction==CandleForecastEngine.Direction.BULLISH;
+        if(!up&&direction!=CandleForecastEngine.Direction.BEARISH)return Double.NaN;
+        List<Double> levels=new ArrayList<>(up?i.swingResistances:i.swingSupports);
+        Candle prior=snap.closed.get(snap.closed.size()-1);
+        if(prior!=null&&!prior.isOpen&&prior.timeframe==CandleTimeframe.D1&&prior.closeTimeMs()==cutoff&&
+                prior.receivedAtMs<=now&&CandleEngine.isValid(prior,now)){
+            double pivot=(prior.high+prior.low+prior.close)/3d;
+            double range=prior.high-prior.low;
+            levels.add(up?2*pivot-prior.low:2*pivot-prior.high);
+            levels.add(up?pivot+range:pivot-range);
+            levels.add(up?prior.high+2*(pivot-prior.low):prior.low-2*(prior.high-pivot));
+        }
+        if(zones!=null&&"D1".equals(zones.timeframe)&&zones.updatedAtMs>=cutoff&&zones.updatedAtMs<=now&&
+                zones.validity!=null&&zones.validity.startsWith("VALID CLOSED OHLC")){
+            for(SupplyDemandEngine.Zone z:zones.activeZones()){
+                if(z.confirmedAtMs<=0||z.confirmedAtMs>cutoff||z.lower>=z.upper)continue;
+                if(up&&z.type==SupplyDemandEngine.ZoneType.SUPPLY)levels.add(z.lower);
+                if(!up&&z.type==SupplyDemandEngine.ZoneType.DEMAND)levels.add(z.upper);
+            }
+        }
+        return dailyLevel(direction,mid,i.atr14,snap.running,now,levels);
+    }
+
+    // ATR is a historical range scale, not a guaranteed price or probability.
+    // Pick a real level around 75% of remaining-session ATR scale, within a
+    // bounded daily range. Reject nearby levels rather than calling them D1 targets.
+    static double dailyLevel(CandleForecastEngine.Direction direction,double mid,double atr,
+            Candle running,long now,Collection<Double> levels){
+        boolean up=direction==CandleForecastEngine.Direction.BULLISH;
+        if((!up&&direction!=CandleForecastEngine.Direction.BEARISH)||
+                !CandleForecastEngine.positive(mid)||!CandleForecastEngine.positive(atr)||
+                running==null||!running.isOpen||running.timeframe!=CandleTimeframe.D1||
+                !CandleEngine.isValid(running,now)||running.receivedAtMs<running.openTimeMs||
+                running.receivedAtMs>now||levels==null)return Double.NaN;
+        double fraction=(running.closeTimeMs()-now)/(double)CandleTimeframe.D1.durationMs;
+        if(fraction<=0||fraction>1)return Double.NaN;
+        double scale=atr*Math.sqrt(fraction);
+        double room=up?Math.min(mid,running.low)+1.25*atr-mid:
+                mid-(Math.max(mid,running.high)-1.25*atr);
+        double min=Math.max(.02,.35*scale),max=Math.min(scale,room);
+        double ideal=.75*scale,best=Double.NaN,bestError=Double.POSITIVE_INFINITY;
+        for(Double level:levels){
+            if(!CandleForecastEngine.positive(level))continue;
+            double rounded=Math.round(level*100d)/100d;
+            double gap=up?rounded-mid:mid-rounded;
+            if(gap<min||gap>max)continue;
+            double error=Math.abs(gap-ideal);
+            if(error<bestError||(error==bestError&&(up?rounded<best:rounded>best))){
+                best=rounded;bestError=error;
+            }
+        }
+        return best;
     }
 
     public double trendTarget(MarketAlertEngine.Input in,CandleTimeframe tf,long now,double mid,String trend){
