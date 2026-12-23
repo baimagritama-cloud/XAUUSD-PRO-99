@@ -1275,6 +1275,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         }
         if(changed){renderChartLivePrice();updateChartIndicatorLabel();}
         fullConnectionStatus=value.name()+" — "+detail;
+        if(detail!=null&&detail.startsWith("Background Monitoring"))
+            fullConnectionStatus+=" | "+MarketMonitoringService.currentConnectionDetail();
         boolean backgroundLive=value==BiquoteConnectionEngine.Status.LIVE
                 &&detail!=null&&detail.startsWith("Background Monitoring");
         String shown=backgroundLive?"LIVE Background Monitoring":value.name()+(detail==null||detail.isEmpty()?"":" "+detail);

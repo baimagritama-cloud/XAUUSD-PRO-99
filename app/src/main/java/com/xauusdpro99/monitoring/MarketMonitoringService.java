@@ -95,6 +95,11 @@ public final class MarketMonitoringService extends Service
         return MarketAvailabilityPolicy.classify(true,o.state,o.stale,o.age,Instant.ofEpochMilli(o.received),Instant.ofEpochMilli(now));
     }
     private volatile BiquoteConnectionEngine.Status connection=BiquoteConnectionEngine.Status.DISCONNECTED;
+    private volatile String connectionDetail="Menunggu koneksi BiQuote";
+    public static String currentConnectionDetail(){
+        MarketMonitoringService service=activeInstance;
+        return service==null?"Menunggu Background Monitoring":service.connectionDetail;
+    }
     private volatile boolean networkAvailable=true;
     private volatile Map<CandleTimeframe,CandleEngine.Snapshot> snapshots=Collections.emptyMap();
     private volatile boolean stopping;
@@ -274,6 +279,7 @@ public final class MarketMonitoringService extends Service
                 @Override public void onLost(Network n){
                     synchronized(MarketMonitoringService.this){
                     networkAvailable=false;connection=BiquoteConnectionEngine.Status.STALE;
+                    connectionDetail="Jaringan terputus";
                     latestTick=null;latestTickAt=0;marketObservation=null;marketEpoch++;
                     }
                     write("connection_status","STALE");
@@ -298,12 +304,16 @@ public final class MarketMonitoringService extends Service
     private synchronized void refreshFreshness(){
         if(latestTickAt>0&&System.currentTimeMillis()-latestTickAt>15000L&&connection==BiquoteConnectionEngine.Status.LIVE){
             connection=BiquoteConnectionEngine.Status.STALE;marketEpoch++;
+            connectionDetail="Tidak ada harga baru selama lebih dari 15 detik";
             write("connection_status","STALE");
             updateNotification("QUOTE STALE — tidak ada tick >15 detik; menunggu reconnect");
         }
     }
     @Override public synchronized void onStatus(BiquoteConnectionEngine.Status s,String detail){
-        if(!networkAvailable && s==BiquoteConnectionEngine.Status.LIVE) s=BiquoteConnectionEngine.Status.STALE;
+        if(!networkAvailable && s==BiquoteConnectionEngine.Status.LIVE){s=BiquoteConnectionEngine.Status.STALE;detail="Jaringan terputus";}
+        // A normal fresh tick already updates the foreground notification in onTick.
+        if(s==BiquoteConnectionEngine.Status.LIVE && connection==s && java.util.Objects.equals(connectionDetail,detail))return;
+        connectionDetail=detail;
         if(s!=BiquoteConnectionEngine.Status.LIVE){MarketAlertOutcomeAudit.invalidate("CONNECTION_NOT_LIVE");CandlePathAudit.invalidate();marketEpoch++;latestTick=null;latestTickAt=0;marketObservation=null;}
         connection=s;write("connection_status",s.name());log("CONNECTION "+s+": "+detail);
         updateNotification("Service RUNNING | BiQuote "+s+" | "+(networkAvailable?"Network tersedia":"Network terputus"));
@@ -312,7 +322,9 @@ public final class MarketMonitoringService extends Service
         if(!networkAvailable)return;
         latestTick=tick;latestTickAt=received;latestSourceAt=sourceTime;
         marketObservation=tick!=null&&tick.isValidFor("XAUUSD")?new MarketObservation(tick,received):null;
-        boolean valid=tick!=null&&tick.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(tick.stale)
+        long receiveAge=System.currentTimeMillis()-received;
+        boolean valid=connection==BiquoteConnectionEngine.Status.LIVE&&receiveAge>=0&&receiveAge<=15000L
+            &&tick!=null&&tick.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(tick.stale)
             &&!"closed".equalsIgnoreCase(tick.marketState)&&(tick.quoteAgeSeconds==null||(Double.isFinite(tick.quoteAgeSeconds)&&tick.quoteAgeSeconds>=0&&tick.quoteAgeSeconds<=15));
         updateNotification("BiQuote "+(valid?"LIVE":"STALE")+" | XAUUSD "+String.format(Locale.US,"%.2f",tick==null?0:tick.mid)
             +" | diterima "+DateFormat.getTimeInstance().format(new Date(received)));

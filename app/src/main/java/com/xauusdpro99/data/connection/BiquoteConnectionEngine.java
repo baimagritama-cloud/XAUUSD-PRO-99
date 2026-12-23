@@ -59,12 +59,16 @@ public final class BiquoteConnectionEngine {
     private volatile Status status = Status.DISCONNECTED;
     private volatile long lastReceiveAtMs;
     private volatile long lastFreshStreamAtMs;
+    // Freshness and transport liveness are independent: stale provider quotes can arrive on a healthy hub.
+    private volatile long lastStreamMessageAtMs;
+    private volatile HubConnection intentionallyStoppingHub;
     private volatile long subscribedAtMs;
     private volatile long nextBackoffMs = INITIAL_BACKOFF_MS;
     private final AtomicBoolean staleRecoveryQueued = new AtomicBoolean(false);
     private volatile long lastStaleRecoveryAtMs;
     private volatile boolean providerMarketClosed;
-    private volatile long recoveryIntervalMs = 30000L;
+    private volatile long recoveryIntervalMs = StreamRecoveryPolicy.INITIAL_PROBE_MS;
+    private final AtomicBoolean reconnectScheduled = new AtomicBoolean(false);
 
     public BiquoteConnectionEngine(Listener listener) {
         this.listener = listener;
@@ -93,18 +97,19 @@ public final class BiquoteConnectionEngine {
                     }
                 }, com.google.gson.JsonElement.class);
                 connection.on("ReceiveTick", (BiquoteTick tick) -> {
-                    if (!closed.get() && hub == connection && "LIVE".equals(acceptTick(tick))) lastFreshStreamAtMs=android.os.SystemClock.elapsedRealtime();
+                    acceptStreamTick(connection,tick);
                 }, BiquoteTick.class);
                 connection.onClosed(error -> {
-                    if (closed.get() || hub != connection) return;
+                    if (closed.get() || hub != connection || intentionallyStoppingHub == connection) return;
                     started.set(false);
                     if (!closed.get()) scheduleReconnect("Hub ditutup: " + messageOf(error));
                 });
                 HubConnection previous = hub;
-                if (previous != null) previous.stop().timeout(15, TimeUnit.SECONDS).blockingAwait();
+                if (previous != null) stopForReconnect(previous);
                 hub = null;
                 lastReceiveAtMs = 0;
                 lastFreshStreamAtMs=0;
+                lastStreamMessageAtMs=0;
                 subscribedAtMs=0;
                 hub = connection;
                 connection.start().timeout(20, TimeUnit.SECONDS).blockingAwait();
@@ -114,7 +119,6 @@ public final class BiquoteConnectionEngine {
                 android.util.Log.i("BiquoteProtocol", "Subscribe sent; owner="+System.identityHashCode(this));
                 started.set(true);
                 connecting.set(false);
-                nextBackoffMs = INITIAL_BACKOFF_MS;
                 log("SignalR connected; Subscribe([XAUUSD]) terkirim.");
                 if (lastReceiveAtMs == 0) setStatus(Status.STALE,
                         "Terhubung; menunggu ReceiveTick XAUUSD.");
@@ -185,7 +189,14 @@ public final class BiquoteConnectionEngine {
         }
     }
 
-    private String acceptTick(BiquoteTick tick) {
+    private synchronized void acceptStreamTick(HubConnection connection, BiquoteTick tick) {
+        if (closed.get() || hub != connection || intentionallyStoppingHub == connection) return;
+        long now=android.os.SystemClock.elapsedRealtime();
+        if (tick!=null && tick.isValidFor(SYMBOL)) lastStreamMessageAtMs=now;
+        if ("LIVE".equals(acceptTick(tick))) lastFreshStreamAtMs=now;
+    }
+
+    private synchronized String acceptTick(BiquoteTick tick) {
         if (closed.get()) return "CLOSED";
         if (tick == null || !tick.isValidFor(SYMBOL)) {
             setStatus(Status.ERROR, "Payload tick tidak valid atau simbol bukan XAUUSD.");
@@ -199,7 +210,10 @@ public final class BiquoteConnectionEngine {
                 || (tick.quoteAgeSeconds != null && (tick.quoteAgeSeconds < 0 || tick.quoteAgeSeconds > 15))
                 || !QuoteTimestampFreshness.isFresh(sourceTime, received, tick.quoteAgeSeconds);
         providerMarketClosed = "closed".equalsIgnoreCase(tick.marketState);
-        if (!stale) recoveryIntervalMs = 30000L;
+        if (!stale) {
+            recoveryIntervalMs = StreamRecoveryPolicy.INITIAL_PROBE_MS;
+            nextBackoffMs = INITIAL_BACKOFF_MS;
+        }
         if (stale) {
             lastReceiveAtMs = received;
             setStatus(Status.STALE, providerMarketClosed ? "BiQuote: pasar tutup." : "BiQuote: quote tidak segar.");
@@ -217,7 +231,7 @@ public final class BiquoteConnectionEngine {
         catch (Exception ignored) { return null; }
     }
 
-    private void checkFreshness() {
+    private synchronized void checkFreshness() {
         if (closed.get()) return;
         long last = lastReceiveAtMs;
         if (last > 0 && System.currentTimeMillis() - last > STALE_AFTER_MS
@@ -226,21 +240,24 @@ public final class BiquoteConnectionEngine {
         }
         // A connected and acknowledged subscription can still stop delivering fresh quotes.
         // Probe the existing hub, not a second subscription. Bound the probe and rate-limit it.
-        long now=System.currentTimeMillis();
-        long streamBase=Math.max(subscribedAtMs,lastFreshStreamAtMs);
-        if(started.get() && !providerMarketClosed && streamBase>0 && android.os.SystemClock.elapsedRealtime()-streamBase>=30000L && !connecting.get()){
-            android.util.Log.w("BiquoteProtocol","STREAM_SILENCE_RECONNECT");
-            reconnectNow("ReceiveTick silence despite subscription");
+        long now=android.os.SystemClock.elapsedRealtime();
+        // Never tear down a healthy transport merely because its current market data is stale.
+        // Allow a bounded in-flight probe to finish before reopening a genuinely silent hub.
+        if(started.get() && !connecting.get() && StreamRecoveryPolicy.reconnectForSilence(
+                now,subscribedAtMs,lastStreamMessageAtMs,providerMarketClosed,staleRecoveryQueued.get())){
+            android.util.Log.w("BiquoteProtocol","STREAM_SILENCE_RECONNECT messageAgeMs="+
+                    (now-Math.max(subscribedAtMs,lastStreamMessageAtMs)));
+            reconnectNow("ReceiveTick transport silence despite subscription");
             return;
         }
-        if(started.get() && (status==Status.STALE || status==Status.ERROR)
-                && now-lastStaleRecoveryAtMs>= (providerMarketClosed ? 300000L : recoveryIntervalMs)
+        if(started.get() && !connecting.get() && (status==Status.STALE || status==Status.ERROR)
+                && StreamRecoveryPolicy.probeDue(now,lastStaleRecoveryAtMs,providerMarketClosed,recoveryIntervalMs)
                 && staleRecoveryQueued.compareAndSet(false,true)){
             lastStaleRecoveryAtMs=now;
             android.util.Log.i("BiquoteProtocol","STALE_RECOVERY_PROBE");
             try{
                 refresh(outcome->{
-                    recoveryIntervalMs = outcome.endsWith(":LIVE") ? 30000L : Math.min(300000L, recoveryIntervalMs * 2);
+                    recoveryIntervalMs = StreamRecoveryPolicy.nextProbeInterval(recoveryIntervalMs,outcome.endsWith(":LIVE"));
                     staleRecoveryQueued.set(false);
                     android.util.Log.i("BiquoteProtocol","STALE_RECOVERY_RESULT "+outcome+" nextIntervalMs="+recoveryIntervalMs+" providerClosed="+providerMarketClosed);
                 });
@@ -252,17 +269,18 @@ public final class BiquoteConnectionEngine {
     }
 
     private void scheduleReconnect(String reason) {
-        if (closed.get()) return;
+        if (closed.get() || !reconnectScheduled.compareAndSet(false,true)) return;
         long delay = nextBackoffMs;
         nextBackoffMs = Math.min(MAX_BACKOFF_MS, nextBackoffMs * 2);
         log(reason + " Reconnect dalam " + delay + " ms.");
         setStatus(Status.RECONNECTING, "Mencoba kembali dalam " + delay + " ms.");
         try { scheduler.schedule(() -> {
+            reconnectScheduled.set(false);
             if (!closed.get() && !started.get()) connect();
-        }, delay, TimeUnit.MILLISECONDS); } catch (java.util.concurrent.RejectedExecutionException e) { if (!closed.get()) throw e; }
+        }, delay, TimeUnit.MILLISECONDS); } catch (java.util.concurrent.RejectedExecutionException e) { reconnectScheduled.set(false); if (!closed.get()) throw e; }
     }
 
-    private void setStatus(Status next, String detail) {
+    private synchronized void setStatus(Status next, String detail) {
         status = next;
         main.post(() -> listener.onStatus(next, detail));
     }
@@ -285,7 +303,7 @@ public final class BiquoteConnectionEngine {
             started.set(false);
             lastReceiveAtMs=0;
             setStatus(Status.RECONNECTING, "Memulihkan koneksi BiQuote.");
-            try { if(current!=null)current.stop().timeout(15, TimeUnit.SECONDS).blockingAwait(); } catch(Throwable error) {
+            try { if(current!=null)stopForReconnect(current); } catch(Throwable error) {
                 connecting.set(false);
                 scheduleReconnect("Stop sebelum reconnect gagal: "+messageOf(error));
                 return;
@@ -295,6 +313,12 @@ public final class BiquoteConnectionEngine {
             log("Reconnect paksa: "+reason);
             connect();
         });
+    }
+
+    private void stopForReconnect(HubConnection current) {
+        intentionallyStoppingHub=current;
+        try { current.stop().timeout(15,TimeUnit.SECONDS).blockingAwait(); }
+        catch(RuntimeException e) { intentionallyStoppingHub=null; throw e; }
     }
 
     public Status getStatus() { return status; }
