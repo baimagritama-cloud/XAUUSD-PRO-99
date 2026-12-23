@@ -1987,6 +1987,36 @@ public final class SixPageUiTest {
         android.util.Log.i("ChartUiTest","COMPACT_LEVEL_DETAILS_VERIFIED count="+opened.size());
     }
 
+    private static void verifyNewsParagraphColors(){
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                if(!(activity instanceof MainActivity))continue;
+                try{
+                    java.lang.reflect.Field field=MainActivity.class.getDeclaredField("economicNewsSummary");
+                    field.setAccessible(true);
+                    android.widget.TextView news=(android.widget.TextView)field.get(activity);
+                    assertTrue("News summary visible",news.isShown());
+                    CharSequence value=news.getText();
+                    assertTrue("News paragraph colors are native spans",value instanceof android.text.Spanned);
+                    android.text.Spanned styled=(android.text.Spanned)value;
+                    java.util.List<Integer> starts=NewsParagraphPalette.paragraphStarts(value.toString());
+                    assertTrue("News dashboard text available",!starts.isEmpty());
+                    for(int i=0;i<starts.size();i++){
+                        int start=starts.get(i),end=i+1<starts.size()?starts.get(i+1):value.length();
+                        android.text.style.ForegroundColorSpan[] spans=styled.getSpans(start,end,android.text.style.ForegroundColorSpan.class);
+                        assertEquals("One color for entire paragraph "+i,1,spans.length);
+                        assertEquals(NewsParagraphPalette.colorForParagraph(i),spans[0].getForegroundColor());
+                        assertEquals(start,styled.getSpanStart(spans[0]));
+                        assertEquals(end,styled.getSpanEnd(spans[0]));
+                    }
+                    android.util.Log.i("NewsUiTest","NEWS_PARAGRAPH_COLORS_VERIFIED paragraphs="+starts.size());
+                    return;
+                }catch(ReflectiveOperationException failure){throw new AssertionError(failure);}
+            }
+            throw new AssertionError("News activity was not resumed");
+        });
+    }
+
     private static void verifyIndicatorRowColors(UiDevice device){
         assertTrue("Indicator rows not loaded",device.wait(Until.hasObject(By.pkg(PACKAGE).clazz("android.widget.TextView").textContains("RSI14=")),20000L));
         InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
@@ -3227,6 +3257,7 @@ public final class SixPageUiTest {
             }
             if(page.equals("LIVE CHART")&&contentVisible)verifyBaimHeaderAndQuotePrivacy();
             if(page.equals("INDICATOR CENTER")&&contentVisible)verifyIndicatorRowColors(device);
+            if(page.equals("NEWS")&&contentVisible)verifyNewsParagraphColors();
             if (!exerciseControls && page.equals("LIVE CHART") && contentVisible) {
                 // Exercise every actual compact timeframe button, including off-screen choices.
                 java.lang.reflect.Field selected = MainActivity.class.getDeclaredField("selectedTimeframe");

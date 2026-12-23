@@ -595,6 +595,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         alertSummary=text("ALERT HISTORY: belum ada peristiwa.",11,0xFFB8C7D9);
         log=text("Log koneksi dan candle…",10,0xFF91A2B8);
         economicNewsSummary=text("DATA UNAVAILABLE — kalender ekonomi belum dikonfigurasi. Angka tidak direkayasa.",12,0xFFB8C7D9);
+        setEconomicNewsSummaryText(economicNewsSummary.getText().toString());
 
         pageHost=new LinearLayout(this);pageHost.setOrientation(LinearLayout.VERTICAL);
         root.addView(pageHost,new LinearLayout.LayoutParams(-1,0,1));
@@ -1900,7 +1901,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             economicNewsEngine.markUnavailable("endpoint belum dikonfigurasi",System.currentTimeMillis());
             renderEconomicNews(latestSnapshots);return;
         }
-        economicNewsSummary.setText("MENGAMBIL KALENDER — menunggu respons sumber HTTPS…");
+        setEconomicNewsSummaryText("MENGAMBIL KALENDER — menunggu respons sumber HTTPS…");
         lastCalendarFetchAtMs=System.currentTimeMillis();
         newsExecutor.execute(()->{
             try {
@@ -1919,6 +1920,20 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         });
     }
 
+    // One color for the dashboard and one for each complete news-event paragraph.
+    // This is presentation only; timestamps, reaction data and missing values stay intact.
+    private void setEconomicNewsSummaryText(String text){
+        if(economicNewsSummary==null)return;
+        android.text.SpannableString styled=new android.text.SpannableString(text);
+        java.util.List<Integer> starts=NewsParagraphPalette.paragraphStarts(text);
+        for(int i=0;i<starts.size();i++){
+            int start=starts.get(i),end=i+1<starts.size()?starts.get(i+1):text.length();
+            if(end>start)styled.setSpan(new android.text.style.ForegroundColorSpan(NewsParagraphPalette.colorForParagraph(i)),
+                    start,end,android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        economicNewsSummary.setText(styled);
+    }
+
     private void renderEconomicNews(Map<CandleTimeframe,CandleEngine.Snapshot> snapshots) {
         if(economicNewsSummary==null)return;
         StringBuilder out=new StringBuilder("ECONOMIC NEWS DASHBOARD\n");
@@ -1929,7 +1944,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             DateFormat.getDateTimeInstance().format(new Date(economicNewsEngine.getUpdatedAtMs()))).append("\n");
         if(economicNewsEngine.getDataStatus()!=EconomicNewsEngine.DataStatus.LIVE) {
             out.append("DATA UNAVAILABLE / STALE — jadwal, Previous, Forecast dan Actual tidak ditampilkan sebagai angka buatan.");
-            economicNewsSummary.setText(out.toString());return;
+            setEconomicNewsSummaryText(out.toString());return;
         }
         long now=System.currentTimeMillis();
         CandleEngine.Snapshot m1=snapshots==null?null:snapshots.get(CandleTimeframe.M1);
@@ -1937,7 +1952,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             if(e.status==EconomicNewsEngine.EventStatus.CANCELLED)continue;
             long delta=e.releaseAtMs-now;
             String countdown=delta>=0?formatCountdown(delta):"SUDAH LEWAT "+formatCountdown(-delta);
-            out.append("\n--------------------------------\n")
+            out.append(NewsParagraphPalette.SEPARATOR)
                 .append(e.name).append(" | ").append(e.country).append(" | ").append(e.impact).append("\n")
                 .append("Rilis: ").append(DateFormat.getDateTimeInstance().format(new Date(e.releaseAtMs)))
                 .append(" | ").append(countdown).append(" | ").append(e.status).append("\n")
@@ -1952,7 +1967,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 .append(" | close lanjutan=").append(fmt(reaction.laterClose)).append("\n")
                 .append("Spread saat rilis: DATA UNAVAILABLE (riwayat bid/ask bertimestamp belum direkam).\n");
         }
-        economicNewsSummary.setText(out.toString());
+        setEconomicNewsSummaryText(out.toString());
     }
 
     private void dispatchEconomicAlerts(long nowMs) {
