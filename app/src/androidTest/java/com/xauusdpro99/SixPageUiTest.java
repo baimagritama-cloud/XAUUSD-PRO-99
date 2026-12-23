@@ -2008,6 +2008,20 @@ public final class SixPageUiTest {
                         &&header.runningEndX()>=track.left&&header.runningStartX()>header.runningEndX()
                         &&header.runningStartX()+header.runningTextWidth()<=track.right+1);
                 try{
+                    android.widget.TextView automatic=(android.widget.TextView)activity.getWindow().getDecorView().findViewWithTag("HEADER_AUTOMATIC_BADGE");
+                    assertNotNull("AUTOMATIC robotic badge",automatic);
+                    assertEquals("AUTOMATIC",automatic.getText().toString());
+                    assertTrue("Badge is a visible static robotic card",automatic.isShown()&&automatic.getWidth()>0&&automatic.getHeight()>0&&automatic.getBackground() instanceof RoboticFrameDrawable);
+                    java.lang.reflect.Field clockField=MainActivity.class.getDeclaredField("digitalClock");
+                    clockField.setAccessible(true);
+                    android.widget.TextView clock=(android.widget.TextView)clockField.get(activity);
+                    org.junit.Assert.assertSame("Badge remains within the date/time panel",clock.getParent(),automatic.getParent());
+                    int[] badgeAt=new int[2],clockAt=new int[2];
+                    automatic.getLocationOnScreen(badgeAt);clock.getLocationOnScreen(clockAt);
+                    assertTrue("Badge does not overlap the date/time",badgeAt[0]+automatic.getWidth()<=clockAt[0]);
+                    assertTrue("Clock retains visible date/time area",clock.isShown()&&clock.getWidth()>0&&clock.getHeight()>0);
+                    assertEquals("Right-aligned date/time",android.view.Gravity.RIGHT,clock.getGravity()&android.view.Gravity.HORIZONTAL_GRAVITY_MASK);
+                    assertTrue("Badge fits inside existing clock panel height",automatic.getHeight()<clock.getHeight());
                     for(String name:new String[]{"source","timestamp"}){
                         java.lang.reflect.Field f=MainActivity.class.getDeclaredField(name);
                         f.setAccessible(true);
@@ -2073,6 +2087,7 @@ public final class SixPageUiTest {
         verifyRoboticFramePixels();
         android.util.Log.i("ChartUiTest","BAIM_HEADER_O_STAR_SEPARATE_ARABIC_TRACK_PRIVATE_QUOTE_DETAILS_VERIFIED");
         android.util.Log.i("ChartUiTest","QUOTE_TEXT_CENTERED_REFRESH_TIMEFRAME_AXIS_VERIFIED");
+        android.util.Log.i("ChartUiTest","HEADER_AUTOMATIC_ROBOTIC_BADGE_WITHIN_CLOCK_PANEL_VERIFIED");
     }
 
     private static void verifyRoboticFramePixels(){

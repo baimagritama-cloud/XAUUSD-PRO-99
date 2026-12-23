@@ -502,15 +502,34 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         digitalClock.setTextSize(11);
         digitalClock.setAutoSizeTextTypeUniformWithConfiguration(6,11,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         digitalClock.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
-        digitalClock.setBackground(neonSurface(0xFFFFC107,0xFF18202B,0xFF080F1D));
         digitalClock.setPadding(dp(6),dp(2),dp(6),dp(2));
-        header.addView(digitalClock,wideHeader?new LinearLayout.LayoutParams(dp(200),dp(36)):new LinearLayout.LayoutParams(-1,dp(36)));
+        // Keep the existing clock panel dimensions and right-aligned WIB date/time.
+        // A compact independent robotic badge occupies only the formerly empty left area.
+        LinearLayout clockPanel=new LinearLayout(this);
+        clockPanel.setOrientation(LinearLayout.HORIZONTAL);
+        clockPanel.setGravity(Gravity.CENTER_VERTICAL);
+        clockPanel.setBackground(neonSurface(0xFFFFC107,0xFF18202B,0xFF080F1D));
+        clockPanel.setPadding(dp(4),0,0,0);
+        TextView automaticBadge=text("AUTOMATIC",10,0xFF76EFFF);
+        automaticBadge.setTag("HEADER_AUTOMATIC_BADGE");
+        automaticBadge.setTypeface(premiumFont(true));
+        automaticBadge.setGravity(Gravity.CENTER);
+        automaticBadge.setSingleLine(true);
+        automaticBadge.setIncludeFontPadding(false);
+        automaticBadge.setPadding(dp(3),0,dp(3),0);
+        automaticBadge.setAutoSizeTextTypeUniformWithConfiguration(6,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        automaticBadge.setBackground(neonSurface(0xFF41C7F3,0xFF18394C,0xFF080F1D));
+        LinearLayout.LayoutParams badgeParams=new LinearLayout.LayoutParams(dp(78),dp(24));
+        badgeParams.setMargins(0,0,dp(2),0);
+        clockPanel.addView(automaticBadge,badgeParams);
+        clockPanel.addView(digitalClock,new LinearLayout.LayoutParams(0,dp(36),1));
+        header.addView(clockPanel,wideHeader?new LinearLayout.LayoutParams(dp(200),dp(36)):new LinearLayout.LayoutParams(-1,dp(36)));
         RobotAssistantView robot=new RobotAssistantView(this);
         robot.setPrayerVoice(voiceEngine);
         int headerWidthDp=getResources().getConfiguration().screenWidthDp;
         int robotWidth=wideHeader&&headerWidthDp>=840?72:48;
         if(wideHeader)header.addView(robot,new LinearLayout.LayoutParams(dp(robotWidth),dp(36)));
-        else { LinearLayout clockRow=new LinearLayout(this);clockRow.setOrientation(LinearLayout.HORIZONTAL);header.removeView(digitalClock);clockRow.addView(digitalClock,new LinearLayout.LayoutParams(0,dp(36),1));clockRow.addView(robot,new LinearLayout.LayoutParams(dp(48),dp(36)));header.addView(clockRow,matchWrap()); }
+        else { LinearLayout clockRow=new LinearLayout(this);clockRow.setOrientation(LinearLayout.HORIZONTAL);header.removeView(clockPanel);clockRow.addView(clockPanel,new LinearLayout.LayoutParams(0,dp(36),1));clockRow.addView(robot,new LinearLayout.LayoutParams(dp(48),dp(36)));header.addView(clockRow,matchWrap()); }
         robotSpeechCaption=text("Assistant Ready",10,0xFFFFD740);
         robotSpeechCaption.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.NORMAL));
         robotSpeechCaption.setMaxLines(2);
