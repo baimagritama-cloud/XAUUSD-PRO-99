@@ -1075,10 +1075,10 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         QuoteObservation q=quoteObservation;
         if(voiceMarketFresh(q))chartView.setLivePrice(q.tick.mid,q.receivedAt);
         else chartView.setLivePrice(Double.NaN,0L);
-        // Reuse the chart's existing validated, two-decimal tick direction.
+        // Same validated quote observation; new unchanged displayed price is yellow.
         // A stale or first quote is neutral gold, never a directional signal.
         if(price instanceof MetallicLivePriceView)
-            ((MetallicLivePriceView)price).setDirectionColor(chartView.chartLivePriceColor());
+            ((MetallicLivePriceView)price).setDirectionColor(chartView.largeLivePriceColor());
     }
 
     private void updateChartFromSnapshots(){

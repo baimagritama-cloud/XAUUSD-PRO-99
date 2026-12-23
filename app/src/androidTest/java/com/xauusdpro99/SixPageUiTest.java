@@ -2075,7 +2075,7 @@ public final class SixPageUiTest {
                     fontField.setAccessible(true);
                     assertTrue("Robotic actual price display visible",price.isShown()&&price.getWidth()>0);
                     org.junit.Assert.assertSame("Original Orbitron display font",fontField.get(activity),price.getTypeface());
-                    assertEquals("Large quote and chart direction stay synchronized",chart.chartLivePriceColor(),price.directionColor());
+                    assertEquals("Large quote and validated large-price direction stay synchronized",chart.largeLivePriceColor(),price.directionColor());
                     android.util.Log.i("ChartUiTest","ACTUAL_METALLIC_LIVE_PRICE_ROBOTIC_DIRECTION_VERIFIED");
                 }catch(ReflectiveOperationException failure){throw new AssertionError(failure);}
                 assertEquals("Exact accessible branding and Arabic",BaimHeaderView.BRAND+" • "+BaimHeaderView.SUBTITLE+" • "+BaimHeaderView.SHOLAWAT,header.getContentDescription().toString());

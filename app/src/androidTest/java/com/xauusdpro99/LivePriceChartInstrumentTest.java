@@ -94,31 +94,49 @@ public class LivePriceChartInstrumentTest {
         long now=System.currentTimeMillis();
         try{
             chart.setLivePrice(3595.07,now);
-            quote.setDirectionColor(chart.chartLivePriceColor());
+            quote.setDirectionColor(chart.largeLivePriceColor());
             quote.draw(new Canvas(image));
             assertEquals("First quote neutral",LiveCandleChartView.LIVE_PRICE_NEUTRAL,quote.directionColor());
             assertTrue("Gold gradient exists",quote.hasMetallicShader());
             chart.setLivePrice(3595.09,now);
-            quote.setText("3595.09");quote.setDirectionColor(chart.chartLivePriceColor());
+            quote.setText("3595.09");quote.setDirectionColor(chart.largeLivePriceColor());
             quote.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));quote.layout(0,0,w,h);
             image.eraseColor(android.graphics.Color.TRANSPARENT);quote.draw(new Canvas(image));
             assertEquals(LiveCandleChartView.LIVE_PRICE_UP,quote.directionColor());
             assertMetallicPixels(image,true);
+            chart.setLivePrice(3595.09,now);quote.setDirectionColor(chart.largeLivePriceColor());
+            assertEquals("Redraw of same observation remains green",LiveCandleChartView.LIVE_PRICE_UP,quote.directionColor());
             chart.setLivePrice(3595.06,now);
-            quote.setText("3595.06");quote.setDirectionColor(chart.chartLivePriceColor());
+            quote.setText("3595.06");quote.setDirectionColor(chart.largeLivePriceColor());
             quote.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));quote.layout(0,0,w,h);
             image.eraseColor(android.graphics.Color.TRANSPARENT);quote.draw(new Canvas(image));
             assertEquals(LiveCandleChartView.LIVE_PRICE_DOWN,quote.directionColor());
             assertMetallicPixels(image,false);
             chart.setLivePrice(3595.061,now);
-            quote.setDirectionColor(chart.chartLivePriceColor());
-            assertEquals("Unchanged visible price does not flicker",LiveCandleChartView.LIVE_PRICE_DOWN,quote.directionColor());
+            quote.setDirectionColor(chart.largeLivePriceColor());
+            assertEquals("New unchanged displayed price is yellow",LiveCandleChartView.LIVE_PRICE_SIDEWAYS,quote.directionColor());
+            assertEquals("Old chart badge behavior retained",LiveCandleChartView.LIVE_PRICE_DOWN,chart.chartLivePriceColor());
+            image.eraseColor(android.graphics.Color.TRANSPARENT);quote.draw(new Canvas(image));
+            int yellowPixels=0;java.util.HashSet<Integer> yellowShades=new java.util.HashSet<>();
+            for(int y=0;y<image.getHeight();y++)for(int x=0;x<image.getWidth();x++){
+                int pixel=image.getPixel(x,y),red=(pixel>>16)&255,green=(pixel>>8)&255,blue=pixel&255;
+                if((pixel>>>24)>200&&red>150&&green>140&&red>blue+40&&green>blue+40){yellowPixels++;yellowShades.add(pixel);}
+            }
+            assertTrue("Visible yellow metallic glyph shades",yellowPixels>10&&yellowShades.size()>4);
+            chart.setLivePrice(3595.061,now+1);
+            quote.setDirectionColor(chart.largeLivePriceColor());
+            assertEquals("New flat tick stays yellow",LiveCandleChartView.LIVE_PRICE_SIDEWAYS,quote.directionColor());
+            chart.setLivePrice(3595.08,now+2);
+            quote.setText("3595.08");
+            quote.setDirectionColor(chart.largeLivePriceColor());
+            assertEquals("Rise after flat changes to green",LiveCandleChartView.LIVE_PRICE_UP,quote.directionColor());
             chart.setLivePrice(Double.NaN,0);
-            quote.setDirectionColor(chart.chartLivePriceColor());
+            quote.setDirectionColor(chart.largeLivePriceColor());
             assertEquals("Unavailable quote neutral",LiveCandleChartView.LIVE_PRICE_NEUTRAL,quote.directionColor());
-            assertEquals("Exact quote text retained","3595.06",quote.getText().toString());
+            assertEquals("Exact quote text retained","3595.08",quote.getText().toString());
             assertTrue(quote.hasMetallicShader());
             android.util.Log.i("ChartUiTest","METALLIC_LIVE_PRICE_ACTUAL_GREEN_RED_PIXELS_NEUTRAL_VERIFIED");
+            android.util.Log.i("ChartUiTest","METALLIC_LIVE_PRICE_SIDEWAYS_YELLOW_NEW_TICK_VERIFIED");
         }finally{image.recycle();}
     }
 

@@ -65,7 +65,8 @@ public final class LiveCandleChartView extends View {
     private long liveReceivedAt;
     static final int LIVE_LINE_TOSCA=0xFF00FFD5;
     static final int LIVE_PRICE_NEUTRAL=0xFFEAF2FF,LIVE_PRICE_UP=0xFF56EF72,LIVE_PRICE_DOWN=0xFFFF5365;
-    private int livePriceColor=LIVE_PRICE_NEUTRAL;
+    static final int LIVE_PRICE_SIDEWAYS=0xFFFFE44F;
+    private int livePriceColor=LIVE_PRICE_NEUTRAL,largeLivePriceColor=LIVE_PRICE_NEUTRAL;
     private float liveLineY=Float.NaN,liveLabelLeft=Float.NaN,liveLabelRight=Float.NaN;
     private String liveLabelText="";
     /** Independent LIVE mid-price overlay; never creates a candle or changes the viewport. */
@@ -73,16 +74,21 @@ public final class LiveCandleChartView extends View {
         boolean valid=Double.isFinite(price)&&price>0&&receivedAt>0;
         double next=valid?price:Double.NaN;
         long nextAt=valid?receivedAt:0L;
-        int nextColor=LIVE_PRICE_NEUTRAL;
+        int nextColor=LIVE_PRICE_NEUTRAL,largeNextColor=LIVE_PRICE_NEUTRAL;
         if(valid&&Double.isFinite(livePrice)&&liveReceivedAt>0&&receivedAt>=liveReceivedAt&&receivedAt-liveReceivedAt<=15_000L){
             // Match the visible two-decimal quote: an unchanged displayed price
             // retains the previous color instead of flickering on sub-cent ticks.
             long before=Math.round(livePrice*100d),after=Math.round(next*100d);
             nextColor=after>before?LIVE_PRICE_UP:after<before?LIVE_PRICE_DOWN:livePriceColor;
+            // A new validated tick with the same displayed price is sideways for
+            // the large digits. Re-rendering the identical observation is not a new tick.
+            boolean sameObservation=receivedAt==liveReceivedAt&&Double.compare(next,livePrice)==0;
+            largeNextColor=sameObservation?largeLivePriceColor:
+                    after>before?LIVE_PRICE_UP:after<before?LIVE_PRICE_DOWN:LIVE_PRICE_SIDEWAYS;
         }
         boolean changed=Double.compare(livePrice,next)!=0||livePriceColor!=nextColor||
                 liveReceivedAt==0&&nextAt>0||liveReceivedAt>0&&nextAt==0;
-        livePrice=next;liveReceivedAt=nextAt;livePriceColor=nextColor;
+        livePrice=next;liveReceivedAt=nextAt;livePriceColor=nextColor;largeLivePriceColor=largeNextColor;
         if(changed)invalidate();
     }
     private boolean hasLivePrice(long now){
@@ -91,6 +97,7 @@ public final class LiveCandleChartView extends View {
     }
     float chartLiveLineY(){return liveLineY;}
     int chartLivePriceColor(){return livePriceColor;}
+    int largeLivePriceColor(){return largeLivePriceColor;}
     String chartLiveLabelText(){return liveLabelText;}
     boolean chartLiveLabelOutsidePlot(){return !liveLabelText.isEmpty()&&liveLabelLeft>=getWidth()-priceGutter(getWidth())&&liveLabelRight<=levelLabelX(getWidth()-priceGutter(getWidth()));}
 
