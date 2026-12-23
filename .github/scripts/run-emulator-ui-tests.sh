@@ -344,9 +344,18 @@ if [[ "$changed_size" == true ]]; then adb shell wm size "${original_size:-reset
 adb shell wm density "${original_density:-reset}"
 wait_for_stable_framework stage1-display-restored
 
-# Fail fast on the previously failing geometry audit, with actual live data and taps.
-run_orchestrated premium-timeframes premiumAllTimeframeVisualEvidence com.xauusdpro99.SixPageUiTest
+# Each orientation has its own bounded run. #968 hit 600s after 23/24
+# capture markers; all actual taps and geometry checks still must pass.
+run_orchestrated premium-timeframes-portrait premiumPortraitTimeframeVisualEvidence com.xauusdpro99.SixPageUiTest
 export_instrumentation_evidence
+run_orchestrated premium-timeframes-landscape premiumLandscapeTimeframeVisualEvidence com.xauusdpro99.SixPageUiTest
+export_instrumentation_evidence
+for orientation in portrait landscape; do
+  for tf in M1 M2 M3 M5 M15 M30 H1 H4 H8 H12 D1 W1; do
+    test -s "artifacts/ui-screenshots/instrumentation/ui-screenshots/premium-timeframes/${orientation}_${tf}.png"
+    test -s "artifacts/ui-screenshots/instrumentation/ui-screenshots/premium-timeframes/${orientation}_${tf}.xml"
+  done
+done
 
 # Export screenshots immediately, before another instrumentation invocation can
 # alter the runner package's private cache.

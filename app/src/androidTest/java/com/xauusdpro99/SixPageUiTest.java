@@ -2925,7 +2925,15 @@ public final class SixPageUiTest {
         device.waitForWindowUpdate(PACKAGE,5000L);
     }
 
-    @Test public void premiumAllTimeframeVisualEvidence() throws Exception {
+    @Test public void premiumPortraitTimeframeVisualEvidence() throws Exception {
+        premiumTimeframeVisualEvidence(true);
+    }
+
+    @Test public void premiumLandscapeTimeframeVisualEvidence() throws Exception {
+        premiumTimeframeVisualEvidence(false);
+    }
+
+    private void premiumTimeframeVisualEvidence(boolean portrait) throws Exception {
         UiDevice d=device();
         File out=new File(outputDirectory(),"premium-timeframes");
         assertTrue(out.isDirectory()||out.mkdirs());
@@ -2935,27 +2943,25 @@ public final class SixPageUiTest {
         // the H1 tap while a heads-up notification was unpinning. Isolate only
         // that system overlay; keep the live feed, real taps and all assertions.
         try(HeadsUpIsolation isolation=new HeadsUpIsolation(d)){
-            for(boolean portrait:new boolean[]{true,false}){
-                launchApp(d,portrait);
-                // Recheck after Activity startup: configuration can change as a
-                // previous audit returns from another window.
-                awaitOrientation(d,portrait);
-                if(!portrait)verifyM1ForecastPanelBounds(d);
-                for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values()){
-                    clickStableTimeframe(d,tf.name(),selected,out);
-                    assertEquals("Selected timeframe",tf.name(),selectedTimeframeName(selected));
-                    UiObject2 chart=d.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),10000L);
-                    assertNotNull(chart);
-                    assertTrue("Chart bounds "+tf,chart.getVisibleBounds().width()>0&&chart.getVisibleBounds().height()>0);
-                    assertEquals("Orientation changed before timeframe capture "+tf,portrait,d.getDisplayHeight()>d.getDisplayWidth());
-                    String name=(portrait?"portrait_":"landscape_")+tf.name();
-                    assertTrue("Screenshot "+name,d.takeScreenshot(new File(out,name+".png")));
-                    d.dumpWindowHierarchy(new File(out,name+".xml"));
-                    android.util.Log.i("PremiumTimeframes","VISUAL_TIMEFRAME_CAPTURED "+name);
-                }
+            launchApp(d,portrait);
+            // Recheck after Activity startup: configuration can change as a
+            // previous audit returns from another window.
+            awaitOrientation(d,portrait);
+            if(!portrait)verifyM1ForecastPanelBounds(d);
+            for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values()){
+                clickStableTimeframe(d,tf.name(),selected,out);
+                assertEquals("Selected timeframe",tf.name(),selectedTimeframeName(selected));
+                UiObject2 chart=d.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),10000L);
+                assertNotNull(chart);
+                assertTrue("Chart bounds "+tf,chart.getVisibleBounds().width()>0&&chart.getVisibleBounds().height()>0);
+                assertEquals("Orientation changed before timeframe capture "+tf,portrait,d.getDisplayHeight()>d.getDisplayWidth());
+                String name=(portrait?"portrait_":"landscape_")+tf.name();
+                assertTrue("Screenshot "+name,d.takeScreenshot(new File(out,name+".png")));
+                d.dumpWindowHierarchy(new File(out,name+".xml"));
+                android.util.Log.i("PremiumTimeframes","VISUAL_TIMEFRAME_CAPTURED "+name);
             }
         }
-        android.util.Log.i("PremiumTimeframes","TIMEFRAME_HEADS_UP_ISOLATION_RESTORED");
+        android.util.Log.i("PremiumTimeframes","TIMEFRAME_HEADS_UP_ISOLATION_RESTORED orientation="+(portrait?"portrait":"landscape"));
     }
 
     private static void exerciseTimeframes(UiDevice device) {

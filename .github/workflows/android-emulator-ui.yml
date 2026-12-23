@@ -20,8 +20,9 @@ jobs:
         scope: [main, candidate-history, premium-resolution]
     runs-on: ubuntu-24.04
     # Main includes full instrumentation, reboot, evidence upload, and runner cleanup.
-    # Keep the same bounded individual probes; allow headroom after a slow successful run.
-    timeout-minutes: ${{ matrix.scope == 'main' && 110 || 90 }}
+    # #965 exhausted 110 minutes; splitting #968's visual audit adds another bounded probe.
+    # Preserve individual test deadlines and allow time for Doze/reboot and evidence.
+    timeout-minutes: ${{ matrix.scope == 'main' && 150 || 90 }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
