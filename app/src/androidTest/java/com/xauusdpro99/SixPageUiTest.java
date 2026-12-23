@@ -1520,10 +1520,30 @@ public final class SixPageUiTest {
             device.executeShellCommand("svc wifi disable");
             device.executeShellCommand("svc data disable");
             deadline=android.os.SystemClock.elapsedRealtime()+45000;
-            while(android.os.SystemClock.elapsedRealtime()<deadline && (cm.getActiveNetwork()!=null||"LIVE".equals(runtime.getString("connection_status","")))) Thread.sleep(500);
-            assertTrue("Actual default network still available",cm.getActiveNetwork()==null);
+            // Android can momentarily publish a null default during Wi-Fi/cellular
+            // handoff before the other transport is removed. Require stable absence.
+            int offlineSamples=0;
+            android.net.Network observed=null;
+            String offlineStatus="";
+            while(android.os.SystemClock.elapsedRealtime()<deadline){
+                observed=cm.getActiveNetwork();
+                offlineStatus=runtime.getString("connection_status","");
+                offlineSamples=observed==null&&!"LIVE".equals(offlineStatus)?offlineSamples+1:0;
+                if(offlineSamples>=4)break;
+                Thread.sleep(500);
+            }
+            android.util.Log.i("NetworkRecoveryAudit","OFFLINE_SETTLED cycle="+cycle+" samples="+offlineSamples+" active="+observed+" status="+offlineStatus);
+            assertTrue("Actual default network still available: cycle="+cycle+" active="+observed+" stableOfflineSamples="+offlineSamples,offlineSamples>=4&&cm.getActiveNetwork()==null);
             assertTrue("Offline status remains LIVE",!"LIVE".equals(runtime.getString("connection_status","")));
-            Thread.sleep(16000);
+            // Verify actual loss throughout the existing 16-second freshness window.
+            long offlineUntil=android.os.SystemClock.elapsedRealtime()+16000;
+            do{
+                assertTrue("Default network returned during offline hold",cm.getActiveNetwork()==null);
+                assertTrue("Offline status returned LIVE",!"LIVE".equals(runtime.getString("connection_status","")));
+                assertTrue("Service stopped offline",runtime.getBoolean("service_running",false)&&serviceStart==runtime.getLong("service_started_at",0));
+                Thread.sleep(500);
+            }while(android.os.SystemClock.elapsedRealtime()<offlineUntil);
+            assertTrue("Default network returned at end of offline hold",cm.getActiveNetwork()==null);
             assertTrue("Offline status returned LIVE",!"LIVE".equals(runtime.getString("connection_status","")));
             assertTrue("Service stopped offline",runtime.getBoolean("service_running",false)&&serviceStart==runtime.getLong("service_started_at",0));
             android.util.Log.i("NetworkRecoveryAudit","ACTUAL_NETWORK_LOST_VERIFIED");
@@ -1534,8 +1554,22 @@ public final class SixPageUiTest {
         long restored=System.currentTimeMillis();
         long restoredElapsed=android.os.SystemClock.elapsedRealtime();
         deadline=android.os.SystemClock.elapsedRealtime()+120000;
-        while(android.os.SystemClock.elapsedRealtime()<deadline && (cm.getActiveNetwork()==null||!"LIVE".equals(runtime.getString("connection_status",""))||Long.parseLong(runtime.getString("last_tick_at","0"))<restored||MarketMonitoringService.activeSubscriptionCount()<=initialSubscriptions||MarketMonitoringService.activeFreshStreamAtElapsedMs()<restoredElapsed)) Thread.sleep(500);
-        assertTrue("Network recovery or fresh tick unavailable",cm.getActiveNetwork()!=null&&"LIVE".equals(runtime.getString("connection_status",""))&&Long.parseLong(runtime.getString("last_tick_at","0"))>=restored);
+        // Do not launch the next loss cycle during the cellular-to-Wi-Fi handoff.
+        int restoredSamples=0;
+        android.net.Network previousNetwork=null;
+        while(android.os.SystemClock.elapsedRealtime()<deadline){
+            android.net.Network current=cm.getActiveNetwork();
+            boolean ready=current!=null&&"LIVE".equals(runtime.getString("connection_status",""))&&
+                    Long.parseLong(runtime.getString("last_tick_at","0"))>=restored&&
+                    MarketMonitoringService.activeSubscriptionCount()>initialSubscriptions&&
+                    MarketMonitoringService.activeFreshStreamAtElapsedMs()>=restoredElapsed;
+            restoredSamples=ready?(current.equals(previousNetwork)?restoredSamples+1:1):0;
+            previousNetwork=current;
+            if(restoredSamples>=4)break;
+            Thread.sleep(500);
+        }
+        android.util.Log.i("NetworkRecoveryAudit","RECOVERY_SETTLED cycle="+cycle+" samples="+restoredSamples+" network="+previousNetwork);
+        assertTrue("Network recovery or fresh tick unavailable",restoredSamples>=4&&cm.getActiveNetwork()!=null&&"LIVE".equals(runtime.getString("connection_status",""))&&Long.parseLong(runtime.getString("last_tick_at","0"))>=restored);
         assertTrue("Service restarted during recovery",runtime.getBoolean("service_running",false)&&serviceStart==runtime.getLong("service_started_at",0));
         assertTrue("Automatic Subscribe not observed",MarketMonitoringService.activeSubscriptionCount()>initialSubscriptions);
         assertTrue("Fresh ReceiveTick not observed after network restoration",MarketMonitoringService.activeFreshStreamAtElapsedMs()>=restoredElapsed);
