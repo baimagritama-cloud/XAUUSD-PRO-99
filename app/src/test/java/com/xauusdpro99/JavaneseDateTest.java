@@ -20,9 +20,9 @@ public class JavaneseDateTest {
     @Test public void usesActualReceivedWibDateAndDoesNotInventMissingData(){
         assertEquals("—",JavaneseDate.formatReceivedAt(0));
         assertEquals("—",JavaneseDate.formatTickerReceivedAt(0));
-        assertEquals("22 Desember 2026 / Selasa Pon - 12 Rajab - 1448 H",JavaneseDate.formatTickerReceivedAt(Instant.parse("2026-12-22T16:59:59.999Z").toEpochMilli()));
-        assertEquals("23 Desember 2026 / Rabu Wage - 13 Rajab - 1448 H",JavaneseDate.formatTickerReceivedAt(Instant.parse("2026-12-22T17:00:00Z").toEpochMilli()));
-        assertEquals("06 Juni 2027 / Minggu Wage - 1 Sura - 1449 H",JavaneseDate.formatTickerReceivedAt(Instant.parse("2027-06-06T00:00:00Z").toEpochMilli()));
+        assertEquals("22 Desember 2026 (Selasa Pon) - 12 Rajab - 1448 H",JavaneseDate.formatTickerReceivedAt(Instant.parse("2026-12-22T16:59:59.999Z").toEpochMilli()));
+        assertEquals("23 Desember 2026 (Rabu Wage) - 13 Rajab - 1448 H",JavaneseDate.formatTickerReceivedAt(Instant.parse("2026-12-22T17:00:00Z").toEpochMilli()));
+        assertEquals("06 Juni 2027 (Minggu Wage) - 1 Sura - 1449 H",JavaneseDate.formatTickerReceivedAt(Instant.parse("2027-06-06T00:00:00Z").toEpochMilli()));
         assertEquals("Selasa Pon • 12 Rajab",JavaneseDate.formatReceivedAt(Instant.parse("2026-12-22T16:59:59.999Z").toEpochMilli()));
         assertEquals("Rabu Wage • 13 Rajab",JavaneseDate.formatReceivedAt(Instant.parse("2026-12-22T17:00:00Z").toEpochMilli()));
         assertEquals("—",JavaneseDate.format(LocalDate.of(2054,1,1)));

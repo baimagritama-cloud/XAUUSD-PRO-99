@@ -71,6 +71,6 @@ public final class JavaneseDate {
         // The Jawa year shares the Hijri year number +512 in this kurup; the lunar
         // day above remains the distinct Javanese date requested by the user.
         String civil=date.format(java.time.format.DateTimeFormatter.ofPattern("dd MMMM uuuu",new java.util.Locale("id","ID")));
-        return civil+" / "+weton+" - "+(remaining+1)+" "+MONTHS[month]+" - "+(year-512)+" H";
+        return civil+" ("+weton+") - "+(remaining+1)+" "+MONTHS[month]+" - "+(year-512)+" H";
     }
 }

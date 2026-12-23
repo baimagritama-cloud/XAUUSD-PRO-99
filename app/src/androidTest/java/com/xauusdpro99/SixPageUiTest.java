@@ -2107,6 +2107,10 @@ public final class SixPageUiTest {
                     assertTrue("Fixed one-line timestamp ticker",ticker.isShown()&&ticker.getWidth()>0&&ticker.getHeight()>0);
                     assertEquals("Actual received WIB date, weton, lunar date and Hijri year",
                             JavaneseDate.formatTickerReceivedAt(receivedAt),ticker.dateLine());
+                    assertTrue("Metallic gold date ticker paint",ticker.hasMetallicGoldPaint());
+                    assertTrue("No slash in date ticker",!ticker.dateLine().contains("/"));
+                    if(!"—".equals(ticker.dateLine()))assertTrue("Weton in parentheses",ticker.dateLine().contains(" (")&&ticker.dateLine().contains(") - "));
+                    android.util.Log.i("ChartUiTest","GOLD_METALLIC_WETON_TIMESTAMP_TICKER_VERIFIED");
                     java.lang.reflect.Field statusField=MainActivity.class.getDeclaredField("status");
                     statusField.setAccessible(true);
                     android.widget.TextView status=(android.widget.TextView)statusField.get(activity);
