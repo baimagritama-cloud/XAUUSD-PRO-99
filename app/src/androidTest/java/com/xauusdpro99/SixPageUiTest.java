@@ -409,6 +409,36 @@ public final class SixPageUiTest {
         }
     }
 
+    private void auditZonePresenceVoiceSwitch(UiDevice device) throws Exception {
+        android.content.SharedPreferences settings=com.xauusdpro99.notification.NotificationSettings.open(InstrumentationRegistry.getInstrumentation().getTargetContext());
+        String key=com.xauusdpro99.notification.NotificationSettings.ZONE_PRESENCE_VOICE;
+        boolean existed=settings.contains(key),before=settings.getBoolean(key,false);
+        boolean price=settings.getBoolean("voice_enabled",true);
+        boolean m1=com.xauusdpro99.notification.NotificationSettings.m1VoiceEnabled(settings);
+        boolean path=com.xauusdpro99.notification.NotificationSettings.pathVoiceEnabled(settings);
+        BySelector control=By.desc("ZONE_PRESENCE_VOICE_SWITCH");
+        try {
+            assertEquals("SUARA POSISI ZONA: "+(before?"ON":"OFF"),findSettingsControl(device,control,"ZONE_PRESENCE_VOICE_SWITCH").getText());
+            tapFreshSettingsControl(device,control,"ZONE_PRESENCE_VOICE_SWITCH");
+            long deadline=android.os.SystemClock.elapsedRealtime()+5000L;
+            while(settings.getBoolean(key,false)==before&&android.os.SystemClock.elapsedRealtime()<deadline)android.os.SystemClock.sleep(100L);
+            assertEquals(!before,settings.getBoolean(key,false));
+            assertEquals("SUARA POSISI ZONA: "+(!before?"ON":"OFF"),findSettingsControl(device,control,"ZONE_PRESENCE_VOICE_SWITCH").getText());
+            tapFreshSettingsControl(device,control,"ZONE_PRESENCE_VOICE_SWITCH");
+            deadline=android.os.SystemClock.elapsedRealtime()+5000L;
+            while(settings.getBoolean(key,false)!=before&&android.os.SystemClock.elapsedRealtime()<deadline)android.os.SystemClock.sleep(100L);
+            assertEquals(before,settings.getBoolean(key,false));
+            assertEquals(price,settings.getBoolean("voice_enabled",true));
+            assertEquals(m1,com.xauusdpro99.notification.NotificationSettings.m1VoiceEnabled(settings));
+            assertEquals(path,com.xauusdpro99.notification.NotificationSettings.pathVoiceEnabled(settings));
+            android.util.Log.i("ZonePresenceVoiceTest","ZONE_PRESENCE_NATIVE_SWITCH_ON_OFF_ISOLATED_VERIFIED");
+        }finally{
+            android.content.SharedPreferences.Editor restore=settings.edit();
+            if(existed)restore.putBoolean(key,before);else restore.remove(key);
+            assertTrue(restore.commit());
+        }
+    }
+
     @Test
     public void signalHistoryDialogLifecycle() throws Exception {
         UiDevice device=device();
@@ -426,6 +456,7 @@ public final class SixPageUiTest {
             for(boolean portrait:new boolean[]{false,true}){
                 launchApp(device,portrait);
                 click(device,"SIGNAL CENTER");
+                auditZonePresenceVoiceSwitch(device);
                 findSettingsControl(device,By.desc("SIGNAL_DECISION_HISTORY"),"SIGNAL_DECISION_HISTORY").click();
                 if(!device.wait(Until.hasObject(title),1000L)){
                     device.executeShellCommand("cmd statusbar collapse");

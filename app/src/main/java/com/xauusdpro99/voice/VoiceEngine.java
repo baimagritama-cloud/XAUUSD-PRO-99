@@ -37,6 +37,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   if(NotificationSettings.PATH_VOICE.equals(key)&&!NotificationSettings.pathVoiceEnabled(prefs))
    handler.post(this::muteCandlePath);
   if(NotificationSettings.M1_VOICE.equals(key)&&!NotificationSettings.m1VoiceEnabled(prefs))handler.post(this::muteM1Forecast);
+  if(NotificationSettings.ZONE_PRESENCE_VOICE.equals(key)&&!NotificationSettings.zonePresenceVoiceEnabled(prefs))handler.post(this::muteZonePresence);
  };
  private void muteCandlePath(){
   if(closed)return;
@@ -44,6 +45,13 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   if(activeRequest==null||!activeRequest.path)return;
   try{if(emergencyTrack!=null)emergencyTrack.stop();}catch(RuntimeException ignored){}
   try{if(bell!=null)bell.stopTone();}catch(RuntimeException ignored){}
+  try{if(tts!=null)tts.stop();}catch(RuntimeException ignored){}
+  finishSession();
+ }
+ private void muteZonePresence(){
+  if(closed)return;
+  queue.removeIf(r->r.zonePresence!=null);queuedDepth=queue.size();
+  if(activeRequest==null||activeRequest.zonePresence==null)return;
   try{if(tts!=null)tts.stop();}catch(RuntimeException ignored){}
   finishSession();
  }
@@ -63,6 +71,14 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   request.m1Forecast=message;request.frames.add("M1");
   request.exposureStart=started->android.util.Log.i("M1Forecast","M1_VOICE_TTS_START targetMinute="+message.targetMinute+
        " preview="+message.preview+" lead_ms="+(message.targetMinute-started));
+  enqueuePathVoice(request);
+ }
+ /** Additional opt-in zone speech; a single low-priority pass without a bell. */
+ public void speakZonePresence(ZonePresenceSpeech message,java.util.function.BooleanSupplier freshness,Runnable accepted){
+  if(closed||initFailed||message==null||freshness==null||message.text()==null)return;
+  VoiceRequest request=new VoiceRequest(IndonesianAlertSpeech.normalize(message.text()),false,freshness,true);
+  request.zonePresence=message;request.zonePresenceAccepted=accepted;
+  request.frames.addAll(message.frameNames());
   enqueuePathVoice(request);
  }
  public VoiceEngine(Context c,Listener l){context=c.getApplicationContext();listener=l;ToneGenerator tone=null;try{tone=new ToneGenerator(AudioManager.STREAM_MUSIC,100);}catch(RuntimeException e){android.util.Log.e("VoiceEngine","Bell initialization failed",e);}bell=tone;tts=new TextToSpeech(context,this);voicePreferences().registerOnSharedPreferenceChangeListener(candlePathVoiceListener);}
@@ -181,7 +197,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
    if(!expiredBeforeStart(request)&&allowed(request)){queue.offer(request);queuedDepth=queue.size();scheduleQueuePrune();playNext();}
   });
  }
- private static final class VoiceRequest { final String message; final boolean manual,technical; boolean prayer,path; M1ForecastVoiceMessage m1Forecast; String pathFrame; long pathOpen; boolean lowPriority(){return path||m1Forecast!=null;} boolean singlePass(){return prayer||lowPriority();} final long queuedAt; String group; java.util.function.DoubleSupplier livePrice; double price,target=Double.NaN; final Set<String> frames=new LinkedHashSet<>(); String spokenFrames="UNSPECIFIED"; String directionReason; java.util.function.Supplier<String> trendContext; java.util.function.LongConsumer exposureStart; List<java.util.function.LongConsumer> spokenExposures=new ArrayList<>(); final List<VoiceRequest> members=new ArrayList<>(); final java.util.function.BooleanSupplier freshness; VoiceRequest(String m,boolean t,java.util.function.BooleanSupplier f,boolean tech){message=m;manual=t;freshness=f;technical=tech;queuedAt=android.os.SystemClock.elapsedRealtime();} }
+ private static final class VoiceRequest { final String message; final boolean manual,technical; boolean prayer,path; M1ForecastVoiceMessage m1Forecast; ZonePresenceSpeech zonePresence; Runnable zonePresenceAccepted; String pathFrame; long pathOpen; boolean lowPriority(){return path||m1Forecast!=null||zonePresence!=null;} boolean singlePass(){return prayer||lowPriority();} final long queuedAt; String group; java.util.function.DoubleSupplier livePrice; double price,target=Double.NaN; final Set<String> frames=new LinkedHashSet<>(); String spokenFrames="UNSPECIFIED"; String directionReason; java.util.function.Supplier<String> trendContext; java.util.function.LongConsumer exposureStart; List<java.util.function.LongConsumer> spokenExposures=new ArrayList<>(); final List<VoiceRequest> members=new ArrayList<>(); final java.util.function.BooleanSupplier freshness; VoiceRequest(String m,boolean t,java.util.function.BooleanSupplier f,boolean tech){message=m;manual=t;freshness=f;technical=tech;queuedAt=android.os.SystemClock.elapsedRealtime();} }
  private void enqueueDirectional(String message,String group,String tf,double price,String reason,java.util.function.BooleanSupplier freshness,java.util.function.DoubleSupplier livePrice,java.util.function.LongConsumer exposureStart,java.util.function.Supplier<String> trendContext){
   VoiceRequest request=new VoiceRequest(message,false,freshness,true);
   request.group=group;request.exposureStart=exposureStart;request.trendContext=trendContext;request.directionReason=reason;request.livePrice=livePrice;request.frames.add(tf);request.price=price;request.target=DirectionalVoiceGroup.target(reason);
@@ -242,6 +258,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   if(request==null)return false;if(request.manual)return true;
   if(validMembers(request).isEmpty())return false;
   SharedPreferences prefs=voicePreferences();
+  if(request.zonePresence!=null)return NotificationSettings.zonePresenceVoiceEnabled(prefs);
   if(request.m1Forecast!=null)return NotificationSettings.m1VoiceEnabled(prefs)&&request.m1Forecast.fresh(System.currentTimeMillis())&&!m1AlreadyAnnounced(request.m1Forecast.targetMinute);
   return request.path?NotificationSettings.pathVoiceEnabled(prefs)
       &&context.getSharedPreferences(PATH_VOICE_HISTORY,Context.MODE_PRIVATE).getLong(request.pathFrame,0L)<request.pathOpen
@@ -321,7 +338,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   android.util.Log.i("VoiceEngine","ALERT_BELL_QUEUE_LATENCY_MS="+(android.os.SystemClock.elapsedRealtime()-activeRequest.queuedAt)+"; pass="+pass+" frames="+activeRequest.frames);
   refreshSavedVoice();
   final String id="xauusd-"+System.nanoTime();activeId=id;
-  if(activeRequest.prayer||activeRequest.m1Forecast!=null){requestSpeech(id);return;}
+  if(activeRequest.prayer||activeRequest.m1Forecast!=null||activeRequest.zonePresence!=null){requestSpeech(id);return;}
   if(pass==2&&firstDoneElapsed>0){lastRepeatDelayMs=android.os.SystemClock.elapsedRealtime()-firstDoneElapsed;android.util.Log.i("VoiceEngine","Repeat delay before bell ms="+lastRepeatDelayMs+"; required="+REPEAT_DELAY_MS);}
   final long bellRequestedAt=android.os.SystemClock.elapsedRealtime();
   final boolean[] speechRequested={false};
@@ -365,6 +382,10 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
        context.getSharedPreferences(PATH_VOICE_HISTORY,Context.MODE_PRIVATE).edit().putLong(activeRequest.pathFrame,activeRequest.pathOpen).apply();
      if(activeRequest.m1Forecast!=null)
        context.getSharedPreferences(M1_VOICE_HISTORY,Context.MODE_PRIVATE).edit().putLong("M1",activeRequest.m1Forecast.targetMinute).apply();
+     if(activeRequest.zonePresence!=null){
+       android.util.Log.i("ZonePresenceVoice","ZONE_PRESENCE_TTS_ACCEPTED "+activeRequest.zonePresence.text());
+       if(activeRequest.zonePresenceAccepted!=null)activeRequest.zonePresenceAccepted.run();
+     }
      if(pass==1&&!activeRequest.prayer)recordHistory(spoken);
      acceptedPassCount++;
      // Some OEM TTS services accept a request but omit start/done callbacks.

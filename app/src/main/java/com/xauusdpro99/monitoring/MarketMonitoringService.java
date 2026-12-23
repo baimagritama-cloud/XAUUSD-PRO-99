@@ -52,6 +52,7 @@ public final class MarketMonitoringService extends Service
     private NotificationCenter notifications;
     private VoiceEngine voice;
     private com.xauusdpro99.voice.M1VoiceMonitor m1VoiceMonitor;
+    private com.xauusdpro99.voice.ZonePresenceVoiceMonitor zonePresenceVoiceMonitor;
     private SharedPreferences voiceSettings;
     private EconomicNewsEngine news;
     private ConnectivityManager connectivity;
@@ -158,6 +159,7 @@ public final class MarketMonitoringService extends Service
         voiceSettings=NotificationSettings.open(this);
         voiceSettings.registerOnSharedPreferenceChangeListener(voiceSelectionListener);
         m1VoiceMonitor=new com.xauusdpro99.voice.M1VoiceMonitor(this,this::m1VoiceSample,()->voice);
+        zonePresenceVoiceMonitor=new com.xauusdpro99.voice.ZonePresenceVoiceMonitor(this,this::zonePresenceVoiceSample,()->voice);
         quoteEngine=new BiquoteConnectionEngine(this);
         candleEngine=new MultiTimeframeEngine(this, this);
         registerNetworkCallback();
@@ -222,6 +224,7 @@ public final class MarketMonitoringService extends Service
             if(signalDecisionStore!=null){signalDecisionStore.close();signalDecisionStore=null;}
         }
         if(m1VoiceMonitor!=null)m1VoiceMonitor.close();
+        if(zonePresenceVoiceMonitor!=null)zonePresenceVoiceMonitor.close();
         scheduler.shutdownNow();calendarExecutor.shutdownNow();
         unregisterNetworkCallback();
         if(quoteEngine!=null)quoteEngine.disconnect();
@@ -447,6 +450,10 @@ public final class MarketMonitoringService extends Service
     private synchronized boolean voiceMarketFresh(){BiquoteTick t=latestTick;long at=latestTickAt,now=System.currentTimeMillis();return connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable&&!stopping&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&MarketAlertEngine.quoteFreshForAlert(t.quoteAgeSeconds,at,now);}
     private void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh){deliverMarketEvents(events,fresh,currentMarketEpoch());}
     private synchronized double livePriceForAlert(MarketAlertEngine.Alert a){return alertLive(a)?latestTick.mid:Double.NaN;}
+    private synchronized MarketAlertEngine.ZonePresence zonePresenceVoiceSample(){
+        if(!isActive()||!voiceMarketFresh())return null;
+        return alertEngine.currentZonePresence(latestAlertAnalysis,latestTick.mid,System.currentTimeMillis());
+    }
     private synchronized com.xauusdpro99.voice.M1VoiceMonitor.Sample m1VoiceSample(){
         if(!voiceMarketFresh())return null;
         long now=System.currentTimeMillis();

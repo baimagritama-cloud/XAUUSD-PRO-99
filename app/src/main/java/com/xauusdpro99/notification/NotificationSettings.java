@@ -6,6 +6,8 @@ import android.content.SharedPreferences;
 public final class NotificationSettings {
     public static final String PATH_VOICE = "candle_path_voice_enabled";
     public static final String M1_VOICE = "m1_forecast_voice_enabled";
+    public static final String ZONE_PRESENCE_VOICE = "zone_presence_voice_enabled";
+    public static boolean zonePresenceVoiceEnabled(SharedPreferences settings){return settings!=null&&settings.getBoolean(ZONE_PRESENCE_VOICE,false);}
     public static boolean m1VoiceEnabled(SharedPreferences settings){return settings!=null&&settings.getBoolean(M1_VOICE,false);}
     public static final String PRICE_MONITOR_POPUP = "price_monitor_popup_enabled";
 

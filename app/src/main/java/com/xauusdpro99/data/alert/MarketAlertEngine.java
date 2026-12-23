@@ -115,6 +115,21 @@ public final class MarketAlertEngine {
  }
  private double previousZoneQuote=Double.NaN;
  private long previousZoneQuoteAt;
+ /** Read-only occupancy from the existing validated live-zone loop. No second analysis. */
+ public static final class ZonePresence {
+  public final int demandMask,supplyMask,validMask;
+  private final Input analysis;
+  private final double mid;
+  private final long evaluatedAt;
+  private ZonePresence(Input analysis,double mid,long evaluatedAt,int demandMask,int supplyMask,int validMask){
+   this.analysis=analysis;this.mid=mid;this.evaluatedAt=evaluatedAt;this.demandMask=demandMask;this.supplyMask=supplyMask;this.validMask=validMask;
+  }
+ }
+ private volatile ZonePresence lastZonePresence;
+ public ZonePresence currentZonePresence(Input current,double mid,long now){
+  ZonePresence value=lastZonePresence;
+  return value!=null&&value.analysis==current&&Double.compare(value.mid,mid)==0&&now>=value.evaluatedAt&&now-value.evaluatedAt<=5000L?value:null;
+ }
  /** Call on the quote path, not only on a new closed candle. No directional inference is made. */
  public synchronized List<Alert> evaluateLiveZones(Input in,double mid,long now){return evaluateLiveZones(in,mid,now,cooldownMs);}
  public synchronized List<Alert> evaluateLiveZones(Input in,double mid,long now,int cooldownMinutes){return evaluateLiveZones(in,mid,now,Math.max(0,Math.min(1440,cooldownMinutes))*60000L);}
@@ -123,8 +138,10 @@ public final class MarketAlertEngine {
   if(previousZoneQuoteAt>0&&now-previousZoneQuoteAt>15000L){zoneVisits.resetVisits();previousZoneQuote=Double.NaN;}
   List<Alert> result=new ArrayList<>();
   Set<String> observed=new HashSet<>();
+  int demandMask=0,supplyMask=0,validMask=0;
   for(CandleTimeframe tf:CandleTimeframe.values()){
    if(!zoneInputFresh(in,tf,now))continue;
+   int frameBit=1<<tf.ordinal();validMask|=frameBit;
    for(SupplyDemandEngine.ZoneType side:SupplyDemandEngine.ZoneType.values()){
     String key=tf.name()+":"+side.name();observed.add(key);
     SupplyDemandEngine.Zone selected=null;
@@ -136,6 +153,7 @@ public final class MarketAlertEngine {
     }
     if(selected==null){zoneVisits.leave(key);continue;}
     boolean supply=side==SupplyDemandEngine.ZoneType.SUPPLY;
+    if(supply)supplyMask|=frameBit;else demandMask|=frameBit;
     String label=supply?"suplai":"demand",identity=zoneIdentity(selected);
     String approach=zoneVisits.candidate(key,identity,finitePositive(previousZoneQuote)?approach(previousZoneQuote,selected.lower,selected.upper):"arah datang belum terkonfirmasi",now,zoneCooldown);
     if(approach==null)continue;
@@ -146,6 +164,7 @@ public final class MarketAlertEngine {
   }
   zoneVisits.retain(observed);
   previousZoneQuote=mid;previousZoneQuoteAt=now;
+  lastZonePresence=new ZonePresence(in,mid,now,demandMask,supplyMask,validMask);
   return Collections.unmodifiableList(result);
  }
  /** Call only after SQLite confirms the durable claim; an attempted alert is not a delivered popup. */
