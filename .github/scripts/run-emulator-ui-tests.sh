@@ -393,7 +393,9 @@ for audit_method in landscapeAlertSettingsAudit landscapeNotificationSettingsAud
 done
 wait_for_stable_framework stage1-compact
 start_live_evidence_capture stage1-compact
-run_orchestrated stage1-compact allSixPagesRenderInCompactLandscape
+# Compact scope includes all 12 selectors, 6 page captures and real settings dialogs.
+# #974 reached successful test status at the old 600s deadline; allow Orchestrator cleanup.
+instrumentation_timeout=900 run_orchestrated stage1-compact allSixPagesRenderInCompactLandscape
 stop_live_evidence_capture
 export_instrumentation_evidence
 verify_page_evidence "$evidence_root/compact-4x3" landscape
