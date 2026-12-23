@@ -2064,6 +2064,20 @@ public final class SixPageUiTest {
                 BaimHeaderView header=(BaimHeaderView)activity.getWindow().getDecorView().findViewWithTag("BAIM_BRAND_HEADER");
                 assertNotNull("BAIM PRO animated header",header);
                 assertTrue("Header visible",header.isShown()&&header.getWidth()>0&&header.getHeight()>0);
+                try{
+                    java.lang.reflect.Field priceField=MainActivity.class.getDeclaredField("price");
+                    priceField.setAccessible(true);
+                    MetallicLivePriceView price=(MetallicLivePriceView)priceField.get(activity);
+                    java.lang.reflect.Field chartField=MainActivity.class.getDeclaredField("chartView");
+                    chartField.setAccessible(true);
+                    LiveCandleChartView chart=(LiveCandleChartView)chartField.get(activity);
+                    java.lang.reflect.Field fontField=MainActivity.class.getDeclaredField("orbitronFont");
+                    fontField.setAccessible(true);
+                    assertTrue("Robotic actual price display visible",price.isShown()&&price.getWidth()>0);
+                    org.junit.Assert.assertSame("Original Orbitron display font",fontField.get(activity),price.getTypeface());
+                    assertEquals("Large quote and chart direction stay synchronized",chart.chartLivePriceColor(),price.directionColor());
+                    android.util.Log.i("ChartUiTest","ACTUAL_METALLIC_LIVE_PRICE_ROBOTIC_DIRECTION_VERIFIED");
+                }catch(ReflectiveOperationException failure){throw new AssertionError(failure);}
                 assertEquals("Exact accessible branding and Arabic",BaimHeaderView.BRAND+" • "+BaimHeaderView.SUBTITLE+" • "+BaimHeaderView.SHOLAWAT,header.getContentDescription().toString());
                 assertTrue("Approved mixed-color robotic logo resource loaded",header.hasApprovedArtwork());
                 assertTrue("Approved titanium and gold Arabic resource loaded",header.hasApprovedSholawatArtwork());

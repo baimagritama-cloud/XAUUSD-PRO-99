@@ -74,9 +74,67 @@ public class LivePriceChartInstrumentTest {
                     assertEquals(0,view.chartClosedCount());
                 }finally{bitmap.recycle();}
             }
+            verifyMetallicQuoteFixture(c);
             android.util.Log.i("ChartUiTest","LIVE_MID_TOSCA_LINE_ALL_12_TIMEFRAMES_PRICE_COLOR_AND_STALE_VERIFIED");
         });
     }
+    private static void verifyMetallicQuoteFixture(Context context){
+        MetallicLivePriceView quote=new MetallicLivePriceView(context);
+        quote.setTextSize(30);
+        quote.setTypeface(android.graphics.Typeface.create(
+                android.graphics.Typeface.createFromAsset(context.getAssets(),"fonts/Orbitron.ttf"),
+                android.graphics.Typeface.BOLD));
+        quote.setText("3595.07");
+        int w=600,h=140;
+        quote.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
+        quote.layout(0,0,w,h);
+        Bitmap image=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+        LiveCandleChartView chart=new LiveCandleChartView(context);
+        long now=System.currentTimeMillis();
+        try{
+            chart.setLivePrice(3595.07,now);
+            quote.setDirectionColor(chart.chartLivePriceColor());
+            quote.draw(new Canvas(image));
+            assertEquals("First quote neutral",LiveCandleChartView.LIVE_PRICE_NEUTRAL,quote.directionColor());
+            assertTrue("Gold gradient exists",quote.hasMetallicShader());
+            chart.setLivePrice(3595.09,now);
+            quote.setText("3595.09");quote.setDirectionColor(chart.chartLivePriceColor());
+            quote.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));quote.layout(0,0,w,h);
+            image.eraseColor(android.graphics.Color.TRANSPARENT);quote.draw(new Canvas(image));
+            assertEquals(LiveCandleChartView.LIVE_PRICE_UP,quote.directionColor());
+            assertMetallicPixels(image,true);
+            chart.setLivePrice(3595.06,now);
+            quote.setText("3595.06");quote.setDirectionColor(chart.chartLivePriceColor());
+            quote.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));quote.layout(0,0,w,h);
+            image.eraseColor(android.graphics.Color.TRANSPARENT);quote.draw(new Canvas(image));
+            assertEquals(LiveCandleChartView.LIVE_PRICE_DOWN,quote.directionColor());
+            assertMetallicPixels(image,false);
+            chart.setLivePrice(3595.061,now);
+            quote.setDirectionColor(chart.chartLivePriceColor());
+            assertEquals("Unchanged visible price does not flicker",LiveCandleChartView.LIVE_PRICE_DOWN,quote.directionColor());
+            chart.setLivePrice(Double.NaN,0);
+            quote.setDirectionColor(chart.chartLivePriceColor());
+            assertEquals("Unavailable quote neutral",LiveCandleChartView.LIVE_PRICE_NEUTRAL,quote.directionColor());
+            assertEquals("Exact quote text retained","3595.06",quote.getText().toString());
+            assertTrue(quote.hasMetallicShader());
+            android.util.Log.i("ChartUiTest","METALLIC_LIVE_PRICE_ACTUAL_GREEN_RED_PIXELS_NEUTRAL_VERIFIED");
+        }finally{image.recycle();}
+    }
+
+    private static void assertMetallicPixels(Bitmap bitmap,boolean up){
+        int colored=0;java.util.HashSet<Integer> shades=new java.util.HashSet<>();
+        for(int y=0;y<bitmap.getHeight();y++)for(int x=0;x<bitmap.getWidth();x++){
+            int color=bitmap.getPixel(x,y);
+            int red=(color>>16)&255,green=(color>>8)&255;
+            if((color>>>24)>200&&(up?green>red+20:red>green+20)){
+                colored++;shades.add(color);
+            }
+        }
+        assertTrue("Visible directional glyphs",colored>10);
+        assertTrue("Several metallic shades rendered",shades.size()>4);
+    }
+
     private static void assertLinePixel(Bitmap bitmap,int x,int y,float density,int expected){
         boolean visible=false;
         for(int dy=-Math.max(2,Math.round(density));dy<=Math.max(2,Math.round(density));dy++){

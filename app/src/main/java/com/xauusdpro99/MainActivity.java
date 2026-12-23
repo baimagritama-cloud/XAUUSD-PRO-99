@@ -569,7 +569,10 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             root.addView(navBar,matchWrap());
         }else root.addView(navScroll,matchWrap());
 
-        price=text("--",30,0xFFFFD740);price.setTypeface(premiumFont(true));bidAsk=text("Bid: DATA UNAVAILABLE  •  Ask: DATA UNAVAILABLE  •  Spread: DATA UNAVAILABLE",12,0xFFB8C7D9);
+        price=new MetallicLivePriceView(this);
+        price.setText("--");price.setTextSize(30);price.setTypeface(premiumFont(true));
+        price.setPaintFlags(price.getPaintFlags()|android.graphics.Paint.ANTI_ALIAS_FLAG|android.graphics.Paint.SUBPIXEL_TEXT_FLAG);
+        bidAsk=text("Bid: DATA UNAVAILABLE  •  Ask: DATA UNAVAILABLE  •  Spread: DATA UNAVAILABLE",12,0xFFB8C7D9);
         timestamp=text("Timestamp: menunggu data",10,0xFF91A2B8);
         status=text("DISCONNECTED",15,0xFFFFC857);source=text("Sumber: BiQuote",10,0xFF91A2B8);
         status.setSingleLine(true);
@@ -1072,6 +1075,10 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         QuoteObservation q=quoteObservation;
         if(voiceMarketFresh(q))chartView.setLivePrice(q.tick.mid,q.receivedAt);
         else chartView.setLivePrice(Double.NaN,0L);
+        // Reuse the chart's existing validated, two-decimal tick direction.
+        // A stale or first quote is neutral gold, never a directional signal.
+        if(price instanceof MetallicLivePriceView)
+            ((MetallicLivePriceView)price).setDirectionColor(chartView.chartLivePriceColor());
     }
 
     private void updateChartFromSnapshots(){
