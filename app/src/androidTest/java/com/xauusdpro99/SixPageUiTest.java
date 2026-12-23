@@ -4417,35 +4417,45 @@ public final class SixPageUiTest {
     @Test
     public void saveNotificationSettingsForColdRestart() throws Exception {
         UiDevice device=device();
-        launchApp(device,false);
-        openNotificationPage(device);
-        Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
-        android.content.SharedPreferences prefs=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
-        int cooldown=prefs.getInt("cooldown_minutes",5);
-        int next=cooldown==1440?1439:cooldown+1;
-        saveCooldownThroughUi(device,prefs,cooldown,next);
-        // Simulate existing installations that still have legacy settings on disk.
-        seedLegacyQuietHours(prefs);
-        try(java.io.PrintWriter out=new java.io.PrintWriter(new File(context.getFilesDir(),"notification-restart-audit.txt"))){
-            out.println(android.os.Process.myPid()+" "+cooldown+" "+next);
-            assertTrue("Evidence write failed",!out.checkError());
+        // Keep live notification delivery, but prevent the system's heads-up window
+        // taking accessibility focus during coordinate-based settings input.
+        try(HeadsUpIsolation isolation=new HeadsUpIsolation(device)){
+            launchApp(device,false);
+            openNotificationPage(device);
+            Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+            android.content.SharedPreferences prefs=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
+            int cooldown=prefs.getInt("cooldown_minutes",5);
+            int next=cooldown==1440?1439:cooldown+1;
+            saveCooldownThroughUi(device,prefs,cooldown,next);
+            // Simulate existing installations that still have legacy settings on disk.
+            seedLegacyQuietHours(prefs);
+            try(java.io.PrintWriter out=new java.io.PrintWriter(new File(context.getFilesDir(),"notification-restart-audit.txt"))){
+                out.println(android.os.Process.myPid()+" "+cooldown+" "+next);
+                assertTrue("Evidence write failed",!out.checkError());
+            }
         }
+        android.util.Log.i("SettingsUiAudit","COLD_RESTART_SAVE_HEADS_UP_RESTORED");
     }
 
     @Test
     public void verifyNotificationSettingsAfterColdRestart() throws Exception {
         Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         android.content.SharedPreferences prefs=context.getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
-        try(java.util.Scanner in=new java.util.Scanner(new File(context.getFilesDir(),"notification-restart-audit.txt"))){
+        UiDevice device=device();
+        // #969: actual control remained clickable but a pinned SystemUI heads-up
+        // window was present while restore-tap foreground checks never settled.
+        // Scope isolation to this test, restore the device setting on exit, and
+        // retain every persistence, actual interaction and service assertion.
+        try(HeadsUpIsolation isolation=new HeadsUpIsolation(device);
+                java.util.Scanner in=new java.util.Scanner(new File(context.getFilesDir(),"notification-restart-audit.txt"))){
             int oldPid=in.nextInt(),cooldown=in.nextInt(),next=in.nextInt();
             assertTrue("Instrumentation process PID did not change",oldPid!=android.os.Process.myPid());
-            UiDevice device=device();
             launchApp(device,false);
             openNotificationPage(device);
             assertTrue("Cold restart cooldown mismatch",prefs.getInt("cooldown_minutes",-1)==next);
             assertLegacyQuietHoursRemoved(prefs);
             String label="COOLDOWN: "+next+" MENIT";
-            findSettingsControl(device,By.pkg(PACKAGE).text(label),label).click();
+            tapFreshSettingsControl(device,By.pkg(PACKAGE).text(label),label);
             UiObject2 input=device.wait(Until.findObject(By.clazz("android.widget.EditText")),10000L);
             assertTrue("Cold restart cooldown UI mismatch",input!=null&&Integer.toString(next).equals(input.getText()));
             click(device,"BATAL");
@@ -4459,6 +4469,7 @@ public final class SixPageUiTest {
             assertTrue("Monitoring did not report running after restart",runtime.getBoolean("service_running",false)&&!runtime.getString("connection_status","").isEmpty());
             android.util.Log.i("SettingsUiAudit","Cold restart settings verified and restored; old PID="+oldPid+" new PID="+android.os.Process.myPid());
         }
+        android.util.Log.i("SettingsUiAudit","COLD_RESTART_REOPEN_HEADS_UP_RESTORED");
     }
 
     // Recreate MainActivity without killing instrumentation, SignalR or the foreground service.
