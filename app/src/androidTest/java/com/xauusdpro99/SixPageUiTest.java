@@ -2044,6 +2044,26 @@ public final class SixPageUiTest {
                         f.setAccessible(true);
                         android.widget.TextView visible=(android.widget.TextView)f.get(activity);
                         assertTrue("Live quote remains visible and opens detail "+name,visible.isShown()&&visible.isClickable());
+                        assertEquals("Quote text centered horizontally "+name,
+                                android.view.Gravity.CENTER_HORIZONTAL,
+                                visible.getGravity()&android.view.Gravity.HORIZONTAL_GRAVITY_MASK);
+                    }
+                    if(activity.getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE){
+                        java.lang.reflect.Field buttonsField=MainActivity.class.getDeclaredField("timeframeButtons");
+                        buttonsField.setAccessible(true);
+                        java.util.Map<?,?> buttons=(java.util.Map<?,?>)buttonsField.get(activity);
+                        View normal=(View)buttons.get(com.xauusdpro99.data.candle.CandleTimeframe.M1);
+                        assertNotNull("Regular M1 timeframe card",normal);
+                        int[] tfLocation=new int[2];normal.getLocationOnScreen(tfLocation);
+                        for(String tag:new String[]{"CHART_REFRESH_QUOTE","CHART_REFRESH_OHLC"}){
+                            View refresh=activity.getWindow().getDecorView().findViewWithTag(tag);
+                            assertNotNull("Refresh control "+tag,refresh);
+                            assertTrue("Refresh control still visible and clickable "+tag,refresh.isShown()&&refresh.isClickable());
+                            int[] refreshLocation=new int[2];refresh.getLocationOnScreen(refreshLocation);
+                            assertTrue("Refresh top aligned with normal timeframe "+tag,
+                                    Math.abs(refreshLocation[1]-tfLocation[1])<=1);
+                            assertEquals("Equal refresh/timeframe card heights "+tag,normal.getHeight(),refresh.getHeight());
+                        }
                     }
                 }catch(ReflectiveOperationException e){throw new AssertionError(e);}
                 found=true;
@@ -2052,6 +2072,7 @@ public final class SixPageUiTest {
         });
         verifyRoboticFramePixels();
         android.util.Log.i("ChartUiTest","BAIM_HEADER_O_STAR_SEPARATE_ARABIC_TRACK_PRIVATE_QUOTE_DETAILS_VERIFIED");
+        android.util.Log.i("ChartUiTest","QUOTE_TEXT_CENTERED_REFRESH_TIMEFRAME_AXIS_VERIFIED");
     }
 
     private static void verifyRoboticFramePixels(){

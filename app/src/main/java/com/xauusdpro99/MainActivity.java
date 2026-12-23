@@ -558,7 +558,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         status.setLines(1);
         status.setEllipsize(null);
         status.setIncludeFontPadding(false);
-        status.setGravity(Gravity.CENTER_VERTICAL);
+        status.setGravity(Gravity.CENTER);
+        bidAsk.setGravity(Gravity.CENTER);
         status.setPadding(0,0,0,0);
         if(Build.VERSION.SDK_INT>=26)status.setAutoSizeTextTypeUniformWithConfiguration(8,15,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         timestampTicker=new TimestampTickerView(this);
@@ -644,9 +645,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             for(TextView detail:new TextView[]{price,bidAsk,status})detail.setOnClickListener(v->showCompactQuoteDetails());
         }
         LinearLayout actions=new LinearLayout(this);actions.setOrientation(LinearLayout.HORIZONTAL);
-        Button refresh=new Button(this);refresh.setText("REFRESH");refresh.setTextSize(11);styleCompactButton(refresh);
+        Button refresh=new Button(this);refresh.setTag("CHART_REFRESH_QUOTE");refresh.setText("REFRESH");refresh.setTextSize(11);styleCompactButton(refresh);
         refresh.setOnClickListener(v->{if(engine!=null)engine.refresh();else if(backgroundMonitoring)MarketMonitoringService.requestManualRefresh(this,false);else Toast.makeText(this,"Mesin tick belum siap",Toast.LENGTH_SHORT).show();});
-        Button refreshCandles=new Button(this);refreshCandles.setText("REFRESH OHLC");refreshCandles.setTextSize(11);styleCompactButton(refreshCandles);
+        Button refreshCandles=new Button(this);refreshCandles.setTag("CHART_REFRESH_OHLC");refreshCandles.setText("REFRESH OHLC");refreshCandles.setTextSize(11);styleCompactButton(refreshCandles);
         refreshCandles.setOnClickListener(v->{if(candleEngine!=null)candleEngine.refreshAll();else if(backgroundMonitoring)MarketMonitoringService.requestManualRefresh(this,true);else Toast.makeText(this,"Mesin candle belum siap",Toast.LENGTH_SHORT).show();});
         actions.addView(refresh,new LinearLayout.LayoutParams(0,dp(40),1));actions.addView(refreshCandles,new LinearLayout.LayoutParams(0,dp(40),1));if(!landscape)livePage.addView(actions);
         LinearLayout tfRow=new LinearLayout(this);tfRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -663,6 +664,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if(landscape){
             LinearLayout chartControls=new LinearLayout(this);
             chartControls.setOrientation(LinearLayout.HORIZONTAL);
+            // The regular 40dp timeframe cards are centered inside the 54dp row.
+            // Center the two equal-height refresh cards on that same axis.
+            chartControls.setGravity(Gravity.CENTER_VERTICAL);
             chartControls.addView(actions,new LinearLayout.LayoutParams(dp(180),dp(40)));
             chartControls.addView(tfScroll,new LinearLayout.LayoutParams(0,dp(54),1));
             livePage.addView(chartControls,matchWrap());
