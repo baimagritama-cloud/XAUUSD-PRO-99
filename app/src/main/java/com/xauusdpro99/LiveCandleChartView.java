@@ -43,6 +43,8 @@ public final class LiveCandleChartView extends View {
     private float zonePlotLeft,zonePlotRight,zonePlotTop,zonePlotBottom;
     private float zonePriceLabelLeft,zonePriceLabelRight;
     private final List<String> displayedZonePrices=new ArrayList<>(2);
+    private String displayedZoneBreakout="";
+    private boolean zoneBreakoutFits;
 
     private static final class ZoneLines {
         final Zone zone;
@@ -149,6 +151,9 @@ public final class LiveCandleChartView extends View {
     int chartEmaRenderedPoints(){return emaRenderedPoints;}
     int chartTipGlowCount(){return tipGlowCount;}
     List<String> chartDisplayedZonePrices(){return new ArrayList<>(displayedZonePrices);}
+    String chartDisplayedZoneBreakout(){return displayedZoneBreakout;}
+    boolean chartZoneBreakoutFits(){return zoneBreakoutFits;}
+    List<String> chartAllZoneBreakoutDetails(){return allZoneBreakoutDetails();}
     boolean chartZonePricesStayOnLeft(){
         return displayedZonePrices.size()==2&&zonePriceLabelLeft>zonePlotLeft&&
                 zonePriceLabelRight<=(zonePlotLeft+zonePlotRight)*.5f;
@@ -166,7 +171,7 @@ public final class LiveCandleChartView extends View {
     double chartPlottedPriceRange(){return plottedPriceRange;}
     public void setEma(String value){ema=value==null?"OFF":value;invalidate();}
     @Override protected void onDraw(Canvas c){
-        super.onDraw(c);liveLineY=liveLabelLeft=liveLabelRight=Float.NaN;liveLabelText="";emaRenderedPoints=0;tipGlowCount=0;bodyWidth=lastBodyHeight=0;plottedPriceRange=Double.NaN;labelRows.clear();fullLabels.clear();omittedLabels=0;levelFooter="";zoneLines.clear();displayedZonePrices.clear();zonePriceLabelLeft=zonePriceLabelRight=Float.NaN;float w=getWidth(),h=getHeight();if(w<80||h<100)return;
+        super.onDraw(c);liveLineY=liveLabelLeft=liveLabelRight=Float.NaN;liveLabelText="";emaRenderedPoints=0;tipGlowCount=0;bodyWidth=lastBodyHeight=0;plottedPriceRange=Double.NaN;labelRows.clear();fullLabels.clear();omittedLabels=0;levelFooter="";zoneLines.clear();displayedZonePrices.clear();displayedZoneBreakout="";zoneBreakoutFits=false;zonePriceLabelLeft=zonePriceLabelRight=Float.NaN;float w=getWidth(),h=getHeight();if(w<80||h<100)return;
         float left=dp(6),right=w-priceGutter(w),top=dp(20),bottom=h-dp(25);if(right<=left||bottom<=top)return;float plotW=right-left,plotH=bottom-top;
         p.setColor(0xFFB9C7D8);p.setTextSize(dp(10));p.setStyle(Paint.Style.FILL);String header=timeframe+"  |  "+candles.size()+" CLOSED CANDLES  |  DRAG / PINCH / DOUBLE TAP RESET";
         if(p.measureText(header)>w-left-dp(4))header=timeframe+" | "+candles.size()+" CLOSED CANDLES";
@@ -289,6 +294,33 @@ public final class LiveCandleChartView extends View {
         c.drawText(number,x+(width-p.measureText(number))*.5f,center+dp(8),p);
         liveLabelText=number;liveLabelLeft=x;liveLabelRight=end;
     }
+    // A conditional target is the nearest *existing* opposing level beyond the
+    // touched boundary in the currently displayed closed-candle timeframe.
+    private double zoneBreakoutTarget(Zone selected,boolean upper){
+        double boundary=upper?selected.upper:selected.lower;
+        double nearest=ZoneBreakoutTarget.nearer(boundary,upper,Double.NaN,upper?resistance:support);
+        for(Zone candidate:zones){
+            if(!validZone(candidate)||sameZone(candidate,selected))continue;
+            if(upper&&!candidate.demand)
+                nearest=ZoneBreakoutTarget.nearer(boundary,true,nearest,candidate.lower);
+            else if(!upper&&candidate.demand)
+                nearest=ZoneBreakoutTarget.nearer(boundary,false,nearest,candidate.upper);
+        }
+        return nearest;
+    }
+    // The existing levels dialog also lists both conditions for every zone,
+    // including coincident/off-screen lines that cannot individually be tapped.
+    private List<String> allZoneBreakoutDetails(){
+        List<String> details=new ArrayList<>();
+        for(Zone z:zones){
+            if(!validZone(z))continue;
+            String kind=z.demand?"DEMAND":"SUPPLY";
+            details.add(String.format(Locale.US,"%s %.2f–%.2f\n%s\n%s",kind,z.lower,z.upper,
+                    ZoneBreakoutTarget.description(z.upper,true,zoneBreakoutTarget(z,true)),
+                    ZoneBreakoutTarget.description(z.lower,false,zoneBreakoutTarget(z,false))));
+        }
+        return details;
+    }
     private void drawSelectedZonePrices(Canvas c,float left,float right,float top,float bottom){
         if(selectedZone==null)return;
         for(ZoneLines lines:zoneLines){
@@ -304,38 +336,69 @@ public final class LiveCandleChartView extends View {
             String kind=lines.zone.demand?"D":"S";
             String upper=kind+" "+String.format(Locale.US,"%.2f",lines.zone.upper);
             String lower=kind+" "+String.format(Locale.US,"%.2f",lines.zone.lower);
-            float half=dp(8),gap=dp(18);
-            p.setTextSize(dp(11));
-            // Keep the complete callout inside the left half of the plot, away from recent candles.
-            float x=left+dp(5),maxWidth=(right-left)*.5f-dp(6);
-            float available=maxWidth-dp(10),maxText=Math.max(p.measureText(upper),p.measureText(lower));
+            double boundary=selectedUpper?lines.zone.upper:lines.zone.lower;
+            double target=zoneBreakoutTarget(lines.zone,selectedUpper);
+            List<String> upperRows=new ArrayList<>(Collections.singletonList(upper));
+            List<String> lowerRows=new ArrayList<>(Collections.singletonList(lower));
+            List<String> selectedRows=selectedUpper?upperRows:lowerRows;
+            selectedRows.add("Jika close di "+(selectedUpper?"atas":"bawah"));
+            if(Double.isFinite(target)){
+                selectedRows.add("Potensi "+(selectedUpper?"naik":"turun")+" ke");
+                selectedRows.add(String.format(Locale.US,"%.2f",target));
+            }else{
+                selectedRows.add("Target belum valid");
+            }
+            // Size the two linked callouts together to fit short landscape plots.
+            // Latest candles remain clear: neither chip extends beyond the left half.
+            float x=left+dp(5),maxWidth=(right-left)*.5f-dp(6),available=maxWidth-dp(8);
             if(available<dp(8))return;
-            if(maxText>available)p.setTextSize(p.getTextSize()*available/maxText);
-            float width=Math.min(maxWidth,Math.max(p.measureText(upper),p.measureText(lower))+dp(10));
+            float count=upperRows.size()+lowerRows.size();
+            float factor=Math.min(1f,(bottom-top)/(dp(11)*count+dp(10)));
+            float lineHeight=dp(11)*factor,pad=dp(2)*factor,gap=dp(2)*factor;
+            float font=dp(10)*factor;
+            p.setTextSize(font);
+            float maxText=0;
+            for(String row:upperRows)maxText=Math.max(maxText,p.measureText(row));
+            for(String row:lowerRows)maxText=Math.max(maxText,p.measureText(row));
+            if(maxText>available)p.setTextSize(font*available/maxText);
+            maxText=0;
+            for(String row:upperRows)maxText=Math.max(maxText,p.measureText(row));
+            for(String row:lowerRows)maxText=Math.max(maxText,p.measureText(row));
+            float width=Math.min(maxWidth,maxText+dp(8));
+            float upperH=upperRows.size()*lineHeight+2*pad,lowerH=lowerRows.size()*lineHeight+2*pad;
             zonePriceLabelLeft=x;
             zonePriceLabelRight=x+width;
-            float upperCenter=Math.max(top+half,Math.min(bottom-half-gap,lines.upperY));
-            float lowerCenter=Math.max(upperCenter+gap,Math.min(bottom-half,lines.lowerY));
-            if(!selectedUpper&&lowerCenter>lines.lowerY&&lines.lowerY>=top+half+gap){
-                lowerCenter=lines.lowerY;
-                upperCenter=Math.min(upperCenter,lowerCenter-gap);
+            float upperTop=Math.max(top,Math.min(bottom-upperH-lowerH-gap,lines.upperY-upperH*.5f));
+            float lowerTop=Math.max(upperTop+upperH+gap,Math.min(bottom-lowerH,lines.lowerY-lowerH*.5f));
+            if(!selectedUpper&&lowerTop>lines.lowerY-lowerH*.5f&&lines.lowerY-lowerH*.5f>=top+upperH+gap){
+                lowerTop=lines.lowerY-lowerH*.5f;
+                upperTop=Math.min(upperTop,lowerTop-upperH-gap);
             }
-            drawZonePrice(c,upper,x,width,Math.max(top,Math.min(bottom,lines.upperY)),upperCenter,half,color);
-            drawZonePrice(c,lower,x,width,Math.max(top,Math.min(bottom,lines.lowerY)),lowerCenter,half,color);
+            drawZonePrice(c,upperRows,x,width,Math.max(top,Math.min(bottom,lines.upperY)),upperTop,upperH,lineHeight,pad,color,
+                    Double.isFinite(target)?LIVE_PRICE_UP:LIVE_PRICE_SIDEWAYS);
+            drawZonePrice(c,lowerRows,x,width,Math.max(top,Math.min(bottom,lines.lowerY)),lowerTop,lowerH,lineHeight,pad,color,
+                    Double.isFinite(target)?LIVE_PRICE_DOWN:LIVE_PRICE_SIDEWAYS);
             displayedZonePrices.add(upper);
             displayedZonePrices.add(lower);
+            displayedZoneBreakout=ZoneBreakoutTarget.description(boundary,selectedUpper,target);
+            zoneBreakoutFits=upperTop>=top-.5f&&lowerTop>=upperTop+upperH-.5f&&lowerTop+lowerH<=bottom+.5f&&
+                    x+width<=(left+right)*.5f+.5f&&maxText<=available+.5f;
             break;
         }
     }
-    private void drawZonePrice(Canvas c,String value,float x,float width,float lineY,float labelY,float half,int color){
+    private void drawZonePrice(Canvas c,List<String> rows,float x,float width,float lineY,float labelTop,float height,float lineHeight,float pad,int color,int noteColor){
+        float firstCenter=labelTop+pad+lineHeight*.5f;
         p.setColor(color);
         p.setStrokeWidth(dp(1));
-        c.drawLine(x-dp(4),lineY,x,labelY,p);
+        c.drawLine(x-dp(4),lineY,x,firstCenter,p);
         p.setStyle(Paint.Style.FILL);
         p.setColor(0xFF101C30);
-        c.drawRoundRect(x,labelY-half,x+width,labelY+half,dp(4),dp(4),p);
-        p.setColor(color);
-        c.drawText(value,x+dp(5),labelY-(p.ascent()+p.descent())*.5f,p);
+        c.drawRoundRect(x,labelTop,x+width,labelTop+height,dp(4),dp(4),p);
+        for(int i=0;i<rows.size();i++){
+            p.setColor(i==0?color:noteColor);
+            float center=firstCenter+i*lineHeight;
+            c.drawText(rows.get(i),x+dp(4),center-(p.ascent()+p.descent())*.5f,p);
+        }
     }
     private boolean toggleZoneAt(float x,float y){
         if(x<zonePlotLeft||x>=zonePlotRight||y<zonePlotTop||y>zonePlotBottom)return false;
@@ -350,7 +413,9 @@ public final class LiveCandleChartView extends View {
             if(delta<=best){nearest=line;best=delta;upper=topDelta<=bottomDelta;}
         }
         if(nearest==null)return false;
-        selectedZone=sameZone(nearest.zone,selectedZone)?null:nearest.zone;
+        // Tapping the same boundary again hides it; the other boundary of the
+        // same zone switches its directional close condition without hiding both prices.
+        selectedZone=sameZone(nearest.zone,selectedZone)&&upper==selectedUpper?null:nearest.zone;
         selectedUpper=upper;
         lastPlotTapAt=0;
         performClick();
@@ -460,7 +525,7 @@ public final class LiveCandleChartView extends View {
             else{lastPlotTapAt=now;lastPlotTapX=downX;lastPlotTapY=downY;}
             return true;
         }
-        if(action==MotionEvent.ACTION_UP&&!gestureMoved&&Math.abs(e.getX()-downX)<dp(8)&&Math.abs(e.getY()-downY)<dp(8)&&downX>getWidth()-priceGutter(getWidth())&&!fullLabels.isEmpty()){performClick();openedLevelLabels=new ArrayList<>(fullLabels);new android.app.AlertDialog.Builder(getContext()).setTitle("Chart levels").setMessage(android.text.TextUtils.join("\n",openedLevelLabels)).setPositiveButton("OK",null).show();}
+        if(action==MotionEvent.ACTION_UP&&!gestureMoved&&Math.abs(e.getX()-downX)<dp(8)&&Math.abs(e.getY()-downY)<dp(8)&&downX>getWidth()-priceGutter(getWidth())&&!fullLabels.isEmpty()){performClick();openedLevelLabels=new ArrayList<>(fullLabels);new android.app.AlertDialog.Builder(getContext()).setTitle("Chart levels").setMessage(android.text.TextUtils.join("\n",openedLevelLabels)+"\n\nKeterangan close setiap batas ("+timeframe+")\n"+android.text.TextUtils.join("\n\n",allZoneBreakoutDetails())).setPositiveButton("OK",null).show();}
         return true;
     }
     @Override public boolean performClick(){super.performClick();return true;}
