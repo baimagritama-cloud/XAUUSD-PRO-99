@@ -124,6 +124,8 @@ public final class LiveCandleChartView extends View {
     private final List<String> fullLabels=new ArrayList<>();
     private String levelFooter="";
     private List<String> openedLevelLabels=Collections.emptyList();
+    private String openedLevelMessage="";
+    String chartOpenedLevelMessage(){return openedLevelMessage;}
     private final int bg=0xFF0B1220, grid=0xFF263244, up=0xFF20C997, down=0xFFFF5C70;
     public LiveCandleChartView(Context c){super(c);setContentDescription("LIVE_CANDLE_CHART");setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);setClickable(true);setBackgroundColor(bg);setMinimumHeight((int)dp(100)); }
     public void setData(List<Candle> data,List<Zone> z,String tf,double s,double r){
@@ -525,7 +527,7 @@ public final class LiveCandleChartView extends View {
             else{lastPlotTapAt=now;lastPlotTapX=downX;lastPlotTapY=downY;}
             return true;
         }
-        if(action==MotionEvent.ACTION_UP&&!gestureMoved&&Math.abs(e.getX()-downX)<dp(8)&&Math.abs(e.getY()-downY)<dp(8)&&downX>getWidth()-priceGutter(getWidth())&&!fullLabels.isEmpty()){performClick();openedLevelLabels=new ArrayList<>(fullLabels);new android.app.AlertDialog.Builder(getContext()).setTitle("Chart levels").setMessage(android.text.TextUtils.join("\n",openedLevelLabels)+"\n\nKeterangan close setiap batas ("+timeframe+")\n"+android.text.TextUtils.join("\n\n",allZoneBreakoutDetails())).setPositiveButton("OK",null).show();}
+        if(action==MotionEvent.ACTION_UP&&!gestureMoved&&Math.abs(e.getX()-downX)<dp(8)&&Math.abs(e.getY()-downY)<dp(8)&&downX>getWidth()-priceGutter(getWidth())&&!fullLabels.isEmpty()){performClick();openedLevelLabels=new ArrayList<>(fullLabels);openedLevelMessage=android.text.TextUtils.join("\n",openedLevelLabels)+"\n\nKeterangan close setiap batas ("+timeframe+")\n"+android.text.TextUtils.join("\n\n",allZoneBreakoutDetails());new android.app.AlertDialog.Builder(getContext()).setTitle("Chart levels").setMessage(openedLevelMessage).setPositiveButton("OK",null).show();}
         return true;
     }
     @Override public boolean performClick(){super.performClick();return true;}

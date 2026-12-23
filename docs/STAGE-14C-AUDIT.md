@@ -2069,3 +2069,8 @@ Run 49755007748 main job 153275530898 and candidate-history job 153275531548 suc
 ### 23 Dec 2026 12:22 WIB — metallic quote fixture regression (gates 2/4/12)
 - HEAD 3d2f68020795c61d18e662b16cfe9157adb464eb; Build #1046 previously green; UI #977 (51244227266) main FAILED, premium-resolution and candidate-history SUCCESS. Raw main job 158287761267: empty-history and zone-boundary tests passed; chart-live-price failed at LivePriceChartInstrumentTest.java:102, TextView.checkForRelayout reads null LayoutParams.width after setText on manually measured detached view.
 - Assign explicit fixed LayoutParams matching existing 600x140 bitmap before measurement. Preserve all color, pixel, duplicate-tick, neutral and closed-candle assertions; no production changes or live data substitution. CI pending; no gate promoted. Visual artifacts, performance, actual TP and live calendar remain open.
+
+
+### 23 Dec 2026 23:22 WIB — compact level dialog regression (#983)
+- HEAD 0c4cc218ff3da792c9ab23619cd05c46eb0819d9; Build #1052 (51366259760) SUCCESS; UI #983 (51366259648) main job 158699119687 FAILED, candidate-history and premium-resolution SUCCESS. Raw log ComparisonFailure at SixPageUiTest.java:2009: expected old level-only text, actual contains the approved close conditions appended to the complete original list. Source confirms dialog extension but test still compares only old snapshot.
+- Capture immutable complete dialog message at open; retain original level snapshot and assert original prefix plus exact full accessibility message, including new boundary conditions. Preserve scroll/end screenshot checks, production text, data and trade logic. Successor CI pending. No gate promoted; visual review, latency, live TP and calendar remain open.

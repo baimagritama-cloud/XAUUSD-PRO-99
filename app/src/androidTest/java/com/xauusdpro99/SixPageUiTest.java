@@ -1999,14 +1999,16 @@ public final class SixPageUiTest {
         UiObject2 message=device.wait(Until.findObject(By.res("android","message")),10000L);
         assertTrue("Compact level details text missing",message!=null);
         final java.util.List<String> opened=new java.util.ArrayList<>();
+        final String[] openedMessage={""};
         InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
             for(Activity a:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
                 View view=findChart(a.getWindow().getDecorView());
-                if(view instanceof LiveCandleChartView){opened.addAll(((LiveCandleChartView)view).chartOpenedLevelLabels());return;}
+                if(view instanceof LiveCandleChartView){opened.addAll(((LiveCandleChartView)view).chartOpenedLevelLabels());openedMessage[0]=((LiveCandleChartView)view).chartOpenedLevelMessage();return;}
             }
         });
         assertTrue("Compact opened level snapshot missing",!opened.isEmpty());
-        org.junit.Assert.assertEquals("Full level text missing or truncated in dialog",android.text.TextUtils.join("\n",opened),message.getText());
+        assertTrue("Original level list missing from snapshot",openedMessage[0].startsWith(android.text.TextUtils.join("\n",opened)+"\n\nKeterangan close setiap batas ("));
+        org.junit.Assert.assertEquals("Full level and boundary text missing or truncated in dialog",openedMessage[0],message.getText());
         assertTrue("Compact level detail screenshot failed",device.takeScreenshot(new File(debug,"compact_chart_levels.png")));
         device.dumpWindowHierarchy(new File(debug,"compact_chart_levels.xml"));
         // The full text assertion above does not establish that the final line
