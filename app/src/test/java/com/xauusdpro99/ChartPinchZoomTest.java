@@ -14,7 +14,9 @@ public class ChartPinchZoomTest {
  }
  @Test public void viewportBoundsAndInvalidGeometry(){
   assertEquals(300,ChartPinchZoom.visibleBars(290,200,2));
-  assertEquals(10,ChartPinchZoom.visibleBars(11,20,500));
+  assertEquals(1,ChartPinchZoom.visibleBars(11,20,500));
+  assertEquals(1,ChartPinchZoom.visibleBars(1,20,500));
+  assertEquals(10,ChartPinchZoom.visibleBars(1,500,50));
   assertEquals(111,ChartPinchZoom.visibleBars(111,270,Double.NaN));
   assertEquals(111,ChartPinchZoom.visibleBars(111,270,0));
  }

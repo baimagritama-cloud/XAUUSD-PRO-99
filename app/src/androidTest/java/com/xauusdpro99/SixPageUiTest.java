@@ -2568,7 +2568,7 @@ public final class SixPageUiTest {
         device.waitForIdle();
         int[] enlarged=chartState();
         assertTrue("Pinch open did not zoom in: "+before[2]+" -> "+enlarged[2],enlarged[2]<before[2]);
-        assertTrue("Zoom below minimum",enlarged[2]>=10);
+        assertTrue("Zoom below minimum",enlarged[2]>=ChartPinchZoom.MIN_BARS);
         chart=device.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),10000L);
         assertTrue("Chart missing after pinch open",chart!=null);
         chart.setGestureMargin(Math.max(1,chart.getVisibleBounds().width()/10));
