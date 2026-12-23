@@ -86,6 +86,8 @@ public class LivePriceChartInstrumentTest {
                 android.graphics.Typeface.BOLD));
         quote.setText("3595.07");
         int w=600,h=140;
+        // Detached TextView still needs layout parameters when setText triggers relayout.
+        quote.setLayoutParams(new android.view.ViewGroup.LayoutParams(w,h));
         quote.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
         quote.layout(0,0,w,h);
