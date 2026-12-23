@@ -358,7 +358,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if(!serviceData.isEmpty() && serviceData!=latestSnapshots){
             latestSnapshots=serviceData;
             updateChartFromSnapshots();
-            indicatorSummary.setText(buildIndicatorSummary(serviceData,null));
+            setIndicatorSummaryText(buildIndicatorSummary(serviceData,null));
         }
     }renderChartLivePrice();renderTimeframeTrends();renderForecastSummary();renderZonePosition();timeframeHandler.postDelayed(this,1000L);}};
     private void renderForecastSummary(){
@@ -585,6 +585,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         timestampTicker.setTag("LIVE_TIMESTAMP_TICKER");
         candleSummary=text("OHLC: menunggu data",10,0xFFB8C7D9);
         indicatorSummary=text("INDICATOR CENTER — menunggu candle tertutup yang valid.",12,0xFFEAF2FF);
+        setIndicatorSummaryText(indicatorSummary.getText().toString());
         patternSummary=text("CANDLE PATTERN ENGINE: menunggu data.",11,0xFFB8C7D9);
         structureSummary=text("MARKET STRUCTURE: menunggu data.",11,0xFFB8C7D9);
         supplySummary=text("SUPPLY / DEMAND: menunggu data.",11,0xFFB8C7D9);
@@ -912,6 +913,25 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     }
 
 
+    // Color an entire logical row, including wrapped continuation text.
+    // All data/validity strings and downstream calculations are unchanged.
+    private void setIndicatorSummaryText(String value){
+        if(indicatorSummary==null)return;
+        android.text.SpannableString styled=new android.text.SpannableString(value);
+        int start=0;
+        while(start<value.length()){
+            int newline=value.indexOf('\n',start);
+            int end=newline<0?value.length():newline;
+            if(end>start){
+                int color=IndicatorRowPalette.colorForLine(value.substring(start,end));
+                styled.setSpan(new android.text.style.ForegroundColorSpan(color),start,end,
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            start=end+1;
+        }
+        indicatorSummary.setText(styled);
+    }
+
     // Read-only cached display, independent of the foreground service's network ownership.
     private String buildIndicatorSummary(Map<CandleTimeframe, CandleEngine.Snapshot> snapshots, Map<CandleTimeframe, IndicatorEngine.Result> indicatorResults) {
         return buildIndicatorSummary(snapshots,indicatorResults,System.currentTimeMillis());
@@ -941,7 +961,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                         .append(indicatorValue(r.ema100)).append("/").append(indicatorValue(r.ema200)).append("\n")
                         .append("Tenkan/Kijun/SpanA/SpanB=").append(indicatorValue(r.tenkan9)).append("/")
                         .append(indicatorValue(r.kijun26)).append("/").append(indicatorValue(r.senkouA)).append("/")
-                        .append(indicatorValue(r.senkouB52)).append(" ATR14=").append(indicatorValue(r.atr14))
+                        .append(indicatorValue(r.senkouB52)).append("\n")
+                        .append("ATR14=").append(indicatorValue(r.atr14))
                         .append(" ATR%=").append(indicatorValue(r.atrPercent)).append("\n")
                         .append("Pivot/R1/R2/R3/S1/S2/S3=").append(indicatorValue(r.pivot)).append("/")
                         .append(indicatorValue(r.r1)).append("/").append(indicatorValue(r.r2)).append("/").append(indicatorValue(r.r3)).append("/")
@@ -975,7 +996,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             final String cachedIndicators = buildIndicatorSummary(cached, null);
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed() || !latestSnapshots.isEmpty()) return;
-                indicatorSummary.setText(cachedIndicators);
+                setIndicatorSummaryText(cachedIndicators);
                 latestSnapshots = java.util.Collections.unmodifiableMap(cached);
                 updateChartFromSnapshots();
                 CandleEngine.Snapshot historicalM1 = cached.get(CandleTimeframe.M1);
@@ -1407,7 +1428,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             java.util.Map<CandleTimeframe, IndicatorEngine.Result> indicatorResults = new java.util.EnumMap<>(CandleTimeframe.class);
             final long analysisSnapshotAt=System.currentTimeMillis();
             final String analysisStamp="Snapshot candle: "+analysisSnapshotAt+" (epoch ms)\n";
-            indicatorSummary.setText(analysisStamp+buildIndicatorSummary(snapshots, indicatorResults,analysisSnapshotAt));
+            setIndicatorSummaryText(analysisStamp+buildIndicatorSummary(snapshots, indicatorResults,analysisSnapshotAt));
 
             MarketStructureEngine structureEngine = new MarketStructureEngine();
             SupplyDemandEngine supplyEngine = new SupplyDemandEngine();

@@ -1987,6 +1987,45 @@ public final class SixPageUiTest {
         android.util.Log.i("ChartUiTest","COMPACT_LEVEL_DETAILS_VERIFIED count="+opened.size());
     }
 
+    private static void verifyIndicatorRowColors(UiDevice device){
+        assertTrue("Indicator rows not loaded",device.wait(Until.hasObject(By.pkg(PACKAGE).clazz("android.widget.TextView").textContains("RSI14=")),20000L));
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                if(!(activity instanceof MainActivity))continue;
+                try{
+                    java.lang.reflect.Field field=MainActivity.class.getDeclaredField("indicatorSummary");
+                    field.setAccessible(true);
+                    android.widget.TextView indicator=(android.widget.TextView)field.get(activity);
+                    assertTrue("Indicator text visible",indicator.isShown());
+                    CharSequence value=indicator.getText();
+                    assertTrue("Indicator text retains native color spans",value instanceof android.text.Spanned);
+                    android.text.Spanned styled=(android.text.Spanned)value;
+                    int start=0,rows=0,timeframes=0;
+                    while(start<styled.length()){
+                        int newline=styled.toString().indexOf('\n',start);
+                        int end=newline<0?styled.length():newline;
+                        if(end>start){
+                            String row=styled.subSequence(start,end).toString();
+                            android.text.style.ForegroundColorSpan[] spans=styled.getSpans(start,end,android.text.style.ForegroundColorSpan.class);
+                            assertEquals("Exactly one color for row "+row,1,spans.length);
+                            assertEquals(IndicatorRowPalette.colorForLine(row),spans[0].getForegroundColor());
+                            assertEquals(start,styled.getSpanStart(spans[0]));
+                            assertEquals(end,styled.getSpanEnd(spans[0]));
+                            rows++;
+                            if(row.matches("^(M1|M2|M3|M5|M15|M30|H1|H4|H8|H12|D1|W1) \\|.*"))timeframes++;
+                        }
+                        start=end+1;
+                    }
+                    assertEquals("All 12 timeframe summaries",12,timeframes);
+                    assertTrue("All eight rows per timeframe",rows>=12*8+2);
+                    android.util.Log.i("IndicatorUiTest","INDICATOR_ROW_COLORS_12_TIMEFRAMES_VERIFIED rows="+rows);
+                    return;
+                }catch(ReflectiveOperationException failure){throw new AssertionError(failure);}
+            }
+            throw new AssertionError("Indicator activity was not resumed");
+        });
+    }
+
     private static void verifyBaimHeaderAndQuotePrivacy(){
         InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
             boolean found=false;
@@ -3187,6 +3226,7 @@ public final class SixPageUiTest {
                 contentVisible=device.wait(Until.hasObject(contentSelector),10_000L);
             }
             if(page.equals("LIVE CHART")&&contentVisible)verifyBaimHeaderAndQuotePrivacy();
+            if(page.equals("INDICATOR CENTER")&&contentVisible)verifyIndicatorRowColors(device);
             if (!exerciseControls && page.equals("LIVE CHART") && contentVisible) {
                 // Exercise every actual compact timeframe button, including off-screen choices.
                 java.lang.reflect.Field selected = MainActivity.class.getDeclaredField("selectedTimeframe");
