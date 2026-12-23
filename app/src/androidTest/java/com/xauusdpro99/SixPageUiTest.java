@@ -674,115 +674,127 @@ public final class SixPageUiTest {
 
     @Test public void localHistoryPickerOpensAndCancels() throws Exception {
         UiDevice device=device();
-        launchApp(device,false);
-        openNotificationPage(device);
-        BySelector button=By.desc("LOCAL_HISTORY_IMPORT");
-        findSettingsControl(device,button,"LOCAL_HISTORY_IMPORT");
-        File debug=new File(outputDirectory(),"debug");
-        assertTrue(debug.isDirectory()||debug.mkdirs());
-        assertTrue(device.takeScreenshot(new File(debug,"local-history-import-button.png")));
-        tapFreshSettingsControl(device,button,"LOCAL_HISTORY_IMPORT");
-        try {
-            long deadline=android.os.SystemClock.elapsedRealtime()+15000L;
-            String foreground="";
-            do {
-                foreground=device.getCurrentPackageName();
-                if(foreground!=null && foreground.toLowerCase(java.util.Locale.ROOT).contains("documentsui")) break;
-                android.os.SystemClock.sleep(200);
-            } while(android.os.SystemClock.elapsedRealtime()<deadline);
-            assertTrue("System document picker not opened: "+foreground,
-                    foreground!=null && foreground.toLowerCase(java.util.Locale.ROOT).contains("documentsui"));
-            assertTrue(device.takeScreenshot(new File(debug,"local-history-document-picker.png")));
-            device.dumpWindowHierarchy(new File(debug,"local-history-document-picker.xml"));
-        } finally {
-            if(!PACKAGE.equals(device.getCurrentPackageName())) device.pressBack();
+        try(CandidateHistoryUiIsolation isolation=new CandidateHistoryUiIsolation(device)){
+            launchApp(device,false);
+            openNotificationPage(device);
+            BySelector button=By.desc("LOCAL_HISTORY_IMPORT");
+            findSettingsControl(device,button,"LOCAL_HISTORY_IMPORT");
+            File debug=new File(outputDirectory(),"debug");
+            assertTrue(debug.isDirectory()||debug.mkdirs());
+            assertTrue(device.takeScreenshot(new File(debug,"local-history-import-button.png")));
+            tapFreshSettingsControl(device,button,"LOCAL_HISTORY_IMPORT");
+            try {
+                long deadline=android.os.SystemClock.elapsedRealtime()+15000L;
+                String foreground="";
+                do {
+                    foreground=device.getCurrentPackageName();
+                    if(foreground!=null && foreground.toLowerCase(java.util.Locale.ROOT).contains("documentsui")) break;
+                    android.os.SystemClock.sleep(200);
+                } while(android.os.SystemClock.elapsedRealtime()<deadline);
+                assertTrue("System document picker not opened: "+foreground,
+                        foreground!=null && foreground.toLowerCase(java.util.Locale.ROOT).contains("documentsui"));
+                assertTrue(device.takeScreenshot(new File(debug,"local-history-document-picker.png")));
+                device.dumpWindowHierarchy(new File(debug,"local-history-document-picker.xml"));
+            } finally {
+                if(!PACKAGE.equals(device.getCurrentPackageName())) device.pressBack();
+            }
+            assertTrue("Picker cancellation did not return to app",device.wait(Until.hasObject(By.pkg(PACKAGE)),15000L));
+            assertTrue("Canceled picker opened timeframe dialog",!device.hasObject(By.text("Pilih timeframe file histori kandidat")));
+            findSettingsControl(device,button,"LOCAL_HISTORY_IMPORT");
+            android.util.Log.i("LocalHistoryUi","LOCAL_HISTORY_PICKER_CANCEL_VERIFIED");
         }
-        assertTrue("Picker cancellation did not return to app",device.wait(Until.hasObject(By.pkg(PACKAGE)),15000L));
-        assertTrue("Canceled picker opened timeframe dialog",!device.hasObject(By.text("Pilih timeframe file histori kandidat")));
-        findSettingsControl(device,button,"LOCAL_HISTORY_IMPORT");
-        android.util.Log.i("LocalHistoryUi","LOCAL_HISTORY_PICKER_CANCEL_VERIFIED");
+        android.util.Log.i("LocalHistoryUi","CANDIDATE_HISTORY_UI_ISOLATION_RESTORED localHistoryPickerOpensAndCancels");
     }
 
     @Test public void localHistoryExportPickerCanCancel() throws Exception {
         UiDevice device=device();
-        launchApp(device,true);
-        openNotificationPage(device);
-        BySelector button=By.desc("LOCAL_HISTORY_EXPORT_TSV");
-        findSettingsControl(device,button,"LOCAL_HISTORY_EXPORT_TSV");
-        tapFreshSettingsControl(device,button,"LOCAL_HISTORY_EXPORT_TSV");
-        try {
-            long deadline=android.os.SystemClock.elapsedRealtime()+15000L;
-            String foreground="";
-            do {
-                foreground=device.getCurrentPackageName();
-                if(foreground!=null && foreground.toLowerCase(java.util.Locale.ROOT).contains("documentsui"))break;
-                android.os.SystemClock.sleep(200);
-            }while(android.os.SystemClock.elapsedRealtime()<deadline);
-            assertTrue("Create document picker not opened: "+foreground,foreground!=null && foreground.toLowerCase(java.util.Locale.ROOT).contains("documentsui"));
-            File debug=new File(outputDirectory(),"debug");
-            assertTrue(debug.isDirectory()||debug.mkdirs());
-            assertTrue(device.takeScreenshot(new File(debug,"local-history-export-picker.png")));
-        }finally{
-            if(!PACKAGE.equals(device.getCurrentPackageName()))device.pressBack();
+        try(CandidateHistoryUiIsolation isolation=new CandidateHistoryUiIsolation(device)){
+            launchApp(device,true);
+            openNotificationPage(device);
+            BySelector button=By.desc("LOCAL_HISTORY_EXPORT_TSV");
+            findSettingsControl(device,button,"LOCAL_HISTORY_EXPORT_TSV");
+            tapFreshSettingsControl(device,button,"LOCAL_HISTORY_EXPORT_TSV");
+            try {
+                long deadline=android.os.SystemClock.elapsedRealtime()+15000L;
+                String foreground="";
+                do {
+                    foreground=device.getCurrentPackageName();
+                    if(foreground!=null && foreground.toLowerCase(java.util.Locale.ROOT).contains("documentsui"))break;
+                    android.os.SystemClock.sleep(200);
+                }while(android.os.SystemClock.elapsedRealtime()<deadline);
+                assertTrue("Create document picker not opened: "+foreground,foreground!=null && foreground.toLowerCase(java.util.Locale.ROOT).contains("documentsui"));
+                File debug=new File(outputDirectory(),"debug");
+                assertTrue(debug.isDirectory()||debug.mkdirs());
+                assertTrue(device.takeScreenshot(new File(debug,"local-history-export-picker.png")));
+            }finally{
+                if(!PACKAGE.equals(device.getCurrentPackageName()))device.pressBack();
+            }
+            assertTrue("Export cancellation did not return to app",device.wait(Until.hasObject(By.pkg(PACKAGE)),15000L));
+            findSettingsControl(device,button,"LOCAL_HISTORY_EXPORT_TSV");
         }
-        assertTrue("Export cancellation did not return to app",device.wait(Until.hasObject(By.pkg(PACKAGE)),15000L));
-        findSettingsControl(device,button,"LOCAL_HISTORY_EXPORT_TSV");
+        android.util.Log.i("LocalHistoryUi","CANDIDATE_HISTORY_UI_ISOLATION_RESTORED localHistoryExportPickerCanCancel");
     }
 
     @Test public void localHistoryQualityExportPickerCanCancel() throws Exception {
         UiDevice device=device();
-        launchApp(device,true);
-        openNotificationPage(device);
-        BySelector button=By.desc("LOCAL_HISTORY_QUALITY_TSV");
-        findSettingsControl(device,button,"LOCAL_HISTORY_QUALITY_TSV");
-        tapFreshSettingsControl(device,button,"LOCAL_HISTORY_QUALITY_TSV");
-        try {
-            long deadline=android.os.SystemClock.elapsedRealtime()+15000L;
-            String foreground="";
-            do {
-                foreground=device.getCurrentPackageName();
-                if(foreground!=null && foreground.toLowerCase(java.util.Locale.ROOT).contains("documentsui"))break;
-                android.os.SystemClock.sleep(200);
-            }while(android.os.SystemClock.elapsedRealtime()<deadline);
-            assertTrue("Create document picker not opened: "+foreground,foreground!=null && foreground.toLowerCase(java.util.Locale.ROOT).contains("documentsui"));
-            File debug=new File(outputDirectory(),"debug");
-            assertTrue(debug.isDirectory()||debug.mkdirs());
-            assertTrue(device.takeScreenshot(new File(debug,"local-history-quality-export-picker.png")));
-        }finally{
-            if(!PACKAGE.equals(device.getCurrentPackageName()))device.pressBack();
+        try(CandidateHistoryUiIsolation isolation=new CandidateHistoryUiIsolation(device)){
+            launchApp(device,true);
+            openNotificationPage(device);
+            BySelector button=By.desc("LOCAL_HISTORY_QUALITY_TSV");
+            findSettingsControl(device,button,"LOCAL_HISTORY_QUALITY_TSV");
+            tapFreshSettingsControl(device,button,"LOCAL_HISTORY_QUALITY_TSV");
+            try {
+                long deadline=android.os.SystemClock.elapsedRealtime()+15000L;
+                String foreground="";
+                do {
+                    foreground=device.getCurrentPackageName();
+                    if(foreground!=null && foreground.toLowerCase(java.util.Locale.ROOT).contains("documentsui"))break;
+                    android.os.SystemClock.sleep(200);
+                }while(android.os.SystemClock.elapsedRealtime()<deadline);
+                assertTrue("Create document picker not opened: "+foreground,foreground!=null && foreground.toLowerCase(java.util.Locale.ROOT).contains("documentsui"));
+                File debug=new File(outputDirectory(),"debug");
+                assertTrue(debug.isDirectory()||debug.mkdirs());
+                assertTrue(device.takeScreenshot(new File(debug,"local-history-quality-export-picker.png")));
+            }finally{
+                if(!PACKAGE.equals(device.getCurrentPackageName()))device.pressBack();
+            }
+            assertTrue("Quality export cancellation did not return to app",device.wait(Until.hasObject(By.pkg(PACKAGE)),15000L));
+            findSettingsControl(device,button,"LOCAL_HISTORY_QUALITY_TSV");
         }
-        assertTrue("Quality export cancellation did not return to app",device.wait(Until.hasObject(By.pkg(PACKAGE)),15000L));
-        findSettingsControl(device,button,"LOCAL_HISTORY_QUALITY_TSV");
+        android.util.Log.i("LocalHistoryUi","CANDIDATE_HISTORY_UI_ISOLATION_RESTORED localHistoryQualityExportPickerCanCancel");
     }
 
     @Test public void localHistoryCoverageDialogListsAllTimeframes() throws Exception {
         UiDevice device=device();
-        launchApp(device,true);
-        openNotificationPage(device);
-        BySelector button=By.desc("LOCAL_HISTORY_COVERAGE");
-        findSettingsControl(device,button,"LOCAL_HISTORY_COVERAGE");
-        File debug=new File(outputDirectory(),"debug");
-        assertTrue(debug.isDirectory()||debug.mkdirs());
-        assertTrue(device.takeScreenshot(new File(debug,"local-history-coverage-button.png")));
-        tapFreshSettingsControl(device,button,"LOCAL_HISTORY_COVERAGE");
-        BySelector title=By.text("Kapasitas histori kandidat");
-        try {
-            assertTrue("Coverage dialog missing",device.wait(Until.hasObject(title),20000L));
-            UiObject2 report=device.wait(Until.findObject(By.textContains("KANDIDAT LOKAL")),15000L);
-            assertNotNull("Coverage report missing",report);
-            String value=report.getText();
-            assertNotNull(value);
-            assertTrue("Candidate must not claim LIVE",value.contains("bukan data LIVE"));
-            for(String tf:new String[]{"M1","M2","M3","M5","M15","M30","H1","H4","H8","H12","D1","W1"})
-                assertTrue("Missing coverage row "+tf,java.util.regex.Pattern.compile("(?m)^"+tf+": \\d+ candle; kurang \\d+$").matcher(value).find());
-            assertTrue("Missing capped total",value.matches("(?s).*Kapasitas kandidat: \\d+/3600.*"));
-            assertTrue(device.takeScreenshot(new File(debug,"local-history-coverage-dialog.png")));
-            device.dumpWindowHierarchy(new File(debug,"local-history-coverage-dialog.xml"));
-        } finally {
-            if(device.hasObject(title))device.pressBack();
+        try(CandidateHistoryUiIsolation isolation=new CandidateHistoryUiIsolation(device)){
+            launchApp(device,true);
+            openNotificationPage(device);
+            BySelector button=By.desc("LOCAL_HISTORY_COVERAGE");
+            findSettingsControl(device,button,"LOCAL_HISTORY_COVERAGE");
+            File debug=new File(outputDirectory(),"debug");
+            assertTrue(debug.isDirectory()||debug.mkdirs());
+            assertTrue(device.takeScreenshot(new File(debug,"local-history-coverage-button.png")));
+            tapFreshSettingsControl(device,button,"LOCAL_HISTORY_COVERAGE");
+            BySelector title=By.text("Kapasitas histori kandidat");
+            try {
+                assertTrue("Coverage dialog missing",device.wait(Until.hasObject(title),20000L));
+                UiObject2 report=device.wait(Until.findObject(By.textContains("KANDIDAT LOKAL")),15000L);
+                assertNotNull("Coverage report missing",report);
+                String value=report.getText();
+                assertNotNull(value);
+                assertTrue("Candidate must not claim LIVE",value.contains("bukan data LIVE"));
+                for(String tf:new String[]{"M1","M2","M3","M5","M15","M30","H1","H4","H8","H12","D1","W1"})
+                    assertTrue("Missing coverage row "+tf,java.util.regex.Pattern.compile("(?m)^"+tf+": \\d+ candle; kurang \\d+$").matcher(value).find());
+                assertTrue("Missing capped total",value.matches("(?s).*Kapasitas kandidat: \\d+/3600.*"));
+                assertTrue(device.takeScreenshot(new File(debug,"local-history-coverage-dialog.png")));
+                device.dumpWindowHierarchy(new File(debug,"local-history-coverage-dialog.xml"));
+            } finally {
+                if(device.hasObject(title))device.pressBack();
+            }
+            assertTrue("Coverage dialog did not dismiss",device.wait(Until.gone(title),10000L));
+            android.util.Log.i("LocalHistoryUi","LOCAL_HISTORY_COVERAGE_DIALOG_VERIFIED");
         }
-        assertTrue("Coverage dialog did not dismiss",device.wait(Until.gone(title),10000L));
-        android.util.Log.i("LocalHistoryUi","LOCAL_HISTORY_COVERAGE_DIALOG_VERIFIED");
+        android.util.Log.i("LocalHistoryUi","CANDIDATE_HISTORY_UI_ISOLATION_RESTORED localHistoryCoverageDialogListsAllTimeframes");
     }
 
     @Test public void landscapeNotificationSettingsAudit() throws Exception {
@@ -4020,6 +4032,31 @@ public final class SixPageUiTest {
 
     }
 
+    // These picker tests exercise real touches and DocumentsUI, not SystemUI overlays.
+    // Bound per-query idle waits under continuously arriving market/accessibility events.
+    private static final class CandidateHistoryUiIsolation implements AutoCloseable {
+        private final HeadsUpIsolation headsUp;
+        private final androidx.test.uiautomator.Configurator config=androidx.test.uiautomator.Configurator.getInstance();
+        private final long oldIdle=config.getWaitForIdleTimeout();
+        CandidateHistoryUiIsolation(UiDevice device) throws Exception {
+            headsUp=new HeadsUpIsolation(device);
+            try {
+                config.setWaitForIdleTimeout(1000L);
+            } catch(Exception | AssertionError failure) {
+                try { close(); } catch(Exception | AssertionError cleanup) { failure.addSuppressed(cleanup); }
+                throw failure;
+            }
+        }
+        @Override public void close() throws Exception {
+            try {
+                config.setWaitForIdleTimeout(oldIdle);
+                assertTrue("Candidate history idle timeout not restored",config.getWaitForIdleTimeout()==oldIdle);
+            } finally {
+                headsUp.close();
+            }
+        }
+    }
+
     private static final class HeadsUpIsolation implements AutoCloseable {
         private final UiDevice device;
         private final String previous;
@@ -4735,6 +4772,7 @@ public final class SixPageUiTest {
         long deadline=android.os.SystemClock.elapsedRealtime()+10000L;
         android.graphics.Rect previous=null;
         while(android.os.SystemClock.elapsedRealtime()<deadline){
+            long queryStart=android.os.SystemClock.elapsedRealtime();
             UiObject2 node=currentSettingsNode(device,selector,label);
             android.graphics.Rect bounds=null;
             if(node!=null){
@@ -4744,6 +4782,9 @@ public final class SixPageUiTest {
                     android.util.Log.i("SettingsUiAudit","SETTINGS_TAP_NODE_STALE_REACQUIRE "+label);
                 }
             }
+            android.util.Log.i("SettingsUiAudit","SETTINGS_PRE_TOUCH_SAMPLE "+label
+                    +" query_ms="+(android.os.SystemClock.elapsedRealtime()-queryStart)
+                    +" bounds="+bounds+" previous="+previous);
             if(bounds!=null&&!bounds.isEmpty()&&bounds.equals(previous)&&PACKAGE.equals(device.getCurrentPackageName())){
                 android.util.Log.i("SettingsUiAudit","SETTINGS_FRESH_SCREEN_TAP "+label+" bounds="+bounds);
                 assertTrue("Settings touch injection failed: "+label,device.click(bounds.centerX(),bounds.centerY()));
