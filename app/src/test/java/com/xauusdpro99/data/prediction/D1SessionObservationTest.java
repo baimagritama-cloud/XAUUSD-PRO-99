@@ -62,4 +62,24 @@ public class D1SessionObservationTest {
         assertTrue(s.snapshot(t+4000).observedOpening());
         assertNotEquals(old,s.snapshot(t+4000).version);
     }
+    @Test public void staleLiveGapCannotReviveOldSessionOrQueuedSpeech(){
+        D1SessionObservation s=new D1SessionObservation();long t=BUCKET+HOUR;
+        tick(s,"closed",false,t,t-100000);
+        tick(s,"open",true,t+2000,t+2000);
+        D1SessionObservation.Snapshot prior=s.snapshot(t+2000);
+        assertTrue(prior.observedOpening());
+        tick(s,"open",true,t+3000,t+3000);
+        assertTrue(s.snapshot(t+3000).sameLiveSession(prior));
+        assertFalse(s.snapshot(t+19000).sameLiveSession(prior));
+        tick(s,"open",true,t+20000,t+20000);
+        assertTrue(s.snapshot(t+20000).live);
+        assertFalse(s.snapshot(t+20000).observedOpening());
+        assertFalse(s.snapshot(t+20000).sameLiveSession(prior));
+        D1SessionObservation.Snapshot resumed=s.snapshot(t+20000);
+        tick(s,"closed",false,t+21000,t+20000);
+        tick(s,"open",true,t+22000,t+22000);
+        assertTrue(s.snapshot(t+22000).observedOpening());
+        assertFalse(s.snapshot(t+22000).sameLiveSession(resumed));
+        assertFalse(s.snapshot(t+22000).sameLiveSession(prior));
+    }
 }

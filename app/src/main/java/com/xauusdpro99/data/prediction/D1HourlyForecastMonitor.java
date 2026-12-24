@@ -48,7 +48,7 @@ public final class D1HourlyForecastMonitor {
             this.session=session;updated=now;this.observation=observation;rows=Collections.unmodifiableList(new ArrayList<>(r));
             prior=Collections.unmodifiableList(new ArrayList<>(p));this.audit=audit;this.context=context;
         }
-        public boolean fresh(long now){D1SessionObservation.Snapshot state=SESSION.snapshot(now);return updated>0&&state.live&&state.version==observation.version&&now>=updated&&now-updated<=120_000L&&now>=session&&now<session+24*HOUR;}
+        public boolean fresh(long now){D1SessionObservation.Snapshot state=SESSION.snapshot(now);return updated>0&&state.sameLiveSession(observation)&&now>=updated&&now-updated<=120_000L&&now>=session&&now<session+24*HOUR;}
         public Row next(long now){for(Row r:rows)if(r.start>now)return r;return null;}
         public Row at(long start){for(Row r:rows)if(r.start==start)return r;return null;}
     }
@@ -152,7 +152,7 @@ public final class D1HourlyForecastMonitor {
             past.add(r.start<=now?store.past(r.start):"");
         }
         D1SessionObservation.Snapshot finalState=SESSION.snapshot(System.currentTimeMillis());
-        if(!finalState.live||finalState.version!=observation.version||!live.getAsBoolean()||System.currentTimeMillis()-now>120_000L){markStale();return;}
+        if(!finalState.sameLiveSession(observation)||!live.getAsBoolean()||System.currentTimeMillis()-now>120_000L){markStale();return;}
         now=System.currentTimeMillis();
         store.save(rows,now);
         String opening=observation.observedOpening()?
@@ -209,7 +209,7 @@ public final class D1HourlyForecastMonitor {
         if(NotificationSettings.d1HourlyVoiceEnabled(p)&&voice!=null)
             voice.speakD1Hourly(message,()->{
                 long t=System.currentTimeMillis();Plan current=latest;
-                if(!live.getAsBoolean()||current==null||!current.fresh(t)||t>=row.start)return false;
+                if(!live.getAsBoolean()||current==null||!current.fresh(t)||!current.observation.sameLiveSession(plan.observation)||t>=row.start)return false;
                 Row check=current.at(row.start);
                 return check!=null&&(invalid?!check.valid():check.valid()&&check.direction==row.direction&&check.origin==row.origin&&check.target==row.target);
             });
