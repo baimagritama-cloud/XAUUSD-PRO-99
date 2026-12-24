@@ -342,14 +342,30 @@ public final class SixPageUiTest {
             assertTrue("Forecast M3/M5/M15 rows missing",summary.getText().contains("M3:")&&summary.getText().contains("M5:")&&summary.getText().contains("M15:"));
             tapFreshSettingsControl(device,By.desc("NEXT_CANDLE_FORECAST_AUDIT"),"NEXT_CANDLE_FORECAST_AUDIT");
             assertTrue("Forecast audit dialog missing",device.wait(Until.hasObject(By.text("Audit prediksi candle")),10000L));
-            UiObject2 report=device.wait(Until.findObject(By.textContains("Aturan awal belum terkalibrasi")),10000L);
-            assertNotNull("Observed SQLite forecast audit missing",report);
-            String text=report.getText();
-            assertTrue("Forecast audit must not claim probability or entry",text.contains("bukan probabilitas, bukan sinyal entry"));
-            assertTrue("Historical accuracy missing",text.contains("Akurasi historis")||text.contains("AKURASI HISTORIS"));
-            for(String frame:new String[]{"M3","M5","M15"})assertTrue("Forecast frame missing "+frame,text.contains(frame+":"));
             File debug=new File(outputDirectory(),"debug");assertTrue(debug.isDirectory()||debug.mkdirs());
-            assertTrue(device.takeScreenshot(new File(debug,"next-candle-forecast-audit.png")));
+            try{
+                // The probability feature intentionally changed this heading.
+                // Verify the new complete SQLite report and the stronger meaning
+                // of the disclaimer; never accept the title alone.
+                UiObject2 report=device.wait(Until.findObject(By.textContains("Prob. adalah frekuensi hasil historis model dan arah yang sama")),10000L);
+                assertNotNull("Observed SQLite forecast audit missing",report);
+                String text=report.getText();
+                assertTrue("Forecast audit must distinguish analog support from measured model accuracy",
+                        text.contains("label analog berarti frekuensi candle historis serupa, bukan akurasi model"));
+                assertTrue("Forecast audit must not claim entry or guaranteed probability",
+                        text.contains("jaminan peluang transaksi")&&text.contains("bukan sinyal entry")&&text.contains("Persentase historis bukan peluang profit"));
+                assertTrue("Forecast audit must describe calibration and limited samples",
+                        text.contains("Sampel n kecil bersifat indikatif")&&text.contains("Model baru dipakai hanya jika lolos evaluasi kausal")&&text.contains("fallback aturan awal tetap estimasi"));
+                assertTrue("Historical accuracy missing",text.contains("Akurasi historis")||text.contains("AKURASI HISTORIS"));
+                for(String frame:new String[]{"M3","M5","M15"})assertTrue("Forecast frame missing "+frame,text.contains(frame+":"));
+                assertTrue("Candle settlement and MIXED disclaimer missing",text.contains("MIXED = tidak memprediksi arah")&&text.contains("data terlambat/kurang tidak dihitung"));
+                assertTrue(device.takeScreenshot(new File(debug,"next-candle-forecast-audit.png")));
+            }catch(Exception | AssertionError failure){
+                device.takeScreenshot(new File(debug,"next-candle-forecast-audit-failed.png"));
+                try{device.dumpWindowHierarchy(new File(debug,"next-candle-forecast-audit-failed.xml"));}
+                catch(Exception diagnostic){failure.addSuppressed(diagnostic);}
+                throw failure;
+            }
             click(device,"OK");
             assertTrue("Forecast audit did not dismiss",device.wait(Until.gone(By.text("Audit prediksi candle")),10000L));
             android.util.Log.i("CandleForecast","NEXT_CANDLE_FORECAST_AUDIT_DIALOG_VERIFIED");
