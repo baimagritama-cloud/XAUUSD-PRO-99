@@ -3334,12 +3334,12 @@ public final class SixPageUiTest {
             String anchor = page.equals("LIVE CHART") ? "LIVE_CANDLE_CHART"
                 : page.equals("MARKET JOURNEY") ? "MARKET JOURNEY"
                 : page.equals("INDICATOR CENTER") ? "INDICATOR"
-                : page.equals("SIGNAL CENTER") ? "SIGNAL"
+                : page.equals("SIGNAL CENTER") ? "SIGNAL or PREDIKSI CANDLE BERIKUTNYA"
                 : page.equals("NEWS") ? "ECONOMIC CALENDAR"
                 : page.equals("NOTIFICATIONS") ? "VOICE ENGINE & NOTIFICATION CENTER"
                 : null;
             assertTrue("No audited content anchor configured for page: " + page, anchor != null);
-            BySelector contentSelector = page.equals("LIVE CHART") ? By.pkg(PACKAGE).desc("LIVE_CANDLE_CHART") : page.equals("INDICATOR CENTER") ? By.pkg(PACKAGE).clazz("android.widget.TextView").text(java.util.regex.Pattern.compile("(?s).*(INDICATOR|INDIKATOR).*")) : By.pkg(PACKAGE).clazz("android.widget.TextView").textContains(anchor);
+            BySelector contentSelector = page.equals("LIVE CHART") ? By.pkg(PACKAGE).desc("LIVE_CANDLE_CHART") : page.equals("INDICATOR CENTER") ? By.pkg(PACKAGE).clazz("android.widget.TextView").text(java.util.regex.Pattern.compile("(?s).*(INDICATOR|INDIKATOR).*")) : page.equals("SIGNAL CENTER") ? By.pkg(PACKAGE).clazz("android.widget.TextView").text(java.util.regex.Pattern.compile("(?s).*(SIGNAL CENTER|SIGNAL QUALITY|PREDIKSI CANDLE BERIKUTNYA).*")) : By.pkg(PACKAGE).clazz("android.widget.TextView").textContains(anchor);
             boolean contentVisible = device.wait(Until.hasObject(contentSelector), 15_000L);
             // Reacquire the exact button inside the navigation strip, not a page text node.
             // The failed hierarchy showed NEWS still visible and NOTIFICATIONS fully visible.
@@ -3536,7 +3536,7 @@ public final class SixPageUiTest {
                     + "; foreground=" + device.getCurrentPackageName()
                     + "; expected text contains=" + anchor);
             }
-            boolean historicalRiskExpected=page.equals("SIGNAL CENTER")&&auditRenderedScores(device);
+            boolean historicalRiskExpected=false;
             if (exerciseControls && page.equals("NOTIFICATIONS")) {
                 // Exercise both states, then leave voice enabled for acceptance screenshots.
                 if (!device.hasObject(By.text("SUARA: AKTIF")))
@@ -3580,6 +3580,12 @@ public final class SixPageUiTest {
                 auditCompactLevelDetails(device, debug);
             }
             if (!exerciseControls && page.equals("INDICATOR CENTER")) auditActualZoneBounds();
+            if (page.equals("SIGNAL CENTER")) {
+                // Keep the resting screenshot (including the new voice switch), then
+                // use real swipes to reveal and verify the original score summary.
+                revealSignalSummary(device,debug,orientation);
+                historicalRiskExpected=auditRenderedScores(device);
+            }
             if (!exerciseControls && page.equals("SIGNAL CENTER")) auditHistoricalRiskReplay();
             if (page.equals("SIGNAL CENTER")) {
                 auditRiskEvidence(device, debug, orientation,historicalRiskExpected);
@@ -3599,6 +3605,35 @@ public final class SixPageUiTest {
             if (!page.equals("LIVE CHART")) auditPageEnd(device,debug,orientation,page);
 
         }
+    }
+
+    private static void revealSignalSummary(UiDevice device, File debug, String orientation) throws Exception {
+        BySelector summary=By.pkg(PACKAGE).clazz("android.widget.TextView")
+            .text(java.util.regex.Pattern.compile("(?s).*(SIGNAL CENTER|SIGNAL QUALITY).*"));
+        for(int attempt=0;attempt<=16;attempt++){
+            UiObject2 card=device.findObject(summary);
+            if(card!=null){
+                android.graphics.Rect b=card.getVisibleBounds();
+                if(b.width()>0&&b.height()>0){
+                    device.dumpWindowHierarchy(new File(debug,orientation+"_signal_summary_visible.xml"));
+                    assertTrue("Signal summary screenshot failed",device.takeScreenshot(new File(debug,orientation+"_signal_summary_visible.png")));
+                    android.util.Log.i("SignalUiAudit","SIGNAL_SUMMARY_REACHABLE_AFTER_ZONE_SWITCH "+orientation+" attempts="+attempt+" bounds="+b);
+                    return;
+                }
+            }
+            if(attempt==16)break;
+            UiObject2 scroll=device.findObject(By.pkg(PACKAGE).clazz("android.widget.ScrollView").scrollable(true));
+            if(scroll==null)break;
+            android.graphics.Rect b=scroll.getVisibleBounds();
+            int top=b.top+b.height()/3,bottom=b.bottom-b.height()/3;
+            assertTrue("Signal viewport cannot be swiped",bottom>top);
+            boolean down=attempt<8;
+            assertTrue("Signal summary swipe failed",device.swipe(b.centerX(),down?bottom:top,b.centerX(),down?top:bottom,25));
+            device.waitForIdle(1000L);
+        }
+        device.dumpWindowHierarchy(new File(debug,orientation+"_signal_summary_unreachable.xml"));
+        device.takeScreenshot(new File(debug,orientation+"_signal_summary_unreachable.png"));
+        throw new AssertionError("Signal Center score summary not reachable by actual viewport scroll");
     }
 
     // Independent geometric checks on the actual activity snapshot, including stale chart-only data.
