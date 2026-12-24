@@ -828,6 +828,52 @@ public final class SixPageUiTest {
         android.util.Log.i("LocalHistoryUi","CANDIDATE_HISTORY_UI_ISOLATION_RESTORED localHistoryCoverageDialogListsAllTimeframes");
     }
 
+    private static void auditNotificationCategorySwitches(UiDevice device,android.content.SharedPreferences p) throws Exception {
+        String price=com.xauusdpro99.notification.NotificationSettings.PRICE_MONITOR_NOTIFICATIONS;
+        String prediction=com.xauusdpro99.notification.NotificationSettings.PREDICTION_NOTIFICATIONS;
+        String[] keys={price,prediction};
+        String[] labels={"NOTIF PEMANTAUAN HARGA","NOTIF PREDIKSI"};
+        String[] ids={"PRICE_MONITOR_NOTIFICATIONS_SWITCH","PREDICTION_NOTIFICATIONS_SWITCH"};
+        boolean[] before={p.getBoolean(price,true),p.getBoolean(prediction,true)};
+        boolean[] had={p.contains(price),p.contains(prediction)};
+        boolean voice=p.getBoolean("voice_enabled",true),popup=p.getBoolean("notifications_enabled",true);
+        boolean popupPrice=com.xauusdpro99.notification.NotificationSettings.priceMonitorPopupEnabled(p);
+        boolean m1=com.xauusdpro99.notification.NotificationSettings.m1VoicePreferenceEnabled(p);
+        boolean path=com.xauusdpro99.notification.NotificationSettings.pathVoicePreferenceEnabled(p);
+        boolean zone=com.xauusdpro99.notification.NotificationSettings.zonePresenceVoiceEnabled(p);
+        try {
+            for(int i=0;i<keys.length;i++){
+                BySelector selector=By.desc(ids[i]);
+                assertEquals(labels[i]+": "+(before[i]?"ON":"OFF"),findSettingsControl(device,selector,ids[i]).getText());
+                tapFreshSettingsControl(device,selector,ids[i]);
+                assertEquals(!before[i],p.getBoolean(keys[i],true));
+                assertEquals(labels[i]+": "+(!before[i]?"ON":"OFF"),findSettingsControl(device,selector,ids[i]).getText());
+                assertEquals(before[1-i],p.getBoolean(keys[1-i],true));
+                assertEquals(popup&&p.getBoolean(price,true)&&popupPrice,com.xauusdpro99.notification.NotificationSettings.marketPopupEnabled(p,false));
+                assertEquals(popup,com.xauusdpro99.notification.NotificationSettings.marketPopupEnabled(p,true));
+                assertEquals(voice&&p.getBoolean(price,true),com.xauusdpro99.notification.NotificationSettings.marketVoiceEnabled(p,false));
+                assertEquals(voice,com.xauusdpro99.notification.NotificationSettings.marketVoiceEnabled(p,true));
+                assertEquals(p.getBoolean(prediction,true)&&m1,com.xauusdpro99.notification.NotificationSettings.m1VoiceEnabled(p));
+                assertEquals(p.getBoolean(prediction,true)&&path,com.xauusdpro99.notification.NotificationSettings.pathVoiceEnabled(p));
+                assertEquals(zone,com.xauusdpro99.notification.NotificationSettings.zonePresenceVoiceEnabled(p));
+                tapFreshSettingsControl(device,selector,ids[i]);
+                assertEquals(before[i],p.getBoolean(keys[i],true));
+                assertEquals(labels[i]+": "+(before[i]?"ON":"OFF"),findSettingsControl(device,selector,ids[i]).getText());
+            }
+            assertEquals(voice,p.getBoolean("voice_enabled",true));
+            assertEquals(popup,p.getBoolean("notifications_enabled",true));
+            assertEquals(popupPrice,com.xauusdpro99.notification.NotificationSettings.priceMonitorPopupEnabled(p));
+            assertEquals(m1,com.xauusdpro99.notification.NotificationSettings.m1VoicePreferenceEnabled(p));
+            assertEquals(path,com.xauusdpro99.notification.NotificationSettings.pathVoicePreferenceEnabled(p));
+            assertEquals(zone,com.xauusdpro99.notification.NotificationSettings.zonePresenceVoiceEnabled(p));
+            android.util.Log.i("SettingsUiAudit","INDEPENDENT_PRICE_PREDICTION_NOTIFICATION_CATEGORY_SWITCHES_VERIFIED");
+        }finally{
+            android.content.SharedPreferences.Editor restore=p.edit();
+            for(int i=0;i<keys.length;i++)if(had[i])restore.putBoolean(keys[i],before[i]);else restore.remove(keys[i]);
+            assertTrue(restore.commit());
+        }
+    }
+
     @Test public void landscapeNotificationSettingsAudit() throws Exception {
         UiDevice device=device();
         // #904 and #905 show live heads-up overlays obscuring dialog interactions.
@@ -851,6 +897,7 @@ public final class SixPageUiTest {
             assertTrue("Notification toggle restore label",device.wait(Until.hasObject(By.text(original)),10000L));
             assertTrue("Notification toggle restore preference",notificationPrefs.getBoolean("notifications_enabled",true)==initial);
             android.util.Log.i("SettingsUiAudit","NOTIFICATION_MASTER_TOGGLE_RESTORE_VERIFIED");
+            auditNotificationCategorySwitches(device,notificationPrefs);
             android.util.Log.i("SettingsUiAudit","BEGIN auditCooldownSettings");
             auditCooldownSettings(device);
             android.util.Log.i("SettingsUiAudit","BEGIN auditNotificationHistory");

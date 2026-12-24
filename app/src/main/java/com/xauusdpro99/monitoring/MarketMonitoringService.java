@@ -433,7 +433,7 @@ public final class MarketMonitoringService extends Service
         SharedPreferences p=getSharedPreferences("notification_settings",MODE_PRIVATE);
         if(!p.getBoolean("institutional_alerts_enabled",false))return;
         boolean visual=p.getBoolean("notifications_enabled",true);
-        boolean audio=p.getBoolean("voice_enabled",true);
+        boolean audio=NotificationSettings.marketVoiceEnabled(p,false);
         if(!visual&&!audio)return;
         Candle bar=snapshot.closed.get(snapshot.closed.size()-1);
         SharedPreferences ledger=getSharedPreferences("institutional_alert_ledger",MODE_PRIVATE);
@@ -463,7 +463,7 @@ public final class MarketMonitoringService extends Service
     }
     private synchronized double forecastVoicePrice(CandleForecastEngine.Forecast f){
         BiquoteTick t=latestTick;
-        if(!voiceMarketFresh()||t==null||voiceSettings==null||!voiceSettings.getBoolean("voice_enabled",true))return Double.NaN;
+        if(!voiceMarketFresh()||t==null||voiceSettings==null||!voiceSettings.getBoolean("voice_enabled",true)||!NotificationSettings.predictionEnabled(voiceSettings))return Double.NaN;
         return CandleForecastEngine.voiceTargetValid(f,t.bid,t.ask,t.spread,System.currentTimeMillis())?t.mid:Double.NaN;
     }
     private synchronized boolean pathVoiceFresh(CandlePathVoice path){
@@ -490,7 +490,6 @@ public final class MarketMonitoringService extends Service
     private synchronized void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh,long epoch,long confirmedAtNs){
         if(epoch!=marketEpoch)return;
         SharedPreferences p=getSharedPreferences("notification_settings",MODE_PRIVATE);
-        boolean voiceOn=p.getBoolean("voice_enabled",true);
         int cooldown=Math.max(0,Math.min(1440,p.getInt("cooldown_minutes",5)));
         Set<String> types=p.getStringSet("alert_types",null);
         for(MarketAlertEngine.Alert a:events){
@@ -508,6 +507,7 @@ public final class MarketMonitoringService extends Service
             com.xauusdpro99.notification.MarketReplayStore.record(this,id,a,latestAlertAnalysis,now);
             alertEngine.acknowledgeLiveZoneClaim(a,System.currentTimeMillis());
             if(!alertLive(a)){android.util.Log.w("AlertTiming","ALERT_CLAIM_WITHHELD owner=service id="+id+" tf="+a.timeframe+" type="+a.type.name());continue;}
+            boolean voiceOn=NotificationSettings.marketVoiceEnabled(p,MarketAlertEngine.isTradeAlert(a.type));
             if(NotificationSettings.marketPopupEnabled(p,MarketAlertEngine.isTradeAlert(a.type))&&alertLive(a)){
                 double preDispatchMid=latestTick.mid;
                 if(notifications.show(this,id,title,msg,VoiceEngine.needsPopupSoundFallback(voiceOn,voice))){

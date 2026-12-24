@@ -768,14 +768,14 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         candlePathVoiceSwitch.setContentDescription("CANDLE_PATH_VOICE_SWITCH");
         updateCandlePathVoiceSwitch();
         candlePathVoiceSwitch.setOnClickListener(v->{
-            notificationPrefs.edit().putBoolean(NotificationSettings.PATH_VOICE,!NotificationSettings.pathVoiceEnabled(notificationPrefs)).apply();
+            notificationPrefs.edit().putBoolean(NotificationSettings.PATH_VOICE,!NotificationSettings.pathVoicePreferenceEnabled(notificationPrefs)).apply();
             updateCandlePathVoiceSwitch();
         });
         signalPage.addView(candlePathVoiceSwitch,matchWrap());
         m1VoiceSwitch=new Button(this);
         m1VoiceSwitch.setContentDescription("M1_FORECAST_VOICE_SWITCH");
         updateM1VoiceSwitch();
-        m1VoiceSwitch.setOnClickListener(v->{notificationPrefs.edit().putBoolean(NotificationSettings.M1_VOICE,!NotificationSettings.m1VoiceEnabled(notificationPrefs)).apply();updateM1VoiceSwitch();});
+        m1VoiceSwitch.setOnClickListener(v->{notificationPrefs.edit().putBoolean(NotificationSettings.M1_VOICE,!NotificationSettings.m1VoicePreferenceEnabled(notificationPrefs)).apply();updateM1VoiceSwitch();});
         signalPage.addView(m1VoiceSwitch,matchWrap());
         zonePresenceVoiceSwitch=new Button(this);
         zonePresenceVoiceSwitch.setContentDescription("ZONE_PRESENCE_VOICE_SWITCH");
@@ -1763,6 +1763,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         Button test=new Button(this);test.setText("TEST VOICE (BELL → SUARA)");test.setOnClickListener(v->{if(voiceEngine!=null)voiceEngine.testVoice();});root.addView(test,matchWrap());
         Button voices=new Button(this);voices.setText("PILIH SUARA");voices.setOnClickListener(v->showVoiceChoices());root.addView(voices,matchWrap());
         Button notif=new Button(this);notif.setText("NOTIFIKASI: "+(notificationsEnabled?"AKTIF":"NONAKTIF"));notif.setOnClickListener(v->{notificationsEnabled=!notificationsEnabled;saveNotificationSettings();notif.setText("NOTIFIKASI: "+(notificationsEnabled?"AKTIF":"NONAKTIF"));if(notificationsEnabled)requestNotificationPermission();});root.addView(notif,matchWrap());
+        addCategoryNotificationSwitch(root,"NOTIF PEMANTAUAN HARGA","PRICE_MONITOR_NOTIFICATIONS_SWITCH",NotificationSettings.PRICE_MONITOR_NOTIFICATIONS);
+        addCategoryNotificationSwitch(root,"NOTIF PREDIKSI","PREDICTION_NOTIFICATIONS_SWITCH",NotificationSettings.PREDICTION_NOTIFICATIONS);
         Button pricePopup=new Button(this);
         pricePopup.setContentDescription("PRICE_MONITOR_POPUP_SWITCH");
         Runnable renderPricePopup=()->pricePopup.setText("POP-UP PANTAU HARGA: "+
@@ -1780,15 +1782,26 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         Button cooldown=new Button(this);cooldown.setText("COOLDOWN: "+cooldownMinutes+" MENIT");cooldown.setOnClickListener(v->showCooldownDialog(cooldown));root.addView(cooldown,matchWrap());
         Button voiceHistory=new Button(this);voiceHistory.setText("RIWAYAT SUARA");voiceHistory.setOnClickListener(v->showVoiceHistory());root.addView(voiceHistory,matchWrap());
     }
+    private void addCategoryNotificationSwitch(LinearLayout root,String label,String description,String key){
+        Button control=new Button(this);control.setContentDescription(description);
+        Runnable render=()->control.setText(label+": "+(notificationPrefs.getBoolean(key,true)?"ON":"OFF"));
+        render.run();
+        control.setOnClickListener(v->{
+            boolean enabled=!notificationPrefs.getBoolean(key,true);
+            notificationPrefs.edit().putBoolean(key,enabled).apply();
+            render.run();
+        });
+        root.addView(control,matchWrap());
+    }
     private void updateZonePresenceVoiceSwitch(){
         if(zonePresenceVoiceSwitch!=null)zonePresenceVoiceSwitch.setText("SUARA POSISI ZONA: "+(NotificationSettings.zonePresenceVoiceEnabled(notificationPrefs)?"ON":"OFF"));
     }
     private void updateM1VoiceSwitch(){
-        if(m1VoiceSwitch!=null)m1VoiceSwitch.setText("SUARA PREDIKSI M1: "+(NotificationSettings.m1VoiceEnabled(notificationPrefs)?"ON":"OFF"));
+        if(m1VoiceSwitch!=null)m1VoiceSwitch.setText("SUARA PREDIKSI M1: "+(NotificationSettings.m1VoicePreferenceEnabled(notificationPrefs)?"ON":"OFF"));
     }
     private void updateCandlePathVoiceSwitch(){
         if(candlePathVoiceSwitch!=null)candlePathVoiceSwitch.setText("SUARA PREDIKSI CANDLE DUA ARAH: "+
-                (NotificationSettings.pathVoiceEnabled(notificationPrefs)?"ON":"OFF"));
+                (NotificationSettings.pathVoicePreferenceEnabled(notificationPrefs)?"ON":"OFF"));
     }
     private void requestNotificationPermission(){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},1101);}
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==1101){boolean ok=results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED;Toast.makeText(this,ok?"Izin notifikasi diberikan":"Izin ditolak; riwayat tetap tersimpan di aplikasi",Toast.LENGTH_LONG).show();}}
@@ -2020,7 +2033,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     }
     private double forecastVoicePrice(CandleForecastEngine.Forecast f){
         QuoteObservation o=quoteObservation;
-        if(isFinishing()||isDestroyed()||backgroundMonitoring||MarketMonitoringService.isActive()||!voiceEnabled||!voiceMarketFresh(o))return Double.NaN;
+        if(isFinishing()||isDestroyed()||backgroundMonitoring||MarketMonitoringService.isActive()||!voiceEnabled||!NotificationSettings.predictionEnabled(notificationPrefs)||!voiceMarketFresh(o))return Double.NaN;
         BiquoteTick t=o.tick;
         return CandleForecastEngine.voiceTargetValid(f,t.bid,t.ask,t.spread,System.currentTimeMillis())?t.mid:Double.NaN;
     }
@@ -2057,17 +2070,18 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         long dispatchAt=System.currentTimeMillis();
         long quoteAge=dispatchAt-latestQuoteReceivedAtMs;
         if(quoteAge<0 || quoteAge>15000L)return;
+        boolean marketVoiceOn=NotificationSettings.marketVoiceEnabled(notificationPrefs,MarketAlertEngine.isTradeAlert(a.type));
         if(NotificationSettings.marketPopupEnabled(notificationPrefs,MarketAlertEngine.isTradeAlert(a.type))&&alertLive(a)){
             QuoteObservation beforePopup=quoteObservation;
             double preDispatchMid=beforePopup==null||beforePopup.tick==null?Double.NaN:beforePopup.tick.mid;
-            if(notificationCenter.show(this,id,title,message,VoiceEngine.needsPopupSoundFallback(voiceEnabled,voiceEngine))){
+            if(notificationCenter.show(this,id,title,message,VoiceEngine.needsPopupSoundFallback(marketVoiceOn,voiceEngine))){
                 MarketAlertOutcomeAudit.notificationReturn(a,System.currentTimeMillis());
                 if(MarketAlertEngine.isZoneInformation(a.type))android.util.Log.i("AlertTiming","LIVE_ZONE_POPUP_POSTED owner=activity tf="+a.timeframe+" type="+a.type.name()+" detectedMid="+a.price+" preDispatchMid="+preDispatchMid+" lower="+a.liveLower+" upper="+a.liveUpper);
             }
             android.util.Log.i("AlertTiming","ALERT_CONFIRM_TO_NOTIFY_RETURN_NS="+(android.os.SystemClock.elapsedRealtimeNanos()-confirmedAtNs)+" owner=activity tf="+a.timeframe+" type="+a.type.name());
             android.util.Log.i("AlertTiming","ALERT_QUOTE_TO_DISPATCH_MS="+quoteAge+" tf="+a.timeframe+" type="+a.type.name()+" channel=notification");
         }
-        if(voiceEnabled&&voiceEngine!=null&&alertLive(a)){
+        if(marketVoiceOn&&voiceEngine!=null&&alertLive(a)){
             android.util.Log.i("AlertTiming","ALERT_QUOTE_TO_DISPATCH_MS="+quoteAge+" tf="+a.timeframe+" type="+a.type.name()+" channel=voice_request");
             voiceEngine.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a),()->{QuoteObservation o=quoteObservation;return !backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceMarketFresh(o)&&MarketAlertEngine.alignsWithExecutableTarget(a,o.tick.mid,o.tick.bid,o.tick.ask,o.tick.spread,System.currentTimeMillis())?o.tick.mid:Double.NaN;},MarketAlertOutcomeAudit.exposure(a,"TTS_START"),()->MonitoringTrendContext.summary(a.type,latestAlertAnalysis,System.currentTimeMillis()));
         }

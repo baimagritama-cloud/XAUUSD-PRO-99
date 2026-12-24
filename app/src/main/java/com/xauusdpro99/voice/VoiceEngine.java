@@ -37,8 +37,20 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   if(NotificationSettings.PATH_VOICE.equals(key)&&!NotificationSettings.pathVoiceEnabled(prefs))
    handler.post(this::muteCandlePath);
   if(NotificationSettings.M1_VOICE.equals(key)&&!NotificationSettings.m1VoiceEnabled(prefs))handler.post(this::muteM1Forecast);
+  if(NotificationSettings.PRICE_MONITOR_NOTIFICATIONS.equals(key)&&!NotificationSettings.priceMonitoringEnabled(prefs))handler.post(()->muteCategory(false));
+  if(NotificationSettings.PREDICTION_NOTIFICATIONS.equals(key)&&!NotificationSettings.predictionEnabled(prefs))handler.post(()->muteCategory(true));
   if(NotificationSettings.ZONE_PRESENCE_VOICE.equals(key)&&!NotificationSettings.zonePresenceVoiceEnabled(prefs))handler.post(this::muteZonePresence);
  };
+ private void muteCategory(boolean prediction){
+  if(closed)return;
+  java.util.function.Predicate<VoiceRequest> matches=r->prediction?(r.prediction||r.path||r.m1Forecast!=null):r.priceMonitoring;
+  queue.removeIf(matches);queuedDepth=queue.size();
+  if(activeRequest==null||!matches.test(activeRequest))return;
+  try{if(emergencyTrack!=null)emergencyTrack.stop();}catch(RuntimeException ignored){}
+  try{if(bell!=null)bell.stopTone();}catch(RuntimeException ignored){}
+  try{if(tts!=null)tts.stop();}catch(RuntimeException ignored){}
+  finishSession();
+ }
  private void muteCandlePath(){
   if(closed)return;
   queue.removeIf(r->r.path);queuedDepth=queue.size();
@@ -157,11 +169,11 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  public void speakAlert(String type,String tf,double price,String reason,String confirmation,boolean fresh,java.util.function.BooleanSupplier freshness){speakAlert(type,tf,price,reason,confirmation,fresh,freshness,()->Double.NaN);}
  public void speakAlert(String type,String tf,double price,String reason,String confirmation,boolean fresh,java.util.function.BooleanSupplier freshness,java.util.function.DoubleSupplier livePrice){speakAlert(type,tf,price,reason,confirmation,fresh,freshness,livePrice,null);}
  public void speakAlert(String type,String tf,double price,String reason,String confirmation,boolean fresh,java.util.function.BooleanSupplier freshness,java.util.function.DoubleSupplier livePrice,java.util.function.LongConsumer exposureStart){speakAlert(type,tf,price,reason,confirmation,fresh,freshness,livePrice,exposureStart,null);}
- public void speakAlert(String type,String tf,double price,String reason,String confirmation,boolean fresh,java.util.function.BooleanSupplier freshness,java.util.function.DoubleSupplier livePrice,java.util.function.LongConsumer exposureStart,java.util.function.Supplier<String> trendContext){if(!fresh||closed||freshness==null)return;if(initFailed){android.util.Log.w("VoiceEngine","VOICE_NOT_SUBMITTED init_failed");return;}String t=type==null?"":type.toUpperCase(Locale.ROOT);boolean trade=t.contains("BUY_CONFIRMED")||t.contains("SELL_CONFIRMED");if(trade&&!"CONFIRMED".equalsIgnoreCase(confirmation))return;
+ public void speakAlert(String type,String tf,double price,String reason,String confirmation,boolean fresh,java.util.function.BooleanSupplier freshness,java.util.function.DoubleSupplier livePrice,java.util.function.LongConsumer exposureStart,java.util.function.Supplier<String> trendContext){if(!fresh||closed||freshness==null)return;if(initFailed){android.util.Log.w("VoiceEngine","VOICE_NOT_SUBMITTED init_failed");return;}String t=type==null?"":type.toUpperCase(Locale.ROOT);boolean trade=t.contains("BUY_CONFIRMED")||t.contains("SELL_CONFIRMED");boolean monitoring=!trade&&!t.contains("NEWS");if(monitoring&&!NotificationSettings.priceMonitoringEnabled(voicePreferences()))return;if(trade&&!"CONFIRMED".equalsIgnoreCase(confirmation))return;
   StringBuilder m=new StringBuilder();if(!t.contains("NEWS"))m.append(IndonesianAlertSpeech.prefix(tf));if(!trade&&!t.contains("NEWS"))m.append("Pemantauan, bukan sinyal entry. ");if(t.contains("BUY_CONFIRMED"))m.append("Sinyal BUY terkonfirmasi. ");else if(t.contains("SELL_CONFIRMED"))m.append("Sinyal SELL terkonfirmasi. ");else if(t.contains("SUPPLY_TOUCHED")||t.contains("DEMAND_TOUCHED"))m.append("Informasi posisi harga. ");else if(t.contains("BREAKOUT"))m.append("Peringatan. Breakout terdeteksi. ");else if(t.contains("RETEST"))m.append("Informasi. Retest terdeteksi. ");else if(t.contains("REJECTION"))m.append("Peringatan. Rejection terdeteksi. ");else if(t.contains("EMA"))m.append("Informasi EMA. ");else if(t.contains("BOS"))m.append("Break of Structure terdeteksi. ");else if(t.contains("CHOCH"))m.append("Change of Character terdeteksi. ");else if(t.contains("NEWS"))m.append("Peringatan berita ekonomi. ");else m.append("Peringatan pasar. ");
   if(Double.isFinite(price)&&price>0)m.append("INFO".equals(confirmation)||"EARLY".equals(confirmation)?"Harga saat terdeteksi ":"Harga saat konfirmasi ").append(String.format(Locale.US,"%.2f",price)).append(". ");if(reason!=null&&!reason.trim().isEmpty())m.append(reason).append(". ");if(!trade)m.append(t.contains("NEWS")?"Ini informasi pemantauan, bukan perintah transaksi.":"Ini informasi pemantauan, bukan perintah entry.");String message=t.contains("NEWS")?m.toString():IndonesianAlertSpeech.normalize(m.toString());
   String group=DirectionalVoiceGroup.key(t,tf,confirmation,reason);
-  if(group!=null)enqueueDirectional(message,group,tf,price,reason,freshness,livePrice,exposureStart,trendContext);else enqueue(message,false,freshness,!t.contains("NEWS"),exposureStart,trendContext);
+  if(group!=null)enqueueDirectional(message,group,tf,price,reason,freshness,livePrice,exposureStart,trendContext,monitoring,false);else enqueue(message,false,freshness,!t.contains("NEWS"),exposureStart,trendContext,monitoring);
  }
  public void speakForecast(com.xauusdpro99.data.prediction.CandleForecastEngine.Forecast forecast,java.util.function.BooleanSupplier freshness,java.util.function.DoubleSupplier livePrice){
   if(closed||initFailed||forecast==null||freshness==null||livePrice==null||!Double.isFinite(forecast.targetPrice))return;
@@ -171,7 +183,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   String message=DirectionalVoiceGroup.forecastMessage(java.util.Collections.singleton(frame),bull,forecast.targetPrice);
   if(message==null)return;
   enqueueDirectional(message,bull?"FORECAST_BULLISH":"FORECAST_BEARISH",frame,Double.NaN,
-          "Target berikutnya: "+String.format(Locale.US,"%.2f",forecast.targetPrice),freshness,livePrice,null,null);
+          "Target berikutnya: "+String.format(Locale.US,"%.2f",forecast.targetPrice),freshness,livePrice,null,null,false,true);
  }
  /** Experimental ordered path is a single low-priority voice notification. */
  public void speakCandlePath(com.xauusdpro99.data.prediction.CandlePathVoice path,java.util.function.BooleanSupplier freshness){
@@ -197,9 +209,10 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
    if(!expiredBeforeStart(request)&&allowed(request)){queue.offer(request);queuedDepth=queue.size();scheduleQueuePrune();playNext();}
   });
  }
- private static final class VoiceRequest { final String message; final boolean manual,technical; boolean prayer,path; M1ForecastVoiceMessage m1Forecast; ZonePresenceSpeech zonePresence; Runnable zonePresenceAccepted; String pathFrame; long pathOpen; boolean lowPriority(){return path||m1Forecast!=null||zonePresence!=null;} boolean singlePass(){return prayer||lowPriority();} final long queuedAt; String group; java.util.function.DoubleSupplier livePrice; double price,target=Double.NaN; final Set<String> frames=new LinkedHashSet<>(); String spokenFrames="UNSPECIFIED"; String directionReason; java.util.function.Supplier<String> trendContext; java.util.function.LongConsumer exposureStart; List<java.util.function.LongConsumer> spokenExposures=new ArrayList<>(); final List<VoiceRequest> members=new ArrayList<>(); final java.util.function.BooleanSupplier freshness; VoiceRequest(String m,boolean t,java.util.function.BooleanSupplier f,boolean tech){message=m;manual=t;freshness=f;technical=tech;queuedAt=android.os.SystemClock.elapsedRealtime();} }
- private void enqueueDirectional(String message,String group,String tf,double price,String reason,java.util.function.BooleanSupplier freshness,java.util.function.DoubleSupplier livePrice,java.util.function.LongConsumer exposureStart,java.util.function.Supplier<String> trendContext){
+ private static final class VoiceRequest { final String message; final boolean manual,technical; boolean prayer,path,priceMonitoring,prediction; M1ForecastVoiceMessage m1Forecast; ZonePresenceSpeech zonePresence; Runnable zonePresenceAccepted; String pathFrame; long pathOpen; boolean lowPriority(){return path||m1Forecast!=null||zonePresence!=null;} boolean singlePass(){return prayer||lowPriority();} final long queuedAt; String group; java.util.function.DoubleSupplier livePrice; double price,target=Double.NaN; final Set<String> frames=new LinkedHashSet<>(); String spokenFrames="UNSPECIFIED"; String directionReason; java.util.function.Supplier<String> trendContext; java.util.function.LongConsumer exposureStart; List<java.util.function.LongConsumer> spokenExposures=new ArrayList<>(); final List<VoiceRequest> members=new ArrayList<>(); final java.util.function.BooleanSupplier freshness; VoiceRequest(String m,boolean t,java.util.function.BooleanSupplier f,boolean tech){message=m;manual=t;freshness=f;technical=tech;queuedAt=android.os.SystemClock.elapsedRealtime();} }
+ private void enqueueDirectional(String message,String group,String tf,double price,String reason,java.util.function.BooleanSupplier freshness,java.util.function.DoubleSupplier livePrice,java.util.function.LongConsumer exposureStart,java.util.function.Supplier<String> trendContext,boolean monitoring,boolean prediction){
   VoiceRequest request=new VoiceRequest(message,false,freshness,true);
+  request.priceMonitoring=monitoring;request.prediction=prediction;
   request.group=group;request.exposureStart=exposureStart;request.trendContext=trendContext;request.directionReason=reason;request.livePrice=livePrice;request.frames.add(tf);request.price=price;request.target=DirectionalVoiceGroup.target(reason);
   submit(()->{
    if(closed||initFailed)return;
@@ -207,7 +220,7 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
    if(expiredBeforeStart(request)||!allowed(request)){android.util.Log.i("VoiceEngine","VOICE_NOT_QUEUED stale_or_disabled");return;}
    VoiceRequest tail=null;for(VoiceRequest q:queue)if(!q.lowPriority())tail=q;
    if(tail==null&&speaking&&pass==1&&!firstSpeechRequested&&activeRequest!=null)tail=activeRequest;
-   if(tail!=null&&DirectionalVoiceGroup.canMerge(tail.group,group,tail.frames,tf,request.queuedAt-tail.queuedAt)){
+   if(tail!=null&&tail.priceMonitoring==request.priceMonitoring&&tail.prediction==request.prediction&&DirectionalVoiceGroup.canMerge(tail.group,group,tail.frames,tf,request.queuedAt-tail.queuedAt)){
     tail.frames.add(tf);tail.members.add(request);
     android.util.Log.i("VoiceEngine","VOICE_DIRECTION_GROUP frames="+tail.frames+" type="+group);
    }else queue.offer(request);
@@ -259,6 +272,8 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
   if(validMembers(request).isEmpty())return false;
   SharedPreferences prefs=voicePreferences();
   if(request.zonePresence!=null)return NotificationSettings.zonePresenceVoiceEnabled(prefs);
+  if(request.priceMonitoring&&!NotificationSettings.priceMonitoringEnabled(prefs))return false;
+  if(request.prediction&&!NotificationSettings.predictionEnabled(prefs))return false;
   if(request.m1Forecast!=null)return NotificationSettings.m1VoiceEnabled(prefs)&&request.m1Forecast.fresh(System.currentTimeMillis())&&!m1AlreadyAnnounced(request.m1Forecast.targetMinute);
   return request.path?NotificationSettings.pathVoiceEnabled(prefs)
       &&context.getSharedPreferences(PATH_VOICE_HISTORY,Context.MODE_PRIVATE).getLong(request.pathFrame,0L)<request.pathOpen
@@ -268,7 +283,8 @@ public final class VoiceEngine implements TextToSpeech.OnInitListener {
  private void enqueue(String s,boolean manual,java.util.function.BooleanSupplier freshness){enqueue(s,manual,freshness,false);}
  private void enqueue(String s,boolean manual,java.util.function.BooleanSupplier freshness,boolean technical){enqueue(s,manual,freshness,technical,null);}
  private void enqueue(String s,boolean manual,java.util.function.BooleanSupplier freshness,boolean technical,java.util.function.LongConsumer exposureStart){enqueue(s,manual,freshness,technical,exposureStart,null);}
- private void enqueue(String s,boolean manual,java.util.function.BooleanSupplier freshness,boolean technical,java.util.function.LongConsumer exposureStart,java.util.function.Supplier<String> trendContext){VoiceRequest request=new VoiceRequest(s,manual,freshness,technical);request.exposureStart=exposureStart;request.trendContext=trendContext;submit(()->{if(!closed&&!initFailed){pruneQueue();if(!expiredBeforeStart(request)&&allowed(request)){queue.offer(request);queuedDepth=queue.size();android.util.Log.i("VoiceEngine","VOICE_QUEUE_DEPTH="+queue.size()+" technical="+request.technical);scheduleQueuePrune();playNext();}else android.util.Log.i("VoiceEngine","VOICE_NOT_QUEUED stale_or_disabled");}});}
+ private void enqueue(String s,boolean manual,java.util.function.BooleanSupplier freshness,boolean technical,java.util.function.LongConsumer exposureStart,java.util.function.Supplier<String> trendContext){enqueue(s,manual,freshness,technical,exposureStart,trendContext,false);}
+ private void enqueue(String s,boolean manual,java.util.function.BooleanSupplier freshness,boolean technical,java.util.function.LongConsumer exposureStart,java.util.function.Supplier<String> trendContext,boolean monitoring){VoiceRequest request=new VoiceRequest(s,manual,freshness,technical);request.priceMonitoring=monitoring;request.exposureStart=exposureStart;request.trendContext=trendContext;submit(()->{if(!closed&&!initFailed){pruneQueue();if(!expiredBeforeStart(request)&&allowed(request)){queue.offer(request);queuedDepth=queue.size();android.util.Log.i("VoiceEngine","VOICE_QUEUE_DEPTH="+queue.size()+" technical="+request.technical);scheduleQueuePrune();playNext();}else android.util.Log.i("VoiceEngine","VOICE_NOT_QUEUED stale_or_disabled");}});}
  private boolean pruneScheduled;
  private final Runnable queuePruner=new Runnable(){public void run(){pruneScheduled=false;if(closed)return;pruneQueue();scheduleQueuePrune();}};
  private void pruneQueue(){int before=queue.size();queue.removeIf(q->expiredBeforeStart(q)||!allowed(q));queuedDepth=queue.size();int removed=before-queue.size();if(removed>0)android.util.Log.i("VoiceEngine","VOICE_QUEUE_PRUNED="+removed+" remaining="+queue.size());}

@@ -20,7 +20,7 @@ public class ZonePresenceVoiceInstrumentTest{
   SharedPreferences settings=NotificationSettings.open(c);
   SharedPreferences history=c.getSharedPreferences("voice_history",Context.MODE_PRIVATE);
   String key=NotificationSettings.ZONE_PRESENCE_VOICE;
-  String[] keys={key,"voice_enabled",NotificationSettings.M1_VOICE,NotificationSettings.PATH_VOICE};
+  String[] keys={key,"voice_enabled",NotificationSettings.M1_VOICE,NotificationSettings.PATH_VOICE,NotificationSettings.PRICE_MONITOR_NOTIFICATIONS,NotificationSettings.PREDICTION_NOTIFICATIONS};
   boolean[] had=new boolean[keys.length],old=new boolean[keys.length];
   for(int i=0;i<keys.length;i++){had[i]=settings.contains(keys[i]);old[i]=settings.getBoolean(keys[i],false);}
   String oldHistory=history.getString("entries",null);
@@ -46,6 +46,13 @@ public class ZonePresenceVoiceInstrumentTest{
    assertTrue(NotificationSettings.zonePresenceVoiceEnabled(settings));
    assertFalse(settings.getBoolean("voice_enabled",true));
    assertFalse(NotificationSettings.m1VoiceEnabled(settings));assertFalse(NotificationSettings.pathVoiceEnabled(settings));
+   assertTrue(settings.edit().putBoolean("voice_enabled",true).commit());
+   assertFalse(NotificationSettings.marketVoiceEnabled(settings,false));
+   assertTrue(NotificationSettings.marketVoiceEnabled(settings,true));
+   voice.speakAlert("EMA_CROSS","M5",3590.25,"JANGAN DIBACA","INFO",true);
+   instrument.waitForIdleSync();
+   assertEquals("Price monitoring category OFF blocks actual voice",starts,voice.getAcceptedPassCount());
+   assertTrue(settings.edit().putBoolean("voice_enabled",false).commit());
    voice.speakAlert("NEWS_ALERT","NEWS",Double.NaN,"JANGAN DIBACA","INFO",true);
    voice.speakZonePresence(message,()->false,accepted::incrementAndGet);
    voice.speakZonePresence(message,()->true,accepted::incrementAndGet);
@@ -60,6 +67,7 @@ public class ZonePresenceVoiceInstrumentTest{
    voice.speakZonePresence(new ZonePresenceSpeech(true,1<<CandleTimeframe.H4.ordinal(),2),()->true,accepted::incrementAndGet);
    instrument.waitForIdleSync();assertEquals(starts+1,voice.getAcceptedPassCount());assertEquals(1,accepted.get());
    assertFalse(settings.getBoolean("voice_enabled",true));assertFalse(NotificationSettings.m1VoiceEnabled(settings));
+   android.util.Log.i("ZonePresenceVoiceTest","PRICE_MONITOR_MUTE_ZONE_VOICE_INDEPENDENT_VERIFIED");
    android.util.Log.i("ZonePresenceVoiceTest","ZONE_PRESENCE_GROUPED_DIRECT_SINGLE_PASS_INDEPENDENT_SWITCH_NO_BELL_VERIFIED");
   }finally{
    if(ref.get()!=null)instrument.runOnMainSync(ref.get()::shutdown);

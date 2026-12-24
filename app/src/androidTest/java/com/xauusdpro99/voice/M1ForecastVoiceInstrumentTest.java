@@ -22,6 +22,7 @@ public class M1ForecastVoiceInstrumentTest{
   boolean hadM1=settings.contains(NotificationSettings.M1_VOICE),oldM1=settings.getBoolean(NotificationSettings.M1_VOICE,false);
   boolean hadPrice=settings.contains("voice_enabled"),oldPrice=settings.getBoolean("voice_enabled",true);
   boolean hadPath=settings.contains(NotificationSettings.PATH_VOICE),oldPath=settings.getBoolean(NotificationSettings.PATH_VOICE,false);
+  boolean hadPrediction=settings.contains(NotificationSettings.PREDICTION_NOTIFICATIONS),oldPrediction=settings.getBoolean(NotificationSettings.PREDICTION_NOTIFICATIONS,true);
   boolean hadState=state.contains("M1");long oldState=state.getLong("M1",0);
   String oldHistory=history.getString("entries",null);
   MarketMonitoringService.stop(c);
@@ -30,7 +31,7 @@ public class M1ForecastVoiceInstrumentTest{
   assertFalse(MarketMonitoringService.isActive());
   assertTrue(state.edit().remove("M1").commit());
   assertTrue(settings.edit().putBoolean("voice_enabled",false)
-        .putBoolean(NotificationSettings.PATH_VOICE,false).putBoolean(NotificationSettings.M1_VOICE,false).commit());
+        .putBoolean(NotificationSettings.PATH_VOICE,false).putBoolean(NotificationSettings.M1_VOICE,false).putBoolean(NotificationSettings.PREDICTION_NOTIFICATIONS,true).commit());
   AtomicReference<VoiceEngine> ref=new AtomicReference<>();
   try{
    instrument.runOnMainSync(()->ref.set(new VoiceEngine(c,status->android.util.Log.i("M1VoiceTest",status))));
@@ -46,7 +47,14 @@ public class M1ForecastVoiceInstrumentTest{
    voice.speakM1Forecast(estimate,()->true);instrument.waitForIdleSync();
    assertEquals(starts,voice.getAcceptedPassCount());
    assertTrue(settings.edit().putBoolean(NotificationSettings.M1_VOICE,true).commit());
+   assertTrue(settings.edit().putBoolean(NotificationSettings.PREDICTION_NOTIFICATIONS,false).commit());
+   assertTrue(NotificationSettings.m1VoicePreferenceEnabled(settings));
+   assertFalse(NotificationSettings.m1VoiceEnabled(settings));
+   voice.speakM1Forecast(estimate,()->true);instrument.waitForIdleSync();
+   assertEquals("Prediction category OFF blocks actual M1 voice",starts,voice.getAcceptedPassCount());
+   assertTrue(settings.edit().putBoolean(NotificationSettings.PREDICTION_NOTIFICATIONS,true).commit());
    assertTrue(NotificationSettings.m1VoiceEnabled(settings));
+   android.util.Log.i("M1VoiceTest","PREDICTION_MASTER_MUTE_RESTORE_M1_PREF_VERIFIED");
    assertFalse(NotificationSettings.pathVoiceEnabled(settings));
    voice.speakAlert("NEWS_ALERT","NEWS",Double.NaN,"JANGAN DIBACA","INFO",true);
    voice.speakM1Forecast(new M1ForecastVoiceMessage(next-60000L,true,"bullish",3600),()->true);
@@ -76,6 +84,7 @@ public class M1ForecastVoiceInstrumentTest{
    if(hadM1)e.putBoolean(NotificationSettings.M1_VOICE,oldM1);else e.remove(NotificationSettings.M1_VOICE);
    if(hadPrice)e.putBoolean("voice_enabled",oldPrice);else e.remove("voice_enabled");
    if(hadPath)e.putBoolean(NotificationSettings.PATH_VOICE,oldPath);else e.remove(NotificationSettings.PATH_VOICE);
+   if(hadPrediction)e.putBoolean(NotificationSettings.PREDICTION_NOTIFICATIONS,oldPrediction);else e.remove(NotificationSettings.PREDICTION_NOTIFICATIONS);
    e.commit();
    if(hadState)state.edit().putLong("M1",oldState).commit();else state.edit().remove("M1").commit();
    if(oldHistory==null)history.edit().remove("entries").commit();else history.edit().putString("entries",oldHistory).commit();
