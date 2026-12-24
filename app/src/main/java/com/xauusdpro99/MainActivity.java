@@ -294,6 +294,16 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                     }else if(prediction.direction==CandleForecastEngine.Direction.BULLISH||
                             prediction.direction==CandleForecastEngine.Direction.BEARISH)outlook+=" • Target belum valid";
                 }
+                if(tf==CandleTimeframe.D1&&freshForecastQuote){
+                    com.xauusdpro99.data.prediction.D1HourlyForecastMonitor.Plan plan=com.xauusdpro99.data.prediction.D1HourlyForecastMonitor.latest();
+                    if(plan!=null&&plan.fresh(now)){
+                        com.xauusdpro99.data.prediction.D1HourlyForecastEngine.Row next=plan.next(now);
+                        if(next!=null&&next.valid()){
+                            outlook="Pred. "+next.window()+" "+next.direction+" "+formatCardPrice(next.target)+" • VOL "+next.volatility;
+                            color=com.xauusdpro99.data.prediction.D1HourlyForecastEngine.color(next.start);
+                        }else if(next!=null){outlook="Pred. per jam • "+next.status;color=0xFFFFD166;}
+                    }
+                }
                 button.setCardOutlook(trend,outlook,color);
             }
             button.setTrend(label);
@@ -681,7 +691,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         timeframeScroll=tfScroll;
         tfScroll.setContentDescription("CHART_TIMEFRAME_NAVIGATION");
         tfScroll.addOnLayoutChangeListener((v,l,top,r,b,ol,ot,or,ob)->{if(r-l!=or-ol)revealSelectedTimeframe();});
-        for(CandleTimeframe tf:CandleTimeframe.values()){final CandleTimeframe choice=tf;TimeframeTrendButton t=new TimeframeTrendButton(this,tf.name());t.setTextSize(11);styleCompactButton(t);t.setMinWidth(0);t.setMinimumWidth(0);t.setIncludeFontPadding(false);t.setPadding(dp(5),0,dp(5),dp(ChartTimeframeForecast.supports(tf)?28:14));t.setOnClickListener(v->{selectedTimeframe=choice;timeframeBlinkOn=true;renderTimeframeMarker();revealSelectedTimeframe();updateChartFromSnapshots();});timeframeButtons.put(tf,t);boolean forecastCard=ChartTimeframeForecast.supports(tf);
+        for(CandleTimeframe tf:CandleTimeframe.values()){final CandleTimeframe choice=tf;TimeframeTrendButton t=new TimeframeTrendButton(this,tf.name());t.setTextSize(11);styleCompactButton(t);t.setMinWidth(0);t.setMinimumWidth(0);t.setIncludeFontPadding(false);t.setPadding(dp(5),0,dp(5),dp(ChartTimeframeForecast.supports(tf)?28:14));t.setOnClickListener(v->{selectedTimeframe=choice;timeframeBlinkOn=true;renderTimeframeMarker();revealSelectedTimeframe();updateChartFromSnapshots();});if(choice==CandleTimeframe.D1)t.setOnLongClickListener(v->{showD1HourlyForecast();return true;});timeframeButtons.put(tf,t);boolean forecastCard=ChartTimeframeForecast.supports(tf);
             LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(dp(forecastCard?181:74),dp(forecastCard?54:40));
             cardParams.gravity=Gravity.CENTER_VERTICAL;
             tfRow.addView(t,cardParams);}
@@ -891,7 +901,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         notificationPage.addView(outcomeAudit,matchWrap());
         Button marketReplay=new Button(this);marketReplay.setText("MARKET REPLAY");marketReplay.setContentDescription("MARKET_REPLAY_HISTORY");marketReplay.setOnClickListener(v->showReplayHistory());notificationPage.addView(marketReplay,matchWrap());
         notificationPage.addView(text("RIWAYAT ALERT PASAR",15,0xFFFFFFFF),matchWrap());notificationPage.addView(alertSummary,matchWrap());
-        notificationPage.addView(text("LOG KONEKSI",15,0xFFFFFFFF),matchWrap());notificationPage.addView(log,matchWrap());addScrollPage(notificationPage);
+        notificationPage.addView(text("LOG KONEKSI",15,0xFFFFFFFF),matchWrap());notificationPage.addView(log,matchWrap());
+        Button dailyDetail=new Button(this);dailyDetail.setText("PREDIKSI D1 PER JAM");dailyDetail.setContentDescription("D1_HOURLY_FORECAST_DETAIL");
+        dailyDetail.setOnClickListener(v->showD1HourlyForecast());notificationPage.addView(dailyDetail,matchWrap());addScrollPage(notificationPage);
         showPage(0);
         if(wideHeader){
             landscapeContainer.addView(root,new android.widget.FrameLayout.LayoutParams(-1,-1));
@@ -1381,6 +1393,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 NotificationSettings.pathVoiceEnabled(notificationPrefs)?
                 status->runOnUiThread(()->speakCandlePathStatus(status)):null);
         if(!backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceMarketFresh()){
+            com.xauusdpro99.data.prediction.D1HourlyForecastMonitor.offer(this,latestAlertAnalysis,economicNewsEngine,voiceEngine,()->chartActivityResumed&&!isFinishing()&&!isDestroyed()&&!backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceMarketFresh());
             MarketAlertOutcomeAudit.observe(tick,receivedAt,System.currentTimeMillis());
             if(candleEngine!=null)candleEngine.onLiveQuote(receivedAt);
             long zoneNow=System.currentTimeMillis();
@@ -1836,6 +1849,37 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         new AlertDialog.Builder(this).setTitle("Riwayat Suara (50 terakhir)").setMessage(history).setPositiveButton("TUTUP",null).show();
     }
 
+    private String dailyVoiceLabel(){return "SUARA PREDIKSI D1: "+(NotificationSettings.d1HourlyVoicePreference(notificationPrefs)?"ON":"OFF");}
+    private void showD1HourlyForecast(){
+        com.xauusdpro99.data.prediction.D1HourlyForecastMonitor.Plan plan=com.xauusdpro99.data.prediction.D1HourlyForecastMonitor.latest();
+        android.text.SpannableStringBuilder body=new android.text.SpannableStringBuilder();
+        long now=System.currentTimeMillis();
+        if(plan==null)body.append("Menunggu pembukaan market LIVE dan data H1/D1 tervalidasi. Tidak ada harga atau probabilitas buatan.");
+        else{
+            body.append(plan.context).append("\n\n");
+            boolean fresh=plan.fresh(now)&&voiceMarketFresh();
+            if(!fresh)body.append("STALE • Prediksi tidak dapat dianggap aktif.\n\n");
+            for(int j=0;j<plan.rows.size();j++){
+                com.xauusdpro99.data.prediction.D1HourlyForecastEngine.Row r=plan.rows.get(j);
+                int begin=body.length();
+                body.append(r.start<=now?r.window()+" WIB • "+(plan.prior.get(j).isEmpty()?"Jam telah dimulai; tidak ada prediksi sebelum pembukaan.":plan.prior.get(j)):r.line());
+                if(r.valid()&&r.start>now){
+                    body.append("\nRentang estimasi close P10–P90: ").append(formatCardPrice(r.lower)).append(" – ").append(formatCardPrice(r.upper))
+                            .append(" | Dukungan analog ").append(Long.toString(Math.round(r.analogSupport*100))).append("% (n=").append(Integer.toString(r.analogs)).append(")")
+                            .append("\n").append(r.status);
+                }
+                body.append("\n\n");
+                body.setSpan(new android.text.style.ForegroundColorSpan(com.xauusdpro99.data.prediction.D1HourlyForecastEngine.color(r.start)),begin,body.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            body.append(plan.audit).append("\nVolatilitas estimasi berdasarkan median rentang H1 relatif terhadap ATR: rendah <0,75; sedang 0,75–1,25; tinggi >1,25. Uji arah historis bukan jaminan probabilitas per transaksi.");
+        }
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Prediksi D1 per jam • WIB").setMessage(body)
+                .setNeutralButton(dailyVoiceLabel(),null).setPositiveButton("TUTUP",null).create();
+        dialog.show();
+        Button voice=dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+        voice.setContentDescription("D1_HOURLY_VOICE_SWITCH");
+        voice.setOnClickListener(v->{notificationPrefs.edit().putBoolean(NotificationSettings.D1_HOURLY_VOICE,!NotificationSettings.d1HourlyVoicePreference(notificationPrefs)).apply();voice.setText(dailyVoiceLabel());});
+    }
     private void showNotificationHistory(){renderNotificationHistory(notificationCenter.recent(50));}
     private String historyLabel(NotificationCenter.Item item,boolean read){
         return (read?"DIBACA":"BARU")+" | "+DateFormat.getDateTimeInstance().format(new Date(item.timestampMs))+"\n"+item.title+" — "+item.message;
@@ -1849,7 +1893,17 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         List<NotificationCenter.Item> rows=new ArrayList<>(x);
         List<String> labels=new ArrayList<>();
         for(NotificationCenter.Item item:rows)labels.add(historyLabel(item,item.read));
-        android.widget.ArrayAdapter<String> adapter=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_list_item_1,labels);
+        android.widget.ArrayAdapter<String> adapter=new android.widget.ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,labels){
+            @Override public android.view.View getView(int pos,android.view.View convert,android.view.ViewGroup parent){
+                android.widget.TextView tv=(android.widget.TextView)super.getView(pos,null,parent);
+                NotificationCenter.Item item=rows.get(pos);
+                if(item.title.startsWith("Prediksi D1")||item.title.startsWith("Pembaruan D1")){
+                    tv.setBackgroundColor(0xff101a2a);
+                    tv.setTextColor(com.xauusdpro99.data.prediction.D1HourlyForecastEngine.color(item.timestampMs));
+                }
+                return tv;
+            }
+        };
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Pilih item untuk tandai dibaca")
                 .setAdapter(adapter,null)
                 .setNeutralButton("TANDAI SEMUA DIBACA",(d,w)->{notificationCenter.markAllRead();Toast.makeText(this,"Riwayat ditandai dibaca",Toast.LENGTH_SHORT).show();})

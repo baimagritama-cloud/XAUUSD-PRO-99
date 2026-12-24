@@ -1,0 +1,66 @@
+package com.xauusdpro99.data.prediction;
+
+import android.content.*;
+import android.database.Cursor;
+import android.database.sqlite.*;
+import com.xauusdpro99.data.candle.Candle;
+import java.util.*;
+
+/** Forecast issuance is immutable. Actuals are recorded only after the exact native H1 closes. */
+final class D1HourlyForecastStore extends SQLiteOpenHelper {
+    D1HourlyForecastStore(Context c){super(c.getApplicationContext(),"d1_hourly_forecasts.db",null,1);}
+    @Override public void onCreate(SQLiteDatabase db){
+        db.execSQL("CREATE TABLE forecasts (slot INTEGER NOT NULL,origin INTEGER NOT NULL,issued INTEGER NOT NULL,side TEXT NOT NULL,initial REAL NOT NULL,target REAL NOT NULL,lo REAL NOT NULL,hi REAL NOT NULL,support REAL NOT NULL,hit REAL NOT NULL,base_hit REAL NOT NULL,mae REAL NOT NULL,base_mae REAL NOT NULL,analogs INTEGER NOT NULL,n INTEGER NOT NULL,volatility TEXT NOT NULL,atr_ref REAL NOT NULL,actual_open REAL,actual_close REAL,actual_side TEXT,actual_vol TEXT,PRIMARY KEY(slot,origin))");
+    }
+    @Override public void onUpgrade(SQLiteDatabase db,int a,int b){}
+    void save(List<D1HourlyForecastEngine.Row> rows,long now){
+        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+        try{
+            for(D1HourlyForecastEngine.Row r:rows){
+                if(!r.valid()||r.start<=now||r.origin>now)continue;
+                ContentValues v=new ContentValues();v.put("slot",r.start);v.put("origin",r.origin);v.put("issued",now);
+                v.put("side",r.direction.name());v.put("initial",r.initial);v.put("target",r.target);v.put("lo",r.lower);v.put("hi",r.upper);
+                v.put("support",r.analogSupport);v.put("hit",r.validationHit);v.put("base_hit",r.baselineHit);
+                v.put("mae",r.mae);v.put("base_mae",r.baselineMae);v.put("analogs",r.analogs);v.put("n",r.validationCount);v.put("volatility",r.volatility);v.put("atr_ref",r.atrReference);
+                db.insertWithOnConflict("forecasts",null,v,SQLiteDatabase.CONFLICT_IGNORE);
+            }
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
+    }
+    void observe(List<Candle> history,long now){
+        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+        try{
+            for(Candle c:history){
+                if(!D1HourlyForecastEngine.nativeClosed(c,now))continue;
+                try(Cursor issued=db.rawQuery("SELECT origin,atr_ref FROM forecasts WHERE slot=? AND actual_close IS NULL AND issued<slot",new String[]{Long.toString(c.openTimeMs)})){
+                    while(issued.moveToNext()){
+                        double atr=issued.getDouble(1);if(!Double.isFinite(atr)||atr<=0)continue;
+                        ContentValues v=new ContentValues();v.put("actual_open",c.open);v.put("actual_close",c.close);
+                        v.put("actual_side",D1HourlyForecastEngine.direction(c.close-c.open,atr).name());
+                        v.put("actual_vol",D1HourlyForecastEngine.volatility((c.high-c.low)/atr));
+                        db.update("forecasts",v,"slot=? AND origin=? AND actual_close IS NULL AND issued<slot",
+                                new String[]{Long.toString(c.openTimeMs),Long.toString(issued.getLong(0))});
+                    }
+                }
+            }
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
+    }
+    String report(){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT COUNT(*),COALESCE(SUM(CASE WHEN actual_close IS NOT NULL THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN actual_side=side THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN actual_vol=volatility THEN 1 ELSE 0 END),0),AVG(ABS(actual_close-target)),AVG(ABS(actual_open-initial)) FROM forecasts f WHERE origin=(SELECT MIN(origin) FROM forecasts WHERE slot=f.slot)",null)){
+            if(!c.moveToFirst())return "Belum ada audit.";
+            return "Audit forward (prediksi pertama tiap jam): "+c.getLong(1)+"/"+c.getLong(0)+" jam selesai\n"+
+                "Arah benar (ambang 0,15 ATR): "+c.getLong(2)+"/"+c.getLong(1)+" | Volatilitas benar: "+c.getLong(3)+"/"+c.getLong(1)+"\n"+
+                "MAE target close: "+(c.isNull(4)?"belum tersedia":D1HourlyForecastEngine.price(c.getDouble(4)))+
+                " USD | MAE harga awal: "+(c.isNull(5)?"belum tersedia":D1HourlyForecastEngine.price(c.getDouble(5)))+" USD";
+        }
+    }
+    String past(long slot){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT side,initial,target,issued,actual_open,actual_close,volatility,actual_vol FROM forecasts WHERE slot=? ORDER BY origin ASC LIMIT 1",new String[]{Long.toString(slot)})){
+            if(!c.moveToFirst())return "Tidak ada prediksi awal tersimpan.";
+            return "Prediksi awal "+c.getString(0)+" "+D1HourlyForecastEngine.price(c.getDouble(1))+" → "+D1HourlyForecastEngine.price(c.getDouble(2))+
+                " (terbit "+D1HourlyForecastEngine.time(c.getLong(3))+" WIB) • VOL "+c.getString(6)+
+                (c.isNull(5)?" | aktual menunggu close":" | aktual "+D1HourlyForecastEngine.price(c.getDouble(4))+" → "+D1HourlyForecastEngine.price(c.getDouble(5))+" • VOL "+c.getString(7));
+        }
+    }
+}

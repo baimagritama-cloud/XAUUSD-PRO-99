@@ -482,6 +482,38 @@ public final class SixPageUiTest {
             findSettingsControl(device,By.desc("SIGNAL_DECISION_HISTORY"),"SIGNAL_DECISION_HISTORY").click();
             assertTrue("Report missing after rotation",device.wait(Until.hasObject(report),30000L));
             closeSignalHistoryDialog(device,title,"reopened_after_rotation");
+            click(device,"LIVE CHART");
+            clickTimeframe(device,"D1");
+            UiObject2 d1=device.findObject(By.desc("CHART_TIMEFRAME_NAVIGATION")).findObject(By.text("D1"));
+            assertNotNull("D1 timeframe card missing",d1);
+            d1.longClick();
+            BySelector dailyTitle=By.text("Prediksi D1 per jam • WIB");
+            assertTrue("D1 hourly detail not opened",device.wait(Until.hasObject(dailyTitle),10000L));
+            android.content.SharedPreferences dailyPrefs=com.xauusdpro99.notification.NotificationSettings.open(InstrumentationRegistry.getInstrumentation().getTargetContext());
+            String dailyKey=com.xauusdpro99.notification.NotificationSettings.D1_HOURLY_VOICE;
+            boolean dailyHad=dailyPrefs.contains(dailyKey),dailyBefore=dailyPrefs.getBoolean(dailyKey,false);
+            boolean categoryBefore=com.xauusdpro99.notification.NotificationSettings.predictionEnabled(dailyPrefs);
+            boolean m1Before=com.xauusdpro99.notification.NotificationSettings.m1VoicePreferenceEnabled(dailyPrefs);
+            boolean zoneBefore=com.xauusdpro99.notification.NotificationSettings.zonePresenceVoiceEnabled(dailyPrefs);
+            try{
+                BySelector dailySwitch=By.desc("D1_HOURLY_VOICE_SWITCH");
+                assertTrue(device.wait(Until.hasObject(dailySwitch),5000L));
+                device.findObject(dailySwitch).click();
+                awaitCategoryNotificationState(device,dailyPrefs,dailyKey,"D1_HOURLY_VOICE_SWITCH","SUARA PREDIKSI D1",!dailyBefore);
+                assertEquals(categoryBefore,com.xauusdpro99.notification.NotificationSettings.predictionEnabled(dailyPrefs));
+                assertEquals(m1Before,com.xauusdpro99.notification.NotificationSettings.m1VoicePreferenceEnabled(dailyPrefs));
+                assertEquals(zoneBefore,com.xauusdpro99.notification.NotificationSettings.zonePresenceVoiceEnabled(dailyPrefs));
+                device.findObject(dailySwitch).click();
+                awaitCategoryNotificationState(device,dailyPrefs,dailyKey,"D1_HOURLY_VOICE_SWITCH","SUARA PREDIKSI D1",dailyBefore);
+                File debug=new File(outputDirectory(),"debug");assertTrue(debug.isDirectory()||debug.mkdirs());
+                assertTrue(device.takeScreenshot(new File(debug,"d1-hourly-detail.png")));
+                android.util.Log.i("D1HourlyForecastTest","D1_HOURLY_NATIVE_DETAIL_AND_VOICE_SWITCH_VERIFIED");
+            }finally{
+                android.content.SharedPreferences.Editor restoreDaily=dailyPrefs.edit();
+                if(dailyHad)restoreDaily.putBoolean(dailyKey,dailyBefore);else restoreDaily.remove(dailyKey);
+                assertTrue(restoreDaily.commit());
+                if(device.hasObject(dailyTitle))device.pressBack();
+            }
         }finally{
             String restore=headsUp.equals("null")?"settings delete global heads_up_notifications_enabled"
                     :"settings put global heads_up_notifications_enabled "+headsUp;

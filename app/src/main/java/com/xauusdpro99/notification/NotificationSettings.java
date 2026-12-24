@@ -9,6 +9,9 @@ public final class NotificationSettings {
     public static boolean priceMonitoringEnabled(SharedPreferences p){return p!=null&&p.getBoolean(PRICE_MONITOR_NOTIFICATIONS,true);}
     public static boolean predictionEnabled(SharedPreferences p){return p!=null&&p.getBoolean(PREDICTION_NOTIFICATIONS,true);}
     public static boolean marketVoiceEnabled(SharedPreferences p,boolean tradeSignal){return p!=null&&p.getBoolean("voice_enabled",true)&&(tradeSignal||priceMonitoringEnabled(p));}
+    public static final String D1_HOURLY_VOICE = "d1_hourly_forecast_voice_enabled";
+    public static boolean d1HourlyVoicePreference(SharedPreferences p){return p!=null&&p.getBoolean(D1_HOURLY_VOICE,false);}
+    public static boolean d1HourlyVoiceEnabled(SharedPreferences p){return predictionEnabled(p)&&d1HourlyVoicePreference(p);}
     public static final String PATH_VOICE = "candle_path_voice_enabled";
     public static final String M1_VOICE = "m1_forecast_voice_enabled";
     public static final String ZONE_PRESENCE_VOICE = "zone_presence_voice_enabled";

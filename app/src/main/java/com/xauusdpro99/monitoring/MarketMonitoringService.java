@@ -336,6 +336,7 @@ public final class MarketMonitoringService extends Service
                 voiceSettings!=null&&NotificationSettings.pathVoiceEnabled(voiceSettings)?this::speakCandlePathStatus:null);
         if(valid){if(candleEngine!=null)candleEngine.onLiveQuote(received);pollCalendarIfDue();
             if(voiceMarketFresh()){
+                com.xauusdpro99.data.prediction.D1HourlyForecastMonitor.offer(this,latestAlertAnalysis,news,voice,this::voiceMarketFresh);
                 MarketAlertOutcomeAudit.observe(tick,received,System.currentTimeMillis());
                 long zoneStart=SystemClock.elapsedRealtimeNanos();
                 deliverMarketEvents(alertEngine.evaluateLiveZones(latestAlertAnalysis,tick.mid,System.currentTimeMillis(),voiceSettings.getInt("cooldown_minutes",5)),true,marketEpoch,zoneStart);

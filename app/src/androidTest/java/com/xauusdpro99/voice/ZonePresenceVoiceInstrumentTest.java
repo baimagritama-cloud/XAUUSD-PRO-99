@@ -20,7 +20,7 @@ public class ZonePresenceVoiceInstrumentTest{
   SharedPreferences settings=NotificationSettings.open(c);
   SharedPreferences history=c.getSharedPreferences("voice_history",Context.MODE_PRIVATE);
   String key=NotificationSettings.ZONE_PRESENCE_VOICE;
-  String[] keys={key,"voice_enabled",NotificationSettings.M1_VOICE,NotificationSettings.PATH_VOICE,NotificationSettings.PRICE_MONITOR_NOTIFICATIONS,NotificationSettings.PREDICTION_NOTIFICATIONS};
+  String[] keys={key,"voice_enabled",NotificationSettings.M1_VOICE,NotificationSettings.PATH_VOICE,NotificationSettings.PRICE_MONITOR_NOTIFICATIONS,NotificationSettings.PREDICTION_NOTIFICATIONS,NotificationSettings.D1_HOURLY_VOICE};
   boolean[] had=new boolean[keys.length],old=new boolean[keys.length];
   for(int i=0;i<keys.length;i++){had[i]=settings.contains(keys[i]);old[i]=settings.getBoolean(keys[i],false);}
   String oldHistory=history.getString("entries",null);
@@ -69,6 +69,24 @@ public class ZonePresenceVoiceInstrumentTest{
    assertFalse(settings.getBoolean("voice_enabled",true));assertFalse(NotificationSettings.m1VoiceEnabled(settings));
    android.util.Log.i("ZonePresenceVoiceTest","PRICE_MONITOR_MUTE_ZONE_VOICE_INDEPENDENT_VERIFIED");
    android.util.Log.i("ZonePresenceVoiceTest","ZONE_PRESENCE_GROUPED_DIRECT_SINGLE_PASS_INDEPENDENT_SWITCH_NO_BELL_VERIFIED");
+   // Synthetic voice fixture only, not a forecast presented to the real market.
+   String daily="Prediksi harian pukul sembilan sampai sepuluh. Potensi naik. Volatilitas sedang.";
+   assertTrue(settings.edit().putBoolean(NotificationSettings.D1_HOURLY_VOICE,true).commit());
+   assertFalse(NotificationSettings.d1HourlyVoiceEnabled(settings)); // prediction master remains OFF
+   voice.speakD1Hourly(daily,()->true);instrument.waitForIdleSync();
+   assertEquals(starts+1,voice.getAcceptedPassCount());
+   assertTrue(settings.edit().putBoolean(NotificationSettings.PREDICTION_NOTIFICATIONS,true).putBoolean(NotificationSettings.D1_HOURLY_VOICE,false).commit());
+   voice.speakD1Hourly(daily,()->true);instrument.waitForIdleSync();
+   assertEquals(starts+1,voice.getAcceptedPassCount());
+   assertTrue(settings.edit().putBoolean(NotificationSettings.D1_HOURLY_VOICE,true).commit());
+   voice.speakD1Hourly(daily,()->false);
+   voice.speakD1Hourly(daily,()->true);
+   deadline=SystemClock.elapsedRealtime()+30000;
+   while(voice.getCompletedPassCount()<done+2&&SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(100);
+   assertEquals(starts+2,voice.getAcceptedPassCount());assertEquals(done+2,voice.getCompletedPassCount());
+   assertEquals(bells,voice.getAcceptedBellCount());
+   assertTrue(history.getString("entries","").contains("Volatilitas sedang"));
+   android.util.Log.i("D1HourlyForecastTest","D1_HOURLY_TTS_CATEGORY_MUTE_SINGLE_PASS_VERIFIED");
   }finally{
    if(ref.get()!=null)instrument.runOnMainSync(ref.get()::shutdown);
    SharedPreferences.Editor restore=settings.edit();

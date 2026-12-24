@@ -47,7 +47,7 @@ final class TimeframeTrendButton extends Button {
     }
     private void updateDescription(){
         String role=minuteForecast?"Prediksi candle ":"Trend ";
-        String detail=expanded?trendRow+", "+forecastRow+("D1".equals(timeframe)?", sesi berikutnya":""):role+palette.accessible;
+        String detail=expanded?trendRow+", "+forecastRow+("D1".equals(timeframe)?", sesi berikutnya, tahan untuk prediksi D1 per jam":""):role+palette.accessible;
         if(Build.VERSION.SDK_INT>=30)setStateDescription(detail);
         else setContentDescription(timeframe+", "+detail);
     }
