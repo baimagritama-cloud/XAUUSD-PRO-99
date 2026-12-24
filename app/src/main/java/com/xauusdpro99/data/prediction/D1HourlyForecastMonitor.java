@@ -26,20 +26,29 @@ public final class D1HourlyForecastMonitor {
     private static long cachedFingerprint;
     private static List<Row> cached=Collections.emptyList();
     private static volatile Plan latest;
+    private static final D1SessionObservation SESSION=new D1SessionObservation();
+    public static void observeSession(com.xauusdpro99.data.connection.BiquoteTick tick,long received,Long source,boolean fresh){
+        if(tick==null||!tick.isValidFor("XAUUSD"))return;
+        long now=System.currentTimeMillis();
+        SESSION.tick(tick.marketState,fresh,received,source,now);
+        if(!SESSION.snapshot(now).live)markStale();
+    }
+    public static void sessionDisconnected(){SESSION.disconnect();markStale();}
     private static D1HourlyForecastStore store;
-    private static void markStale(){Plan p=latest;if(p!=null&&p.updated!=0)latest=new Plan(p.session,0,p.rows,p.prior,p.audit,p.context);}
+    private static void markStale(){Plan p=latest;if(p!=null&&p.updated!=0)latest=new Plan(p.session,0,p.rows,p.prior,p.audit,p.context,p.observation);}
     private static final String LEDGER="d1_hourly_notification_ledger";
     private D1HourlyForecastMonitor(){}
     public static final class Plan {
         public final long session,updated;
+        public final D1SessionObservation.Snapshot observation;
         public final List<Row> rows;
         public final List<String> prior;
         public final String audit,context;
-        Plan(long session,long now,List<Row>r,List<String>p,String audit,String context){
-            this.session=session;updated=now;rows=Collections.unmodifiableList(new ArrayList<>(r));
+        Plan(long session,long now,List<Row>r,List<String>p,String audit,String context,D1SessionObservation.Snapshot observation){
+            this.session=session;updated=now;this.observation=observation;rows=Collections.unmodifiableList(new ArrayList<>(r));
             prior=Collections.unmodifiableList(new ArrayList<>(p));this.audit=audit;this.context=context;
         }
-        public boolean fresh(long now){return now>=updated&&now-updated<=120_000L&&now>=session&&now<session+24*HOUR;}
+        public boolean fresh(long now){D1SessionObservation.Snapshot state=SESSION.snapshot(now);return updated>0&&state.live&&state.version==observation.version&&now>=updated&&now-updated<=120_000L&&now>=session&&now<session+24*HOUR;}
         public Row next(long now){for(Row r:rows)if(r.start>now)return r;return null;}
         public Row at(long start){for(Row r:rows)if(r.start==start)return r;return null;}
     }
@@ -110,10 +119,12 @@ public final class D1HourlyForecastMonitor {
         context.append(Double.isFinite(invalidation)?"Invalidasi jika close "+boundary+" "+(up?"di bawah ":"di atas ")+price(invalidation):"Batas invalidasi teknis belum valid");
         return r.annotated((Double.isFinite(barrier)?"Syarat target: candle close "+barrierFrame+" "+(up?"di atas ":"di bawah ")+price(barrier)+"; ":"")+context);
     }
+    private static String observedTime(long at){return java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.of("Asia/Jakarta")).format(java.time.format.DateTimeFormatter.ofPattern("dd MMM HH:mm:ss",new Locale("id","ID")));}
     private static void update(Context c,MarketAlertEngine.Input in,EconomicNewsEngine news,VoiceEngine voice,BooleanSupplier live){
         long now=System.currentTimeMillis();
+        D1SessionObservation.Snapshot observation=SESSION.snapshot(now);
         CandleEngine.Snapshot h=in.candles.get(CandleTimeframe.H1),d=in.candles.get(CandleTimeframe.D1);
-        if(!live.getAsBoolean()||!liveInput(in,now)||!freshSnapshot(h,now)||!freshSnapshot(d,now)||
+        if(!observation.live||!live.getAsBoolean()||!liveInput(in,now)||!freshSnapshot(h,now)||!freshSnapshot(d,now)||
            d.running==null||!d.running.isOpen||!CandleEngine.isValid(d.running,now)){
             markStale();return;
         }
@@ -133,16 +144,22 @@ public final class D1HourlyForecastMonitor {
         ArrayList<Row>rows=new ArrayList<>();
         ArrayList<String>past=new ArrayList<>();
         for(Row r:cached){
-            if(r.start<=now)rows.add(unavailable(r.start,r.origin,"JAM BERJALAN / SUDAH LEWAT"));
+            if(r.start<observation.firstSlot(session,HOUR))continue;
+            if(observation.observedOpening()&&r.start<=observation.source&&observation.source<r.end)rows.add(unavailable(r.start,r.origin,"JAM PEMBUKAAN TERAMATI • tidak ada prediksi sebelum slot dimulai"));
+            else if(r.start<=now)rows.add(unavailable(r.start,r.origin,"JAM BERJALAN / SUDAH LEWAT"));
             else if(origin!=Math.floorDiv(now,HOUR)*HOUR)rows.add(r.withheld("MENUNGGU CLOSE H1 TERBARU"));
             else rows.add(technicalContext(r,in,now,news));
             past.add(r.start<=now?store.past(r.start):"");
         }
-        if(!live.getAsBoolean()||System.currentTimeMillis()-now>120_000L){markStale();return;}
+        D1SessionObservation.Snapshot finalState=SESSION.snapshot(System.currentTimeMillis());
+        if(!finalState.live||finalState.version!=observation.version||!live.getAsBoolean()||System.currentTimeMillis()-now>120_000L){markStale();return;}
         now=System.currentTimeMillis();
         store.save(rows,now);
-        Plan plan=new Plan(session,now,rows,past,store.report(),"Histori H1 native: "+h.closed.size()+
-            " candle • anchor close H1 "+time(origin)+" WIB • sesi D1 provider. Jam perdagangan mendatang tidak dijamin.");
+        String opening=observation.observedOpening()?
+            "Pembukaan TERAMATI: quote OPEN "+observedTime(observation.source)+" WIB; CLOSED terakhir diterima "+observedTime(observation.lower)+" WIB, OPEN diterima "+observedTime(observation.observed)+" WIB. Bukan jadwal resmi.":
+            "Jam buka aktual BELUM TERAMATI. Estimasi slot H1 bersyarat, bukan jam pembukaan.";
+        Plan plan=new Plan(session,now,rows,past,store.report(),opening+"\nHistori H1 native: "+h.closed.size()+
+            " candle • anchor close H1 "+time(origin)+" WIB • batas D1 UTC bukan jam buka market. Jam perdagangan mendatang tidak dijamin.",observation);
         latest=plan;
         // Persist each valid issuance for audit even if notifications are disabled.
         NotificationCenter center=new NotificationCenter(c);
@@ -153,17 +170,17 @@ public final class D1HourlyForecastMonitor {
         SharedPreferences p=NotificationSettings.open(c);
         if(!NotificationSettings.predictionEnabled(p)||!live.getAsBoolean())return;
         SharedPreferences ledger=c.getSharedPreferences(LEDGER,Context.MODE_PRIVATE);
-        // First validated live plan of the provider's daily session, without claiming a backdated opening.
-        {
+        // A daily opening announcement requires explicit observed CLOSED -> OPEN, not startup.
+        if(plan.observation.observedOpening()){
             Row first=null;for(Row r:plan.rows)if(r.valid()&&r.start>now){first=r;break;}
-            if(first!=null)publish(c,center,voice,live,plan,first,"Prediksi D1 harian",plan.session,
-                "Rencana prediksi harian per jam tersedia setelah data market LIVE. "+first.speech(),false);
+            if(first!=null)publish(c,center,voice,live,plan,first,"Prediksi D1 harian",plan.observation.source,
+                "Pembukaan market teramati pukul "+time(plan.observation.source)+" WIB. "+first.speech(),false);
         }
         for(Row r:plan.rows){
             if(!reminderWindow(r.start,now))continue;
             String key=Long.toString(r.start),old=ledger.getString(key,null);
             if(old==null&&r.valid()){
-                if(publish(c,center,voice,live,plan,r,"Prediksi D1 • "+r.window()+" WIB",r.start,r.speech(),false))
+                if(publish(c,center,voice,live,plan,r,"Prediksi D1 • "+r.window()+" WIB",r.start,(!plan.observation.observedOpening()?"Jam buka market belum teramati. ":"")+r.speech(),false))
                     ledger.edit().putString(key,r.direction.name()+"|"+r.target).apply();
             }else if(old!=null&&!old.equals("REVISED")){
                 String[] parts=old.split("\\|");double tolerance=h1==null||h1.atr14==null?.01:Math.max(.01,h1.atr14*.5);

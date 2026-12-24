@@ -281,7 +281,7 @@ public final class MarketMonitoringService extends Service
                 }
                 @Override public void onLost(Network n){
                     synchronized(MarketMonitoringService.this){
-                    networkAvailable=false;connection=BiquoteConnectionEngine.Status.STALE;
+                    networkAvailable=false;com.xauusdpro99.data.prediction.D1HourlyForecastMonitor.sessionDisconnected();connection=BiquoteConnectionEngine.Status.STALE;
                     connectionDetail="Jaringan terputus";
                     latestTick=null;latestTickAt=0;marketObservation=null;marketEpoch++;
                     }
@@ -292,7 +292,7 @@ public final class MarketMonitoringService extends Service
                 @Override public void onCapabilitiesChanged(Network n,NetworkCapabilities c){
                     synchronized(MarketMonitoringService.this){
                     networkAvailable=c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
-                    if(!networkAvailable){marketEpoch++;connection=BiquoteConnectionEngine.Status.STALE;latestTick=null;latestTickAt=0;marketObservation=null;}
+                    if(!networkAvailable){com.xauusdpro99.data.prediction.D1HourlyForecastMonitor.sessionDisconnected();marketEpoch++;connection=BiquoteConnectionEngine.Status.STALE;latestTick=null;latestTickAt=0;marketObservation=null;}
                     }
                 }
             };
@@ -318,17 +318,19 @@ public final class MarketMonitoringService extends Service
         if(s==BiquoteConnectionEngine.Status.LIVE && connection==s && java.util.Objects.equals(connectionDetail,detail))return;
         connectionDetail=detail;
         if(s!=BiquoteConnectionEngine.Status.LIVE){MarketAlertOutcomeAudit.invalidate("CONNECTION_NOT_LIVE");CandlePathAudit.invalidate();marketEpoch++;latestTick=null;latestTickAt=0;marketObservation=null;}
+        if(s==BiquoteConnectionEngine.Status.ERROR||s==BiquoteConnectionEngine.Status.DISCONNECTED||s==BiquoteConnectionEngine.Status.RECONNECTING)com.xauusdpro99.data.prediction.D1HourlyForecastMonitor.sessionDisconnected();
         connection=s;write("connection_status",s.name());log("CONNECTION "+s+": "+detail);
         updateNotification("Service RUNNING | BiQuote "+s+" | "+(networkAvailable?"Network tersedia":"Network terputus"));
     }
     @Override public synchronized void onTick(BiquoteTick tick,long received,Long sourceTime){
-        if(!networkAvailable)return;
+        if(!networkAvailable){com.xauusdpro99.data.prediction.D1HourlyForecastMonitor.sessionDisconnected();return;}
         latestTick=tick;latestTickAt=received;latestSourceAt=sourceTime;
         marketObservation=tick!=null&&tick.isValidFor("XAUUSD")?new MarketObservation(tick,received):null;
         long receiveAge=System.currentTimeMillis()-received;
         boolean valid=connection==BiquoteConnectionEngine.Status.LIVE&&receiveAge>=0&&receiveAge<=15000L
             &&tick!=null&&tick.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(tick.stale)
             &&!"closed".equalsIgnoreCase(tick.marketState)&&(tick.quoteAgeSeconds==null||(Double.isFinite(tick.quoteAgeSeconds)&&tick.quoteAgeSeconds>=0&&tick.quoteAgeSeconds<=15));
+        com.xauusdpro99.data.prediction.D1HourlyForecastMonitor.observeSession(tick,received,sourceTime,valid&&voiceMarketFresh());
         updateNotification("BiQuote "+(valid?"LIVE":"STALE")+" | XAUUSD "+String.format(Locale.US,"%.2f",tick==null?0:tick.mid)
             +" | diterima "+DateFormat.getTimeInstance().format(new Date(received)));
         write("last_tick_at",Long.toString(received));

@@ -1341,6 +1341,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         boolean changed=connectionStatus!=value;
         connectionStatus = value;
         if(changed&&value!=BiquoteConnectionEngine.Status.LIVE)m1VoiceEpoch++;
+        if(!backgroundMonitoring&&!MarketMonitoringService.isActive()&&(value==BiquoteConnectionEngine.Status.ERROR||value==BiquoteConnectionEngine.Status.DISCONNECTED||value==BiquoteConnectionEngine.Status.RECONNECTING))com.xauusdpro99.data.prediction.D1HourlyForecastMonitor.sessionDisconnected();
         if(changed&&value!=BiquoteConnectionEngine.Status.LIVE&&!backgroundMonitoring&&!MarketMonitoringService.isActive()){
             MarketAlertOutcomeAudit.invalidate("CONNECTION_NOT_LIVE");CandlePathAudit.invalidate();
         }
@@ -1389,6 +1390,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         long m1Now=System.currentTimeMillis();
         if(m1ChartVisible()&&m1LastEvaluatedMinute!=m1Now-Math.floorMod(m1Now,CandleTimeframe.M1.durationMs))
             renderM1ForecastOnly();
+        if(!backgroundMonitoring&&!MarketMonitoringService.isActive())com.xauusdpro99.data.prediction.D1HourlyForecastMonitor.observeSession(tick,receivedAt,sourceAt,voiceMarketFresh());
         if(!backgroundMonitoring&&!MarketMonitoringService.isActive())CandlePathAudit.tick(tick,receivedAt,sourceAt,voiceMarketFresh(),
                 NotificationSettings.pathVoiceEnabled(notificationPrefs)?
                 status->runOnUiThread(()->speakCandlePathStatus(status)):null);
@@ -1862,7 +1864,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             for(int j=0;j<plan.rows.size();j++){
                 com.xauusdpro99.data.prediction.D1HourlyForecastEngine.Row r=plan.rows.get(j);
                 int begin=body.length();
-                body.append(r.start<=now?r.window()+" WIB • "+(plan.prior.get(j).isEmpty()?"Jam telah dimulai; tidak ada prediksi sebelum pembukaan.":plan.prior.get(j)):r.line());
+                body.append(r.start<=now?r.window()+" WIB • "+(plan.prior.get(j).isEmpty()?r.status+"; tidak ada prediksi sebelum slot dimulai.":plan.prior.get(j)):r.line());
                 if(r.valid()&&r.start>now){
                     body.append("\nRentang estimasi close P10–P90: ").append(formatCardPrice(r.lower)).append(" – ").append(formatCardPrice(r.upper))
                             .append(" | Dukungan analog ").append(Long.toString(Math.round(r.analogSupport*100))).append("% (n=").append(Integer.toString(r.analogs)).append(")")
