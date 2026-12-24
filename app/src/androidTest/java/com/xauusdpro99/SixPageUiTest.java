@@ -828,6 +828,30 @@ public final class SixPageUiTest {
         android.util.Log.i("LocalHistoryUi","CANDIDATE_HISTORY_UI_ISOLATION_RESTORED localHistoryCoverageDialogListsAllTimeframes");
     }
 
+    // Input injection reports dispatch, not completion of Android's onClick.
+    // Require the same control's updated visible text AND persisted value without
+    // issuing another tap, so a real missed touch cannot be silently retried.
+    private static void awaitCategoryNotificationState(UiDevice device,android.content.SharedPreferences p,
+            String key,String id,String label,boolean expected){
+        String text=label+": "+(expected?"ON":"OFF");
+        BySelector exact=By.pkg(PACKAGE).desc(id).text(text);
+        long started=android.os.SystemClock.elapsedRealtime();
+        long deadline=started+10000L;
+        boolean visible=false;
+        do{
+            visible=device.hasObject(exact);
+            if(visible&&p.getBoolean(key,true)==expected){
+                android.util.Log.i("SettingsUiAudit","CATEGORY_POST_TOUCH_VERIFIED "+id+" expected="+expected
+                        +" elapsed_ms="+(android.os.SystemClock.elapsedRealtime()-started));
+                return;
+            }
+            android.os.SystemClock.sleep(100L);
+        }while(android.os.SystemClock.elapsedRealtime()<deadline);
+        captureSettingsFailure(device,"category_post_touch_"+id+"_"+expected);
+        assertTrue("Category toggle changed label: "+id+" expected="+text,visible);
+        assertEquals("Category toggle changed preference: "+id,expected,p.getBoolean(key,true));
+    }
+
     private static void auditNotificationCategorySwitches(UiDevice device,android.content.SharedPreferences p) throws Exception {
         String price=com.xauusdpro99.notification.NotificationSettings.PRICE_MONITOR_NOTIFICATIONS;
         String prediction=com.xauusdpro99.notification.NotificationSettings.PREDICTION_NOTIFICATIONS;
@@ -846,8 +870,7 @@ public final class SixPageUiTest {
                 BySelector selector=By.desc(ids[i]);
                 assertEquals(labels[i]+": "+(before[i]?"ON":"OFF"),findSettingsControl(device,selector,ids[i]).getText());
                 tapFreshSettingsControl(device,selector,ids[i]);
-                assertEquals(!before[i],p.getBoolean(keys[i],true));
-                assertEquals(labels[i]+": "+(!before[i]?"ON":"OFF"),findSettingsControl(device,selector,ids[i]).getText());
+                awaitCategoryNotificationState(device,p,keys[i],ids[i],labels[i],!before[i]);
                 assertEquals(before[1-i],p.getBoolean(keys[1-i],true));
                 assertEquals(popup&&p.getBoolean(price,true)&&popupPrice,com.xauusdpro99.notification.NotificationSettings.marketPopupEnabled(p,false));
                 assertEquals(popup,com.xauusdpro99.notification.NotificationSettings.marketPopupEnabled(p,true));
@@ -857,8 +880,7 @@ public final class SixPageUiTest {
                 assertEquals(p.getBoolean(prediction,true)&&path,com.xauusdpro99.notification.NotificationSettings.pathVoiceEnabled(p));
                 assertEquals(zone,com.xauusdpro99.notification.NotificationSettings.zonePresenceVoiceEnabled(p));
                 tapFreshSettingsControl(device,selector,ids[i]);
-                assertEquals(before[i],p.getBoolean(keys[i],true));
-                assertEquals(labels[i]+": "+(before[i]?"ON":"OFF"),findSettingsControl(device,selector,ids[i]).getText());
+                awaitCategoryNotificationState(device,p,keys[i],ids[i],labels[i],before[i]);
             }
             assertEquals(voice,p.getBoolean("voice_enabled",true));
             assertEquals(popup,p.getBoolean("notifications_enabled",true));

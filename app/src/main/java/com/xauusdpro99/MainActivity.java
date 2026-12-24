@@ -1790,6 +1790,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             boolean enabled=!notificationPrefs.getBoolean(key,true);
             notificationPrefs.edit().putBoolean(key,enabled).apply();
             render.run();
+            android.util.Log.i("NotificationCategoryUi","CATEGORY_CHANGED "+description+" enabled="+notificationPrefs.getBoolean(key,true));
         });
         root.addView(control,matchWrap());
     }
