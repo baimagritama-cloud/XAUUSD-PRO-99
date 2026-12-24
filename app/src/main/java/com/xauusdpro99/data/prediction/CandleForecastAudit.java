@@ -19,6 +19,7 @@ public final class CandleForecastAudit {
     private CandleForecastAudit(){}
     public static synchronized void initialize(Context context){
         if(store!=null)return;
+        VisualForecastAudit.initialize(context);
         CandleForecastStore next=new CandleForecastStore(context);
         store=next;
         DISK.execute(()->{try{latest=next.latest();}catch(RuntimeException e){Log.e("CandleForecast","FORECAST_READ_FAILED",e);}});
@@ -56,6 +57,7 @@ public final class CandleForecastAudit {
     }
     /** Called only with validated LIVE source/receipt; latches the exact stored forecast, not its candle before issuance. */
     public static void observeQuote(Long source,long now,double mid){
+        VisualForecastAudit.observeQuote(source,now,mid);
         CandleForecastStore current=store;if(current==null)return;
         for(Map.Entry<CandleTimeframe,CandleForecastStore.Latest> e:latest.entrySet()){
             CandleForecastStore.Latest v=e.getValue();CandleTimeframe tf=e.getKey();
@@ -75,7 +77,7 @@ public final class CandleForecastAudit {
             CandleForecastStore.Latest value=state.get(tf);
             if(tf!=CandleTimeframe.M3)out.append(" | ");
             if(live&&value!=null&&now>=value.created&&now<value.end&&"PENDING".equals(value.result)){
-                out.append(tf.name()).append(": ").append(value.label);
+                out.append(tf.name()).append(": ").append(value.label).append(" • ").append(value.probability);
                 if(Double.isFinite(value.targetPrice)&&value.targetPrice>0)out.append(" ").append(String.format(Locale.US,"%.2f",value.targetPrice)).append(" • ").append(ForecastTargetTouch.status(value.touchAt>0||Objects.equals(touched.get(tf),value.start)));
             }else out.append(tf.name()).append(": menunggu");
         }

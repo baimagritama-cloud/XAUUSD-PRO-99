@@ -14,6 +14,8 @@ public final class M1MinuteForecast {
     private long minute=-1L;
     private String locked;
     private String evidence="NONE";
+    private String model="M1_RULE_V2";
+    private com.xauusdpro99.data.prediction.CausalForecastCalibration.Result calibration=com.xauusdpro99.data.prediction.CausalForecastCalibration.insufficient();
     private boolean evaluated;
     private boolean lateEstimate;
     private double target=Double.NaN,anchor=Double.NaN,projectedStart=Double.NaN;
@@ -40,20 +42,21 @@ public final class M1MinuteForecast {
     static long minuteOpen(long now) { return now-Math.floorMod(now,CandleTimeframe.M1.durationMs); }
 
     public static final class Reading {
-        public final String direction,evidence;
+        public final String direction,evidence,model;
+        public final String validationLabel,probabilityEstimate;
         public final double target,anchor,projectedStart;
         public final long anchorAt;
         public final boolean reached;
         public final long minuteOpenMs;
         public final DataStatus dataStatus;
         public final boolean lateEstimate;
-        private Reading(String direction,double target,boolean reached,long minuteOpenMs,DataStatus dataStatus,boolean lateEstimate,double anchor,long anchorAt,double projectedStart,String evidence){
-            this.direction=direction;this.evidence=evidence;this.target=target;this.reached=reached;
+        private Reading(String direction,double target,boolean reached,long minuteOpenMs,DataStatus dataStatus,boolean lateEstimate,double anchor,long anchorAt,double projectedStart,String evidence,String model,String validationLabel,String probabilityEstimate){
+            this.direction=direction;this.evidence=evidence;this.model=model;this.validationLabel=validationLabel;this.probabilityEstimate=probabilityEstimate;this.target=target;this.reached=reached;
             this.minuteOpenMs=minuteOpenMs;this.dataStatus=dataStatus;this.lateEstimate=lateEstimate;this.anchor=anchor;this.anchorAt=anchorAt;this.projectedStart=projectedStart;
         }
     }
     private Reading noDirection(long open,DataStatus status){
-        return new Reading(MIXED,Double.NaN,false,open,status,status==DataStatus.EVALUATED&&lateEstimate,Double.NaN,-1L,Double.NaN,status==DataStatus.EVALUATED?evidence:"NONE");
+        return new Reading(MIXED,Double.NaN,false,open,status,status==DataStatus.EVALUATED&&lateEstimate,Double.NaN,-1L,Double.NaN,status==DataStatus.EVALUATED?evidence:"NONE",model,calibration.label(),calibration.probability(MIXED));
     }
 
     public String label(CandleEngine.Snapshot snapshot,long now,Long sourceAt,double liveMid){
@@ -64,12 +67,12 @@ public final class M1MinuteForecast {
                           List<Double> resistance,List<Double> support){
         long open=minuteOpen(now);
         if(now<=0||open<minute)return noDirection(open,DataStatus.QUOTE_PENDING);
-        if(open!=minute){minute=open;locked=null;evidence="NONE";evaluated=false;lateEstimate=false;target=Double.NaN;anchor=Double.NaN;anchorAt=-1L;issuedAt=-1L;projectedStart=Double.NaN;reached=false;}
+        if(open!=minute){minute=open;locked=null;evidence="NONE";model="M1_RULE_V2";calibration=com.xauusdpro99.data.prediction.CausalForecastCalibration.insufficient();evaluated=false;lateEstimate=false;target=Double.NaN;anchor=Double.NaN;anchorAt=-1L;issuedAt=-1L;projectedStart=Double.NaN;reached=false;}
         if(sourceAt==null||sourceAt<open||sourceAt>now||now-sourceAt>MAX_SOURCE_AGE_MS||
                 !Double.isFinite(liveMid)||liveMid<=0)return noDirection(open,DataStatus.QUOTE_PENDING);
         if(locked!=null){
             observeQuote(sourceAt,now,liveMid);
-            return new Reading(locked,target,reached,open,DataStatus.EVALUATED,lateEstimate,anchor,anchorAt,projectedStart,evidence);
+            return new Reading(locked,target,reached,open,DataStatus.EVALUATED,lateEstimate,anchor,anchorAt,projectedStart,evidence,model,calibration.label(),calibration.probability(locked));
         }
         // MIXED is a valid result if the engine already evaluated this minute. Closing
         // the opening window must not relabel an evaluated result as missing data.
@@ -83,7 +86,16 @@ public final class M1MinuteForecast {
         lateEstimate=now-open>OPENING_WINDOW_MS;
         String momentum=FastTimeframeTrend.direction(snapshot,CandleTimeframe.M1,now,liveMid);
         ClosedSetup setup=closedSetup(snapshot.closed);
-        if(setup!=ClosedSetup.NONE){
+        calibration=com.xauusdpro99.data.prediction.CausalForecastCalibration.evaluate(snapshot,now);
+        if(calibration.qualified){
+            String direction=calibration.direction>0?"bullish":"bearish";
+            Candle last=snapshot.closed.get(snapshot.closed.size()-1);
+            double normal=typicalRange(snapshot.closed);
+            if(!Double.isFinite(normal)||(calibration.direction>0?liveMid<last.close-.25*normal:liveMid>last.close+.25*normal)){
+                evidence="CALIBRATED_LIVE_VETO";return noDirection(open,DataStatus.EVALUATED);
+            }
+            locked=direction;model="M1_CAL_V1";evidence="CALIBRATED_CLOSED_OHLC";
+        }else if(setup!=ClosedSetup.NONE){
             // The pattern is selected using closed OHLC alone. A current quote can
             // veto a dislocated entry, but cannot create or reverse the setup.
             String direction=setup.bullish?"bullish":"bearish";
@@ -100,14 +112,14 @@ public final class M1MinuteForecast {
             if(!isConsolidating(snapshot.closed,open,now,liveMid))return noDirection(open,DataStatus.EVALUATED);
             locked="sideways";evidence="CONSOLIDATION";
             anchor=liveMid;anchorAt=sourceAt;
-            return new Reading(locked,Double.NaN,false,open,DataStatus.EVALUATED,lateEstimate,anchor,anchorAt,projectedStart,evidence);
+            return new Reading(locked,Double.NaN,false,open,DataStatus.EVALUATED,lateEstimate,anchor,anchorAt,projectedStart,evidence,model,calibration.label(),calibration.probability(locked));
         }
         anchor=liveMid;anchorAt=sourceAt;issuedAt=now;
         boolean up="bullish".equals(locked);
         target=selectTarget(snapshot.closed,open,now,liveMid,up,up?resistance:support);
         double candidate=selectTarget(snapshot.closed,open,now,liveMid,!up,up?support:resistance);
         projectedStart=conditionalStart(snapshot.closed,open,now,liveMid,target,candidate,up);
-        return new Reading(locked,target,false,open,DataStatus.EVALUATED,lateEstimate,anchor,anchorAt,projectedStart,evidence);
+        return new Reading(locked,target,false,open,DataStatus.EVALUATED,lateEstimate,anchor,anchorAt,projectedStart,evidence,model,calibration.label(),calibration.probability(locked));
     }
 
     /** Called on each validated tick, independently of the chart refresh cadence. */

@@ -60,21 +60,23 @@ final class D1HourlyForecastStore extends SQLiteOpenHelper {
         finally{db.endTransaction();}
     }
     static final class Active {
-        final long slot; final String side,volatility; final double initial,target; final boolean touched;
-        Active(long slot,String side,double initial,double target,boolean touched,String volatility){this.slot=slot;this.side=side;this.initial=initial;this.target=target;this.touched=touched;this.volatility=volatility;}
+        final long slot; final String side,volatility; final double initial,target; final boolean touched; final String probability;
+        Active(long slot,String side,double initial,double target,boolean touched,String volatility){this(slot,side,initial,target,touched,volatility,"Prob. —");}
+        Active(long slot,String side,double initial,double target,boolean touched,String volatility,String probability){this.probability=probability;this.slot=slot;this.side=side;this.initial=initial;this.target=target;this.touched=touched;this.volatility=volatility;}
         boolean reached(java.util.List<ForecastTargetTouch.Range> ranges){
             if(touched)return true;
             for(ForecastTargetTouch.Range r:ranges)if(r.slot==slot&&ForecastTargetTouch.rangeReached(side,initial,target,r.low,r.high))return true;
             return false;
         }
-        String line(java.util.List<ForecastTargetTouch.Range> ranges){return D1HourlyForecastEngine.time(slot)+"–"+D1HourlyForecastEngine.time(slot+D1HourlyForecastEngine.HOUR)+" "+side+" "+D1HourlyForecastEngine.price(target)+" • VOL "+volatility+" • "+ForecastTargetTouch.status(reached(ranges));}
+        String line(java.util.List<ForecastTargetTouch.Range> ranges){return D1HourlyForecastEngine.time(slot)+"–"+D1HourlyForecastEngine.time(slot+D1HourlyForecastEngine.HOUR)+" "+side+" "+D1HourlyForecastEngine.price(target)+" • "+probability+" • VOL "+volatility+" • "+ForecastTargetTouch.status(reached(ranges));}
     }
     Active current(long now){
         long slot=Math.floorDiv(now,D1HourlyForecastEngine.HOUR)*D1HourlyForecastEngine.HOUR;
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT side,initial,target,target_touched,volatility FROM forecasts WHERE slot=? AND issued<slot ORDER BY origin ASC LIMIT 1",new String[]{Long.toString(slot)})){
-            return c.moveToFirst()?new Active(slot,c.getString(0),c.getDouble(1),c.getDouble(2),c.getInt(3)!=0,c.getString(4)):null;
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT side,initial,target,target_touched,volatility,hit,n FROM forecasts WHERE slot=? AND issued<slot ORDER BY origin ASC LIMIT 1",new String[]{Long.toString(slot)})){
+            return c.moveToFirst()?new Active(slot,c.getString(0),c.getDouble(1),c.getDouble(2),c.getInt(3)!=0,c.getString(4),probability(c,5,6)):null;
         }
     }
+    private static String probability(Cursor c,int hit,int n){return c.isNull(hit)||c.getInt(n)<=0?"Prob. —":"Prob. "+Math.round(100*c.getDouble(hit))+"% (n="+c.getInt(n)+")";}
     String report(){
         try(Cursor c=getReadableDatabase().rawQuery("SELECT COUNT(*),COALESCE(SUM(CASE WHEN actual_close IS NOT NULL THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN actual_side=side THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN actual_vol=volatility THEN 1 ELSE 0 END),0),AVG(ABS(actual_close-target)),AVG(ABS(actual_open-initial)) FROM forecasts f WHERE origin=(SELECT MIN(origin) FROM forecasts WHERE slot=f.slot)",null)){
             if(!c.moveToFirst())return "Belum ada audit.";
@@ -85,10 +87,10 @@ final class D1HourlyForecastStore extends SQLiteOpenHelper {
         }
     }
     String past(long slot){
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT side,initial,target,issued,actual_open,actual_close,volatility,actual_vol,target_touched,touch_evidence FROM forecasts WHERE slot=? ORDER BY origin ASC LIMIT 1",new String[]{Long.toString(slot)})){
-            if(!c.moveToFirst())return "Tidak ada prediksi awal tersimpan.";
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT side,initial,target,issued,actual_open,actual_close,volatility,actual_vol,target_touched,touch_evidence,hit,n FROM forecasts WHERE slot=? ORDER BY origin ASC LIMIT 1",new String[]{Long.toString(slot)})){
+            if(!c.moveToFirst())return "Tidak ada prediksi awal tersimpan. • Prob. —";
             return "Prediksi awal "+c.getString(0)+" "+D1HourlyForecastEngine.price(c.getDouble(1))+" → "+D1HourlyForecastEngine.price(c.getDouble(2))+
-                " (terbit "+D1HourlyForecastEngine.time(c.getLong(3))+" WIB) • VOL "+c.getString(6)+" • "+ForecastTargetTouch.status(c.getInt(8)!=0)+(c.getInt(8)!=0?" ("+("LIVE_MID".equals(c.getString(9))?"LIVE":"range H1")+")":"")+
+                " • "+probability(c,10,11)+" (terbit "+D1HourlyForecastEngine.time(c.getLong(3))+" WIB) • VOL "+c.getString(6)+" • "+ForecastTargetTouch.status(c.getInt(8)!=0)+(c.getInt(8)!=0?" ("+("LIVE_MID".equals(c.getString(9))?"LIVE":"range H1")+")":"")+
                 (c.isNull(5)?" | aktual menunggu close":" | aktual "+D1HourlyForecastEngine.price(c.getDouble(4))+" → "+D1HourlyForecastEngine.price(c.getDouble(5))+" • VOL "+c.getString(7));
         }
     }

@@ -31,7 +31,7 @@ public final class M1ForecastFeed implements AutoCloseable {
         long minute = M1MinuteForecast.minuteOpen(now);
         if (usable(shared, minute, now)) return shared;
         CandleEngine.Snapshot cached = recent;
-        if (usable(cached, minute, now)) return cached;
+        if (usable(cached, minute, now)) return withHistoricalPrefix(cached,shared,now);
         if (!closed && visibleWithLiveQuote && running.compareAndSet(false, true)) {
             if (schedule.claim(now)) {
                 try {
@@ -42,6 +42,29 @@ public final class M1ForecastFeed implements AutoCloseable {
             } else running.set(false);
         }
         return shared;
+    }
+
+    // The fast endpoint provides the exact freshest close. Older already
+    // validated shared bars are kept only as historical feature input; they
+    // cannot make a stale response LIVE or replace an overlapping new bar.
+    static CandleEngine.Snapshot withHistoricalPrefix(CandleEngine.Snapshot fresh,CandleEngine.Snapshot shared,long now){
+        if(fresh==null||shared==null||fresh.timeframe!=CandleTimeframe.M1||shared.timeframe!=CandleTimeframe.M1||
+                fresh.closed.isEmpty()||shared.closed.isEmpty()||shared.kind!=CandleEngine.DataKind.NATIVE)return fresh;
+        long first=fresh.closed.get(0).openTimeMs;
+        java.util.TreeMap<Long,Candle> merged=new java.util.TreeMap<>();
+        for(Candle c:shared.closed){
+            if(c==null||c.openTimeMs>=first||c.timeframe!=CandleTimeframe.M1||c.isOpen||
+                    (!CandleEngine.nativeRest(c)&&!"BiQuote OHLC SQLite".equals(c.source))||
+                    c.receivedAtMs<c.closeTimeMs()||c.receivedAtMs>now||!CandleEngine.isValid(c,now))continue;
+            merged.put(c.openTimeMs,c);
+        }
+        if(merged.isEmpty())return fresh;
+        for(Candle c:fresh.closed)merged.put(c.openTimeMs,c);
+        while(merged.size()>CandleEngine.RETAIN_CLOSED)merged.pollFirstEntry();
+        java.util.ArrayList<Candle> closed=new java.util.ArrayList<>(merged.values());int gaps=0;
+        for(int i=1;i<closed.size();i++)if(closed.get(i).openTimeMs-closed.get(i-1).openTimeMs>CandleTimeframe.M1.durationMs)gaps++;
+        return new CandleEngine.Snapshot(fresh.timeframe,closed,fresh.running,fresh.kind,fresh.sourceStatus,
+                fresh.source,fresh.lastResponseAtMs,fresh.lastCandleOpenTimeMs,fresh.rejectedCount,gaps);
     }
 
     public CandleEngine.Snapshot preview(long now,boolean visibleWithLiveQuote,

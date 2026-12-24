@@ -78,10 +78,12 @@ public final class M1VoiceMonitor implements AutoCloseable {
                 if(preview){
                     CandleEngine.Snapshot data=feed.preview(now,true,sample.candles,this::wake);
                     M1MinuteForecast.Preview p=M1MinuteForecast.preview(data,now,sample.quoteAt,sample.mid,highs,lows);
+                    com.xauusdpro99.data.prediction.VisualForecastAudit.recordM1Preview(p,now,sample.mid);
                     if(p!=null)message=new M1ForecastVoiceMessage(p.targetMinute,true,p.direction,p.target);
                 }else if(sample.quoteAt>=open){
                     CandleEngine.Snapshot data=feed.snapshot(now,true,sample.candles,this::wake);
                     M1MinuteForecast.Reading r=confirmed.update(data,now,sample.quoteAt,sample.mid,highs,lows);
+                    com.xauusdpro99.data.prediction.VisualForecastAudit.recordM1(r,data,now);
                     if(r.dataStatus==M1MinuteForecast.DataStatus.EVALUATED&&!r.lateEstimate)
                         message=new M1ForecastVoiceMessage(open,false,r.direction,r.target);
                 }

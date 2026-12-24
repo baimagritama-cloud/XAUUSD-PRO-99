@@ -48,7 +48,7 @@ final class CandleForecastStore extends SQLiteOpenHelper {
             !CandleForecastEngine.onTime(f.targetOpen,now)||now>=f.targetClose())return false;
         ContentValues v=new ContentValues();
         v.put("frame",f.frame.name());v.put("target_open",f.targetOpen);v.put("target_close",f.targetClose());
-        v.put("generated_at",f.generatedAt);v.put("stored_at",now);v.put("version",CandleForecastEngine.VERSION);
+        v.put("generated_at",f.generatedAt);v.put("stored_at",now);v.put("version",f.model);
         v.put("prediction",f.direction.name());v.put("bullish",f.bullish);v.put("bearish",f.bearish);v.put("evidence",f.evidence);
         if(Double.isFinite(f.targetPrice)&&f.targetPrice>0)v.put("target_price",f.targetPrice);
         return db.insertWithOnConflict("forecasts",null,v,SQLiteDatabase.CONFLICT_IGNORE)>0;
@@ -85,23 +85,36 @@ final class CandleForecastStore extends SQLiteOpenHelper {
     }
     static final class Latest{
         final long start,end,created,storedAt,touchAt;
-        final String label,result,evidence;
+        final String label,result,evidence,probability;
         final double targetPrice;
-        Latest(long start,long end,long created,String label,String result,String evidence,double targetPrice,long storedAt,long touchAt){
-            this.storedAt=storedAt;this.touchAt=touchAt;this.start=start;this.end=end;this.created=created;this.label=label;this.result=result;this.evidence=evidence;this.targetPrice=targetPrice;
+        Latest(long start,long end,long created,String label,String result,String evidence,double targetPrice,long storedAt,long touchAt,String probability){
+            this.probability=probability;this.storedAt=storedAt;this.touchAt=touchAt;this.start=start;this.end=end;this.created=created;this.label=label;this.result=result;this.evidence=evidence;this.targetPrice=targetPrice;
         }
     }
     Map<CandleTimeframe,Latest> latest(){
         Map<CandleTimeframe,Latest> result=new EnumMap<>(CandleTimeframe.class);
         SQLiteDatabase db=getReadableDatabase();
         for(CandleTimeframe tf:CandleForecastEngine.FRAMES)try(Cursor c=db.rawQuery(
-                "SELECT target_open,target_close,generated_at,prediction,result,evidence,target_price,stored_at,target_touch_at FROM forecasts WHERE frame=? ORDER BY target_open DESC LIMIT 1",new String[]{tf.name()})){
-            if(c.moveToFirst())result.put(tf,new Latest(c.getLong(0),c.getLong(1),c.getLong(2),c.getString(3),c.getString(4),c.getString(5),c.isNull(6)?Double.NaN:c.getDouble(6),c.getLong(7),c.isNull(8)?0:c.getLong(8)));
+                "SELECT target_open,target_close,generated_at,prediction,result,evidence,target_price,stored_at,target_touch_at,version FROM forecasts WHERE frame=? ORDER BY target_open DESC LIMIT 1",new String[]{tf.name()})){
+            if(c.moveToFirst())result.put(tf,new Latest(c.getLong(0),c.getLong(1),c.getLong(2),c.getString(3),c.getString(4),c.getString(5),c.isNull(6)?Double.NaN:c.getDouble(6),c.getLong(7),c.isNull(8)?0:c.getLong(8),withAnalog(probability(db,tf,c.getString(9),c.getString(3),c.getLong(2)),c.getString(5))));
         }
         return Collections.unmodifiableMap(result);
     }
+    static String withAnalog(String observed,String evidence){
+        if(!"Prob. —".equals(observed)||evidence==null)return observed;
+        int at=evidence.lastIndexOf("; Prob. ");
+        return at>=0?evidence.substring(at+2):observed;
+    }
+    static String probability(SQLiteDatabase db,CandleTimeframe tf,String version,String direction,long asOf){
+        if(!"BULLISH".equals(direction)&&!"BEARISH".equals(direction)&&!"DOJI".equals(direction))return "Prob. —";
+        try(Cursor c=db.rawQuery("SELECT COUNT(*),SUM(CASE WHEN result=prediction THEN 1 ELSE 0 END) FROM forecasts WHERE frame=? AND version=? AND prediction=? AND settled_at<=? AND result IN ('BULLISH','BEARISH','DOJI')",
+            new String[]{tf.name(),version,direction,Long.toString(asOf)})){
+            if(c.moveToFirst()&&c.getInt(0)>0)return String.format(Locale.US,"Prob. %.0f%% (n=%d)",100d*c.getInt(1)/c.getInt(0),c.getInt(0));
+        }
+        return "Prob. —";
+    }
     String summary(long now){
-        StringBuilder out=new StringBuilder("Prediksi candle berikutnya M3, M5, M15\nAturan awal belum terkalibrasi; bukan probabilitas, bukan sinyal entry, bukan hasil profit.\nMIXED = tidak memprediksi arah. DOJI = body maksimal 10% dari range.\nPrediksi dikunci maksimum 30 detik setelah candle sebelumnya close; data terlambat/kurang tidak dihitung.\nPersentase historis bukan peluang profit; <30 sampel ditandai kecil. Aktual DOJI dihitung salah untuk prediksi arah; prediksi DOJI dievaluasi tersendiri.\n");
+        StringBuilder out=new StringBuilder("Prediksi candle berikutnya M3, M5, M15\nProb. adalah frekuensi hasil historis model dan arah yang sama; label analog berarti frekuensi candle historis serupa, bukan akurasi model atau jaminan peluang transaksi. Sampel n kecil bersifat indikatif. Model baru dipakai hanya jika lolos evaluasi kausal; fallback aturan awal tetap estimasi.\nMIXED = tidak memprediksi arah. DOJI = body maksimal 10% dari range.\nPrediksi dikunci maksimum 30 detik setelah candle sebelumnya close; data terlambat/kurang tidak dihitung.\nPersentase historis bukan peluang profit; <30 sampel ditandai kecil. Aktual DOJI dihitung salah untuk prediksi arah; prediksi DOJI dievaluasi tersendiri.\n");
         SimpleDateFormat fmt=new SimpleDateFormat("dd/MM HH:mm:ss 'WIB'",Locale.US);fmt.setTimeZone(TimeZone.getTimeZone("Asia/Jakarta"));
         Map<CandleTimeframe,Latest> latest=latest();
         for(CandleTimeframe tf:CandleForecastEngine.FRAMES){
@@ -110,7 +123,7 @@ final class CandleForecastStore extends SQLiteOpenHelper {
             if(item==null)out.append("menunggu candle LIVE yang cukup dan tepat waktu");
             else{
                 out.append(item.label).append(" | target ").append(fmt.format(new Date(item.start))).append("–").append(fmt.format(new Date(item.end)))
-                    .append("\nDibuat ").append(fmt.format(new Date(item.created))).append(" | hasil ").append(resultText(item.result));
+                    .append(" • ").append(item.probability).append("\nDibuat ").append(fmt.format(new Date(item.created))).append(" | hasil ").append(resultText(item.result));
                 if(now>=item.end&&"PENDING".equals(item.result))out.append(" (menunggu OHLC tertutup)");
                 else if(now>=item.end)out.append(" (histori, bukan prediksi aktif)");
                 out.append("\nTarget teknis: ").append(Double.isFinite(item.targetPrice)?String.format(Locale.US,"%.2f",item.targetPrice):"belum terkonfirmasi");

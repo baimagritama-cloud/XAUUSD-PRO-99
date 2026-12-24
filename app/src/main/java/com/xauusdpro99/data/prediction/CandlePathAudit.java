@@ -301,7 +301,7 @@ public final class CandlePathAudit {
                         Tracker t=active.get(key(tf,c.getLong(0)));
                         s.append(now<c.getLong(2)&&t!=null?"Skenario candle aktif: ":"Skenario terakhir (histori): ").append(c.getString(3))
                          .append("\nDikunci ").append(chartTime(c.getLong(1))).append(" | Tutup ").append(chartTime(c.getLong(2)))
-                         .append("\nHasil: ").append(result(c.getString(4))).append(" | A ").append(chartTime(t!=null?t.firstAt:c.getLong(5)))
+                         .append("\n").append(pathProbability(db,tf)).append("\nHasil: ").append(result(c.getString(4))).append(" | A ").append(chartTime(t!=null?t.firstAt:c.getLong(5)))
                          .append(" | B ").append(chartTime(t!=null?t.secondAt:c.getLong(6))).append('\n');
                         long firstAt=t!=null?t.firstAt:c.getLong(5),secondAt=t!=null?t.secondAt:c.getLong(6);
                         s.append("Target A: ").append(ForecastTargetTouch.status(firstAt>0)).append(" | Target B: ").append(ForecastTargetTouch.status(secondAt>0)).append(" (berdasarkan bukti jalur yang tersedia)\n");
@@ -318,6 +318,12 @@ public final class CandlePathAudit {
                 resultSummary(db,s,tf,1);
             }
             return s.append("\nPersentase adalah hasil observasi historis, bukan jaminan. Retensi 300 jalur per timeframe.").toString();
+        }
+        private static String pathProbability(SQLiteDatabase db,CandleTimeframe tf){
+            try(Cursor c=db.rawQuery("SELECT COUNT(*),SUM(CASE WHEN result='BOTH_ORDERED' THEN 1 ELSE 0 END) FROM paths WHERE frame=? AND version=2 AND result IN ('BOTH_ORDERED','SECOND_BEFORE_FIRST','INVALIDATED','FIRST_ONLY','NEITHER')",new String[]{tf.name()})){
+                if(c.moveToFirst()&&c.getInt(0)>0)return String.format(Locale.US,"Prob. A→B %.0f%% (n=%d; bukti tick)",100d*c.getInt(1)/c.getInt(0),c.getInt(0));
+            }
+            return "Prob. A→B —";
         }
         private static void resultSummary(SQLiteDatabase db,StringBuilder s,CandleTimeframe tf,int version){
             EnumMap<Outcome,Integer> counts=new EnumMap<>(Outcome.class);

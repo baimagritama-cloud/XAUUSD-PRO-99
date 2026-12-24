@@ -48,6 +48,9 @@ public class CandleForecastStoreTest {
             engine.replaceFromServer(Collections.singletonList(new Candle("XAUUSD",tf,target,100,103,94,95,1,1,false,"BiQuote OHLC REST",end+1000)),end+1000,"BiQuote OHLC REST");
             store.apply(Collections.singletonMap(tf,engine.snapshot(end+1000)),Collections.emptyList(),end+1000,end+1001);
             assertEquals("BEARISH",store.latest().get(tf).result);
+            assertEquals("Prob. —",CandleForecastStore.probability(store.getReadableDatabase(),tf,CandleForecastEngine.VERSION,"BULLISH",target+1000));
+            assertEquals("Prob. 0% (n=1)",CandleForecastStore.probability(store.getReadableDatabase(),tf,CandleForecastEngine.VERSION,"BULLISH",end+1001));
+            assertEquals("Prob. —",CandleForecastStore.probability(store.getReadableDatabase(),tf,"OTHER_MODEL","BULLISH",end+1001));
             assertTrue(store.summary(end+1001).contains("Arah bullish/bearish: 0.0% (0/1) [sampel kecil]"));
             assertTrue(store.summary(end+1001).contains("H1/H4 BULLISH: arah 0.0% (0/1)"));
             assertTrue(store.summary(end+1001).contains("Target tersentuh dalam range candle ["+CandleForecastEngine.VERSION+"]: 1/1 (bukan bukti sesudah suara)"));
@@ -59,6 +62,37 @@ public class CandleForecastStoreTest {
         }finally{store.close();context.deleteDatabase(db);}
         verifyVersionOneUpgradePreservesForecast(context);
         verifyD1TargetTouch(context);
+        verifyVisualProbabilities(context);
+    }
+    private void verifyVisualProbabilities(Context context){
+        String name="visual_accuracy_"+System.nanoTime()+".db";
+        VisualForecastAudit.Store store=new VisualForecastAudit.Store(context,name);
+        long open=1797552000000L,end=open+60_000L;
+        try{
+            store.insert("M1_CLOSE",CandleTimeframe.M1,"M1_RULE_V2","BULLISH",open,open+100,end,100);
+            store.insert("M1_PREVIEW",CandleTimeframe.M1,"M1_PREVIEW_V1","BEARISH",open,open-1000,end,100);
+            store.insert("CHART_END",CandleTimeframe.H1,"RULE_V2_HORIZON","BULLISH",open,open,open+3_600_000L,100);
+            store.insert("CHART_END",CandleTimeframe.H4,"RULE_V2_HORIZON","BEARISH",open,open,open+14_400_000L,100);
+            assertTrue(store.allStats().isEmpty());
+            Candle actual=new Candle("XAUUSD",CandleTimeframe.M1,open,100,103,99,102,1,1,false,"BiQuote OHLC REST",end+10);
+            store.settleM1(Collections.singletonList(actual),end+10);
+            String confirmed=VisualForecastAudit.key("M1_CLOSE",CandleTimeframe.M1,"M1_RULE_V2","BULLISH");
+            String preview=VisualForecastAudit.key("M1_PREVIEW",CandleTimeframe.M1,"M1_PREVIEW_V1","BEARISH");
+            assertEquals("Prob. 100% (n=1)",store.allStats().get(confirmed).label());
+            assertEquals("Prob. 0% (n=1)",store.allStats().get(preview).label());
+            String h1=VisualForecastAudit.key("CHART_END",CandleTimeframe.H1,"RULE_V2_HORIZON","BULLISH");
+            String h4=VisualForecastAudit.key("CHART_END",CandleTimeframe.H4,"RULE_V2_HORIZON","BEARISH");
+            assertFalse(store.allStats().containsKey(h1));
+            assertEquals(0,store.settleChart(open+3_600_000L-1,102,open+3_600_000L-1));
+            assertEquals(1,store.settleChart(open+3_600_000L+100,102,open+3_600_000L+100));
+            assertEquals("Prob. 100% (n=1)",store.allStats().get(h1).label());
+            assertEquals(1,store.settleChart(open+14_400_000L+16_000,95,open+14_400_000L+16_000));
+            assertFalse(store.allStats().containsKey(h4)); // missing endpoint cannot be a loss or a hit
+            store.close();store=new VisualForecastAudit.Store(context,name);
+            assertEquals("Prob. 100% (n=1)",store.allStats().get(h1).label());
+            assertEquals("Prob. 0% (n=1)",store.allStats().get(preview).label());
+            android.util.Log.i("CandleForecast","VISUAL_PROBABILITY_HORIZON_MODEL_AND_MISSING_ISOLATION_VERIFIED");
+        }finally{store.close();context.deleteDatabase(name);}
     }
     private void verifyVersionOneUpgradePreservesForecast(Context context){
         String name="forecast_v1_upgrade_"+System.nanoTime()+".db";

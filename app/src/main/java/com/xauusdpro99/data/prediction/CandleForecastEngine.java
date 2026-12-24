@@ -18,14 +18,17 @@ public final class CandleForecastEngine {
         public final CandleTimeframe frame;
         public final long targetOpen,generatedAt;
         public final Direction direction;
-        public final String evidence;
+        public final String evidence,model,validationLabel,probabilityEstimate;
         public final int bullish,bearish;
         public final double targetPrice;
         Forecast(CandleTimeframe frame,long targetOpen,long generatedAt,Direction direction,int bullish,int bearish,String evidence){
             this(frame,targetOpen,generatedAt,direction,bullish,bearish,evidence,Double.NaN);
         }
         public Forecast(CandleTimeframe frame,long targetOpen,long generatedAt,Direction direction,int bullish,int bearish,String evidence,double targetPrice){
-            this.targetPrice=targetPrice;
+            this(frame,targetOpen,generatedAt,direction,bullish,bearish,evidence,targetPrice,VERSION,"UJI 60%: DATA BELUM CUKUP","Prob. —");
+        }
+        Forecast(CandleTimeframe frame,long targetOpen,long generatedAt,Direction direction,int bullish,int bearish,String evidence,double targetPrice,String model,String validationLabel,String probabilityEstimate){
+            this.targetPrice=targetPrice;this.model=model;this.validationLabel=validationLabel;this.probabilityEstimate=probabilityEstimate;
             this.frame=frame;this.targetOpen=targetOpen;this.generatedAt=generatedAt;this.direction=direction;
             this.bullish=bullish;this.bearish=bearish;this.evidence=evidence;
         }
@@ -124,6 +127,9 @@ public final class CandleForecastEngine {
             if(votes[j]!=0){if(notes.length()>0)notes.append("; ");notes.append(names[j]).append(votes[j]>0?" bullish":" bearish");}
         }
         Direction direction=choose(bull,bear,ohlc,ema,structure,doji,i.adx14,m.trend);
+        CausalForecastCalibration.Result calibration=CausalForecastCalibration.evaluate(snap,now);
+        String model=VERSION;
+        if(calibration.qualified){direction=calibration.direction>0?Direction.BULLISH:Direction.BEARISH;model="CAL_V1_WALK_FORWARD";}
         if(notes.length()==0)notes.append("Bukti arah belum cukup");
         notes.append("; ").append(first.name()).append(" ").append(h1>0?"bullish":h1<0?"bearish":"belum terkonfirmasi");
         if(second!=null)notes.append(", ").append(second.name()).append(" ").append(h4>0?"bullish":h4<0?"bearish":"belum terkonfirmasi");
@@ -134,7 +140,9 @@ public final class CandleForecastEngine {
         double remaining=(target+tf.durationMs-now)/(double)tf.durationMs;
         double technicalTarget=chart?Double.NaN:horizonTechnicalTarget(direction,last.close,i.atr14,i,
                 in.zones==null?null:in.zones.get(tf),target,now,remaining);
-        return new Forecast(tf,target,now,direction,bull,bear,notes.toString(),technicalTarget);
+        String probability=calibration.probability(direction.name());
+        notes.append("; ").append(calibration.label()).append("; model ").append(model).append("; ").append(probability);
+        return new Forecast(tf,target,now,direction,bull,bear,notes.toString(),technicalTarget,model,calibration.label(),probability);
     }
     /** A target is an observed nearby level, never an invented ATR price or guaranteed close. */
     private static boolean chartCloseIsCurrent(CandleEngine.Snapshot snap,CandleTimeframe tf,long close,long now){

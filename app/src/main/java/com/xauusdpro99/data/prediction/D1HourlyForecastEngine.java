@@ -35,11 +35,12 @@ public final class D1HourlyForecastEngine {
                 Double.NaN,Double.NaN,analogSupport,validationHit,baselineHit,mae,baselineMae,analogs,validationCount,reason,"BELUM VALID",atrReference);}
         public Row annotated(String reason){return new Row(start,origin,direction,initial,target,lower,upper,analogSupport,validationHit,baselineHit,mae,baselineMae,analogs,validationCount,reason,volatility,atrReference);}
         public String window(){return time(start)+"–"+time(end);}
+        public String probability(){return validationCount>0&&Double.isFinite(validationHit)?"Prob. "+Math.round(100*validationHit)+"% (n="+validationCount+")":"Prob. —";}
         public String line(){return window()+" WIB • "+(valid()?direction+" • "+price(initial)+" → "+price(target)
-                +" • "+Math.round(100*validationHit)+"% uji arah (n="+validationCount+") • VOL "+volatility+(status.startsWith("Syarat target:")?" • BERSYARAT":""):status);}
+                +" • "+probability()+" • VOL "+volatility+(status.startsWith("Syarat target:")?" • BERSYARAT":""):status+" • "+probability());}
         public String speech(){return "Prediksi harian, pukul "+time(start)+" sampai "+time(end)+
             ", "+(direction==Direction.BULLISH?"potensi naik":direction==Direction.BEARISH?"potensi turun":"potensi sideways")+
-            " dari "+price(initial)+" ke "+price(target)+", volatilitas "+volatility.toLowerCase(Locale.ROOT)+". "+(status.startsWith("Syarat target:")?status.substring(0,status.indexOf(";"))+". ":"")+"Estimasi, bukan kepastian.";}
+            " dari "+price(initial)+" ke "+price(target)+", volatilitas "+volatility.toLowerCase(Locale.ROOT)+". "+(validationCount>0&&Double.isFinite(validationHit)?"Uji arah "+Math.round(100*validationHit)+" persen dari "+validationCount+" sampel. ":"")+(status.startsWith("Syarat target:")?status.substring(0,status.indexOf(";"))+". ":"")+"Estimasi, bukan kepastian.";}
     }
     public static String time(long t){return Instant.ofEpochMilli(t).atZone(WIB).toLocalTime().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm",Locale.ROOT));}
     public static String price(double x){return String.format(Locale.US,"%.2f",x);}

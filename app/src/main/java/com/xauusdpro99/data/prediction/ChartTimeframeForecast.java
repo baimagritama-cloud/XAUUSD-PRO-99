@@ -21,12 +21,16 @@ public final class ChartTimeframeForecast {
 
     public static final class Reading {
         public final CandleForecastEngine.Direction direction;
+        public final String model,validationLabel,probabilityEstimate;
         public final double anchor,target,projectedStart;
         public final long generatedAt,expiresAt,session,anchorAt;
         private boolean touched;
         Reading(CandleForecastEngine.Direction direction,double anchor,double target,
                         long generatedAt,long expiresAt,long session,long anchorAt,double projectedStart){
-            this.direction=direction; this.anchor=anchor; this.target=target;
+            this(direction,anchor,target,generatedAt,expiresAt,session,anchorAt,projectedStart,CandleForecastEngine.VERSION,"UJI 60%: DATA BELUM CUKUP","Prob. —");
+        }
+        Reading(CandleForecastEngine.Direction direction,double anchor,double target,long generatedAt,long expiresAt,long session,long anchorAt,double projectedStart,String model,String validationLabel,String probabilityEstimate){
+            this.direction=direction;this.model=model;this.validationLabel=validationLabel;this.probabilityEstimate=probabilityEstimate; this.anchor=anchor; this.target=target;
             this.generatedAt=generatedAt; this.expiresAt=expiresAt; this.session=session;this.anchorAt=anchorAt;this.projectedStart=projectedStart;
         }
         public boolean reached(){return touched;}
@@ -68,7 +72,7 @@ public final class ChartTimeframeForecast {
                 CandleForecastEngine.Direction.BEARISH:CandleForecastEngine.Direction.BULLISH;
         double candidate=CandleForecastEngine.technicalTarget(opposite,mid,i.atr14,i,zones,f.targetOpen,now);
         double start=conditionalStart(f.direction,mid,target,candidate,i.atr14,fraction);
-        Reading result=new Reading(f.direction,mid,target,now,until,session,quoteAt,start);
+        Reading result=new Reading(f.direction,mid,target,now,until,session,quoteAt,start,f.model,f.validationLabel,f.probabilityEstimate);
         // If no scenario can be displayed, allow the next valid refresh to find one.
         if(Double.isFinite(target))active.put(tf,result);
         return result;

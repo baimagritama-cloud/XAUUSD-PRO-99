@@ -24,6 +24,21 @@ public class M1MinuteForecastTest {
                 "fixture",open,open-M,0,0);
     }
 
+    @Test public void fastNativeCloseKeepsValidatedSharedHistoricalPrefix(){
+        CandleEngine.Snapshot fresh=snapshot(OPEN,false);
+        List<Candle> old=new ArrayList<>();
+        long first=fresh.closed.get(0).openTimeMs;
+        for(int i=4;i>=1;i--){
+            long t=first-i*M;old.add(new Candle("XAUUSD",CandleTimeframe.M1,t,100,101,99,100,1,1,false,"BiQuote OHLC SQLite",t+M));
+        }
+        old.add(new Candle("XAUUSD",CandleTimeframe.M1,first,99,100,98,99,1,1,false,"BiQuote OHLC REST",first+M));
+        CandleEngine.Snapshot shared=new CandleEngine.Snapshot(CandleTimeframe.M1,old,null,CandleEngine.DataKind.NATIVE,CandleEngine.SourceStatus.STALE,"historical",first,first,0,0);
+        CandleEngine.Snapshot merged=M1ForecastFeed.withHistoricalPrefix(fresh,shared,OPEN+1000);
+        assertEquals(12,merged.closed.size());assertSame(fresh.closed.get(0),merged.closed.get(4));
+        assertEquals(fresh.lastResponseAtMs,merged.lastResponseAtMs);
+        assertEquals(fresh.sourceStatus,merged.sourceStatus);
+        assertEquals(0,merged.gapCount);
+    }
     @Test public void reforecastsAtMinuteRolloverAndDoesNotReusePreviousClose(){
         M1MinuteForecast f=new M1MinuteForecast();
         assertEquals("bearish",f.label(snapshot(OPEN,true),OPEN+2000,OPEN+1900,99.18));
