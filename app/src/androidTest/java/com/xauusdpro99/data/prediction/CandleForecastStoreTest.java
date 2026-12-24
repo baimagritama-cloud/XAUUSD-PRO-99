@@ -26,6 +26,12 @@ public class CandleForecastStoreTest {
             assertEquals(102d,store.latest().get(tf).targetPrice,0);
             assertEquals("BULLISH",store.latest().get(tf).label);
             assertEquals("PENDING",store.latest().get(tf).result);
+            store.recordTouch(tf,target,target+1000); // before persisted issuance
+            assertEquals(0,store.latest().get(tf).touchAt);
+            store.recordTouch(tf,target,end); // after expiration
+            assertEquals(0,store.latest().get(tf).touchAt);
+            store.recordTouch(tf,target,target+3000);store.recordTouch(tf,target,target+4000);
+            assertEquals(target+3000,store.latest().get(tf).touchAt);
             // A late attempt cannot manufacture a historical prediction.
             CandleForecastEngine.Forecast late=new CandleForecastEngine.Forecast(CandleTimeframe.M15,target,target+31000,CandleForecastEngine.Direction.BULLISH,4,0,"late fixture");
             store.apply(Collections.emptyMap(),Collections.singletonList(late),target+31000,target+31001);
@@ -37,6 +43,8 @@ public class CandleForecastStoreTest {
             store.close();
             store=new CandleForecastStore(context,db);
             assertEquals("BULLISH",store.latest().get(tf).label);
+            assertEquals(target+3000,store.latest().get(tf).touchAt);
+            assertTrue(store.summary(target+4000).contains("SUDAH TERSENTUH"));
             engine.replaceFromServer(Collections.singletonList(new Candle("XAUUSD",tf,target,100,103,94,95,1,1,false,"BiQuote OHLC REST",end+1000)),end+1000,"BiQuote OHLC REST");
             store.apply(Collections.singletonMap(tf,engine.snapshot(end+1000)),Collections.emptyList(),end+1000,end+1001);
             assertEquals("BEARISH",store.latest().get(tf).result);
@@ -50,6 +58,7 @@ public class CandleForecastStoreTest {
             android.util.Log.i("CandleForecast","FORECAST_SQLITE_LOCK_AND_ACTUAL_CLOSED_OUTCOME_VERIFIED");
         }finally{store.close();context.deleteDatabase(db);}
         verifyVersionOneUpgradePreservesForecast(context);
+        verifyD1TargetTouch(context);
     }
     private void verifyVersionOneUpgradePreservesForecast(Context context){
         String name="forecast_v1_upgrade_"+System.nanoTime()+".db";
@@ -65,8 +74,32 @@ public class CandleForecastStoreTest {
             CandleForecastStore.Latest restored=migrated.latest().get(CandleTimeframe.M5);
             assertNotNull(restored);assertEquals("BULLISH",restored.label);assertEquals("PENDING",restored.result);
             assertTrue(Double.isNaN(restored.targetPrice));
-            assertEquals(2,migrated.getReadableDatabase().getVersion());
+            assertEquals(3,migrated.getReadableDatabase().getVersion());
+            assertEquals(0,restored.touchAt);
             android.util.Log.i("CandleForecast","FORECAST_V1_MIGRATION_PRESERVED");
         }finally{migrated.close();context.deleteDatabase(name);}
+    }
+    private void verifyD1TargetTouch(Context context){
+        String name="hour_touch_"+System.nanoTime()+".db";
+        long h=3_600_000L,slot=1797552000000L/h*h+h,now=slot-1000;
+        D1HourlyForecastStore store=new D1HourlyForecastStore(context,name);
+        try{
+            D1HourlyForecastEngine.Row row=new D1HourlyForecastEngine.Row(slot,slot-h,D1HourlyForecastEngine.Direction.BULLISH,100,102,98,104,.7,.7,.5,1,2,20,25,"fixture","SEDANG",2);
+            store.save(Collections.singletonList(row),now);
+            ForecastTargetTouch.HourRanges quotes=new ForecastTargetTouch.HourRanges();
+            quotes.observe(slot-500,slot-500,105);
+            quotes.observe(slot+100,slot+100,101);
+            store.observeLive(quotes.snapshot());
+            assertFalse(store.current(slot+100).touched);
+            assertTrue(store.past(slot).contains("BELUM TERSENTUH"));
+            quotes.observe(slot+200,slot+200,102);
+            store.observeLive(quotes.snapshot());
+            assertTrue(store.current(slot+200).touched);
+            assertTrue(store.past(slot).contains("SUDAH TERSENTUH"));
+            store.close();store=new D1HourlyForecastStore(context,name);
+            assertTrue(store.current(slot+1000).touched);
+            assertTrue(store.past(slot).contains("LIVE"));
+            android.util.Log.i("CandleForecast","TARGET_TOUCH_SLOT_AND_PERSISTENCE_VERIFIED");
+        }finally{store.close();context.deleteDatabase(name);}
     }
 }

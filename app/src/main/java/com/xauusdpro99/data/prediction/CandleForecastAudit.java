@@ -15,6 +15,7 @@ public final class CandleForecastAudit {
     static {DISK.allowCoreThreadTimeOut(true);}
     private static volatile CandleForecastStore store;
     private static volatile Map<CandleTimeframe,CandleForecastStore.Latest> latest=Collections.emptyMap();
+    private static final Map<CandleTimeframe,Long> touched=new ConcurrentHashMap<>();
     private CandleForecastAudit(){}
     public static synchronized void initialize(Context context){
         if(store!=null)return;
@@ -53,13 +54,30 @@ public final class CandleForecastAudit {
         }catch(RejectedExecutionException e){Log.w("CandleForecast","FORECAST_QUEUE_FULL",e);}
         catch(RuntimeException e){Log.e("CandleForecast","FORECAST_ANALYSIS_FAILED",e);}
     }
+    /** Called only with validated LIVE source/receipt; latches the exact stored forecast, not its candle before issuance. */
+    public static void observeQuote(Long source,long now,double mid){
+        CandleForecastStore current=store;if(current==null)return;
+        for(Map.Entry<CandleTimeframe,CandleForecastStore.Latest> e:latest.entrySet()){
+            CandleForecastStore.Latest v=e.getValue();CandleTimeframe tf=e.getKey();
+            if(v.touchAt>0||!"PENDING".equals(v.result)||!ForecastTargetTouch.eligible(Math.max(v.created,v.storedAt),v.end,source,now)||
+                    !ForecastTargetTouch.reached(v.label,v.targetPrice,mid))continue;
+            Long previous=touched.put(tf,v.start);
+            if(previous!=null&&previous==v.start)continue;
+            long at=source;
+            try{DISK.execute(()->{try{current.recordTouch(tf,v.start,at);latest=current.latest();}catch(RuntimeException ex){Log.e("CandleForecast","TOUCH_SAVE_FAILED",ex);}});}
+            catch(RejectedExecutionException ex){Log.w("CandleForecast","TOUCH_QUEUE_FULL",ex);}
+        }
+    }
     public static String currentLine(long now,boolean live){
         StringBuilder out=new StringBuilder("PREDIKSI CANDLE BERIKUTNYA (uji)\n");
         Map<CandleTimeframe,CandleForecastStore.Latest> state=latest;
         for(CandleTimeframe tf:CandleForecastEngine.FRAMES){
             CandleForecastStore.Latest value=state.get(tf);
             if(tf!=CandleTimeframe.M3)out.append(" | ");
-            out.append(tf.name()).append(": ").append(live&&value!=null&&now>=value.created&&now<value.end&&"PENDING".equals(value.result)?value.label:"menunggu");
+            if(live&&value!=null&&now>=value.created&&now<value.end&&"PENDING".equals(value.result)){
+                out.append(tf.name()).append(": ").append(value.label);
+                if(Double.isFinite(value.targetPrice)&&value.targetPrice>0)out.append(" ").append(String.format(Locale.US,"%.2f",value.targetPrice)).append(" • ").append(ForecastTargetTouch.status(value.touchAt>0||Objects.equals(touched.get(tf),value.start)));
+            }else out.append(tf.name()).append(": menunggu");
         }
         return out.toString();
     }

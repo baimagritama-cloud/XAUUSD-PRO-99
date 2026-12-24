@@ -316,4 +316,16 @@ public class M1MinuteForecastTest {
         assertEquals("bearish",late.direction);
         assertTrue(late.lateEstimate);
     }
+    @Test public void liveTouchLatchDoesNotRequireUiPolling(){
+        M1MinuteForecast f=new M1MinuteForecast();
+        CandleEngine.Snapshot s=snapshot(OPEN,true);
+        M1MinuteForecast.Reading first=f.update(s,OPEN+2000,OPEN+1900,99.18,
+                java.util.Arrays.asList(99.50),java.util.Arrays.asList(99.16,99.60,94.00,98.85,98.60));
+        assertEquals(98.85,first.target,.001);
+        assertFalse(f.observeQuote(OPEN+1900,OPEN+2200,98.80)); // pre-issuance
+        assertTrue(f.observeQuote(OPEN+3000,OPEN+3100,98.80));
+        M1MinuteForecast.Reading reversed=f.update(s,OPEN+4000,OPEN+3900,99.20,null,null);
+        assertTrue(reversed.reached);assertEquals(first.target,reversed.target,0);
+        assertFalse(f.observeQuote(OPEN+M,OPEN+M,98.80)); // expired
+    }
 }

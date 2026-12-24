@@ -229,6 +229,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             String line=m1MinuteFormat.format(new Date(next))+" • ESTIMASI "+
                     (preview==null?"menunggu data candle berjalan":up?"BULLISH":down?"BEARISH":"MIXED");
             if(preview!=null&&Double.isFinite(preview.target))line+=" ke "+fmt(preview.target);
+            if(Double.isFinite(forecast.target))line+="\nM1 "+fmt(forecast.target)+" • "+com.xauusdpro99.data.prediction.ForecastTargetTouch.status(forecast.reached);
             m1ForecastPanelText.setText(line);
             m1ForecastPanelText.setTextColor(up?0xFF56EF72:down?0xFFFF7889:0xFFFFD166);
             String diagnostic=next+":"+(preview==null?"PENDING":preview.direction);
@@ -287,10 +288,10 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                     }
                     outlook="Pred. "+(prediction.direction==CandleForecastEngine.Direction.DOJI?"SIDEWAYS":prediction.direction.name());
                     if(Double.isFinite(prediction.target)){
-                        if(prediction.reached(mid))outlook+=" • Target tersentuh";
-                        else if(Double.isFinite(prediction.projectedStart))
+                        if(Double.isFinite(prediction.projectedStart))
                             outlook+=" jika "+formatCardPrice(prediction.projectedStart)+"→"+formatCardPrice(prediction.target);
                         else outlook+=" ke "+formatCardPrice(prediction.target)+" • Awal belum valid";
+                        outlook+=" • "+com.xauusdpro99.data.prediction.ForecastTargetTouch.status(prediction.reached());
                     }else if(prediction.direction==CandleForecastEngine.Direction.BULLISH||
                             prediction.direction==CandleForecastEngine.Direction.BEARISH)outlook+=" • Target belum valid";
                 }
@@ -298,8 +299,10 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                     com.xauusdpro99.data.prediction.D1HourlyForecastMonitor.Plan plan=com.xauusdpro99.data.prediction.D1HourlyForecastMonitor.latest();
                     if(plan!=null&&plan.fresh(now)){
                         com.xauusdpro99.data.prediction.D1HourlyForecastEngine.Row next=plan.next(now);
-                        if(next!=null&&next.valid()){
-                            outlook="Pred. "+next.window()+" "+next.direction+" "+formatCardPrice(next.target)+" • VOL "+next.volatility;
+                        String activeHour=plan.activeLine(now);
+                        if(activeHour!=null){outlook="Pred. "+activeHour;color=com.xauusdpro99.data.prediction.D1HourlyForecastEngine.color(now);}
+                        else if(next!=null&&next.valid()){
+                            outlook="Pred. "+next.window()+" "+next.direction+" "+formatCardPrice(next.target)+" • VOL "+next.volatility+" • BELUM TERSENTUH";
                             color=com.xauusdpro99.data.prediction.D1HourlyForecastEngine.color(next.start);
                         }else if(next!=null){outlook="Pred. per jam • "+next.status;color=0xFFFFD166;}
                     }
@@ -328,7 +331,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             String side=bullish?"Potensi naik":"Potensi turun";
             wording=Double.isFinite(forecast.target)?
                     side+(Double.isFinite(forecast.projectedStart)?" jika "+fmt(forecast.projectedStart)+" ke ":" ke ")+
-                            fmt(forecast.target)+(forecast.reached?" • tersentuh":Double.isFinite(forecast.projectedStart)?"":" • Awal belum valid"):
+                            fmt(forecast.target)+(" • "+com.xauusdpro99.data.prediction.ForecastTargetTouch.status(forecast.reached))+(Double.isFinite(forecast.projectedStart)?"":" • Awal belum valid"):
                     side+" • target belum valid";
         }
         switch(forecast.dataStatus){
@@ -1388,8 +1391,14 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         latestQuoteReceivedAtMs = receivedAt;
         quoteObservation = new QuoteObservation(tick,receivedAt,sourceAt);
         long m1Now=System.currentTimeMillis();
-        if(m1ChartVisible()&&m1LastEvaluatedMinute!=m1Now-Math.floorMod(m1Now,CandleTimeframe.M1.durationMs))
-            renderM1ForecastOnly();
+        Long touchAt=voiceMarketFresh()?com.xauusdpro99.data.candle.M1MinuteForecast.quoteTimeForChart(sourceAt,receivedAt,m1Now,tick.quoteAgeSeconds):null;
+        if(touchAt!=null){
+            if(!backgroundMonitoring&&!MarketMonitoringService.isActive())CandleForecastAudit.observeQuote(touchAt,m1Now,tick.mid);
+            boolean cardHit=cardForecasts.observeQuote(touchAt,m1Now,tick.mid);
+            boolean m1Hit=m1MinuteForecast.observeQuote(touchAt,m1Now,tick.mid);
+            if(cardHit&&chartActivityResumed)renderTimeframeTrends();
+            else if(m1ChartVisible()&&(m1Hit||m1LastEvaluatedMinute!=m1Now-Math.floorMod(m1Now,CandleTimeframe.M1.durationMs)))renderM1ForecastOnly();
+        }else if(m1ChartVisible()&&m1LastEvaluatedMinute!=m1Now-Math.floorMod(m1Now,CandleTimeframe.M1.durationMs))renderM1ForecastOnly();
         if(!backgroundMonitoring&&!MarketMonitoringService.isActive())com.xauusdpro99.data.prediction.D1HourlyForecastMonitor.observeSession(tick,receivedAt,sourceAt,voiceMarketFresh());
         if(!backgroundMonitoring&&!MarketMonitoringService.isActive())CandlePathAudit.tick(tick,receivedAt,sourceAt,voiceMarketFresh(),
                 NotificationSettings.pathVoiceEnabled(notificationPrefs)?
@@ -1859,6 +1868,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if(plan==null)body.append("Menunggu pembukaan market LIVE dan data H1/D1 tervalidasi. Tidak ada harga atau probabilitas buatan.");
         else{
             body.append(plan.context).append("\n\n");
+            ChartTimeframeForecast.Reading daily=cardForecasts.current(CandleTimeframe.D1,now);
+            if(daily!=null&&Double.isFinite(daily.target))body.append("Prediksi D1 keseluruhan: ").append(daily.direction.name()).append(" ").append(formatCardPrice(daily.target)).append(" • ").append(com.xauusdpro99.data.prediction.ForecastTargetTouch.status(daily.reached())).append("\n\n");
+            String activeHour=plan.activeLine(now);if(activeHour!=null)body.append("Jam aktif: ").append(activeHour).append("\n\n");
             boolean fresh=plan.fresh(now)&&voiceMarketFresh();
             if(!fresh)body.append("STALE • Prediksi tidak dapat dianggap aktif.\n\n");
             for(int j=0;j<plan.rows.size();j++){
@@ -1866,6 +1878,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 int begin=body.length();
                 body.append(r.start<=now?r.window()+" WIB • "+(plan.prior.get(j).isEmpty()?r.status+"; tidak ada prediksi sebelum slot dimulai.":plan.prior.get(j)):r.line());
                 if(r.valid()&&r.start>now){
+                    body.append(" • BELUM TERSENTUH (jam belum dimulai)");
                     body.append("\nRentang estimasi close P10–P90: ").append(formatCardPrice(r.lower)).append(" – ").append(formatCardPrice(r.upper))
                             .append(" | Dukungan analog ").append(Long.toString(Math.round(r.analogSupport*100))).append("% (n=").append(Integer.toString(r.analogs)).append(")")
                             .append("\n").append(r.status);

@@ -15,9 +15,9 @@ final class CandleForecastStore extends SQLiteOpenHelper {
     private static final int RETAIN_PER_FRAME=1000;
     private static final long MISSING_AFTER_MS=7L*86_400_000L;
     CandleForecastStore(Context c){this(c,DB);}
-    CandleForecastStore(Context c,String name){super(c.getApplicationContext(),name,null,2);}
+    CandleForecastStore(Context c,String name){super(c.getApplicationContext(),name,null,3);}
     @Override public void onCreate(SQLiteDatabase db){
-        db.execSQL("CREATE TABLE forecasts (frame TEXT NOT NULL,target_open INTEGER NOT NULL,target_close INTEGER NOT NULL,generated_at INTEGER NOT NULL,stored_at INTEGER NOT NULL,version TEXT NOT NULL,prediction TEXT NOT NULL,bullish INTEGER NOT NULL,bearish INTEGER NOT NULL,evidence TEXT NOT NULL,result TEXT NOT NULL DEFAULT 'PENDING',actual_open REAL,actual_close REAL,settled_at INTEGER,target_price REAL,actual_high REAL,actual_low REAL,PRIMARY KEY(frame,target_open))");
+        db.execSQL("CREATE TABLE forecasts (frame TEXT NOT NULL,target_open INTEGER NOT NULL,target_close INTEGER NOT NULL,generated_at INTEGER NOT NULL,stored_at INTEGER NOT NULL,version TEXT NOT NULL,prediction TEXT NOT NULL,bullish INTEGER NOT NULL,bearish INTEGER NOT NULL,evidence TEXT NOT NULL,result TEXT NOT NULL DEFAULT 'PENDING',actual_open REAL,actual_close REAL,settled_at INTEGER,target_price REAL,actual_high REAL,actual_low REAL,target_touch_at INTEGER,PRIMARY KEY(frame,target_open))");
         db.execSQL("CREATE INDEX forecast_pending ON forecasts(frame,result,target_close)");
     }
     @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion){
@@ -26,6 +26,7 @@ final class CandleForecastStore extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE forecasts ADD COLUMN actual_high REAL");
             db.execSQL("ALTER TABLE forecasts ADD COLUMN actual_low REAL");
         }
+        if(oldVersion<3)db.execSQL("ALTER TABLE forecasts ADD COLUMN target_touch_at INTEGER");
     }
     List<CandleForecastEngine.Forecast> apply(Map<CandleTimeframe,CandleEngine.Snapshot> snapshots,List<CandleForecastEngine.Forecast> forecasts,long observedAt,long now){
         List<CandleForecastEngine.Forecast> inserted=new ArrayList<>();
@@ -78,20 +79,24 @@ final class CandleForecastStore extends SQLiteOpenHelper {
                 db.update("forecasts",v,"frame=? AND target_open=? AND result='PENDING'",new String[]{tf.name(),Long.toString(target)});
         }
     }
+    void recordTouch(CandleTimeframe tf,long start,long at){
+        ContentValues v=new ContentValues();v.put("target_touch_at",at);
+        getWritableDatabase().update("forecasts",v,"frame=? AND target_open=? AND stored_at<=? AND target_close>? AND target_touch_at IS NULL",new String[]{tf.name(),Long.toString(start),Long.toString(at),Long.toString(at)});
+    }
     static final class Latest{
-        final long start,end,created;
+        final long start,end,created,storedAt,touchAt;
         final String label,result,evidence;
         final double targetPrice;
-        Latest(long start,long end,long created,String label,String result,String evidence,double targetPrice){
-            this.start=start;this.end=end;this.created=created;this.label=label;this.result=result;this.evidence=evidence;this.targetPrice=targetPrice;
+        Latest(long start,long end,long created,String label,String result,String evidence,double targetPrice,long storedAt,long touchAt){
+            this.storedAt=storedAt;this.touchAt=touchAt;this.start=start;this.end=end;this.created=created;this.label=label;this.result=result;this.evidence=evidence;this.targetPrice=targetPrice;
         }
     }
     Map<CandleTimeframe,Latest> latest(){
         Map<CandleTimeframe,Latest> result=new EnumMap<>(CandleTimeframe.class);
         SQLiteDatabase db=getReadableDatabase();
         for(CandleTimeframe tf:CandleForecastEngine.FRAMES)try(Cursor c=db.rawQuery(
-                "SELECT target_open,target_close,generated_at,prediction,result,evidence,target_price FROM forecasts WHERE frame=? ORDER BY target_open DESC LIMIT 1",new String[]{tf.name()})){
-            if(c.moveToFirst())result.put(tf,new Latest(c.getLong(0),c.getLong(1),c.getLong(2),c.getString(3),c.getString(4),c.getString(5),c.isNull(6)?Double.NaN:c.getDouble(6)));
+                "SELECT target_open,target_close,generated_at,prediction,result,evidence,target_price,stored_at,target_touch_at FROM forecasts WHERE frame=? ORDER BY target_open DESC LIMIT 1",new String[]{tf.name()})){
+            if(c.moveToFirst())result.put(tf,new Latest(c.getLong(0),c.getLong(1),c.getLong(2),c.getString(3),c.getString(4),c.getString(5),c.isNull(6)?Double.NaN:c.getDouble(6),c.getLong(7),c.isNull(8)?0:c.getLong(8)));
         }
         return Collections.unmodifiableMap(result);
     }
@@ -109,6 +114,7 @@ final class CandleForecastStore extends SQLiteOpenHelper {
                 if(now>=item.end&&"PENDING".equals(item.result))out.append(" (menunggu OHLC tertutup)");
                 else if(now>=item.end)out.append(" (histori, bukan prediksi aktif)");
                 out.append("\nTarget teknis: ").append(Double.isFinite(item.targetPrice)?String.format(Locale.US,"%.2f",item.targetPrice):"belum terkonfirmasi");
+                if(Double.isFinite(item.targetPrice))out.append(" • ").append(ForecastTargetTouch.status(item.touchAt>0)).append(item.touchAt>0?" (LIVE "+fmt.format(new Date(item.touchAt))+")":" (belum ada bukti LIVE sesudah terbit)");
                 out.append("\nBukti: ").append(item.evidence);
             }
             out.append("\n");

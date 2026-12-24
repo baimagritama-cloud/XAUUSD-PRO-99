@@ -331,6 +331,7 @@ public final class MarketMonitoringService extends Service
             &&tick!=null&&tick.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(tick.stale)
             &&!"closed".equalsIgnoreCase(tick.marketState)&&(tick.quoteAgeSeconds==null||(Double.isFinite(tick.quoteAgeSeconds)&&tick.quoteAgeSeconds>=0&&tick.quoteAgeSeconds<=15));
         com.xauusdpro99.data.prediction.D1HourlyForecastMonitor.observeSession(tick,received,sourceTime,valid&&voiceMarketFresh());
+        if(valid&&voiceMarketFresh()){long touchNow=System.currentTimeMillis();Long touchAt=com.xauusdpro99.data.candle.M1MinuteForecast.quoteTimeForChart(sourceTime,received,touchNow,tick.quoteAgeSeconds);CandleForecastAudit.observeQuote(touchAt,touchNow,tick.mid);}
         updateNotification("BiQuote "+(valid?"LIVE":"STALE")+" | XAUUSD "+String.format(Locale.US,"%.2f",tick==null?0:tick.mid)
             +" | diterima "+DateFormat.getTimeInstance().format(new Date(received)));
         write("last_tick_at",Long.toString(received));

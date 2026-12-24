@@ -24,18 +24,23 @@ public final class ChartTimeframeForecast {
         public final double anchor,target,projectedStart;
         public final long generatedAt,expiresAt,session,anchorAt;
         private boolean touched;
-        private Reading(CandleForecastEngine.Direction direction,double anchor,double target,
+        Reading(CandleForecastEngine.Direction direction,double anchor,double target,
                         long generatedAt,long expiresAt,long session,long anchorAt,double projectedStart){
             this.direction=direction; this.anchor=anchor; this.target=target;
             this.generatedAt=generatedAt; this.expiresAt=expiresAt; this.session=session;this.anchorAt=anchorAt;this.projectedStart=projectedStart;
         }
-        public boolean reached(double mid){
-            if(Double.isFinite(target)&&Double.isFinite(mid)&&
-                    (direction==CandleForecastEngine.Direction.BULLISH?mid>=target:mid<=target))touched=true;
-            return touched;
+        public boolean reached(){return touched;}
+        boolean observe(Long source,long now,double mid){
+            if(touched||!ForecastTargetTouch.eligible(generatedAt,expiresAt,source,now)||
+                    !ForecastTargetTouch.reached(direction.name(),target,mid))return false;
+            touched=true;return true;
         }
     }
 
+    /** Tick arrivals latch all issued chart targets before the next UI render. */
+    public boolean observeQuote(Long source,long now,double mid){boolean changed=false;for(Reading r:active.values())changed|=r.observe(source,now,mid);return changed;}
+
+    public Reading current(CandleTimeframe tf,long now){Reading r=active.get(tf);return r!=null&&now>=r.generatedAt&&now<r.expiresAt?r:null;}
     public Reading update(MarketAlertEngine.Input in,CandleTimeframe tf,long now,double mid){
         return update(in,tf,now,mid,now);
     }

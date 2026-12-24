@@ -27,28 +27,32 @@ public final class D1HourlyForecastMonitor {
     private static List<Row> cached=Collections.emptyList();
     private static volatile Plan latest;
     private static final D1SessionObservation SESSION=new D1SessionObservation();
+    private static final ForecastTargetTouch.HourRanges TOUCH_RANGES=new ForecastTargetTouch.HourRanges();
     public static void observeSession(com.xauusdpro99.data.connection.BiquoteTick tick,long received,Long source,boolean fresh){
         if(tick==null||!tick.isValidFor("XAUUSD"))return;
         long now=System.currentTimeMillis();
         SESSION.tick(tick.marketState,fresh,received,source,now);
+        if(fresh&&SESSION.snapshot(now).live){Long at=M1MinuteForecast.quoteTimeForChart(source,received,now,tick.quoteAgeSeconds);TOUCH_RANGES.observe(at,now,tick.mid);}
         if(!SESSION.snapshot(now).live)markStale();
     }
     public static void sessionDisconnected(){SESSION.disconnect();markStale();}
     private static D1HourlyForecastStore store;
-    private static void markStale(){Plan p=latest;if(p!=null&&p.updated!=0)latest=new Plan(p.session,0,p.rows,p.prior,p.audit,p.context,p.observation);}
+    private static void markStale(){Plan p=latest;if(p!=null&&p.updated!=0)latest=new Plan(p.session,0,p.rows,p.prior,p.audit,p.context,p.observation,p.active);}
     private static final String LEDGER="d1_hourly_notification_ledger";
     private D1HourlyForecastMonitor(){}
     public static final class Plan {
         public final long session,updated;
         public final D1SessionObservation.Snapshot observation;
+        private final D1HourlyForecastStore.Active active;
         public final List<Row> rows;
         public final List<String> prior;
         public final String audit,context;
-        Plan(long session,long now,List<Row>r,List<String>p,String audit,String context,D1SessionObservation.Snapshot observation){
-            this.session=session;updated=now;this.observation=observation;rows=Collections.unmodifiableList(new ArrayList<>(r));
+        Plan(long session,long now,List<Row>r,List<String>p,String audit,String context,D1SessionObservation.Snapshot observation,D1HourlyForecastStore.Active active){
+            this.session=session;updated=now;this.observation=observation;this.active=active;rows=Collections.unmodifiableList(new ArrayList<>(r));
             prior=Collections.unmodifiableList(new ArrayList<>(p));this.audit=audit;this.context=context;
         }
         public boolean fresh(long now){D1SessionObservation.Snapshot state=SESSION.snapshot(now);return updated>0&&state.sameLiveSession(observation)&&now>=updated&&now-updated<=120_000L&&now>=session&&now<session+24*HOUR;}
+        public String activeLine(long now){return active!=null&&now>=active.slot&&now<active.slot+HOUR?active.line(TOUCH_RANGES.snapshot()):null;}
         public Row next(long now){for(Row r:rows)if(r.start>now)return r;return null;}
         public Row at(long start){for(Row r:rows)if(r.start==start)return r;return null;}
     }
@@ -130,6 +134,7 @@ public final class D1HourlyForecastMonitor {
         }
         long session=d.running.openTimeMs,origin=h.closed.get(h.closed.size()-1).closeTimeMs();
         if(store==null)store=new D1HourlyForecastStore(c);
+        store.observeLive(TOUCH_RANGES.snapshot());
         long fingerprint=1;
         for(Candle bar:h.closed){fingerprint=31*fingerprint+bar.openTimeMs;fingerprint=31*fingerprint+Double.doubleToLongBits(bar.open);fingerprint=31*fingerprint+Double.doubleToLongBits(bar.high);fingerprint=31*fingerprint+Double.doubleToLongBits(bar.low);fingerprint=31*fingerprint+Double.doubleToLongBits(bar.close);}
         boolean changed=cachedSession!=session||cachedOrigin!=origin||cachedCount!=h.closed.size()||cachedFingerprint!=fingerprint||cached.isEmpty();
@@ -159,7 +164,8 @@ public final class D1HourlyForecastMonitor {
             "Pembukaan TERAMATI: quote OPEN "+observedTime(observation.source)+" WIB; CLOSED terakhir diterima "+observedTime(observation.lower)+" WIB, OPEN diterima "+observedTime(observation.observed)+" WIB. Bukan jadwal resmi.":
             "Jam buka aktual BELUM TERAMATI. Estimasi slot H1 bersyarat, bukan jam pembukaan.";
         Plan plan=new Plan(session,now,rows,past,store.report(),opening+"\nHistori H1 native: "+h.closed.size()+
-            " candle • anchor close H1 "+time(origin)+" WIB • batas D1 UTC bukan jam buka market. Jam perdagangan mendatang tidak dijamin.",observation);
+            " candle • anchor close H1 "+time(origin)+" WIB • batas D1 UTC bukan jam buka market. Jam perdagangan mendatang tidak dijamin.",observation,
+            observation.observedOpening()&&observation.source>=Math.floorDiv(now,HOUR)*HOUR?null:store.current(now));
         latest=plan;
         // Persist each valid issuance for audit even if notifications are disabled.
         NotificationCenter center=new NotificationCenter(c);

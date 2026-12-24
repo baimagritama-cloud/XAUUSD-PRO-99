@@ -17,7 +17,7 @@ public final class M1MinuteForecast {
     private boolean evaluated;
     private boolean lateEstimate;
     private double target=Double.NaN,anchor=Double.NaN,projectedStart=Double.NaN;
-    private long anchorAt=-1L;
+    private long anchorAt=-1L,issuedAt=-1L;
     private boolean reached;
 
     // A future provider timestamp cannot become evidence before the phone received that tick.
@@ -64,11 +64,11 @@ public final class M1MinuteForecast {
                           List<Double> resistance,List<Double> support){
         long open=minuteOpen(now);
         if(now<=0||open<minute)return noDirection(open,DataStatus.QUOTE_PENDING);
-        if(open!=minute){minute=open;locked=null;evidence="NONE";evaluated=false;lateEstimate=false;target=Double.NaN;anchor=Double.NaN;anchorAt=-1L;projectedStart=Double.NaN;reached=false;}
+        if(open!=minute){minute=open;locked=null;evidence="NONE";evaluated=false;lateEstimate=false;target=Double.NaN;anchor=Double.NaN;anchorAt=-1L;issuedAt=-1L;projectedStart=Double.NaN;reached=false;}
         if(sourceAt==null||sourceAt<open||sourceAt>now||now-sourceAt>MAX_SOURCE_AGE_MS||
                 !Double.isFinite(liveMid)||liveMid<=0)return noDirection(open,DataStatus.QUOTE_PENDING);
         if(locked!=null){
-            if(Double.isFinite(target)&&("bullish".equals(locked)?liveMid>=target:liveMid<=target))reached=true;
+            observeQuote(sourceAt,now,liveMid);
             return new Reading(locked,target,reached,open,DataStatus.EVALUATED,lateEstimate,anchor,anchorAt,projectedStart,evidence);
         }
         // MIXED is a valid result if the engine already evaluated this minute. Closing
@@ -102,12 +102,20 @@ public final class M1MinuteForecast {
             anchor=liveMid;anchorAt=sourceAt;
             return new Reading(locked,Double.NaN,false,open,DataStatus.EVALUATED,lateEstimate,anchor,anchorAt,projectedStart,evidence);
         }
-        anchor=liveMid;anchorAt=sourceAt;
+        anchor=liveMid;anchorAt=sourceAt;issuedAt=now;
         boolean up="bullish".equals(locked);
         target=selectTarget(snapshot.closed,open,now,liveMid,up,up?resistance:support);
         double candidate=selectTarget(snapshot.closed,open,now,liveMid,!up,up?support:resistance);
         projectedStart=conditionalStart(snapshot.closed,open,now,liveMid,target,candidate,up);
         return new Reading(locked,target,false,open,DataStatus.EVALUATED,lateEstimate,anchor,anchorAt,projectedStart,evidence);
+    }
+
+    /** Called on each validated tick, independently of the chart refresh cadence. */
+    public boolean observeQuote(Long sourceAt,long now,double mid){
+        if(reached||locked==null||minuteOpen(now)!=minute||
+                !com.xauusdpro99.data.prediction.ForecastTargetTouch.eligible(issuedAt,minute+CandleTimeframe.M1.durationMs,sourceAt,now)||
+                !com.xauusdpro99.data.prediction.ForecastTargetTouch.reached(locked,target,mid))return false;
+        reached=true;return true;
     }
 
     public static final long PREVIEW_WINDOW_MS=5_000L;

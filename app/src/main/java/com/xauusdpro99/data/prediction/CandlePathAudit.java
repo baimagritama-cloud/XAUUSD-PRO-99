@@ -303,6 +303,8 @@ public final class CandlePathAudit {
                          .append("\nDikunci ").append(chartTime(c.getLong(1))).append(" | Tutup ").append(chartTime(c.getLong(2)))
                          .append("\nHasil: ").append(result(c.getString(4))).append(" | A ").append(chartTime(t!=null?t.firstAt:c.getLong(5)))
                          .append(" | B ").append(chartTime(t!=null?t.secondAt:c.getLong(6))).append('\n');
+                        long firstAt=t!=null?t.firstAt:c.getLong(5),secondAt=t!=null?t.secondAt:c.getLong(6);
+                        s.append("Target A: ").append(ForecastTargetTouch.status(firstAt>0)).append(" | Target B: ").append(ForecastTargetTouch.status(secondAt>0)).append(" (berdasarkan bukti jalur yang tersedia)\n");
                     }
                 }
                 int analyzed=0,lockedV2=0;
