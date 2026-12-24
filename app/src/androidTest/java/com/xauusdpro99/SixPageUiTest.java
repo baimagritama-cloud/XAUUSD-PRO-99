@@ -484,11 +484,20 @@ public final class SixPageUiTest {
             closeSignalHistoryDialog(device,title,"reopened_after_rotation");
             click(device,"LIVE CHART");
             clickTimeframe(device,"D1");
-            UiObject2 d1=device.findObject(By.desc("CHART_TIMEFRAME_NAVIGATION")).findObject(By.text("D1"));
-            assertNotNull("D1 timeframe card missing",d1);
-            d1.longClick();
+            File d1Debug=new File(outputDirectory(),"debug");
+            assertTrue(d1Debug.isDirectory()||d1Debug.mkdirs());
+            java.lang.reflect.Field d1Selected=MainActivity.class.getDeclaredField("selectedTimeframe");
+            d1Selected.setAccessible(true);
             BySelector dailyTitle=By.text("Prediksi D1 per jam • WIB");
-            assertTrue("D1 hourly detail not opened",device.wait(Until.hasObject(dailyTitle),10000L));
+            try{
+                clickStableTimeframe(device,"D1",d1Selected,d1Debug,true);
+                assertTrue("D1 hourly detail not opened",device.wait(Until.hasObject(dailyTitle),10000L));
+            }catch(Exception | AssertionError failure){
+                device.takeScreenshot(new File(d1Debug,"d1-hourly-long-press-failed.png"));
+                try{device.dumpWindowHierarchy(new File(d1Debug,"d1-hourly-long-press-failed.xml"));}
+                catch(Exception diagnostic){failure.addSuppressed(diagnostic);}
+                throw failure;
+            }
             android.content.SharedPreferences dailyPrefs=com.xauusdpro99.notification.NotificationSettings.open(InstrumentationRegistry.getInstrumentation().getTargetContext());
             String dailyKey=com.xauusdpro99.notification.NotificationSettings.D1_HOURLY_VOICE;
             boolean dailyHad=dailyPrefs.contains(dailyKey),dailyBefore=dailyPrefs.getBoolean(dailyKey,false);
@@ -3334,7 +3343,67 @@ public final class SixPageUiTest {
         clickStableTimeframe(device,name,selected,debug);
     }
 
+    // Observe real native focus/pressed state while an injected finger remains down.
+    // Android may defer long-press dispatch in a scrolling container under live layout load.
+    // Never invoke performLongClick or retry a dispatched gesture.
+    private static boolean[] d1GestureState(){
+        final boolean[] state={false,false,false};
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                if(!(activity instanceof MainActivity))continue;
+                try{
+                    java.lang.reflect.Field f=MainActivity.class.getDeclaredField("timeframeButtons");
+                    f.setAccessible(true);
+                    java.util.Map<?,?> buttons=(java.util.Map<?,?>)f.get(activity);
+                    android.widget.Button button=(android.widget.Button)buttons.get(com.xauusdpro99.data.candle.CandleTimeframe.D1);
+                    if(button!=null){state[0]=button.hasWindowFocus();state[1]=button.isPressed();state[2]=button.isLongClickable();}
+                }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+                return;
+            }
+        });
+        return state;
+    }
+
+    private static boolean holdD1UntilNativeWindowChanges(android.graphics.Rect bounds){
+        boolean[] initial=d1GestureState();
+        if(!initial[0]||!initial[2])return false;
+        android.app.UiAutomation automation=InstrumentationRegistry.getInstrumentation().getUiAutomation();
+        long threshold=android.view.ViewConfiguration.getLongPressTimeout();
+        if(!bounds.equals(compactTimeframeBounds("D1",false)))return false;
+        long downTime=android.os.SystemClock.uptimeMillis();
+        android.view.MotionEvent down=android.view.MotionEvent.obtain(downTime,downTime,android.view.MotionEvent.ACTION_DOWN,bounds.centerX(),bounds.centerY(),0);
+        down.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+        boolean sent=false,pressed=false,focusChanged=false;
+        try{
+            sent=automation.injectInputEvent(down,true);
+            assertTrue("D1 pointer down was not injected",sent);
+            long deadline=downTime+threshold+2000L;
+            while(android.os.SystemClock.uptimeMillis()<deadline){
+                boolean[] state=d1GestureState();
+                pressed|=state[1];
+                if(!state[0]){focusChanged=true;break;}
+                android.os.SystemClock.sleep(75L);
+            }
+        }finally{
+            down.recycle();
+            if(sent){
+                long upTime=android.os.SystemClock.uptimeMillis();
+                android.view.MotionEvent up=android.view.MotionEvent.obtain(downTime,upTime,android.view.MotionEvent.ACTION_UP,bounds.centerX(),bounds.centerY(),0);
+                up.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+                try{assertTrue("D1 pointer up was not injected",automation.injectInputEvent(up,true));}finally{up.recycle();}
+                android.util.Log.i("D1HourlyForecastTest","D1_NATIVE_HOLD durationMs="+(upTime-downTime)+" thresholdMs="+threshold+" pressed="+pressed+" focusChanged="+focusChanged+" bounds="+bounds);
+            }
+        }
+        // Focus transition alone is not proof: the caller checks the exact dialog title,
+        // opens the native switch and checks isolation and persistence.
+        return true;
+    }
+
     private static void clickStableTimeframe(UiDevice device,String name,java.lang.reflect.Field selected,File debug) throws Exception {
+        clickStableTimeframe(device,name,selected,debug,false);
+    }
+
+    private static void clickStableTimeframe(UiDevice device,String name,java.lang.reflect.Field selected,File debug,boolean longPress) throws Exception {
         androidx.test.uiautomator.Configurator config=androidx.test.uiautomator.Configurator.getInstance();
         long oldIdle=config.getWaitForIdleTimeout();
         try{
@@ -3376,7 +3445,16 @@ public final class SixPageUiTest {
                             if(actionable&&nativeBounds.equals(current)&&accessibility.equals(freshAccessibility)
                                     &&freshAccessibility.contains(current.centerX(),current.centerY())){
                                 android.util.Log.i("ChartUiTest","COMPACT_TIMEFRAME_TAP "+name+" before="+before+" bounds="+current);
-                                assertTrue("Compact timeframe touch injection failed: "+name,device.click(current.centerX(),current.centerY()));
+                                if(longPress){
+                                    assertEquals("D1",name);
+                                    assertEquals("D1 must already be selected",name,before);
+                                    if(!holdD1UntilNativeWindowChanges(current)){
+                                        android.util.Log.i("D1HourlyForecastTest","D1_NATIVE_HOLD_PRE_TOUCH_RECHECK");
+                                        matches=0;previous=null;previousAccessibility=null;
+                                        android.os.SystemClock.sleep(150L);
+                                        continue;
+                                    }
+                                }else assertTrue("Compact timeframe touch injection failed: "+name,device.click(current.centerX(),current.centerY()));
                                 tapped=true;
                                 break;
                             }
@@ -3400,6 +3478,7 @@ public final class SixPageUiTest {
                 android.os.SystemClock.sleep(150L);
             }
             assertTrue("Compact timeframe bounds not settled/tapped: "+name+" "+lastSample,tapped);
+            if(longPress)return; // Caller verifies the actual native dialog and its switches.
             long stateDeadline=android.os.SystemClock.elapsedRealtime()+15000L;
             String actual=null;
             while(android.os.SystemClock.elapsedRealtime()<stateDeadline){

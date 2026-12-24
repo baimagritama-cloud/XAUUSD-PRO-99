@@ -694,7 +694,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         timeframeScroll=tfScroll;
         tfScroll.setContentDescription("CHART_TIMEFRAME_NAVIGATION");
         tfScroll.addOnLayoutChangeListener((v,l,top,r,b,ol,ot,or,ob)->{if(r-l!=or-ol)revealSelectedTimeframe();});
-        for(CandleTimeframe tf:CandleTimeframe.values()){final CandleTimeframe choice=tf;TimeframeTrendButton t=new TimeframeTrendButton(this,tf.name());t.setTextSize(11);styleCompactButton(t);t.setMinWidth(0);t.setMinimumWidth(0);t.setIncludeFontPadding(false);t.setPadding(dp(5),0,dp(5),dp(ChartTimeframeForecast.supports(tf)?28:14));t.setOnClickListener(v->{selectedTimeframe=choice;timeframeBlinkOn=true;renderTimeframeMarker();revealSelectedTimeframe();updateChartFromSnapshots();});if(choice==CandleTimeframe.D1)t.setOnLongClickListener(v->{showD1HourlyForecast();return true;});timeframeButtons.put(tf,t);boolean forecastCard=ChartTimeframeForecast.supports(tf);
+        for(CandleTimeframe tf:CandleTimeframe.values()){final CandleTimeframe choice=tf;TimeframeTrendButton t=new TimeframeTrendButton(this,tf.name());t.setTextSize(11);styleCompactButton(t);t.setMinWidth(0);t.setMinimumWidth(0);t.setIncludeFontPadding(false);t.setPadding(dp(5),0,dp(5),dp(ChartTimeframeForecast.supports(tf)?28:14));t.setOnClickListener(v->{selectedTimeframe=choice;timeframeBlinkOn=true;renderTimeframeMarker();revealSelectedTimeframe();updateChartFromSnapshots();});if(choice==CandleTimeframe.D1)t.setOnLongClickListener(v->{android.util.Log.i("D1HourlyForecast","D1_NATIVE_LONG_CLICK_CALLBACK");showD1HourlyForecast();return true;});timeframeButtons.put(tf,t);boolean forecastCard=ChartTimeframeForecast.supports(tf);
             LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(dp(forecastCard?181:74),dp(forecastCard?54:40));
             cardParams.gravity=Gravity.CENTER_VERTICAL;
             tfRow.addView(t,cardParams);}
@@ -1891,6 +1891,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Prediksi D1 per jam • WIB").setMessage(body)
                 .setNeutralButton(dailyVoiceLabel(),null).setPositiveButton("TUTUP",null).create();
         dialog.show();
+        android.util.Log.i("D1HourlyForecast","D1_NATIVE_DETAIL_SHOWN");
         Button voice=dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
         voice.setContentDescription("D1_HOURLY_VOICE_SWITCH");
         voice.setOnClickListener(v->{notificationPrefs.edit().putBoolean(NotificationSettings.D1_HOURLY_VOICE,!NotificationSettings.d1HourlyVoicePreference(notificationPrefs)).apply();voice.setText(dailyVoiceLabel());});
