@@ -125,7 +125,24 @@ public final class LiveCandleChartView extends View {
     private String levelFooter="";
     private List<String> openedLevelLabels=Collections.emptyList();
     private String openedLevelMessage="";
+    private java.lang.ref.WeakReference<android.app.AlertDialog> openedLevelDialog=new java.lang.ref.WeakReference<>(null);
     String chartOpenedLevelMessage(){return openedLevelMessage;}
+    /** Read-only native dialog evidence for the compact UI audit. Never scrolls or modifies the dialog. */
+    int[] chartOpenedLevelScrollMetrics(){
+        android.app.AlertDialog dialog=openedLevelDialog.get();
+        if(dialog==null||!dialog.isShowing())return null;
+        android.widget.TextView text=dialog.findViewById(android.R.id.message);
+        if(text==null||text.getLayout()==null||text.getLineCount()==0)return null;
+        android.view.ViewParent parent=text.getParent();
+        while(parent!=null&&!(parent instanceof android.widget.ScrollView))parent=parent.getParent();
+        if(!(parent instanceof android.widget.ScrollView))return null;
+        android.widget.ScrollView scroll=(android.widget.ScrollView)parent;
+        android.graphics.Rect viewport=new android.graphics.Rect();
+        if(!scroll.getGlobalVisibleRect(viewport)||viewport.height()<=0)return null;
+        int[] location=new int[2],scrollLocation=new int[2];text.getLocationOnScreen(location);scroll.getLocationOnScreen(scrollLocation);
+        int finalBottom=location[1]+text.getTotalPaddingTop()+text.getLayout().getLineBottom(text.getLineCount()-1);
+        return new int[]{scroll.getScrollY(),viewport.height(),scroll.canScrollVertically(1)?1:0,Math.max(0,finalBottom-(scrollLocation[1]+scroll.getHeight()-scroll.getPaddingBottom())),text.getLineCount()};
+    }
     private final int bg=0xFF0B1220, grid=0xFF263244, up=0xFF20C997, down=0xFFFF5C70;
     public LiveCandleChartView(Context c){super(c);setContentDescription("LIVE_CANDLE_CHART");setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);setClickable(true);setBackgroundColor(bg);setMinimumHeight((int)dp(100)); }
     public void setData(List<Candle> data,List<Zone> z,String tf,double s,double r){
@@ -527,7 +544,7 @@ public final class LiveCandleChartView extends View {
             else{lastPlotTapAt=now;lastPlotTapX=downX;lastPlotTapY=downY;}
             return true;
         }
-        if(action==MotionEvent.ACTION_UP&&!gestureMoved&&Math.abs(e.getX()-downX)<dp(8)&&Math.abs(e.getY()-downY)<dp(8)&&downX>getWidth()-priceGutter(getWidth())&&!fullLabels.isEmpty()){performClick();openedLevelLabels=new ArrayList<>(fullLabels);openedLevelMessage=android.text.TextUtils.join("\n",openedLevelLabels)+"\n\nKeterangan close setiap batas ("+timeframe+")\n"+android.text.TextUtils.join("\n\n",allZoneBreakoutDetails());new android.app.AlertDialog.Builder(getContext()).setTitle("Chart levels").setMessage(openedLevelMessage).setPositiveButton("OK",null).show();}
+        if(action==MotionEvent.ACTION_UP&&!gestureMoved&&Math.abs(e.getX()-downX)<dp(8)&&Math.abs(e.getY()-downY)<dp(8)&&downX>getWidth()-priceGutter(getWidth())&&!fullLabels.isEmpty()){performClick();openedLevelLabels=new ArrayList<>(fullLabels);openedLevelMessage=android.text.TextUtils.join("\n",openedLevelLabels)+"\n\nKeterangan close setiap batas ("+timeframe+")\n"+android.text.TextUtils.join("\n\n",allZoneBreakoutDetails());openedLevelDialog=new java.lang.ref.WeakReference<>(new android.app.AlertDialog.Builder(getContext()).setTitle("Chart levels").setMessage(openedLevelMessage).setPositiveButton("OK",null).show());}
         return true;
     }
     @Override public boolean performClick(){super.performClick();return true;}

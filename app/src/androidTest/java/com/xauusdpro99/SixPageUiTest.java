@@ -2145,26 +2145,48 @@ public final class SixPageUiTest {
         device.dumpWindowHierarchy(new File(debug,"compact_chart_levels.xml"));
         // The full text assertion above does not establish that the final line
         // can actually be reached through the platform dialog's scroll view.
-        UiObject2 dialogScroll=device.findObject(By.clazz("android.widget.ScrollView").scrollable(true));
-        if(dialogScroll!=null){
-            boolean more=true;
-            int steps=0;
-            while(more&&steps<24){
-                dialogScroll=device.findObject(By.clazz("android.widget.ScrollView").scrollable(true));
-                assertNotNull("Chart level dialog scroll view disappeared",dialogScroll);
-                more=dialogScroll.scroll(androidx.test.uiautomator.Direction.DOWN,0.8f);
-                steps++;
-            }
-            assertTrue("Chart level dialog did not reach the end",!more);
-            android.util.Log.i("ChartUiTest","COMPACT_LEVEL_SCROLL_END steps="+steps+" last="+opened.get(opened.size()-1));
-        }else{
-            android.util.Log.i("ChartUiTest","COMPACT_LEVEL_SCROLL_NOT_NEEDED_OR_NOT_EXPOSED count="+opened.size()+" last="+opened.get(opened.size()-1));
+        // The snapshot may contain dozens of real zones with two wrapped conditions
+        // each. Size the bounded gesture budget from the measured native content,
+        // not a fixed number of swipes (43 labels / 208 explicit lines failed #991).
+        int[] metrics=levelDialogScrollMetrics();
+        assertNotNull("Native chart level dialog metrics unavailable",metrics);
+        int budget=Math.min(160,Math.max(24,(int)Math.ceil(metrics[3]/Math.max(1d,metrics[1]*.45d))+8));
+        int steps=0,stalled=0;
+        android.util.Log.i("ChartUiTest","COMPACT_LEVEL_SCROLL_START labels="+opened.size()+" lines="+metrics[4]+" viewport="+metrics[1]+" remaining="+metrics[3]+" budget="+budget);
+        while(metrics[2]!=0&&steps<budget&&stalled<3){
+            UiObject2 dialogScroll=device.findObject(By.res("android","scrollView").clazz("android.widget.ScrollView"));
+            assertNotNull("Chart level dialog scroll view disappeared",dialogScroll);
+            dialogScroll.scroll(androidx.test.uiautomator.Direction.DOWN,.95f);
+            android.os.SystemClock.sleep(120);
+            int[] next=levelDialogScrollMetrics();
+            assertNotNull("Native scroll metrics disappeared",next);
+            stalled=next[0]>metrics[0]?0:stalled+1;
+            metrics=next;steps++;
+            android.util.Log.i("ChartUiTest","COMPACT_LEVEL_SCROLL_PROGRESS step="+steps+" offset="+metrics[0]+" remaining="+metrics[3]+" canDown="+metrics[2]);
         }
+        if(metrics[2]!=0||metrics[3]>2){
+            device.takeScreenshot(new File(debug,"compact_chart_levels_scroll_failure.png"));
+            device.dumpWindowHierarchy(new File(debug,"compact_chart_levels_scroll_failure.xml"));
+        }
+        assertTrue("Chart level dialog did not reach the end: steps="+steps+" budget="+budget+" remaining="+metrics[3]+" stalled="+stalled,
+            metrics[2]==0&&metrics[3]<=2);
+        android.util.Log.i("ChartUiTest","COMPACT_LEVEL_SCROLL_END steps="+steps+" lines="+metrics[4]+" remaining="+metrics[3]+" last="+opened.get(opened.size()-1));
         assertTrue("Compact level end screenshot failed",device.takeScreenshot(new File(debug,"compact_chart_levels_end.png")));
         device.dumpWindowHierarchy(new File(debug,"compact_chart_levels_end.xml"));
         click(device,"OK");
         assertTrue("Compact level dialog did not close",device.wait(Until.gone(By.text("Chart levels")),10000L));
         android.util.Log.i("ChartUiTest","COMPACT_LEVEL_DETAILS_VERIFIED count="+opened.size());
+    }
+
+    private static int[] levelDialogScrollMetrics(){
+        final int[][] out={null};
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(Activity a:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                View view=findChart(a.getWindow().getDecorView());
+                if(view instanceof LiveCandleChartView){out[0]=((LiveCandleChartView)view).chartOpenedLevelScrollMetrics();return;}
+            }
+        });
+        return out[0];
     }
 
     private static void verifyNewsParagraphColors(){
