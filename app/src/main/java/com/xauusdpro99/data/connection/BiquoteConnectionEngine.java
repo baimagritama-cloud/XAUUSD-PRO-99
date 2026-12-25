@@ -31,6 +31,10 @@ public final class BiquoteConnectionEngine {
     public interface Listener {
         void onStatus(Status status, String detail);
         void onTick(BiquoteTick tick, long receivedAtEpochMs, Long sourceTimestampEpochMs);
+        /** Monotonic receipt only for validated LIVE payload. Existing listeners retain their API. */
+        default void onReceivedTick(BiquoteTick tick,long receivedAtEpochMs,Long sourceTimestampEpochMs,long liveReceiptNs){
+            onTick(tick,receivedAtEpochMs,sourceTimestampEpochMs);
+        }
         void onLog(String message);
     }
 
@@ -204,6 +208,7 @@ public final class BiquoteConnectionEngine {
             return "INVALID";
         }
         long received = System.currentTimeMillis();
+        final long receivedNs=android.os.SystemClock.elapsedRealtimeNanos();
         Long sourceTime = parseTimestamp(tick.timestamp != null ? tick.timestamp : tick.time);
         boolean stale = Boolean.TRUE.equals(tick.stale)
                 || "closed".equalsIgnoreCase(tick.marketState)
@@ -221,7 +226,7 @@ public final class BiquoteConnectionEngine {
             lastReceiveAtMs = received;
             setStatus(Status.LIVE, "Tick diterima dari " + safe(tick.source));
         }
-        main.post(() -> { if (!closed.get()) listener.onTick(tick, received, sourceTime); });
+        main.post(() -> { if (!closed.get()) listener.onReceivedTick(tick, received, sourceTime, stale?0L:receivedNs); });
         return stale?"STALE":"LIVE";
     }
 

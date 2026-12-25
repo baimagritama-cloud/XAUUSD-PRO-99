@@ -23,6 +23,7 @@ public final class VisualForecastAudit {
     private VisualForecastAudit(){}
     public static synchronized void initialize(Context context){
         if(store!=null)return;
+        AdaptiveDirectionAudit.initialize(context);
         store=new Store(context);submit(()->{counts=store.allStats();nextChartEnd=store.nextChartEnd();});
     }
     private static boolean submit(Runnable work){
@@ -49,6 +50,7 @@ public final class VisualForecastAudit {
     }
     private static boolean directional(String d){return "bullish".equalsIgnoreCase(d)||"bearish".equalsIgnoreCase(d);}
     public static void recordM1(M1MinuteForecast.Reading reading,CandleEngine.Snapshot snapshot,long now){
+        AdaptiveDirectionAudit.observeClosed(snapshot,now);AdaptiveDirectionAudit.m1(reading,snapshot,now);
         if(snapshot!=null&&snapshot.timeframe==CandleTimeframe.M1&&snapshot.sourceStatus==CandleEngine.SourceStatus.LIVE&&
                 !snapshot.closed.isEmpty()){
             Candle last=snapshot.closed.get(snapshot.closed.size()-1);
@@ -68,6 +70,7 @@ public final class VisualForecastAudit {
         record("M1_PREVIEW",CandleTimeframe.M1,"M1_PREVIEW_V1",p.direction,p.targetMinute,now,p.targetMinute+60_000L,mid);
     }
     public static void recordChart(CandleTimeframe tf,ChartTimeframeForecast.Reading r,long now){
+        AdaptiveDirectionAudit.chart(tf,r);
         if(r==null||!directional(r.direction.name())||!Double.isFinite(r.target))return;
         record("CHART_END",tf,r.model,r.direction.name(),r.generatedAt,r.generatedAt,r.expiresAt,r.anchor);
     }
@@ -84,6 +87,7 @@ public final class VisualForecastAudit {
     }
     private static long lastQuoteSecond=-1;
     public static synchronized void observeQuote(Long source,long now,double mid){
+        AdaptiveDirectionAudit.observeQuote(source,now,mid);
         if(store==null||source==null||source<=0||source>now||now-source>END_TOLERANCE||!Double.isFinite(mid)||mid<=0)return;
         // At most one settled audit operation per source second; direction is
         // sampled on the first valid post-horizon quote, not inferred from OHLC.

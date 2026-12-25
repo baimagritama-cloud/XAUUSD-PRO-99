@@ -931,7 +931,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             MarketAlertOutcomeAudit.readSummary(report->runOnUiThread(()->{
                 if(isFinishing()||isDestroyed())return;
                 outcomeAudit.setEnabled(true);
-                new AlertDialog.Builder(this).setTitle("Audit hasil notifikasi").setMessage(report).setPositiveButton("OK",null).show();
+                new AlertDialog.Builder(this).setTitle("Audit hasil notifikasi").setMessage(report+"\n\n"+MarketMonitoringService.currentLatencySummary()).setPositiveButton("OK",null).show();
             }));
         });
         notificationPage.addView(outcomeAudit,matchWrap());

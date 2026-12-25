@@ -21,6 +21,15 @@ public class D1SessionObservationTest {
         assertEquals(version,s.snapshot(open+1000).version);
         assertEquals(o.source,s.snapshot(open+1000).source);
     }
+    @Test public void missingQuoteRecoveryHasOnlyConditionalUtcWindow(){
+        D1SessionObservation s=new D1SessionObservation();
+        long now=BUCKET+23*HOUR+1000;
+        tick(s,null,false,now-1000,null); // missing provider quote is not CLOSED
+        tick(s,"open",true,now,now);
+        D1SessionObservation.Snapshot resumed=s.snapshot(now);
+        assertTrue(resumed.live);assertFalse(resumed.observedOpening());
+        assertEquals(BUCKET,resumed.conditionalWindow(BUCKET,HOUR,now));
+    }
     @Test public void startupReconnectAndLongHolidayGapDoNotInventOpening(){
         D1SessionObservation s=new D1SessionObservation();long t=BUCKET+HOUR;
         tick(s,"open",true,t,t);

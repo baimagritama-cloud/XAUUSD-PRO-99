@@ -15,6 +15,8 @@ import java.util.*;
 public final class D1HourlyForecastEngine {
     public static final long HOUR=3_600_000L;
     public static final int MIN_ANALOGS=20, MIN_VALIDATION=20;
+    /** Approximately 100 calendar days of native H1, bounded for the background worker. */
+    public static final int HISTORY_LIMIT=2400;
     private static final int FEATURES=24, MAX_ANALOGS=32, VALIDATION_ORIGINS=72;
     private static final ZoneId WIB=ZoneId.of("Asia/Jakarta");
     public enum Direction { BULLISH, BEARISH, SIDEWAYS, UNAVAILABLE }
@@ -91,7 +93,8 @@ public final class D1HourlyForecastEngine {
     }
     private static final class Sample {
         final double distance,weight,open,close,delta,range;
-        Sample(double d,State s,Candle y){distance=d;weight=1d/(1d+d*d);
+        final int index;
+        Sample(double d,int index,State s,Candle y){distance=d;this.index=index;weight=1d/(1d+d*d);
             open=(y.open-s.anchor)/s.atr;close=(y.close-s.anchor)/s.atr;delta=(y.close-y.open)/s.atr;range=(y.high-y.low)/s.atr;}
     }
     private static final class Raw {
@@ -107,20 +110,30 @@ public final class D1HourlyForecastEngine {
     static Direction direction(double delta,double atr){
         return delta>.15*atr?Direction.BULLISH:delta<-.15*atr?Direction.BEARISH:Direction.SIDEWAYS;
     }
+    // Stable old sort order: smallest distance first, chronological iteration index breaks ties.
+    static int compareNeighbor(double da,int ia,double db,int ib){
+        int d=Double.compare(da,db);return d!=0?d:Integer.compare(ia,ib);
+    }
+    private static final Comparator<Sample> NEAR_ORDER=(a,b)->compareNeighbor(a.distance,a.index,b.distance,b.index);
+    static <T> void retainNearest(PriorityQueue<T> queue,T item,Comparator<T> rank){
+        if(queue.size()<MAX_ANALOGS)queue.add(item);
+        else if(rank.compare(item,queue.peek())<0){queue.poll();queue.add(item);}
+    }
     private static Raw fit(List<Candle>b,State[] states,int origin,int horizon){
         State s=states[origin];if(s==null)return null;
-        ArrayList<Sample> near=new ArrayList<>();
+        PriorityQueue<Sample> best=new PriorityQueue<>(MAX_ANALOGS,NEAR_ORDER.reversed());
         for(int j=FEATURES-1;j+horizon+1<=origin;j++){
             State p=states[j];if(p==null)continue;
             Candle y=b.get(j+horizon+1);
             // Strict calendar horizon and no unobserved hour in the target path.
             if(y.openTimeMs!=p.at+horizon*HOUR)continue;
             if(y.closeTimeMs()!=p.at+(horizon+1)*HOUR||y.closeTimeMs()>s.at)continue;
-            double d=distance(s,p);if(Double.isFinite(d)&&d<=9d)near.add(new Sample(d,p,y));
+            double d=distance(s,p);
+            if(Double.isFinite(d)&&d<=9d&&(best.size()<MAX_ANALOGS||compareNeighbor(d,j,best.peek().distance,best.peek().index)<0))
+                retainNearest(best,new Sample(d,j,p,y),NEAR_ORDER);
         }
-        if(near.size()<MIN_ANALOGS)return null;
-        near.sort(Comparator.comparingDouble(x->x.distance));
-        if(near.size()>MAX_ANALOGS)near.subList(MAX_ANALOGS,near.size()).clear();
+        if(best.size()<MIN_ANALOGS)return null;
+        ArrayList<Sample> near=new ArrayList<>(best);near.sort(NEAR_ORDER);
         double total=0,up=0,down=0,flat=0,sq=0;
         for(Sample a:near){total+=a.weight;sq+=a.weight*a.weight;
             switch(direction(a.delta,1)){case BULLISH:up+=a.weight;break;case BEARISH:down+=a.weight;break;default:flat+=a.weight;}}
@@ -168,15 +181,40 @@ public final class D1HourlyForecastEngine {
         return c!=null&&c.timeframe==CandleTimeframe.H1&&c.isClosedAt(cutoff)&&CandleEngine.isValid(c,cutoff)
             &&"BiQuote OHLC REST".equals(c.source)&&c.receivedAtMs>=c.closeTimeMs()&&c.receivedAtMs<=cutoff;
     }
+    private static boolean nativeCached(Candle c,long cutoff){
+        return c!=null&&c.timeframe==CandleTimeframe.H1&&c.isClosedAt(cutoff)&&CandleEngine.isValid(c,cutoff)
+            &&"BiQuote OHLC SQLite".equals(c.source)&&c.receivedAtMs>=c.closeTimeMs()&&c.receivedAtMs<=cutoff;
+    }
+    /** A live REST origin is mandatory. SQLite is older native history only; never a LIVE anchor.
+     *  The database accessor must be CandleStore.loadNative; candidate/aggregated input is excluded.
+     */
+    public static List<Candle> extendNativeHistory(List<Candle> rest,List<Candle> sqlite,long cutoff){
+        TreeMap<Long,Candle> accepted=new TreeMap<>();
+        for(Candle c:rest)if(nativeClosed(c,cutoff)){
+            Candle old=accepted.putIfAbsent(c.openTimeMs,c);
+            if(old!=null)return Collections.emptyList();
+        }
+        if(accepted.isEmpty())return Collections.emptyList();
+        long first=accepted.firstKey();
+        for(Candle c:sqlite)if(nativeCached(c,cutoff)&&c.openTimeMs<first){
+            Candle old=accepted.putIfAbsent(c.openTimeMs,c);
+            if(old!=null)return Collections.emptyList();
+        }
+        while(accepted.size()>HISTORY_LIMIT)accepted.pollFirstEntry();
+        return Collections.unmodifiableList(new ArrayList<>(accepted.values()));
+    }
     public static List<Row> build(List<Candle> history,long session,long now){
+        // Chronological retrospective snapshot validation, not a pre-recorded real-time backtest.
+        // Every receivedAt must be <= actual issuance cutoff; historical validation still uses
+        // only candles closed by each simulated origin. Forward audit is separate in the store.
         ArrayList<Candle>b=new ArrayList<>();
-        for(Candle c:history)if(nativeClosed(c,now))b.add(c);
+        for(Candle c:history)if(nativeClosed(c,now)||nativeCached(c,now))b.add(c);
         b.sort(Comparator.comparingLong(c->c.openTimeMs));
         for(int i=1;i<b.size();i++)if(b.get(i-1).openTimeMs>=b.get(i).openTimeMs)return Collections.emptyList();
         if(session<=0||now<session||now>=session+24*HOUR||Math.floorMod(session,HOUR)!=0)return Collections.emptyList();
         State[] states=new State[b.size()];for(int i=FEATURES-1;i<b.size();i++)states[i]=state(b,i);
         int last=b.size()-1;long at=last<0?0:b.get(last).closeTimeMs();
-        boolean fresh=at>0&&at==Math.floorDiv(now,HOUR)*HOUR;
+        boolean fresh=at>0&&at==Math.floorDiv(now,HOUR)*HOUR&&nativeClosed(b.get(last),now);
         ArrayList<Row> rows=new ArrayList<>(24);
         for(int h=0;h<24;h++){
             long start=session+h*HOUR;

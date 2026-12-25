@@ -21,7 +21,9 @@ public final class D1HourlyForecastMonitor {
     private static final ExecutorService EXEC=Executors.newSingleThreadExecutor(r->{Thread t=new Thread(r,"D1HourlyForecast");t.setDaemon(true);return t;});
     private static final AtomicBoolean BUSY=new AtomicBoolean();
     private static long lastOffered;
-    private static long cachedSession,cachedOrigin;
+    private static long cachedSession,cachedOrigin,cachedSessionVersion;
+    private static long historyReadAt,historyReadElapsed,historyReadVersion,historyRecentFingerprint;
+    private static List<Candle> historySnapshot=Collections.emptyList();
     private static int cachedCount;
     private static long cachedFingerprint;
     private static List<Row> cached=Collections.emptyList();
@@ -37,6 +39,7 @@ public final class D1HourlyForecastMonitor {
     }
     public static void sessionDisconnected(){SESSION.disconnect();markStale();}
     private static D1HourlyForecastStore store;
+    private static CandleStore nativeHistoryStore;
     private static void markStale(){Plan p=latest;if(p!=null&&p.updated!=0)latest=new Plan(p.session,0,p.rows,p.prior,p.audit,p.context,p.observation,p.active);}
     private static final String LEDGER="d1_hourly_notification_ledger";
     private D1HourlyForecastMonitor(){}
@@ -124,6 +127,28 @@ public final class D1HourlyForecastMonitor {
         return r.annotated((Double.isFinite(barrier)?"Syarat target: candle close "+barrierFrame+" "+(up?"di atas ":"di bawah ")+price(barrier)+"; ":"")+context);
     }
     private static String observedTime(long at){return java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.of("Asia/Jakarta")).format(java.time.format.DateTimeFormatter.ofPattern("dd MMM HH:mm:ss",new Locale("id","ID")));}
+    private static long fingerprint(List<Candle> history,long now){
+        long hash=1;
+        for(Candle bar:history){
+            hash=31*hash+Objects.hashCode(bar.source);
+            hash=31*hash+(nativeClosed(bar,now)?1:0);
+            hash=31*hash+bar.openTimeMs;
+            hash=31*hash+Double.doubleToLongBits(bar.open);hash=31*hash+Double.doubleToLongBits(bar.high);
+            hash=31*hash+Double.doubleToLongBits(bar.low);hash=31*hash+Double.doubleToLongBits(bar.close);
+        }
+        return hash;
+    }
+    /** Read the database on new model input/session or every minute, not each 15-second offer. */
+    private static List<Candle> history(Context c,CandleEngine.Snapshot current,long version,long now){
+        long elapsed=SystemClock.elapsedRealtime(),recent=fingerprint(current.closed,now);
+        if(nativeHistoryStore==null)nativeHistoryStore=new CandleStore(c);
+        if(historySnapshot.isEmpty()||historyReadAt>now||historyReadVersion!=version||
+            historyRecentFingerprint!=recent||elapsed-historyReadElapsed>=60_000L){
+            historySnapshot=extendNativeHistory(current.closed,nativeHistoryStore.loadNative(CandleTimeframe.H1,HISTORY_LIMIT,now),now);
+            historyReadAt=now;historyReadElapsed=elapsed;historyReadVersion=version;historyRecentFingerprint=recent;
+        }
+        return historySnapshot;
+    }
     private static void update(Context c,MarketAlertEngine.Input in,EconomicNewsEngine news,VoiceEngine voice,BooleanSupplier live){
         long now=System.currentTimeMillis();
         D1SessionObservation.Snapshot observation=SESSION.snapshot(now);
@@ -132,15 +157,17 @@ public final class D1HourlyForecastMonitor {
            d.running==null||!d.running.isOpen||!CandleEngine.isValid(d.running,now)){
             markStale();return;
         }
-        long session=d.running.openTimeMs,origin=h.closed.get(h.closed.size()-1).closeTimeMs();
+        long session=observation.conditionalWindow(d.running.openTimeMs,HOUR,now);
+        List<Candle> history=history(c,h,observation.version,now);
+        if(history.isEmpty()){markStale();return;}
+        long origin=history.get(history.size()-1).closeTimeMs();
         if(store==null)store=new D1HourlyForecastStore(c);
         store.observeLive(TOUCH_RANGES.snapshot());
-        long fingerprint=1;
-        for(Candle bar:h.closed){fingerprint=31*fingerprint+bar.openTimeMs;fingerprint=31*fingerprint+Double.doubleToLongBits(bar.open);fingerprint=31*fingerprint+Double.doubleToLongBits(bar.high);fingerprint=31*fingerprint+Double.doubleToLongBits(bar.low);fingerprint=31*fingerprint+Double.doubleToLongBits(bar.close);}
-        boolean changed=cachedSession!=session||cachedOrigin!=origin||cachedCount!=h.closed.size()||cachedFingerprint!=fingerprint||cached.isEmpty();
+        long fingerprint=fingerprint(history,now);
+        boolean changed=cachedSession!=session||cachedSessionVersion!=observation.version||cachedOrigin!=origin||cachedCount!=history.size()||cachedFingerprint!=fingerprint||cached.isEmpty();
         if(changed){
             long began=SystemClock.elapsedRealtime();
-            cached=build(h.closed,session,now);cachedSession=session;cachedOrigin=origin;cachedCount=h.closed.size();cachedFingerprint=fingerprint;
+            cached=build(history,session,now);cachedSession=session;cachedSessionVersion=observation.version;cachedOrigin=origin;cachedCount=history.size();cachedFingerprint=fingerprint;
             store.observe(h.closed,now);
             android.util.Log.i("D1HourlyForecast","D1_HOURLY_MODEL origin="+origin+" rows="+cached.size()+" elapsed_ms="+(SystemClock.elapsedRealtime()-began));
         }
@@ -163,8 +190,8 @@ public final class D1HourlyForecastMonitor {
         String opening=observation.observedOpening()?
             "Pembukaan TERAMATI: quote OPEN "+observedTime(observation.source)+" WIB; CLOSED terakhir diterima "+observedTime(observation.lower)+" WIB, OPEN diterima "+observedTime(observation.observed)+" WIB. Bukan jadwal resmi.":
             "Jam buka aktual BELUM TERAMATI. Estimasi slot H1 bersyarat, bukan jam pembukaan.";
-        Plan plan=new Plan(session,now,rows,past,store.report(),opening+"\nHistori H1 native: "+h.closed.size()+
-            " candle • anchor close H1 "+time(origin)+" WIB • batas D1 UTC bukan jam buka market. Jam perdagangan mendatang tidak dijamin.",observation,
+        Plan plan=new Plan(session,now,rows,past,store.report(),opening+"\nHistori H1 native (REST + SQLite tervalidasi): "+history.size()+
+            " candle • anchor close H1 "+time(origin)+" WIB • validasi retrospektif snapshot, audit forward terpisah. Horizon bersyarat hingga 24 slot; bukan jadwal atau jam tutup market resmi.",observation,
             observation.observedOpening()&&observation.source>=Math.floorDiv(now,HOUR)*HOUR?null:store.current(now));
         latest=plan;
         // Persist each valid issuance for audit even if notifications are disabled.
@@ -177,10 +204,10 @@ public final class D1HourlyForecastMonitor {
         if(!NotificationSettings.predictionEnabled(p)||!live.getAsBoolean())return;
         SharedPreferences ledger=c.getSharedPreferences(LEDGER,Context.MODE_PRIVATE);
         // A daily opening announcement requires explicit observed CLOSED -> OPEN, not startup.
-        if(plan.observation.observedOpening()){
+        if(plan.observation.observedOpening()&&plan.session==Math.floorDiv(plan.observation.source,HOUR)*HOUR){
             Row first=null;for(Row r:plan.rows)if(r.valid()&&r.start>now){first=r;break;}
             if(first!=null)publish(c,center,voice,live,plan,first,"Prediksi D1 harian",plan.observation.source,
-                "Pembukaan market teramati pukul "+time(plan.observation.source)+" WIB. "+first.speech(),false);
+                "Pembukaan market teramati pukul "+time(plan.observation.source)+" WIB. Horizon bersyarat, jam tutup belum diketahui. "+first.speech(),false);
         }
         for(Row r:plan.rows){
             if(!reminderWindow(r.start,now))continue;

@@ -56,7 +56,7 @@ public class CandleStoreRecoveryTest {
         context.deleteDatabase(name);
         long now = 1800000000000L;
         try {
-            for (CandleTimeframe tf : new CandleTimeframe[]{CandleTimeframe.M1,CandleTimeframe.H4,CandleTimeframe.D1}) {
+            for (CandleTimeframe tf : new CandleTimeframe[]{CandleTimeframe.M1,CandleTimeframe.H1,CandleTimeframe.H4,CandleTimeframe.D1}) {
                 int window = tf==CandleTimeframe.D1 ? 500 : 300;
                 int total = tf==CandleTimeframe.D1 ? 1800 : 900;
                 long step = tf.durationMs;
@@ -73,6 +73,17 @@ public class CandleStoreRecoveryTest {
                     List<Candle> history=reopened.loadNative(tf,10000,now);
                     assertEquals(tf.name(),total,history.size());
                     for(int i=0;i<total;i++)assertEquals(start+i*step,history.get(i).openTimeMs);
+                    if(tf==CandleTimeframe.H1){
+                        List<Candle> liveSlice=new ArrayList<>();
+                        for(Candle row:history.subList(total-300,total))
+                            liveSlice.add(new Candle(row.symbol,tf,row.openTimeMs,row.open,row.high,row.low,row.close,row.volume,row.tickVolume,false,"BiQuote OHLC REST",now));
+                        List<Candle> model=com.xauusdpro99.data.prediction.D1HourlyForecastEngine.extendNativeHistory(liveSlice,history,now);
+                        assertEquals(900,model.size());
+                        assertEquals("BiQuote OHLC SQLite",model.get(0).source);
+                        assertEquals("BiQuote OHLC REST",model.get(899).source);
+                        assertTrue(com.xauusdpro99.data.prediction.D1HourlyForecastEngine.extendNativeHistory(java.util.Collections.emptyList(),history,now).isEmpty());
+                        android.util.Log.i("D1HourlyForecast","D1_NATIVE_H1_REOPEN_EXTENDED_HISTORY_VERIFIED");
+                    }
                     CandleEngine engine=new CandleEngine(tf);
                     engine.restoreNativeHistory(history,now);
                     assertEquals(300,engine.snapshot(now).closed.size());

@@ -64,6 +64,7 @@ public class CandleForecastStoreTest {
         verifyD1TargetTouch(context);
         verifyVisualProbabilities(context);
         verifyGuardedFastLane(context);
+        verifyAdaptiveDirectionPairs(context);
     }
     private void verifyVisualProbabilities(Context context){
         String name="visual_accuracy_"+System.nanoTime()+".db";
@@ -158,4 +159,50 @@ public class CandleForecastStoreTest {
             android.util.Log.i("CandleForecast","FAST_FORECAST_EPOCH_AND_DEDUP_VERIFIED");
         }finally{store.close();context.deleteDatabase(name);}
     }
+
+    private void verifyAdaptiveDirectionPairs(Context context){
+        String name="adaptive_direction_"+System.nanoTime()+".db";
+        AdaptiveDirectionAudit.Store store=new AdaptiveDirectionAudit.Store(context,name);
+        CandleTimeframe tf=CandleTimeframe.M5;long start=1797552000000L;
+        start-=Math.floorMod(start,tf.durationMs);long issue=start+50*tf.durationMs,late=issue+10*tf.durationMs;
+        try{
+            List<Candle> actual=new ArrayList<>();
+            // The 40 settled examples all favor reversal. Their observations
+            // were unavailable at the historical issue time, so cannot pick a winner then.
+            for(int i=0;i<40;i++){
+                long open=start+i*tf.durationMs,end=open+tf.durationMs;
+                store.insert("NEXT_CLOSE",tf,"RULE",1,open,open+100,end,0,"UDUX");
+                actual.add(new Candle("XAUUSD",tf,open,100,101,97,98,1,1,false,"BiQuote OHLC REST",late));
+            }
+            store.settleClosed(tf,actual,late);
+            store.insert("NEXT_CLOSE",tf,"RULE",1,issue,issue+100,issue+tf.durationMs,0,"UDUX");
+            try(android.database.Cursor c=store.getReadableDatabase().rawQuery("SELECT chosen,shadow,actual FROM pair WHERE window=?",new String[]{Long.toString(issue)})){
+                assertTrue(c.moveToFirst());assertEquals(0,c.getInt(0));assertEquals(1,c.getInt(1));assertTrue(c.isNull(2));}
+            long next=late+tf.durationMs,end=next+tf.durationMs;
+            store.insert("NEXT_CLOSE",tf,"RULE",1,next,next+100,end,0,"UDUX");
+            store.insert("NEXT_CLOSE",tf,"CHANGED",-1,next,next+200,end,0,"DUXX");
+            store.close();store=new AdaptiveDirectionAudit.Store(context,name);
+            try(android.database.Cursor c=store.getReadableDatabase().rawQuery("SELECT chosen,shadow,inc,model,issued FROM pair WHERE window=?",new String[]{Long.toString(next)})){
+                assertTrue(c.moveToFirst());assertEquals(1,c.getInt(0));assertEquals(-1,c.getInt(1));assertEquals(1,c.getInt(2));assertEquals("RULE",c.getString(3));assertEquals(next+100,c.getLong(4));}
+            Candle candidate=new Candle("XAUUSD",tf,next,100,101,97,98,1,1,false,"candidate history",end+100);
+            store.settleClosed(tf,Collections.singletonList(candidate),end+100);
+            try(android.database.Cursor c=store.getReadableDatabase().rawQuery("SELECT actual FROM pair WHERE window=?",new String[]{Long.toString(next)})){assertTrue(c.moveToFirst());assertTrue(c.isNull(0));}
+            Candle actualNext=new Candle("XAUUSD",tf,next,100,101,97,98,1,1,false,"BiQuote OHLC REST",end+200);
+            store.settleClosed(tf,Collections.singletonList(actualNext),end+200);
+            store.insert("CHART_END",CandleTimeframe.H1,"RULE",-1,next,next,end,100,"DXXX");
+            store.insert("CHART_END",CandleTimeframe.H4,"RULE",1,next,next,end+60000,100,"UXXX");
+            store.settleQuote(end-1,end-1,98);
+            store.settleQuote(end+100,end+100,98);
+            store.settleQuote(end+76000,end+76000,102); // H4 endpoint missing, not scored.
+            String report=store.report();
+            assertTrue(report.contains("NEXT_CLOSE M5 [RULE]"));
+            assertTrue(report.contains("CHART_END H1 [RULE]"));
+            assertTrue(report.contains("CHART_END H4 [RULE]"));
+            assertTrue(report.contains("hilang 1"));
+            try(android.database.Cursor c=store.getReadableDatabase().rawQuery("SELECT actual FROM pair WHERE kind='CHART_END' ORDER BY frame",null)){
+                assertTrue(c.moveToFirst());assertEquals(-1,c.getInt(0));assertTrue(c.moveToNext());assertEquals(2,c.getInt(0));}
+            android.util.Log.i("CandleForecast","ADAPTIVE_PAIR_CAUSAL_LOCK_SOURCE_HORIZON_VERIFIED");
+        }finally{store.close();context.deleteDatabase(name);}
+    }
+
 }

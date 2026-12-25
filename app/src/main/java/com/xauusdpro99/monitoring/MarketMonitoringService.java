@@ -60,6 +60,12 @@ public final class MarketMonitoringService extends Service
     private ConnectivityManager connectivity;
     private ConnectivityManager.NetworkCallback networkCallback;
     private static volatile MarketMonitoringService activeInstance;
+    private final LiveLatencyAudit latencyAudit=new LiveLatencyAudit(line->android.util.Log.i("AlertTiming",line));
+    public static String currentLatencySummary(){
+        MarketMonitoringService service=activeInstance;
+        if(service==null||service.stopping)return "AUDIT LATENSI LIVE — service tidak aktif; belum ada sampel sesi aktif.";
+        return service.latencyAudit.summary(SystemClock.elapsedRealtimeNanos());
+    }
     public static void renderQuoteTo(BiquoteConnectionEngine.Listener listener) {
         MarketMonitoringService service=activeInstance;
         if(service==null || service.stopping){listener.onStatus(BiquoteConnectionEngine.Status.RECONNECTING,"Menunggu Background Monitoring");return;}
@@ -87,8 +93,8 @@ public final class MarketMonitoringService extends Service
     private volatile long latestTickAt;
     private volatile MarketObservation marketObservation;
     private static final class MarketObservation {
-        final String state; final Boolean stale; final Double age; final long received; final BiquoteTick tick;
-        MarketObservation(BiquoteTick t,long received){this.tick=t;this.state=t.marketState;this.stale=t.stale;this.age=t.quoteAgeSeconds;this.received=received;}
+        final String state; final Boolean stale; final Double age; final long received,liveReceiptNs; final BiquoteTick tick;
+        MarketObservation(BiquoteTick t,long received,long liveReceiptNs){this.tick=t;this.state=t.marketState;this.stale=t.stale;this.age=t.quoteAgeSeconds;this.received=received;this.liveReceiptNs=liveReceiptNs;}
     }
     private MarketAvailabilityPolicy.State marketAvailability(long now){
         MarketObservation o=marketObservation;
@@ -106,7 +112,7 @@ public final class MarketMonitoringService extends Service
     private volatile boolean networkAvailable=true;
     private volatile Map<CandleTimeframe,CandleEngine.Snapshot> snapshots=Collections.emptyMap();
     private volatile boolean stopping;
-    private long marketEpoch;
+    private volatile long marketEpoch;
     private synchronized long currentMarketEpoch(){return marketEpoch;}
     private synchronized boolean forecastEpochCurrent(long epoch){return activeInstance==this&&!stopping&&marketEpoch==epoch;}
     private synchronized boolean forecastLiveCurrent(long epoch){return forecastEpochCurrent(epoch)&&voiceMarketFresh();}
@@ -167,7 +173,11 @@ public final class MarketMonitoringService extends Service
         voice=new VoiceEngine(this,status->write("voice_status",status));
         voiceSettings=NotificationSettings.open(this);
         voiceSettings.registerOnSharedPreferenceChangeListener(voiceSelectionListener);
-        m1VoiceMonitor=new com.xauusdpro99.voice.M1VoiceMonitor(this,this::m1VoiceSample,()->voice);
+        m1VoiceMonitor=new com.xauusdpro99.voice.M1VoiceMonitor(this,this::m1VoiceSample,()->voice,(sample,start,confirm,preview)->{
+            LiveLatencyAudit.Analysis timing=latencyAudit.analysis(forecastLiveCurrent(sample.epoch),sample.epoch,sample.liveReceiptNs,
+                sample.receivedWallMs,start,confirm,preview?"M1_PREVIEW":"M1_CONFIRMED",1);
+            return latencyVoiceCallback(timing,preview?"M1_PREVIEW":"M1_CONFIRMED",null);
+        });
         zonePresenceVoiceMonitor=new com.xauusdpro99.voice.ZonePresenceVoiceMonitor(this,this::zonePresenceVoiceSample,()->voice);
         quoteEngine=new BiquoteConnectionEngine(this);
         candleEngine=new MultiTimeframeEngine(this, this);
@@ -181,6 +191,7 @@ public final class MarketMonitoringService extends Service
             if(!stopping){
                 long now=System.currentTimeMillis();
                 write("service_heartbeat_at",now);
+                latencyAudit.expire(SystemClock.elapsedRealtimeNanos());
                 dispatchCalendarAlerts(now);
                 try {
                     MarketAvailabilityPolicy.State state=marketAvailability(now);
@@ -232,6 +243,7 @@ public final class MarketMonitoringService extends Service
             if(activeInstance==this)activeInstance=null;
             if(signalDecisionStore!=null){signalDecisionStore.close();signalDecisionStore=null;}
         }
+        latencyAudit.close(SystemClock.elapsedRealtimeNanos());
         if(m1VoiceMonitor!=null)m1VoiceMonitor.close();
         if(zonePresenceVoiceMonitor!=null)zonePresenceVoiceMonitor.close();
         scheduler.shutdownNow();calendarExecutor.shutdownNow();
@@ -332,9 +344,12 @@ public final class MarketMonitoringService extends Service
         updateNotification("Service RUNNING | BiQuote "+s+" | "+(networkAvailable?"Network tersedia":"Network terputus"));
     }
     @Override public synchronized void onTick(BiquoteTick tick,long received,Long sourceTime){
+        onReceivedTick(tick,received,sourceTime,0L);
+    }
+    @Override public synchronized void onReceivedTick(BiquoteTick tick,long received,Long sourceTime,long liveReceiptNs){
         if(!networkAvailable){com.xauusdpro99.data.prediction.D1HourlyForecastMonitor.sessionDisconnected();return;}
         latestTick=tick;latestTickAt=received;latestSourceAt=sourceTime;
-        marketObservation=tick!=null&&tick.isValidFor("XAUUSD")?new MarketObservation(tick,received):null;
+        marketObservation=tick!=null&&tick.isValidFor("XAUUSD")?new MarketObservation(tick,received,liveReceiptNs):null;
         long receiveAge=System.currentTimeMillis()-received;
         boolean valid=connection==BiquoteConnectionEngine.Status.LIVE&&receiveAge>=0&&receiveAge<=15000L
             &&tick!=null&&tick.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(tick.stale)
@@ -351,7 +366,10 @@ public final class MarketMonitoringService extends Service
                 com.xauusdpro99.data.prediction.D1HourlyForecastMonitor.offer(this,latestAlertAnalysis,news,voice,this::voiceMarketFresh);
                 MarketAlertOutcomeAudit.observe(tick,received,System.currentTimeMillis());
                 long zoneStart=SystemClock.elapsedRealtimeNanos();
-                deliverMarketEvents(alertEngine.evaluateLiveZones(latestAlertAnalysis,tick.mid,System.currentTimeMillis(),voiceSettings.getInt("cooldown_minutes",5)),true,marketEpoch,zoneStart);
+                List<MarketAlertEngine.Alert> zoneEvents=alertEngine.evaluateLiveZones(latestAlertAnalysis,tick.mid,System.currentTimeMillis(),voiceSettings.getInt("cooldown_minutes",5));
+                long zoneConfirmed=SystemClock.elapsedRealtimeNanos();
+                LiveLatencyAudit.Analysis zoneAudit=zoneEvents.isEmpty()?null:auditAnalysis(marketObservation,marketEpoch,zoneStart,zoneConfirmed,"LIVE_ZONE",zoneEvents.size(),true);
+                deliverMarketEvents(zoneEvents,true,marketEpoch,zoneConfirmed,zoneAudit);
             }
         }
     }
@@ -409,7 +427,7 @@ public final class MarketMonitoringService extends Service
                         latestFastForecast=new FastForecastSample(epoch,fast);
                         if(tf==CandleTimeframe.M15){
                             CandleForecastAudit.observeGuarded(fast,forecastLiveCurrent(epoch),System.currentTimeMillis(),
-                                (f,path)->speakCandleForecast(epoch,f,path),()->forecastEpochCurrent(epoch),()->forecastLiveCurrent(epoch));
+                                (f,path)->speakCandleForecast(epoch,f,path,analysisPipelineStart),()->forecastEpochCurrent(epoch),()->forecastLiveCurrent(epoch));
                         }
                     }
                     fastForecastNs+=SystemClock.elapsedRealtimeNanos()-fastStart;
@@ -443,7 +461,8 @@ public final class MarketMonitoringService extends Service
                 long confirmedWallMs=System.currentTimeMillis();
                 if(confirmedWallMs>=quoteAt)android.util.Log.i("AlertTiming","LIVE_QUOTE_RECEIPT_AGE_AT_CONFIRM_MS="+(confirmedWallMs-quoteAt)+" owner=service events="+events.size()+" quote_received_ms="+quoteAt);
             }
-            deliverMarketEvents(events,fresh,epoch,alertConfirmedAt);
+            LiveLatencyAudit.Analysis marketAudit=auditAnalysis(observation,epoch,analysisPipelineStart,alertConfirmedAt,"OHLC_EVAL",events.size(),fresh);
+            deliverMarketEvents(events,fresh,epoch,alertConfirmedAt,marketAudit);
             if(epoch==currentMarketEpoch()){
                 com.xauusdpro99.notification.MarketReplayStore.observe(this,data,System.currentTimeMillis());
             }
@@ -489,7 +508,7 @@ public final class MarketMonitoringService extends Service
         if(audio&&voice!=null)voice.speakAlert("INSTITUTIONAL_ACTIVITY","M5",bar.close,message,"INFO",fresh,this::voiceMarketFresh);
     }
     private synchronized boolean voiceMarketFresh(){BiquoteTick t=latestTick;long at=latestTickAt,now=System.currentTimeMillis();return connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable&&!stopping&&t!=null&&t.isValidFor("XAUUSD")&&!Boolean.TRUE.equals(t.stale)&&!"closed".equalsIgnoreCase(t.marketState)&&MarketAlertEngine.quoteFreshForAlert(t.quoteAgeSeconds,at,now);}
-    private void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh){deliverMarketEvents(events,fresh,currentMarketEpoch());}
+    private void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh){deliverMarketEvents(events,fresh,currentMarketEpoch(),0L,null);}
     private synchronized double livePriceForAlert(MarketAlertEngine.Alert a){return alertLive(a)?latestTick.mid:Double.NaN;}
     private synchronized MarketAlertEngine.ZonePresence zonePresenceVoiceSample(){
         if(!isActive()||!voiceMarketFresh())return null;
@@ -502,7 +521,9 @@ public final class MarketMonitoringService extends Service
         CandleEngine.Snapshot m1=snapshots.get(CandleTimeframe.M1);
         FastForecastSample fast=latestFastForecast;
         MarketAlertEngine.Input analysis=fast!=null&&fast.epoch==marketEpoch&&fast.input.candles.get(CandleTimeframe.M1)==m1?fast.input:null;
-        return at==null?null:new com.xauusdpro99.voice.M1VoiceMonitor.Sample(marketEpoch,at,latestTick.mid,m1,analysis);
+        MarketObservation receipt=marketObservation;
+        return at==null?null:new com.xauusdpro99.voice.M1VoiceMonitor.Sample(marketEpoch,at,latestTick.mid,m1,analysis,
+                receipt==null?0L:receipt.received,receipt==null?0L:receipt.liveReceiptNs);
     }
     private synchronized double forecastVoicePrice(CandleForecastEngine.Forecast f){
         BiquoteTick t=latestTick;
@@ -522,17 +543,36 @@ public final class MarketMonitoringService extends Service
         if(voice!=null&&candlePathStatusFresh(status))
             voice.speakCandlePathStatus(status,()->candlePathStatusFresh(status));
     }
-    private synchronized void speakCandleForecast(long epoch,CandleForecastEngine.Forecast f,CandlePathVoice path){
+    private LiveLatencyAudit.Analysis auditAnalysis(MarketObservation observation,long epoch,long startNs,long confirmNs,String lane,int events,boolean fresh){
+        return observation==null?null:latencyAudit.analysis(fresh&&forecastLiveCurrent(epoch),epoch,observation.liveReceiptNs,observation.received,startNs,confirmNs,lane,events);
+    }
+    private java.util.function.LongConsumer latencyVoiceCallback(LiveLatencyAudit.Analysis sample,String label,java.util.function.LongConsumer exposure){
+        final long id=latencyAudit.requestVoice(sample,SystemClock.elapsedRealtimeNanos(),label);
+        if(id<=0)return exposure;
+        return started->{
+            latencyAudit.voiceStarted(id,VoiceEngine.currentStartCallbackNanos(),VoiceEngine.currentCallbackTtsRequestNanos(),marketEpoch);
+            if(exposure!=null)exposure.accept(started);
+        };
+    }
+    private synchronized void speakCandleForecast(long epoch,CandleForecastEngine.Forecast f,CandlePathVoice path,long pipelineStartedNs){
         if(!forecastLiveCurrent(epoch))return;
-        if(path!=null){if(voice!=null&&pathVoiceFresh(path))voice.speakCandlePath(path,()->forecastLiveCurrent(epoch)&&pathVoiceFresh(path));return;}
-        if(voice!=null&&Double.isFinite(forecastVoicePrice(f)))
+        if(path!=null){
+            if(voice!=null&&pathVoiceFresh(path)){
+                LiveLatencyAudit.Analysis sample=auditAnalysis(marketObservation,epoch,pipelineStartedNs,SystemClock.elapsedRealtimeNanos(),"FAST_FORECAST",1,true);
+                voice.speakCandlePath(path,()->forecastLiveCurrent(epoch)&&pathVoiceFresh(path),latencyVoiceCallback(sample,path.timeframe()+"_PATH",null));
+            }
+            return;
+        }
+        if(voice!=null&&Double.isFinite(forecastVoicePrice(f))){
+            LiveLatencyAudit.Analysis sample=auditAnalysis(marketObservation,epoch,pipelineStartedNs,SystemClock.elapsedRealtimeNanos(),"FAST_FORECAST",1,true);
             voice.speakForecast(f,()->forecastLiveCurrent(epoch)&&Double.isFinite(forecastVoicePrice(f)),
-                ()->forecastLiveCurrent(epoch)?forecastVoicePrice(f):Double.NaN);
+                ()->forecastLiveCurrent(epoch)?forecastVoicePrice(f):Double.NaN,
+                latencyVoiceCallback(sample,f.frame.name()+"_FORECAST",null));
+        }
     }
     private volatile MarketAlertEngine.Input latestAlertAnalysis;
     private synchronized boolean alertLive(MarketAlertEngine.Alert a){BiquoteTick t=latestTick;return voiceMarketFresh()&&t!=null&&MarketAlertEngine.directionStillValid(a,latestAlertAnalysis,t.mid,System.currentTimeMillis())&&MarketAlertEngine.alignsWithExecutableTarget(a,t.mid,t.bid,t.ask,t.spread,System.currentTimeMillis());}
-    private synchronized void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh,long epoch){deliverMarketEvents(events,fresh,epoch,0L);}
-    private synchronized void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh,long epoch,long confirmedAtNs){
+    private synchronized void deliverMarketEvents(List<MarketAlertEngine.Alert> events,boolean fresh,long epoch,long confirmedAtNs,LiveLatencyAudit.Analysis latencySample){
         if(epoch!=marketEpoch)return;
         SharedPreferences p=getSharedPreferences("notification_settings",MODE_PRIVATE);
         int cooldown=Math.max(0,Math.min(1440,p.getInt("cooldown_minutes",5)));
@@ -555,7 +595,9 @@ public final class MarketMonitoringService extends Service
             boolean voiceOn=NotificationSettings.marketVoiceEnabled(p,MarketAlertEngine.isTradeAlert(a.type));
             if(NotificationSettings.marketPopupEnabled(p,MarketAlertEngine.isTradeAlert(a.type))&&alertLive(a)){
                 double preDispatchMid=latestTick.mid;
-                if(notifications.show(this,id,title,msg,VoiceEngine.needsPopupSoundFallback(voiceOn,voice))){
+                boolean posted=notifications.show(this,id,title,msg,VoiceEngine.needsPopupSoundFallback(voiceOn,voice));
+                latencyAudit.popup(latencySample,SystemClock.elapsedRealtimeNanos(),posted);
+                if(posted){
                     MarketAlertOutcomeAudit.notificationReturn(a,System.currentTimeMillis());
                     if(MarketAlertEngine.isZoneInformation(a.type))android.util.Log.i("AlertTiming","LIVE_ZONE_POPUP_POSTED owner=service tf="+a.timeframe+" type="+a.type.name()+" detectedMid="+a.price+" preDispatchMid="+preDispatchMid+" lower="+a.liveLower+" upper="+a.liveUpper);
                 }
@@ -563,7 +605,9 @@ public final class MarketMonitoringService extends Service
             }
             if(voiceOn&&voice!=null&&alertLive(a)){
                 if(confirmedAtNs>0)android.util.Log.i("AlertTiming","ALERT_CONFIRM_TO_VOICE_REQUEST_NS="+(SystemClock.elapsedRealtimeNanos()-confirmedAtNs)+" owner=service tf="+a.timeframe+" type="+a.type.name());
-                voice.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a),()->livePriceForAlert(a),MarketAlertOutcomeAudit.exposure(a,"TTS_START"),()->MonitoringTrendContext.summary(a.type,latestAlertAnalysis,System.currentTimeMillis()));
+                voice.speakAlert(a.type.name(),a.timeframe,a.price,a.reason,a.status,fresh,()->alertLive(a),()->livePriceForAlert(a),
+                    latencyVoiceCallback(latencySample,a.timeframe+"_"+a.type.name(),MarketAlertOutcomeAudit.exposure(a,"TTS_START")),
+                    ()->MonitoringTrendContext.summary(a.type,latestAlertAnalysis,System.currentTimeMillis()));
             }
         }
     }

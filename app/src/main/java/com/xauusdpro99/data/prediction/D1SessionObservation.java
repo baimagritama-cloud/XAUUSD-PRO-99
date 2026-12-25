@@ -19,6 +19,12 @@ public final class D1SessionObservation {
         public boolean sameLiveSession(Snapshot prior){return live&&prior!=null&&prior.live&&version==prior.version;}
         public boolean observedOpening(){return source>0&&observed>0&&lower>0;}
         public long firstSlot(long bucket,long hour){return observedOpening()?Math.max(bucket,Math.floorDiv(source,hour)*hour):bucket;}
+        /** Forecast horizon only, NOT the provider session end. Keep the observed start over UTC midnight. */
+        public long conditionalWindow(long bucket,long hour,long now){
+            if(!observedOpening()||!live||hour<=0)return bucket;
+            long opened=Math.floorDiv(source,hour)*hour;
+            return opened<=now&&now-opened<24*hour?opened:bucket;
+        }
     }
     public synchronized void disconnect(){
         if(lastReceived!=0||live||lastClosed!=0){version++;lastReceived=0;lastClosed=0;openingSource=openingObserved=openingLower=0;live=false;}

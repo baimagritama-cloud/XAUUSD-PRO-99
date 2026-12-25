@@ -15,17 +15,24 @@ import java.util.function.Supplier;
 /** Owns only the independent, opt-in M1 forecast speech. No trade or price-monitor publication. */
 public final class M1VoiceMonitor implements AutoCloseable {
     public static final class Sample {
-        public final long epoch,quoteAt;
+        public final long epoch,quoteAt,receivedWallMs,liveReceiptNs;
         public final double mid;
         final CandleEngine.Snapshot candles;
         final MarketAlertEngine.Input analysis;
         public Sample(long epoch,long quoteAt,double mid,CandleEngine.Snapshot candles,MarketAlertEngine.Input analysis){
-            this.epoch=epoch;this.quoteAt=quoteAt;this.mid=mid;this.candles=candles;this.analysis=analysis;
+            this(epoch,quoteAt,mid,candles,analysis,0L,0L);
+        }
+        public Sample(long epoch,long quoteAt,double mid,CandleEngine.Snapshot candles,MarketAlertEngine.Input analysis,long receivedWallMs,long liveReceiptNs){
+            this.epoch=epoch;this.quoteAt=quoteAt;this.mid=mid;this.candles=candles;this.analysis=analysis;this.receivedWallMs=receivedWallMs;this.liveReceiptNs=liveReceiptNs;
         }
     }
     private final SharedPreferences settings;
     private final Supplier<Sample> source;
     private final Supplier<VoiceEngine> voice;
+    public interface Trace {
+        java.util.function.LongConsumer offer(Sample sample,long startNs,long confirmedNs,boolean preview);
+    }
+    private final Trace trace;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final M1ForecastFeed feed=new M1ForecastFeed();
     private final M1MinuteForecast confirmed=new M1MinuteForecast();
@@ -35,7 +42,10 @@ public final class M1VoiceMonitor implements AutoCloseable {
         if(NotificationSettings.M1_VOICE.equals(key))wake();
     };
     public M1VoiceMonitor(Context context,Supplier<Sample> source,Supplier<VoiceEngine> voice){
-        this.settings=NotificationSettings.open(context);this.source=source;this.voice=voice;
+        this(context,source,voice,null);
+    }
+    public M1VoiceMonitor(Context context,Supplier<Sample> source,Supplier<VoiceEngine> voice,Trace trace){
+        this.settings=NotificationSettings.open(context);this.source=source;this.voice=voice;this.trace=trace;
         settings.registerOnSharedPreferenceChangeListener(listener);
         wake();
     }
@@ -61,6 +71,7 @@ public final class M1VoiceMonitor implements AutoCloseable {
         if(preview||fallback){
             long target=preview?open+60_000L:open;
             VoiceEngine engine=voice.get();
+            long startNs=android.os.SystemClock.elapsedRealtimeNanos();
             Sample sample=source.get();
             if(engine!=null&&usable(sample,now)&&!engine.m1AlreadyAnnounced(target)&&
                     (preview?previewOffered!=target:confirmedOffered!=target)){
@@ -91,7 +102,9 @@ public final class M1VoiceMonitor implements AutoCloseable {
                     final M1ForecastVoiceMessage offer=message;
                     if(preview)previewOffered=target;else confirmedOffered=target;
                     android.util.Log.i("M1Forecast","M1_VOICE_OFFER targetMinute="+target+" preview="+preview+" lead_ms="+(target-now));
-                    engine.speakM1Forecast(offer,()->stillFresh(offer,sample.epoch));
+                    java.util.function.LongConsumer exposure=null;
+                    if(trace!=null)exposure=trace.offer(sample,startNs,android.os.SystemClock.elapsedRealtimeNanos(),preview);
+                    engine.speakM1Forecast(offer,()->stillFresh(offer,sample.epoch),exposure);
                 }
             }
         }

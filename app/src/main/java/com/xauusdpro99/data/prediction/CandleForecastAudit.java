@@ -56,6 +56,7 @@ public final class CandleForecastAudit {
                     // Dispatch only AFTER the forecast has been inserted. The dashboard
                     // read is independent and must not hold up valid path/voice delivery.
                     if(ownerCurrent.getAsBoolean()&&publicationCurrent.getAsBoolean())CandlePathAudit.onInserted(input,inserted,onInserted,ownerCurrent,publicationCurrent);
+                    if(ownerCurrent.getAsBoolean()){for(CandleTimeframe tf:CandleForecastEngine.FRAMES)AdaptiveDirectionAudit.observeClosed(input.candles.get(tf),now);for(CandleForecastEngine.Forecast f:inserted)AdaptiveDirectionAudit.next(f,input.candles.get(f.frame),committedWall);}
                     latest=current.latest();
                 }catch(RuntimeException e){Log.e("CandleForecast","FORECAST_WRITE_FAILED",e);}
             });
@@ -95,7 +96,7 @@ public final class CandleForecastAudit {
         if(current==null){callback.accept("Audit prediksi belum siap.");return;}
         try{DISK.execute(()->{
             String report;
-            try{report=current.summary(System.currentTimeMillis());}
+            try{report=current.summary(System.currentTimeMillis())+AdaptiveDirectionAudit.report();}
             catch(RuntimeException e){Log.e("CandleForecast","FORECAST_READ_FAILED",e);report="Audit prediksi gagal dibaca.";}
             callback.accept(report);
         });}catch(RejectedExecutionException e){callback.accept("Audit prediksi sibuk. Coba lagi.");}
