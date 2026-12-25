@@ -63,6 +63,7 @@ public class CandleForecastStoreTest {
         verifyVersionOneUpgradePreservesForecast(context);
         verifyD1TargetTouch(context);
         verifyVisualProbabilities(context);
+        verifyGuardedFastLane(context);
     }
     private void verifyVisualProbabilities(Context context){
         String name="visual_accuracy_"+System.nanoTime()+".db";
@@ -134,6 +135,27 @@ public class CandleForecastStoreTest {
             assertTrue(store.current(slot+1000).touched);
             assertTrue(store.past(slot).contains("LIVE"));
             android.util.Log.i("CandleForecast","TARGET_TOUCH_SLOT_AND_PERSISTENCE_VERIFIED");
+        }finally{store.close();context.deleteDatabase(name);}
+    }
+    private void verifyGuardedFastLane(Context context){
+        String name="forecast_epoch_"+System.nanoTime()+".db";
+        CandleForecastStore store=new CandleForecastStore(context,name);
+        CandleTimeframe tf=CandleTimeframe.M5;
+        long target=1797552000000L;
+        CandleForecastEngine.Forecast f=new CandleForecastEngine.Forecast(tf,target,target+1000,CandleForecastEngine.Direction.BULLISH,4,0,"fast fixture",102);
+        List<CandleForecastEngine.Forecast> rows=Collections.singletonList(f);
+        try{
+            assertTrue(store.apply(Collections.emptyMap(),rows,target+1000,target+1001,()->false,()->true).isEmpty());
+            assertTrue(store.latest().isEmpty());
+            assertTrue(store.apply(Collections.emptyMap(),rows,target+1000,target+1001,()->true,()->false).isEmpty());
+            assertTrue(store.latest().isEmpty());
+            java.util.concurrent.atomic.AtomicInteger checks=new java.util.concurrent.atomic.AtomicInteger();
+            assertTrue(store.apply(Collections.emptyMap(),rows,target+1000,target+1001,()->true,()->checks.incrementAndGet()==1).isEmpty());
+            assertTrue(store.latest().isEmpty()); // transaction rolled back after insertion if source lost
+            assertEquals(1,store.apply(Collections.emptyMap(),rows,target+1000,target+1001,()->true,()->true).size());
+            assertTrue(store.apply(Collections.emptyMap(),rows,target+1000,target+1002,()->true,()->true).isEmpty());
+            assertEquals("BULLISH",store.latest().get(tf).label);
+            android.util.Log.i("CandleForecast","FAST_FORECAST_EPOCH_AND_DEDUP_VERIFIED");
         }finally{store.close();context.deleteDatabase(name);}
     }
 }

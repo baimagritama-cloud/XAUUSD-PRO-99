@@ -129,4 +129,41 @@ public class CandleForecastEngineTest {
         assertEquals(CandleForecastEngine.Direction.BULLISH,CandleForecastEngine.actual(new Candle("XAUUSD",tf,end,100,110,90,108,1,1,false,"test",end+tf.durationMs)));
         assertEquals(CandleForecastEngine.Direction.BEARISH,CandleForecastEngine.actual(new Candle("XAUUSD",tf,end,100,110,90,92,1,1,false,"test",end+tf.durationMs)));
     }
+    private static void assertForecastsEqual(List<CandleForecastEngine.Forecast> a,List<CandleForecastEngine.Forecast> b){
+        assertEquals(a.size(),b.size());
+        for(int j=0;j<a.size();j++){
+            CandleForecastEngine.Forecast x=a.get(j),y=b.get(j);
+            assertEquals(x.frame,y.frame);assertEquals(x.targetOpen,y.targetOpen);assertEquals(x.generatedAt,y.generatedAt);
+            assertEquals(x.direction,y.direction);assertEquals(x.bullish,y.bullish);assertEquals(x.bearish,y.bearish);
+            assertEquals(x.evidence,y.evidence);assertEquals(x.model,y.model);assertEquals(x.validationLabel,y.validationLabel);
+            assertEquals(x.probabilityEstimate,y.probabilityEstimate);assertEquals(x.targetPrice,y.targetPrice,0);
+        }
+    }
+    @Test public void fastLaneMatchesFullForecastAndCannotLeakPartialTradeInput(){
+        for(int direction:new int[]{1,-1}){
+            MarketAlertEngine.Input full=input(snapshot(CandleTimeframe.M1,direction,90,false),snapshot(CandleTimeframe.M2,direction,90,false),
+                snapshot(CandleTimeframe.M3,direction,90,false),snapshot(CandleTimeframe.M5,direction,90,false),snapshot(CandleTimeframe.M15,direction,90,false),
+                snapshot(CandleTimeframe.H1,direction,90,false),snapshot(CandleTimeframe.H4,direction,90,false),
+                snapshot(CandleTimeframe.D1,direction,90,false),snapshot(CandleTimeframe.W1,direction,90,false));
+            MarketAlertEngine.Input fast=FastForecastLane.freeze(full);
+            List<CandleForecastEngine.Forecast> expected=CandleForecastEngine.evaluate(full,NOW,true);
+            assertEquals(3,expected.size());
+            assertForecastsEqual(expected,CandleForecastEngine.evaluate(fast,NOW,true));
+            assertTrue(fast.signals.isEmpty());assertFalse(fast.candles.containsKey(CandleTimeframe.D1));
+            assertFalse(fast.zones.containsKey(CandleTimeframe.H4));assertTrue(fast.structures.containsKey(CandleTimeframe.H4));
+            assertSame(full.candles.get(CandleTimeframe.M1),fast.candles.get(CandleTimeframe.M1));
+            full.candles.clear();full.indicators.clear();full.structures.clear();full.zones.clear();
+            assertForecastsEqual(expected,CandleForecastEngine.evaluate(fast,NOW,true));
+            try{fast.candles.clear();fail("mutable fast lane");}catch(UnsupportedOperationException expectedException){}
+            assertTrue(CandleForecastEngine.evaluate(fast,NOW,false).isEmpty());
+            assertTrue(CandleForecastEngine.evaluate(fast,NOW+31_000,true).isEmpty());
+        }
+    }
+    @Test public void fastLaneDoesNotInventAbsentHigherContext(){
+        MarketAlertEngine.Input full=input(snapshot(CandleTimeframe.M5,1,90,false));
+        MarketAlertEngine.Input fast=FastForecastLane.freeze(full);
+        assertForecastsEqual(CandleForecastEngine.evaluate(full,NOW,true),CandleForecastEngine.evaluate(fast,NOW,true));
+        assertFalse(fast.candles.containsKey(CandleTimeframe.H1));
+        assertFalse(fast.structures.containsKey(CandleTimeframe.H4));
+    }
 }

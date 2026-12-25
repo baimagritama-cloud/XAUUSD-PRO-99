@@ -17,6 +17,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 
 import static com.xauusdpro99.data.prediction.CandlePathEngine.*;
 
@@ -41,8 +42,10 @@ public final class CandlePathAudit {
         final double atr;
         final List<Zone> zones;
         final BiConsumer<CandleForecastEngine.Forecast,CandlePathVoice> speech;
-        PathInput(CandleForecastEngine.Forecast f,double atr,List<Zone> zones,BiConsumer<CandleForecastEngine.Forecast,CandlePathVoice> speech){
+        final BooleanSupplier ownerCurrent,publicationCurrent;
+        PathInput(CandleForecastEngine.Forecast f,double atr,List<Zone> zones,BiConsumer<CandleForecastEngine.Forecast,CandlePathVoice> speech,BooleanSupplier ownerCurrent,BooleanSupplier publicationCurrent){
             this.forecast=f;this.atr=atr;this.zones=zones;this.speech=speech;
+            this.ownerCurrent=ownerCurrent;this.publicationCurrent=publicationCurrent;
         }
     }
     private final EnumMap<CandleTimeframe,Long> statusOffered=new EnumMap<>(CandleTimeframe.class);
@@ -136,17 +139,23 @@ public final class CandlePathAudit {
     }
     static void onInserted(MarketAlertEngine.Input input,List<CandleForecastEngine.Forecast> inserted,
                            BiConsumer<CandleForecastEngine.Forecast,CandlePathVoice> speech){
-        if(inserted.isEmpty())return;
+        onInserted(input,inserted,speech,()->true,()->true);
+    }
+    static void onInserted(MarketAlertEngine.Input input,List<CandleForecastEngine.Forecast> inserted,
+                           BiConsumer<CandleForecastEngine.Forecast,CandlePathVoice> speech,
+                           BooleanSupplier ownerCurrent,BooleanSupplier publicationCurrent){
+        if(inserted.isEmpty()||!ownerCurrent.getAsBoolean()||!publicationCurrent.getAsBoolean())return;
         CandlePathAudit a=shared;
         long queuedEpoch=STREAM_EPOCH.get();
         if(a==null||input.zones==null||!submit(()->{
             for(CandleForecastEngine.Forecast f:inserted){
+                if(!ownerCurrent.getAsBoolean())continue;
                 CandlePathVoice voice=null;
                 try{
                     a.reconcile();long now=System.currentTimeMillis();a.expire(now);a.flush();
-                    if(queuedEpoch==a.epoch){
+                    if(queuedEpoch==a.epoch&&ownerCurrent.getAsBoolean()&&publicationCurrent.getAsBoolean()){
                         a.store.observeOpportunity(f,now);
-                        PathInput candidate=prepare(input,f,speech);
+                        PathInput candidate=prepare(input,f,speech,ownerCurrent,publicationCurrent);
                         if(candidate!=null&&CandleForecastEngine.onTime(f.targetOpen,now)){
                             Plan plan=a.tryLock(candidate,now);
                             if(plan!=null)voice=a.track(plan,speech!=null);
@@ -154,9 +163,9 @@ public final class CandlePathAudit {
                         }
                     }
                 }catch(RuntimeException e){Log.w(TAG,"PATH_LOCK_FAILED",e);}
-                dispatchSpeech(speech,f,voice);
+                if(ownerCurrent.getAsBoolean()&&publicationCurrent.getAsBoolean())dispatchSpeech(speech,f,voice);
             }
-        }))for(CandleForecastEngine.Forecast f:inserted)dispatchSpeech(speech,f,null);
+        }))for(CandleForecastEngine.Forecast f:inserted)if(ownerCurrent.getAsBoolean()&&publicationCurrent.getAsBoolean())dispatchSpeech(speech,f,null);
     }
     private static void dispatchSpeech(BiConsumer<CandleForecastEngine.Forecast,CandlePathVoice> hook,CandleForecastEngine.Forecast f,CandlePathVoice voice){
         if(hook!=null)try{
@@ -166,7 +175,8 @@ public final class CandlePathAudit {
         }catch(RuntimeException e){Log.w(TAG,"PATH_VOICE_DISPATCH_FAILED",e);}
     }
     private static PathInput prepare(MarketAlertEngine.Input input,CandleForecastEngine.Forecast f,
-                                     BiConsumer<CandleForecastEngine.Forecast,CandlePathVoice> speech){
+                                     BiConsumer<CandleForecastEngine.Forecast,CandlePathVoice> speech,
+                                     BooleanSupplier ownerCurrent,BooleanSupplier publicationCurrent){
         IndicatorEngine.Result indicator=input.indicators.get(f.frame);
         SupplyDemandEngine.Result source=input.zones.get(f.frame);
         if(indicator==null||indicator.atr14==null||source==null||!f.frame.name().equals(source.timeframe)||
@@ -175,26 +185,27 @@ public final class CandlePathAudit {
         List<Zone> zones=new ArrayList<>();
         for(SupplyDemandEngine.Zone z:source.activeZones())
             zones.add(new Zone(z.type==SupplyDemandEngine.ZoneType.DEMAND,z.lower,z.upper,z.confirmedAtMs));
-        return new PathInput(f,indicator.atr14,zones,speech);
+        return new PathInput(f,indicator.atr14,zones,speech,ownerCurrent,publicationCurrent);
     }
     private Plan tryLock(PathInput input,long now){
         CandleForecastEngine.Forecast f=input.forecast;
+        if(!input.ownerCurrent.getAsBoolean()||!input.publicationCurrent.getAsBoolean())return null;
         if(unreliableThrough>=f.targetOpen||pending.containsKey(key(f.frame,f.targetOpen)))return null;
         int legacy=f.direction==CandleForecastEngine.Direction.BULLISH?DOWN:
             f.direction==CandleForecastEngine.Direction.BEARISH?UP:UNKNOWN;
         Plan plan=selectOrdered(f.frame,f.targetOpen,now,input.atr,last,input.zones,new ArrayList<>(tape),legacy);
-        return plan!=null&&store.insert(plan)?plan:null;
+        return plan!=null&&input.ownerCurrent.getAsBoolean()&&input.publicationCurrent.getAsBoolean()&&store.insert(plan)?plan:null;
     }
     private void retryPaths(long now){
         Iterator<PathInput> it=awaiting.values().iterator();
         while(it.hasNext()){
             PathInput candidate=it.next();
-            if(!CandleForecastEngine.onTime(candidate.forecast.targetOpen,now)||unreliableThrough>=candidate.forecast.targetOpen){it.remove();continue;}
+            if(!candidate.ownerCurrent.getAsBoolean()||!CandleForecastEngine.onTime(candidate.forecast.targetOpen,now)||unreliableThrough>=candidate.forecast.targetOpen){it.remove();continue;}
             Plan plan=tryLock(candidate,now);
             if(plan==null)continue;
             it.remove();
             CandlePathVoice voice=track(plan,candidate.speech!=null);
-            if(voice!=null)dispatchSpeech(candidate.speech,candidate.forecast,voice);
+            if(voice!=null&&candidate.ownerCurrent.getAsBoolean()&&candidate.publicationCurrent.getAsBoolean())dispatchSpeech(candidate.speech,candidate.forecast,voice);
         }
     }
     private CandlePathVoice track(Plan plan,boolean narrate){

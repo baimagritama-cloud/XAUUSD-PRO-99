@@ -8,6 +8,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 
 /** Shared service/activity process queue. Forecasts have no consumers in the trade engine. */
 public final class CandleForecastAudit {
@@ -30,16 +31,22 @@ public final class CandleForecastAudit {
         observeWithPathVoice(input,live,now,onInserted==null?null:(f,ignored)->onInserted.accept(f));
     }
     public static void observeWithPathVoice(MarketAlertEngine.Input input,boolean live,long now,BiConsumer<CandleForecastEngine.Forecast,CandlePathVoice> onInserted){
+        observeGuarded(input,live,now,onInserted,()->true,()->true);
+    }
+    /** Service-only ownership/epoch guard; existing Activity API stays unchanged. */
+    public static void observeGuarded(MarketAlertEngine.Input input,boolean live,long now,BiConsumer<CandleForecastEngine.Forecast,CandlePathVoice> onInserted,BooleanSupplier ownerCurrent,BooleanSupplier publicationCurrent){
         CandleForecastStore current=store;
-        if(current==null||input==null||input.candles==null)return;
+        if(current==null||input==null||input.candles==null||!ownerCurrent.getAsBoolean())return;
         try{
             long analysisStarted=android.os.SystemClock.elapsedRealtime();
-            List<CandleForecastEngine.Forecast> predictions=CandleForecastEngine.evaluate(input,now,live);
+            List<CandleForecastEngine.Forecast> predictions=CandleForecastEngine.evaluate(input,now,live&&publicationCurrent.getAsBoolean());
             long queued=android.os.SystemClock.elapsedRealtime();
             DISK.execute(()->{
                 try{
                     long began=android.os.SystemClock.elapsedRealtime();
-                    List<CandleForecastEngine.Forecast> inserted=current.apply(input.candles,predictions,now,System.currentTimeMillis());
+                    if(!ownerCurrent.getAsBoolean())return;
+                    List<CandleForecastEngine.Forecast> candidates=publicationCurrent.getAsBoolean()?predictions:Collections.emptyList();
+                    List<CandleForecastEngine.Forecast> inserted=current.apply(input.candles,candidates,now,System.currentTimeMillis(),ownerCurrent,publicationCurrent);
                     long committed=android.os.SystemClock.elapsedRealtime();
                     long committedWall=System.currentTimeMillis();
                     for(CandleForecastEngine.Forecast f:inserted)Log.i("CandleForecast","FORECAST_LATENCY tf="+f.frame+
@@ -48,7 +55,7 @@ public final class CandleForecastAudit {
                         " close_to_insert_ms="+(committedWall-f.targetOpen));
                     // Dispatch only AFTER the forecast has been inserted. The dashboard
                     // read is independent and must not hold up valid path/voice delivery.
-                    CandlePathAudit.onInserted(input,inserted,onInserted);
+                    if(ownerCurrent.getAsBoolean()&&publicationCurrent.getAsBoolean())CandlePathAudit.onInserted(input,inserted,onInserted,ownerCurrent,publicationCurrent);
                     latest=current.latest();
                 }catch(RuntimeException e){Log.e("CandleForecast","FORECAST_WRITE_FAILED",e);}
             });

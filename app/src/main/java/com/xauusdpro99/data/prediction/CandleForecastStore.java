@@ -8,6 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 import com.xauusdpro99.data.candle.*;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import java.util.function.BooleanSupplier;
 
 /** A locked forecast per frame and target open; only actual closed OHLC can settle a forecast. */
 final class CandleForecastStore extends SQLiteOpenHelper {
@@ -29,15 +30,24 @@ final class CandleForecastStore extends SQLiteOpenHelper {
         if(oldVersion<3)db.execSQL("ALTER TABLE forecasts ADD COLUMN target_touch_at INTEGER");
     }
     List<CandleForecastEngine.Forecast> apply(Map<CandleTimeframe,CandleEngine.Snapshot> snapshots,List<CandleForecastEngine.Forecast> forecasts,long observedAt,long now){
+        return apply(snapshots,forecasts,observedAt,now,()->true,()->true);
+    }
+    List<CandleForecastEngine.Forecast> apply(Map<CandleTimeframe,CandleEngine.Snapshot> snapshots,List<CandleForecastEngine.Forecast> forecasts,long observedAt,long now,BooleanSupplier ownerCurrent,BooleanSupplier publicationCurrent){
+        if(!ownerCurrent.getAsBoolean())return Collections.emptyList();
         List<CandleForecastEngine.Forecast> inserted=new ArrayList<>();
         SQLiteDatabase db=getWritableDatabase();
         db.beginTransaction();
         try{
+            if(!ownerCurrent.getAsBoolean())return Collections.emptyList();
             for(CandleTimeframe tf:CandleForecastEngine.FRAMES)settle(db,tf,snapshots.get(tf),observedAt,now);
-            for(CandleForecastEngine.Forecast f:forecasts)if(insert(db,f,now))inserted.add(f);
+            for(CandleForecastEngine.Forecast f:forecasts){
+                if(!ownerCurrent.getAsBoolean()||!publicationCurrent.getAsBoolean())return Collections.emptyList();
+                if(insert(db,f,now))inserted.add(f);
+            }
             for(CandleTimeframe tf:CandleForecastEngine.FRAMES){
                 db.execSQL("DELETE FROM forecasts WHERE frame=? AND target_open IN (SELECT target_open FROM forecasts WHERE frame=? ORDER BY target_open DESC LIMIT -1 OFFSET "+RETAIN_PER_FRAME+")",new Object[]{tf.name(),tf.name()});
             }
+            if(!ownerCurrent.getAsBoolean()||(!inserted.isEmpty()&&!publicationCurrent.getAsBoolean()))return Collections.emptyList();
             db.setTransactionSuccessful();
         }finally{db.endTransaction();}
         return Collections.unmodifiableList(inserted);

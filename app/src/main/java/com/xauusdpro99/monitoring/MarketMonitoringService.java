@@ -13,6 +13,7 @@ import com.xauusdpro99.data.prediction.CandleForecastAudit;
 import com.xauusdpro99.data.prediction.CandlePathAudit;
 import com.xauusdpro99.data.prediction.CandlePathVoice;
 import com.xauusdpro99.data.prediction.CandleForecastEngine;
+import com.xauusdpro99.data.prediction.FastForecastLane;
 import com.xauusdpro99.data.candle.*;
 import com.xauusdpro99.data.connection.*;
 import com.xauusdpro99.data.indicator.IndicatorEngine;
@@ -44,6 +45,7 @@ public final class MarketMonitoringService extends Service
     private final ScheduledExecutorService scheduler=Executors.newSingleThreadScheduledExecutor();
     private final ExecutorService calendarExecutor=Executors.newSingleThreadExecutor();
     private final MarketAlertEngine alertEngine=new MarketAlertEngine();
+    private final SupplyDemandEngine zoneEngine=new SupplyDemandEngine();
     private final SignalScoringEngine signalEngine=new SignalScoringEngine();
     private com.xauusdpro99.data.signal.SignalDecisionStore signalDecisionStore;
     private final NotificationPolicy policy=new NotificationPolicy();
@@ -106,6 +108,13 @@ public final class MarketMonitoringService extends Service
     private volatile boolean stopping;
     private long marketEpoch;
     private synchronized long currentMarketEpoch(){return marketEpoch;}
+    private synchronized boolean forecastEpochCurrent(long epoch){return activeInstance==this&&!stopping&&marketEpoch==epoch;}
+    private synchronized boolean forecastLiveCurrent(long epoch){return forecastEpochCurrent(epoch)&&voiceMarketFresh();}
+    private static final class FastForecastSample {
+        final long epoch; final MarketAlertEngine.Input input;
+        FastForecastSample(long epoch,MarketAlertEngine.Input input){this.epoch=epoch;this.input=input;}
+    }
+    private volatile FastForecastSample latestFastForecast;
     private volatile long lastCalendarPoll;
     private final SharedPreferences.OnSharedPreferenceChangeListener voiceSelectionListener=(prefs,key)->{
         if("selected_voice_name".equals(key)||"selected_voice_locale".equals(key)){
@@ -359,17 +368,26 @@ public final class MarketMonitoringService extends Service
             Map<CandleTimeframe,List<CandlePatternEngine.Pattern>> patterns=new EnumMap<>(CandleTimeframe.class);
             IndicatorEngine indicatorEngine=new IndicatorEngine();
             MarketStructureEngine structureEngine=new MarketStructureEngine();
-            SupplyDemandEngine zoneEngine=new SupplyDemandEngine();
             CandlePatternEngine patternEngine=new CandlePatternEngine();
             CandleEngine.Snapshot daily=data.get(CandleTimeframe.D1);
             for(CandleTimeframe tf:CandleTimeframe.values())inds.put(tf,indicatorEngine.calculate(data.get(tf),daily,now));
             final long indicatorsDone=SystemClock.elapsedRealtimeNanos();
+            // Forecasts need H1/H4 structure, not their zones, or the heavy D1 zone scan.
+            // Same immutable candle snapshot and analysis time; never publish partial trade inputs.
+            EnumMap<CandleTimeframe,Long> earlyStructureNs=new EnumMap<>(CandleTimeframe.class);
+            for(CandleTimeframe ht:new CandleTimeframe[]{CandleTimeframe.H1,CandleTimeframe.H4}){
+                long start=SystemClock.elapsedRealtimeNanos();
+                structs.put(ht,structureEngine.analyze(data.get(ht),now));
+                earlyStructureNs.put(ht,SystemClock.elapsedRealtimeNanos()-start);
+            }
+            long fastForecastNs=0;
             for(CandleTimeframe tf:CandleTimeframe.values()){
                 CandleEngine.Snapshot snap=data.get(tf);
                 IndicatorEngine.Result ir=inds.get(tf);
                 long structureStart=SystemClock.elapsedRealtimeNanos();
-                MarketStructureEngine.Result sr=structureEngine.analyze(snap,now);structs.put(tf,sr);
-                long structureDone=SystemClock.elapsedRealtimeNanos();
+                MarketStructureEngine.Result sr=structs.get(tf);
+                if(sr==null){sr=structureEngine.analyze(snap,now);structs.put(tf,sr);}
+                long structureElapsed=earlyStructureNs.getOrDefault(tf,SystemClock.elapsedRealtimeNanos()-structureStart);
                 double price=lastClose(snap);
                 long zoneStartNs=SystemClock.elapsedRealtimeNanos();
                 SupplyDemandEngine.Result zr=zoneEngine.analyze(snap,price,now);zones.put(tf,zr);
@@ -383,7 +401,20 @@ public final class MarketMonitoringService extends Service
                 long patternStart=SystemClock.elapsedRealtimeNanos();
                 patterns.put(tf,patternEngine.detect(snap,new CandlePatternEngine.Context(ir,hi,pz),now));
                 long patternDone=SystemClock.elapsedRealtimeNanos();
-                android.util.Log.i("AlertTiming","TECHNICAL_TF_NS owner=service tf="+tf+" structure="+(structureDone-structureStart)+" zones="+(zoneDoneNs-zoneStartNs)+" context="+(patternStart-zoneDoneNs)+" patterns="+(patternDone-patternStart));
+                android.util.Log.i("AlertTiming","TECHNICAL_TF_NS owner=service tf="+tf+" structure="+structureElapsed+" zones="+(zoneDoneNs-zoneStartNs)+" context="+(patternStart-zoneDoneNs)+" patterns="+(patternDone-patternStart));
+                if(tf==CandleTimeframe.M1||tf==CandleTimeframe.M15){
+                    long fastStart=SystemClock.elapsedRealtimeNanos();
+                    MarketAlertEngine.Input fast=FastForecastLane.freeze(new MarketAlertEngine.Input(data,inds,structs,zones,patterns,Collections.emptyList(),now));
+                    if(forecastEpochCurrent(epoch)){
+                        latestFastForecast=new FastForecastSample(epoch,fast);
+                        if(tf==CandleTimeframe.M15){
+                            CandleForecastAudit.observeGuarded(fast,forecastLiveCurrent(epoch),System.currentTimeMillis(),
+                                (f,path)->speakCandleForecast(epoch,f,path),()->forecastEpochCurrent(epoch),()->forecastLiveCurrent(epoch));
+                        }
+                    }
+                    fastForecastNs+=SystemClock.elapsedRealtimeNanos()-fastStart;
+                    if(tf==CandleTimeframe.M15)android.util.Log.i("AlertTiming","FAST_FORECAST_PHASE_NS="+fastForecastNs+" owner=service before=D1");
+                }
             }
             final long technicalDone=SystemClock.elapsedRealtimeNanos();
             MarketObservation observation=marketObservation;
@@ -403,7 +434,7 @@ public final class MarketMonitoringService extends Service
             latestAlertAnalysis=new MarketAlertEngine.Input(data,inds,structs,zones,patterns,signals,now);
             List<MarketAlertEngine.Alert> events=alertEngine.evaluate(latestAlertAnalysis);
             long alertConfirmedAt=SystemClock.elapsedRealtimeNanos();
-            android.util.Log.i("AlertTiming","ANALYSIS_PHASES_NS owner=service indicators="+(indicatorsDone-analysisPipelineStart)+" technical="+(technicalDone-indicatorsDone)+" scoring="+(scoringDone-technicalDone)+" ledger="+(alertEvalStart-scoringDone)+" alerts="+(alertConfirmedAt-alertEvalStart));
+            android.util.Log.i("AlertTiming","ANALYSIS_PHASES_NS owner=service indicators="+(indicatorsDone-analysisPipelineStart)+" technical="+(technicalDone-indicatorsDone-fastForecastNs)+" scoring="+(scoringDone-technicalDone)+" ledger="+(alertEvalStart-scoringDone)+" alerts="+(alertConfirmedAt-alertEvalStart)+" fast_forecast="+fastForecastNs);
             android.util.Log.i("AlertTiming","ALERT_ANALYSIS_PIPELINE_NS="+(alertConfirmedAt-analysisPipelineStart)+" owner=service events="+events.size());
             android.util.Log.i("AlertTiming","ALERT_EVALUATION_NS="+(alertConfirmedAt-alertEvalStart)+" owner=service events="+events.size());
             boolean fresh=quoteValid&&connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable
@@ -414,7 +445,6 @@ public final class MarketMonitoringService extends Service
             }
             deliverMarketEvents(events,fresh,epoch,alertConfirmedAt);
             if(epoch==currentMarketEpoch()){
-                CandleForecastAudit.observeWithPathVoice(latestAlertAnalysis,voiceMarketFresh(),System.currentTimeMillis(),this::speakCandleForecast);
                 com.xauusdpro99.notification.MarketReplayStore.observe(this,data,System.currentTimeMillis());
             }
             deliverInstitutionalActivity(data.get(CandleTimeframe.M5),fresh,now,epoch);
@@ -469,8 +499,10 @@ public final class MarketMonitoringService extends Service
         if(!voiceMarketFresh())return null;
         long now=System.currentTimeMillis();
         Long at=M1MinuteForecast.quoteTimeForChart(latestSourceAt,latestTickAt,now,latestTick.quoteAgeSeconds);
-        return at==null?null:new com.xauusdpro99.voice.M1VoiceMonitor.Sample(marketEpoch,at,latestTick.mid,
-                snapshots.get(CandleTimeframe.M1),latestAlertAnalysis);
+        CandleEngine.Snapshot m1=snapshots.get(CandleTimeframe.M1);
+        FastForecastSample fast=latestFastForecast;
+        MarketAlertEngine.Input analysis=fast!=null&&fast.epoch==marketEpoch&&fast.input.candles.get(CandleTimeframe.M1)==m1?fast.input:null;
+        return at==null?null:new com.xauusdpro99.voice.M1VoiceMonitor.Sample(marketEpoch,at,latestTick.mid,m1,analysis);
     }
     private synchronized double forecastVoicePrice(CandleForecastEngine.Forecast f){
         BiquoteTick t=latestTick;
@@ -490,10 +522,12 @@ public final class MarketMonitoringService extends Service
         if(voice!=null&&candlePathStatusFresh(status))
             voice.speakCandlePathStatus(status,()->candlePathStatusFresh(status));
     }
-    private synchronized void speakCandleForecast(CandleForecastEngine.Forecast f,CandlePathVoice path){
-        if(path!=null){if(voice!=null&&pathVoiceFresh(path))voice.speakCandlePath(path,()->pathVoiceFresh(path));return;}
+    private synchronized void speakCandleForecast(long epoch,CandleForecastEngine.Forecast f,CandlePathVoice path){
+        if(!forecastLiveCurrent(epoch))return;
+        if(path!=null){if(voice!=null&&pathVoiceFresh(path))voice.speakCandlePath(path,()->forecastLiveCurrent(epoch)&&pathVoiceFresh(path));return;}
         if(voice!=null&&Double.isFinite(forecastVoicePrice(f)))
-            voice.speakForecast(f,()->Double.isFinite(forecastVoicePrice(f)),()->forecastVoicePrice(f));
+            voice.speakForecast(f,()->forecastLiveCurrent(epoch)&&Double.isFinite(forecastVoicePrice(f)),
+                ()->forecastLiveCurrent(epoch)?forecastVoicePrice(f):Double.NaN);
     }
     private volatile MarketAlertEngine.Input latestAlertAnalysis;
     private synchronized boolean alertLive(MarketAlertEngine.Alert a){BiquoteTick t=latestTick;return voiceMarketFresh()&&t!=null&&MarketAlertEngine.directionStillValid(a,latestAlertAnalysis,t.mid,System.currentTimeMillis())&&MarketAlertEngine.alignsWithExecutableTarget(a,t.mid,t.bid,t.ask,t.spread,System.currentTimeMillis());}

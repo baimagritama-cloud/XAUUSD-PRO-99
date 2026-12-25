@@ -2,6 +2,7 @@ package com.xauusdpro99.data.structure;
 
 import com.xauusdpro99.data.candle.Candle;
 import com.xauusdpro99.data.candle.CandleEngine;
+import com.xauusdpro99.data.candle.CandleTimeframe;
 import java.util.*;
 
 /** Price-action Supply/Demand zones. No Fibonacci inputs or projections are used. */
@@ -40,6 +41,36 @@ public final class SupplyDemandEngine {
         public List<Zone> activeZones(){List<Zone>x=new ArrayList<>();for(Zone z:zones)if(z.active())x.add(z);return Collections.unmodifiableList(x);}
     }
     private static final int BASE_MAX=3, IMPULSE_LOOKAHEAD=3;
+    // Bounded, instance-local D1 geometry cache. The validated candle geometry
+    // and exact duplicate tolerance affect structure; freshness, distance and
+    // result timestamps are checked/recomputed on every call.
+    private static final class DailyCache {
+        final List<Candle> bars;
+        final double tolerance;
+        final Result result;
+        DailyCache(List<Candle> bars,double tolerance,Result result) {
+            this.bars=Collections.unmodifiableList(new ArrayList<>(bars));
+            this.tolerance=tolerance;this.result=result;
+        }
+        boolean matches(List<Candle> next,double tol){
+            if(Double.compare(tolerance,tol)!=0||bars.size()!=next.size())return false;
+            for(int i=0;i<bars.size();i++){
+                Candle a=bars.get(i),b=next.get(i);
+                if(a!=b&&(a.openTimeMs!=b.openTimeMs||a.open!=b.open||a.high!=b.high||a.low!=b.low||a.close!=b.close))return false;
+            }
+            return true;
+        }
+    }
+    private volatile DailyCache dailyCache;
+    private static Result reprice(Result old,double price,long now){
+        List<Zone> zones=new ArrayList<>(old.zones.size());
+        for(Zone z:old.zones){
+            double distance=price<z.lower?z.lower-price:(price>z.upper?price-z.upper:0d);
+            zones.add(new Zone(z.id,z.timeframe,z.type,z.upper,z.lower,z.formedAtMs,z.tests,z.status,
+                distance,now,z.invalidationCondition,z.confirmedAtMs));
+        }
+        return new Result(old.timeframe,zones,old.breakouts,now,old.validity);
+    }
     public Result analyze(CandleEngine.Snapshot snapshot,double currentPrice,long nowMs){
         return analyzeInternal(snapshot,currentPrice,nowMs,false);
     }
@@ -55,7 +86,17 @@ public final class SupplyDemandEngine {
         b.sort(Comparator.comparingLong(c->c.openTimeMs));
         for(int i=1;i<b.size();i++)if(b.get(i).openTimeMs<=b.get(i-1).openTimeMs)return new Result(snapshot.timeframe.name(),new ArrayList<>(),new ArrayList<>(),nowMs,"DUPLICATE / UNSORTED DATA");
         if(b.size()<8)return new Result(snapshot.timeframe.name(),new ArrayList<>(),new ArrayList<>(),nowMs,"NOT ENOUGH DATA");
-        double atr=atr(b,14); double tol=Math.max(atr*0.05,currentPrice*0.000001);
+        double atr=atrAt(b,b.size()-1,14); double tol=Math.max(atr*0.05,currentPrice*0.000001);
+        boolean daily=snapshot.timeframe==CandleTimeframe.D1&&snapshot.sourceStatus==CandleEngine.SourceStatus.LIVE;
+        DailyCache cached=daily?dailyCache:null;
+        if(cached!=null&&cached.matches(b,tol))return reprice(cached.result,currentPrice,nowMs);
+        // Keep the original exact 14-term accumulation order at every bar.
+        // Rolling-sum rounding can alter a breakout at the threshold.
+        double[] atrByBar=new double[b.size()], toleranceByBar=new double[b.size()];
+        for(int k=0;k<b.size();k++){
+            atrByBar[k]=k==b.size()-1?atr:atrAt(b,k,14);
+            toleranceByBar[k]=Math.max(atrByBar[k]*0.05,b.get(k).close*0.000001);
+        }
         List<Zone> zones=new ArrayList<>(); List<Breakout> events=new ArrayList<>();
         int serial=0;
         for(int i=1;i<b.size()-IMPULSE_LOOKAHEAD;i++){
@@ -66,34 +107,36 @@ public final class SupplyDemandEngine {
             int impulseIndex=-1; ZoneType type=null;
             for(int j=baseEnd+1;j<=Math.min(b.size()-1,baseEnd+IMPULSE_LOOKAHEAD);j++){
                 Candle c=b.get(j);
-                double impulseAtr=atrAt(b,j,14);
+                double impulseAtr=atrByBar[j];
                 if(impulseAtr>0&&c.close<bottom-impulseAtr*0.8){type=ZoneType.SUPPLY;impulseIndex=j;break;}
                 if(impulseAtr>0&&c.close>top+impulseAtr*0.8){type=ZoneType.DEMAND;impulseIndex=j;break;}
             }
             if(type==null)continue;
             long formed=b.get(baseEnd).closeTimeMs();
             boolean duplicate=false;for(Zone z:zones)if(z.type==type&&Math.abs(z.upper-top)<=tol&&Math.abs(z.lower-bottom)<=tol){duplicate=true;break;}
-            if(!duplicate){Zone z=evaluateZone("Z"+(++serial),snapshot.timeframe.name(),type,top,bottom,formed,b,impulseIndex,atr,tol,currentPrice,nowMs,events);zones.add(z);}
+            if(!duplicate){Zone z=evaluateZone("Z"+(++serial),snapshot.timeframe.name(),type,top,bottom,formed,b,impulseIndex,toleranceByBar,currentPrice,nowMs,events);zones.add(z);}
             i=baseEnd;
         }
-        return new Result(snapshot.timeframe.name(),zones,events,nowMs,(snapshot.sourceStatus==CandleEngine.SourceStatus.STALE?"STALE HISTORICAL CHART ONLY; ":"")+"VALID CLOSED OHLC; base <= "+BASE_MAX+" candles; displacement >= 0.8 ATR");
+        Result result=new Result(snapshot.timeframe.name(),zones,events,nowMs,(snapshot.sourceStatus==CandleEngine.SourceStatus.STALE?"STALE HISTORICAL CHART ONLY; ":"")+"VALID CLOSED OHLC; base <= "+BASE_MAX+" candles; displacement >= 0.8 ATR");
+        if(daily)dailyCache=new DailyCache(b,tol,result);
+        return result;
     }
     private static Zone evaluateZone(String id,String tf,ZoneType type,double top,double bottom,long formed,List<Candle>b,
-                                     int impulse,double atr,double tol,double price,long now,List<Breakout> events){
+                                     int impulse,double[] toleranceByBar,double price,long now,List<Breakout> events){
         int tests=0;ZoneStatus status=ZoneStatus.FRESH;boolean broken=false;RetestStatus retest=RetestStatus.NONE;
         double level=type==ZoneType.DEMAND?bottom:top;
         for(int i=impulse+1;i<b.size();i++){
             Candle c=b.get(i);
-            double candleTol=Math.max(atrAt(b,i,14)*0.05,c.close*0.000001);
+            double candleTol=toleranceByBar[i];
             boolean intersects=c.high>=bottom-candleTol&&c.low<=top+candleTol;
             if(type==ZoneType.DEMAND&&c.close<bottom-candleTol){
                 events.add(new Breakout(BreakoutType.VALID_DOWN,bottom,c.close,c.closeTimeMs(),RetestStatus.WAITING,"Close candle di bawah Demand; zona INVALIDATED"));
-                addRetestEvent(events,b,i+1,bottom,ZoneType.DEMAND,tol);
+                addRetestEvent(events,b,i+1,bottom,ZoneType.DEMAND,toleranceByBar);
                 broken=true;status=ZoneStatus.INVALIDATED;break;
             }
             if(type==ZoneType.SUPPLY&&c.close>top+candleTol){
                 events.add(new Breakout(BreakoutType.VALID_UP,top,c.close,c.closeTimeMs(),RetestStatus.WAITING,"Close candle di atas Supply; zona INVALIDATED"));
-                addRetestEvent(events,b,i+1,top,ZoneType.SUPPLY,tol);
+                addRetestEvent(events,b,i+1,top,ZoneType.SUPPLY,toleranceByBar);
                 broken=true;status=ZoneStatus.INVALIDATED;break;
             }
             boolean wickBreak=type==ZoneType.DEMAND?c.low<bottom-candleTol&&c.close>bottom+candleTol:c.high>top+candleTol&&c.close<top-candleTol;
@@ -119,11 +162,11 @@ public final class SupplyDemandEngine {
         boolean rejected=brokenZone==ZoneType.DEMAND?close<level-tol:close>level+tol;
         return rejected?RetestStatus.RETESTED_REJECTED:RetestStatus.RETESTED_ACCEPTED;
     }
-    private static void addRetestEvent(List<Breakout> events,List<Candle> bars,int start,double level,ZoneType brokenZone,double tolerance){
+    private static void addRetestEvent(List<Breakout> events,List<Candle> bars,int start,double level,ZoneType brokenZone,double[] toleranceByBar){
         boolean waitingRecorded=false;
         for(int j=start;j<bars.size();j++){
             Candle c=bars.get(j);
-            double tol=Math.max(atrAt(bars,j,14)*0.05,c.close*0.000001);
+            double tol=toleranceByBar[j];
             boolean touched=brokenZone==ZoneType.DEMAND?c.high>=level-tol:c.low<=level+tol;
             if(!touched)continue;
             RetestStatus state=retestOutcome(brokenZone,level,c.close,tol);
@@ -137,7 +180,6 @@ public final class SupplyDemandEngine {
             return;
         }
     }
-    private static double atr(List<Candle>b,int p){return atrAt(b,b.size()-1,p);}
     private static double atrAt(List<Candle>b,int end,int p){if(end<p)return 0;double s=0;for(int i=end-p+1;i<=end;i++)s+=tr(b.get(i),b.get(i-1).close);return s/p;}
     private static double tr(Candle c,double prev){return Math.max(c.high-c.low,Math.max(Math.abs(c.high-prev),Math.abs(c.low-prev)));}
     private static double body(Candle c){return Math.abs(c.close-c.open);}
