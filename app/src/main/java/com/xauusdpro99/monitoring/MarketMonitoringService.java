@@ -367,16 +367,23 @@ public final class MarketMonitoringService extends Service
             for(CandleTimeframe tf:CandleTimeframe.values()){
                 CandleEngine.Snapshot snap=data.get(tf);
                 IndicatorEngine.Result ir=inds.get(tf);
+                long structureStart=SystemClock.elapsedRealtimeNanos();
                 MarketStructureEngine.Result sr=structureEngine.analyze(snap,now);structs.put(tf,sr);
+                long structureDone=SystemClock.elapsedRealtimeNanos();
                 double price=lastClose(snap);
+                long zoneStartNs=SystemClock.elapsedRealtimeNanos();
                 SupplyDemandEngine.Result zr=zoneEngine.analyze(snap,price,now);zones.put(tf,zr);
+                long zoneDoneNs=SystemClock.elapsedRealtimeNanos();
                 List<CandlePatternEngine.PriceZone> pz=new ArrayList<>();
                 for(SupplyDemandEngine.Zone z:zr.activeZones())pz.add(new CandlePatternEngine.PriceZone(
                     z.type==SupplyDemandEngine.ZoneType.DEMAND?CandlePatternEngine.ZoneType.DEMAND:CandlePatternEngine.ZoneType.SUPPLY,
                     z.lower,z.upper,z.label));
                 CandleTimeframe higher=higher(tf);
                 IndicatorEngine.Result hi=higher==null?null:inds.get(higher);
+                long patternStart=SystemClock.elapsedRealtimeNanos();
                 patterns.put(tf,patternEngine.detect(snap,new CandlePatternEngine.Context(ir,hi,pz),now));
+                long patternDone=SystemClock.elapsedRealtimeNanos();
+                android.util.Log.d("AlertTiming","TECHNICAL_TF_NS owner=service tf="+tf+" structure="+(structureDone-structureStart)+" zones="+(zoneDoneNs-zoneStartNs)+" context="+(patternStart-zoneDoneNs)+" patterns="+(patternDone-patternStart));
             }
             final long technicalDone=SystemClock.elapsedRealtimeNanos();
             MarketObservation observation=marketObservation;
