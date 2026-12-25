@@ -6,11 +6,14 @@ import java.util.List;
 /** Isolated staging table; never overwrites production candles or live quotes. */
 public final class LocalHistoryStaging {
     private LocalHistoryStaging() {}
+    static void ensureTable(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS local_history_candidate (source TEXT NOT NULL, seconds INTEGER NOT NULL, ts INTEGER NOT NULL, o REAL NOT NULL,h REAL NOT NULL,l REAL NOT NULL,c REAL NOT NULL,ao REAL NOT NULL,ah REAL NOT NULL,al REAL NOT NULL,ac REAL NOT NULL, PRIMARY KEY(source,seconds,ts))");
+    }
     public static void store(SQLiteDatabase db,String source,int seconds,List<LocalHistoryCandidate.Bar> bars) {
         if(source==null || source.trim().isEmpty() || seconds<=0 || bars==null || bars.isEmpty()) throw new IllegalArgumentException();
         db.beginTransaction();
         try {
-            db.execSQL("CREATE TABLE IF NOT EXISTS local_history_candidate (source TEXT NOT NULL, seconds INTEGER NOT NULL, ts INTEGER NOT NULL, o REAL NOT NULL,h REAL NOT NULL,l REAL NOT NULL,c REAL NOT NULL,ao REAL NOT NULL,ah REAL NOT NULL,al REAL NOT NULL,ac REAL NOT NULL, PRIMARY KEY(source,seconds,ts))");
+            ensureTable(db);
             // Reuse the prepared INSERT, preserving strict conflict rejection.
             try(SQLiteStatement insert=db.compileStatement("INSERT INTO local_history_candidate(source,seconds,ts,o,h,l,c,ao,ah,al,ac) VALUES(?,?,?,?,?,?,?,?,?,?,?)")) {
                 insert.bindString(1,source);
@@ -37,3 +40,4 @@ public final class LocalHistoryStaging {
         } finally { db.endTransaction(); }
     }
 }
+

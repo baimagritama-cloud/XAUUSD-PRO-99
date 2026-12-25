@@ -464,6 +464,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             } catch(RuntimeException ex){android.util.Log.w("Monitoring","Automatic recovery deferred",ex);}
         }
         refreshMonitoringStatus();
+        runAutomaticLocalHistory(false);
     }
     @Override protected void onPause(){
         chartActivityResumed=false;
@@ -856,6 +857,25 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         historyCoverage.setContentDescription("LOCAL_HISTORY_COVERAGE");
         historyCoverage.setOnClickListener(v->showLocalHistoryCoverage());
         notificationPage.addView(historyCoverage,matchWrap());
+        Button historyAutomatic=new Button(this);
+        historyAutomatic.setText("HISTORI OTOMATIS (KANDIDAT)");
+        historyAutomatic.setContentDescription("LOCAL_HISTORY_AUTOMATIC_FOLDER");
+        historyAutomatic.setOnClickListener(v->{
+            if(LOCAL_HISTORY_IMPORT_RUNNING.get()){
+                Toast.makeText(this,"Impor kandidat masih berlangsung",Toast.LENGTH_LONG).show();
+                return;
+            }
+            new AlertDialog.Builder(this).setTitle("Histori otomatis kandidat")
+                .setMessage("Pilih folder khusus yang berisi ZIP HISTORI-XAUUSD-14-FILE-ANDROID lama. Akses baca satu kali; aplikasi memuat ulang hanya bila perlu. Data kandidat tidak menggantikan BiQuote.")
+                .setPositiveButton("Pilih folder",(dialog,which)->{
+                    try {startActivityForResult(AutomaticLocalHistory.folderPicker(),9917);}
+                    catch(android.content.ActivityNotFoundException|SecurityException e){
+                        Toast.makeText(this,"Pemilih folder Android tidak tersedia",Toast.LENGTH_LONG).show();
+                    }
+                }).setNeutralButton("Cabut akses",(dialog,which)->revokeAutomaticHistoryFolder())
+                .setNegativeButton("Batal",null).show();
+        });
+        notificationPage.addView(historyAutomatic,matchWrap());
         Button historyExport=new Button(this);
         historyExport.setText("EKSPOR TSV HISTORI KANDIDAT");
         historyExport.setContentDescription("LOCAL_HISTORY_EXPORT_TSV");
@@ -2271,8 +2291,73 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         },"local-history-coverage").start();
     }
 
+    private void revokeAutomaticHistoryFolder(){
+        SharedPreferences prefs=getSharedPreferences(AutomaticLocalHistory.PREFS,MODE_PRIVATE);
+        String old=prefs.getString(AutomaticLocalHistory.TREE,"");
+        if(!old.isEmpty()){
+            prefs.edit().remove(AutomaticLocalHistory.TREE).apply();
+            try{getContentResolver().releasePersistableUriPermission(android.net.Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION);}
+            catch(SecurityException ignored){}
+        }
+        Toast.makeText(this,"Akses folder dicabut; histori kandidat yang tersimpan tetap ada",Toast.LENGTH_LONG).show();
+    }
+    private void runAutomaticLocalHistory(boolean explicit) {
+        final android.content.Context context=getApplicationContext();
+        final String folder=context.getSharedPreferences(AutomaticLocalHistory.PREFS,MODE_PRIVATE)
+            .getString(AutomaticLocalHistory.TREE,"");
+        if(folder.isEmpty() || !LOCAL_HISTORY_IMPORT_RUNNING.compareAndSet(false,true))return;
+        localHistoryImportStatus="Memeriksa histori otomatis kandidat";
+        try {
+            new Thread(()->{
+                String message;boolean announce=explicit;
+                try {
+                    AutomaticLocalHistory.Result result=AutomaticLocalHistory.importAuthorizedFolder(context,android.net.Uri.parse(folder));
+                    message=result.message();announce|=!result.alreadyStored;
+                    android.util.Log.i("LocalHistoryAuto","CANDIDATE_ONLY_AUTO_RESULT raw="+result.rawRows+
+                        " staged="+result.stagedRows+" reused="+result.alreadyStored);
+                }catch(java.io.IOException e){
+                    message="Histori otomatis belum dimuat: "+e.getMessage();
+                }catch(SecurityException e){
+                    message="Akses folder histori tidak tersedia; pilih ulang folder";
+                }catch(Exception e){
+                    message="Histori otomatis ditolak: "+e.getClass().getSimpleName();
+                }
+                localHistoryImportStatus=message;
+                LOCAL_HISTORY_IMPORT_RUNNING.set(false);
+                if(announce){
+                    final String result=message;
+                    new Handler(Looper.getMainLooper()).post(()->Toast.makeText(context,result,Toast.LENGTH_LONG).show());
+                }
+            },"local-history-auto").start();
+        }catch(RuntimeException e){
+            localHistoryImportStatus="Histori otomatis tidak dapat dimulai";
+            LOCAL_HISTORY_IMPORT_RUNNING.set(false);
+        }
+    }
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==9917){
+            if(resultCode!=RESULT_OK || data==null || data.getData()==null)return;
+            android.net.Uri tree=data.getData();
+            if(!android.provider.DocumentsContract.isTreeUri(tree)){
+                Toast.makeText(this,"Pilih folder histori yang sah",Toast.LENGTH_LONG).show();return;
+            }
+            SharedPreferences prefs=getSharedPreferences(AutomaticLocalHistory.PREFS,MODE_PRIVATE);
+            String old=prefs.getString(AutomaticLocalHistory.TREE,"");
+            try{
+                getContentResolver().takePersistableUriPermission(tree,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                if(!prefs.edit().putString(AutomaticLocalHistory.TREE,tree.toString()).commit())
+                    throw new IllegalStateException("Tidak dapat menyimpan akses");
+                if(!old.isEmpty()&&!old.equals(tree.toString())){
+                    try{getContentResolver().releasePersistableUriPermission(android.net.Uri.parse(old),Intent.FLAG_GRANT_READ_URI_PERMISSION);}
+                    catch(SecurityException ignored){}
+                }
+                runAutomaticLocalHistory(true);
+            }catch(SecurityException|IllegalStateException e){
+                Toast.makeText(this,"Akses baca folder tidak dapat disimpan",Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
         if(requestCode==9916){
             if(resultCode!=RESULT_OK || data==null || data.getData()==null)return;
             if(!LOCAL_HISTORY_IMPORT_RUNNING.compareAndSet(false,true)){
@@ -2375,3 +2460,4 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }).setNegativeButton("Batal",null).show();
     }
 }
+

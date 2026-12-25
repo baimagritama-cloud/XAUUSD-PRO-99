@@ -223,6 +223,8 @@ case "${UI_TEST_SCOPE:-main}" in
     run_orchestrated local-history-rejectsTrailingDocument rejectsTrailingDocument com.xauusdpro99.LocalHistoryCandidateValidationTest
     run_orchestrated local-history-duplicateRollsBackEntireBatch duplicateRollsBackEntireBatch com.xauusdpro99.LocalHistoryStagingTest
     run_orchestrated local-history-validImportAndInvalidBatchIsolation validImportAndInvalidBatchIsolation com.xauusdpro99.LocalHistoryImportTest
+    run_orchestrated local-history-auto-seed-restart automaticSeedReusesIdenticalRowsAcrossRestartAndProtectsOtherData com.xauusdpro99.AutomaticLocalHistoryTest
+    run_orchestrated local-history-auto-seed-rollback conflictOrIncompleteBundleNeverChangesExistingStaging com.xauusdpro99.AutomaticLocalHistoryTest
     run_orchestrated local-history-importAutomaticallyStagesCompleteDerivedBuckets importAutomaticallyStagesCompleteDerivedBuckets com.xauusdpro99.LocalHistoryImportTest
     run_orchestrated local-history-derivedConflictRollsBackEntireImport derivedConflictRollsBackEntireImport com.xauusdpro99.LocalHistoryImportTest
     run_orchestrated local-history-allTimeframesAndBoundedReadback allTimeframesAndBoundedReadback com.xauusdpro99.LocalHistoryReadbackCoverageTest
@@ -940,3 +942,4 @@ PY
 done
 echo "POSTBOOT_LEGACY_DISABLED_MIGRATION_VERIFIED" | tee artifacts/diagnostics/stage16-disabled-status.txt
 echo "MAIN INSTRUMENTATION SCOPE PASSED; premium-resolution and candidate-history matrix results required separately." | tee artifacts/diagnostics/main-scope-status.txt
+

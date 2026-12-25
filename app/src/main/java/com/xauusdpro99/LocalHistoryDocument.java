@@ -30,12 +30,18 @@ public final class LocalHistoryDocument {
     public static int importBundle(ContentResolver resolver, Uri uri, SQLiteDatabase db,
             String source, long closedBefore) throws IOException {
         if(uri==null || !"content".equals(uri.getScheme())) throw new IOException("Expected selected content URI");
+        try(InputStream raw=resolver.openInputStream(uri)) {
+            if(raw==null) throw new IOException("Cannot open ZIP");
+            return importBundleStream(raw,db,source,closedBefore);
+        }
+    }
+    /** Same strict transaction for internally staged, verified archives. */
+    static int importBundleStream(InputStream raw, SQLiteDatabase db, String source, long closedBefore) throws IOException {
         Set<String> names=new HashSet<>();
         Set<Integer> frames=new HashSet<>();
         int total=0;
         db.beginTransaction();
-        try(InputStream raw=resolver.openInputStream(uri)) {
-            if(raw==null) throw new IOException("Cannot open ZIP");
+        try {
             try(ZipInputStream zip=new ZipInputStream(new BufferedInputStream(raw))) {
                 ZipEntry entry;
                 while((entry=zip.getNextEntry())!=null) {
@@ -68,3 +74,4 @@ public final class LocalHistoryDocument {
         }
     }
 }
+
