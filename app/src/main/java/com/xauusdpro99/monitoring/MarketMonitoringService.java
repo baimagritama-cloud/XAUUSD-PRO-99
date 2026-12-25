@@ -383,7 +383,7 @@ public final class MarketMonitoringService extends Service
                 long patternStart=SystemClock.elapsedRealtimeNanos();
                 patterns.put(tf,patternEngine.detect(snap,new CandlePatternEngine.Context(ir,hi,pz),now));
                 long patternDone=SystemClock.elapsedRealtimeNanos();
-                android.util.Log.d("AlertTiming","TECHNICAL_TF_NS owner=service tf="+tf+" structure="+(structureDone-structureStart)+" zones="+(zoneDoneNs-zoneStartNs)+" context="+(patternStart-zoneDoneNs)+" patterns="+(patternDone-patternStart));
+                android.util.Log.i("AlertTiming","TECHNICAL_TF_NS owner=service tf="+tf+" structure="+(structureDone-structureStart)+" zones="+(zoneDoneNs-zoneStartNs)+" context="+(patternStart-zoneDoneNs)+" patterns="+(patternDone-patternStart));
             }
             final long technicalDone=SystemClock.elapsedRealtimeNanos();
             MarketObservation observation=marketObservation;

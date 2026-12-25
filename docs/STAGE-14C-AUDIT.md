@@ -2083,3 +2083,7 @@ Run 49755007748 main job 153275530898 and candidate-history job 153275531548 suc
 
 ### 25 Dec 2026 12:22 WIB — Gate 5 technical phase instrumentation
 - Source at d36ed1b06ecaa364628bb474dd266187d5c017cf confirms technical phase combines structure, supply/demand, zone context and candle pattern detection for every timeframe. UI #996 raw log contains 132 phase timing lines; aggregate timing cannot identify individual bottlenecks. Add per-timeframe debug timings for these four operations without changing calculations, thresholds or inputs. Pending CI and measured attribution; no gate promoted.
+
+
+### 25 Dec 2026 17:22 WIB — Gate 5 diagnostic visibility and #997 regression
+- HEAD d9c384da8b430d499688b9346f1207f7ec17938e; Build #1066 (51731318769) SUCCESS; UI #997 (51731318954) FAILED, main job 159920786915. Raw job log has 31 aggregate phase samples, maximum technical 623.734921 ms, and zero TECHNICAL_TF_NS lines. Source emits new per-TF marker at DEBUG while retained aggregate markers are INFO. Align diagnostic marker to INFO to improve capture; collection filtering not yet confirmed, CI must demonstrate marker presence. No calculation or gate changes. Actual live baseline unavailable remains unresolved; do not infer holiday closure without provider evidence. No gate promoted.
