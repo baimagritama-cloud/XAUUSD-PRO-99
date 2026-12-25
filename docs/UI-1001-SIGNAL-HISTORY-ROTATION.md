@@ -1,0 +1,6 @@
+# Emulator UI #1001: Signal Center after rotation
+Evidence: run 51811632600, job 160177765994, stage6-4-signal-history-dialog.
+Artifact 17860568131, SHA-256 bf640d9133afd4959ef8765fd68f7799c251da8d7827c13bc814e8a509e77844, ZIP CRC checked.
+Both landscape and portrait history report screenshots exist; post-rotation hierarchy shows Signal Center at the top, with ZONE_PRESENCE_VOICE_SWITCH at [18,885][1902,1011], and the next decision-history control below viewport. The single native reveal request did not establish accessibility after rotation. Failure is at SixPageUiTest.java:498, before stage8 actual live baseline, not forecasting calculation.
+Repair: reacquire Signal Center's visible native ScrollView after rotation; use bounded real swipe and require the actual decision history control to be visible, then use stable coordinate tap exactly once. Retain dialog, report, lifecycle, D1 and all other checks. No production logic or thresholds changed. Java syntax parsing passed; emulator verification pending.
+D1_NATIVE_H1_REOPEN_EXTENDED_HISTORY_VERIFIED observed in #1001 archive. Adaptive instrumentation was not reached; no live accuracy proof. Direct provider probe still returns HTTP404, so stage8 must remain a strict live-source test.
