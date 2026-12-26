@@ -238,6 +238,7 @@ case "$scope" in
     run_orchestrated local-history-validImportAndInvalidBatchIsolation validImportAndInvalidBatchIsolation com.xauusdpro99.LocalHistoryImportTest
     run_orchestrated local-history-auto-seed-restart automaticSeedReusesIdenticalRowsAcrossRestartAndProtectsOtherData com.xauusdpro99.AutomaticLocalHistoryTest
     run_orchestrated local-history-auto-seed-rollback conflictOrIncompleteBundleNeverChangesExistingStaging com.xauusdpro99.AutomaticLocalHistoryTest
+    run_orchestrated local-history-bundled-seed bundledStreamIsVerifiedRestoredOnFreshDatabaseAndIdempotent com.xauusdpro99.AutomaticLocalHistoryTest
     run_orchestrated local-history-importAutomaticallyStagesCompleteDerivedBuckets importAutomaticallyStagesCompleteDerivedBuckets com.xauusdpro99.LocalHistoryImportTest
     run_orchestrated local-history-derivedConflictRollsBackEntireImport derivedConflictRollsBackEntireImport com.xauusdpro99.LocalHistoryImportTest
     run_orchestrated local-history-allTimeframesAndBoundedReadback allTimeframesAndBoundedReadback com.xauusdpro99.LocalHistoryReadbackCoverageTest

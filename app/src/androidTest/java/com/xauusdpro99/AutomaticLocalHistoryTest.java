@@ -68,6 +68,50 @@ public class AutomaticLocalHistoryTest {
             android.util.Log.i("LocalHistoryAuto","AUTO_HISTORY_RECEIPT_RESTART_EXACT_REUSE_NATIVE_ISOLATION_VERIFIED");
         }finally{zip.delete();SQLiteDatabase.deleteDatabase(file);}
     }
+    @Test public void bundledStreamIsVerifiedRestoredOnFreshDatabaseAndIdempotent() throws Exception {
+        File zip=bundle(false),dbFile=File.createTempFile("bundled-seed-", ".sqlite",ctx().getCacheDir());
+        String digest=AutomaticLocalHistory.archiveDigest(zip);
+        try {
+            assertFalse("Default test APK must not include the private archive",
+                AutomaticLocalHistory.hasBundledArchive(ctx()));
+            try(SQLiteDatabase db=SQLiteDatabase.openOrCreateDatabase(dbFile,null)){
+                db.execSQL("CREATE TABLE native_sentinel (v INTEGER)");
+                db.execSQL("INSERT INTO native_sentinel VALUES (89)");
+                try(InputStream in=new FileInputStream(zip)){
+                    try {
+                        AutomaticLocalHistory.stageBundledStream(ctx().getCacheDir(),db,in,
+                            "bad-digest",14,NOW);
+                        fail("Changed bundled input accepted");
+                    }catch(IOException expected){}
+                }
+                assertNull(AutomaticLocalHistory.priorReceipt(db,digest,14));
+                try(InputStream in=new FileInputStream(zip)){
+                    AutomaticLocalHistory.Result r=AutomaticLocalHistory.stageBundledStream(
+                        ctx().getCacheDir(),db,in,digest,14,NOW);
+                    assertFalse(r.alreadyStored);assertEquals(14,r.rawRows);assertEquals(14,r.stagedRows);
+                }
+                try(InputStream neverRead=new InputStream(){
+                    @Override public int read() throws IOException {throw new IOException("Receipt must avoid re-reading ZIP");}
+                }){
+                    assertTrue(AutomaticLocalHistory.stageBundledStream(ctx().getCacheDir(),db,
+                        neverRead,digest,14,NOW).alreadyStored);
+                }
+                try(android.database.Cursor c=db.rawQuery("SELECT v FROM native_sentinel",null)){
+                    assertTrue(c.moveToFirst());assertEquals(89,c.getInt(0));
+                }
+            }
+            // Emulate a fresh app database after reinstall; not a real uninstall.
+            assertTrue(SQLiteDatabase.deleteDatabase(dbFile));
+            try(SQLiteDatabase fresh=SQLiteDatabase.openOrCreateDatabase(dbFile,null);
+                InputStream in=new FileInputStream(zip)){
+                AutomaticLocalHistory.Result r=AutomaticLocalHistory.stageBundledStream(
+                    ctx().getCacheDir(),fresh,in,digest,14,NOW);
+                assertFalse(r.alreadyStored);assertEquals(14,r.rawRows);
+                assertEquals(Integer.valueOf(3),LocalHistoryCoverage.counts(fresh,SRC).get(60));
+            }
+            android.util.Log.i("LocalHistoryAuto","BUNDLED_HISTORY_VERIFIED_FRESH_DATABASE_IDEMPOTENT");
+        }finally{zip.delete();SQLiteDatabase.deleteDatabase(dbFile);}
+    }
     @Test public void conflictOrIncompleteBundleNeverChangesExistingStaging() throws Exception {
         File zip=bundle(false),bad=bundle(true);
         File file=File.createTempFile("seed-conflict-", ".sqlite",ctx().getCacheDir());

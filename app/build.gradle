@@ -48,3 +48,37 @@ tasks.register('prepareCiOrchestratorApks', Sync) {
     from configurations.ciOrchestratorApks
     into layout.buildDirectory.dir('ci-test-apks')
 }
+
+/*
+ * The owner-supplied private candidate history is never committed or packaged
+ * by default. Opt in for a local-only debug build with the exact verified ZIP.
+ * Do not pass this property in GitHub Actions or distribute the resulting APK.
+ */
+if (providers.gradleProperty('personalHistorySeed').isPresent()) {
+    if (System.getenv('GITHUB_ACTIONS') == 'true' || System.getenv('CI') == 'true') {
+        throw new GradleException('Private historical archive is not permitted in CI')
+    }
+    def privateZip = file(providers.gradleProperty('personalHistorySeed').get())
+    if (!privateZip.isFile()) throw new GradleException('Private history ZIP missing')
+    def privateSeedAssets = layout.buildDirectory.dir('generated/privateHistorySeed/assets')
+    def verifiedDigest = 'decfa55320a6afed2397abe2c4bc3af3f7a6316d10a7376397720c8de733f1a9'
+    def prepareSeed = tasks.register('preparePersonalHistorySeed', Sync) {
+        from(privateZip) { into 'personal-history'; rename { 'xauusd-14-verified.zip' } }
+        into(privateSeedAssets)
+        doFirst {
+            if (privateZip.length() != 14605615L) throw new GradleException('Private history ZIP size mismatch')
+            def md = java.security.MessageDigest.getInstance('SHA-256')
+            privateZip.withInputStream { stream ->
+                byte[] buffer = new byte[32768]
+                int n
+                while ((n = stream.read(buffer)) != -1) md.update(buffer, 0, n)
+            }
+            if (md.digest().encodeHex().toString() != verifiedDigest)
+                throw new GradleException('Private history ZIP SHA-256 mismatch')
+        }
+    }
+    android.sourceSets.debug.assets.srcDir(privateSeedAssets)
+    tasks.matching { it.name == 'preDebugBuild' || it.name == 'mergeDebugAssets' }.configureEach {
+        dependsOn(prepareSeed)
+    }
+}

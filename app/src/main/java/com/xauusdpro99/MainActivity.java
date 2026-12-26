@@ -2363,14 +2363,17 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         final android.content.Context context=getApplicationContext();
         final String folder=context.getSharedPreferences(AutomaticLocalHistory.PREFS,MODE_PRIVATE)
             .getString(AutomaticLocalHistory.TREE,"");
-        if(folder.isEmpty() || !LOCAL_HISTORY_IMPORT_RUNNING.compareAndSet(false,true))return;
-        localHistoryImportStatus="Memeriksa histori otomatis kandidat";
+        final boolean bundled=AutomaticLocalHistory.hasBundledArchive(context);
+        if((folder.isEmpty() && !bundled) || !LOCAL_HISTORY_IMPORT_RUNNING.compareAndSet(false,true))return;
+        localHistoryImportStatus=bundled?"Memeriksa histori bawaan kandidat":"Memeriksa histori otomatis kandidat";
         try {
             new Thread(()->{
                 String message;boolean announce=explicit;
                 try {
-                    AutomaticLocalHistory.Result result=AutomaticLocalHistory.importAuthorizedFolder(context,android.net.Uri.parse(folder));
-                    message=result.message();announce|=!result.alreadyStored;
+                    AutomaticLocalHistory.Result result=bundled
+                        ?AutomaticLocalHistory.importBundledAsset(context)
+                        :AutomaticLocalHistory.importAuthorizedFolder(context,android.net.Uri.parse(folder));
+                    message=(bundled?"BAWAAN APK • ":"")+result.message();announce|=!result.alreadyStored;
                     android.util.Log.i("LocalHistoryAuto","CANDIDATE_ONLY_AUTO_RESULT raw="+result.rawRows+
                         " staged="+result.stagedRows+" reused="+result.alreadyStored);
                 }catch(java.io.IOException e){

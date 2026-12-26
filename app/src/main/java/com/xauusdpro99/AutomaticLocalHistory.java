@@ -20,6 +20,7 @@ public final class AutomaticLocalHistory {
     static final int VERIFIED_SOURCE_ROWS=497479;
     static final String PREFS="candidate_history_auto";
     static final String TREE="tree_uri";
+    static final String BUNDLED_ASSET="personal-history/xauusd-14-verified.zip";
     private static final long MAX_ZIP=20L*1024*1024;
     private static final String COLS="source,seconds,ts,o,h,l,c,ao,ah,al,ac";
 
@@ -126,6 +127,36 @@ public final class AutomaticLocalHistory {
                 throw new IOException("ZIP tidak sama dengan arsip lama yang sudah diperiksa");
             }finally{zip.delete();}
         }
+    }
+    /** Public/CI builds intentionally do not carry this optional private asset. */
+    static boolean hasBundledArchive(Context context) {
+        try {
+            String[] entries=context.getAssets().list("personal-history");
+            if(entries!=null)for(String entry:entries)
+                if("xauusd-14-verified.zip".equals(entry))return true;
+        }catch(IOException ignored){}
+        return false;
+    }
+    static Result importBundledAsset(Context context) throws IOException {
+        try(SQLiteDatabase db=context.openOrCreateDatabase("local_history_staging.db",Context.MODE_PRIVATE,null)) {
+            Result prior=priorReceipt(db,VERIFIED_SHA,VERIFIED_SOURCE_ROWS);
+            if(prior!=null)return prior;
+            try(InputStream in=context.getAssets().open(BUNDLED_ASSET)) {
+                return stageBundledStream(context.getCacheDir(),db,in,VERIFIED_SHA,
+                    VERIFIED_SOURCE_ROWS,System.currentTimeMillis()/1000L);
+            }
+        }
+    }
+    /** Same exact-byte, row-count, candidate-only transaction as the local SAF import. */
+    static Result stageBundledStream(File cache,SQLiteDatabase db,InputStream in,
+            String digest,int expectedRaw,long closedBefore) throws IOException {
+        Result prior=priorReceipt(db,digest,expectedRaw);
+        if(prior!=null)return prior;
+        File zip=File.createTempFile("history-bundled-", ".zip",cache);
+        try {
+            if(!digest.equals(shaAndCopy(in,zip)))throw new IOException("Bundled archive digest mismatch");
+            return stageAndMerge(cache,db,zip,digest,expectedRaw,closedBefore);
+        }finally{zip.delete();}
     }
     /** Testable transaction from an already verified, private local ZIP. */
     static Result stageAndMerge(File cache,SQLiteDatabase db,File zip,String digest,int expectedRaw,long closedBefore)
