@@ -94,7 +94,7 @@ public final class CausalForecastCalibration {
         double r=c.high-c.low,body=c.close-c.open;
         return r<=0||Math.abs(body)<=r*.1?0:body>0?1:-1;
     }
-    private static int[] features(List<Candle> b,int i,CandleTimeframe tf){
+    static int[] features(List<Candle> b,int i,CandleTimeframe tf){
         int[] p=new int[MODELS];
         if(i<FEATURES)return p;
         double[] ranges=new double[FEATURES];double mean=0;
