@@ -422,6 +422,11 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private SharedPreferences newsPrefs;
     private final Handler newsHandler = new Handler(Looper.getMainLooper());
     private final java.util.concurrent.ExecutorService newsExecutor = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.ExecutorService replayAuditExecutor = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final IndicatorEngine uiIndicatorEngine = new IndicatorEngine();
+    private final MarketStructureEngine uiStructureEngine = new MarketStructureEngine();
+    private final SupplyDemandEngine uiSupplyEngine = new SupplyDemandEngine();
+    private final CandlePatternEngine uiPatternEngine = new CandlePatternEngine();
     private volatile Map<CandleTimeframe, CandleEngine.Snapshot> latestSnapshots = java.util.Collections.emptyMap();
     private String calendarEndpoint = "";
     private volatile long lastCalendarFetchAtMs;
@@ -936,6 +941,28 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         });
         notificationPage.addView(outcomeAudit,matchWrap());
         Button marketReplay=new Button(this);marketReplay.setText("MARKET REPLAY");marketReplay.setContentDescription("MARKET_REPLAY_HISTORY");marketReplay.setOnClickListener(v->showReplayHistory());notificationPage.addView(marketReplay,matchWrap());
+        Button replayAudit=new Button(this); replayAudit.setText("AUDIT REPLAY HISTORIS OTOMATIS");
+        replayAudit.setContentDescription("CAUSAL_MARKET_REPLAY_AUDIT");
+        replayAudit.setOnClickListener(v->{
+            if(LOCAL_HISTORY_IMPORT_RUNNING.get()){Toast.makeText(this,"Impor masih berjalan; audit setelah selesai",Toast.LENGTH_SHORT).show();return;}
+            replayAudit.setEnabled(false);
+            final android.content.Context ctx=getApplicationContext();
+            try{
+                replayAuditExecutor.execute(()->{
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                    String report;
+                    try{report=OfflineReplayReport.run(ctx,System.currentTimeMillis());}
+                    catch(Exception e){report="Audit replay tidak tersedia: "+e.getClass().getSimpleName();}
+                    final String result=report;
+                    if(!Thread.currentThread().isInterrupted())runOnUiThread(()->{
+                        if(isFinishing()||isDestroyed())return;
+                        replayAudit.setEnabled(true);
+                        new AlertDialog.Builder(this).setTitle("Audit replay historis").setMessage(result).setPositiveButton("TUTUP",null).show();
+                    });
+                });
+            }catch(java.util.concurrent.RejectedExecutionException e){replayAudit.setEnabled(true);}
+        });
+        notificationPage.addView(replayAudit,matchWrap());
         notificationPage.addView(text("RIWAYAT ALERT PASAR",15,0xFFFFFFFF),matchWrap());notificationPage.addView(alertSummary,matchWrap());
         notificationPage.addView(text("LOG KONEKSI",15,0xFFFFFFFF),matchWrap());notificationPage.addView(log,matchWrap());
         Button dailyDetail=new Button(this);dailyDetail.setText("PREDIKSI D1 PER JAM");dailyDetail.setContentDescription("D1_HOURLY_FORECAST_DETAIL");
@@ -997,7 +1024,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     }
     private String buildIndicatorSummary(Map<CandleTimeframe, CandleEngine.Snapshot> snapshots, Map<CandleTimeframe, IndicatorEngine.Result> indicatorResults,long indicatorNow) {
         CandleEngine.Snapshot daily = snapshots.get(CandleTimeframe.D1);
-        IndicatorEngine indicatorEngine = new IndicatorEngine();
+        IndicatorEngine indicatorEngine = uiIndicatorEngine;
             StringBuilder indicators = new StringBuilder("INDIKATOR — candle tertutup\nNilai tersedia ditampilkan per indikator; data historis bukan sinyal LIVE.\n");
             for (CandleTimeframe tf : CandleTimeframe.values()) {
                 IndicatorEngine.Result r = indicatorEngine.calculate(snapshots.get(tf), daily, indicatorNow);
@@ -1113,8 +1140,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             CandleEngine.Snapshot snap=snapshots.get(tf);
             if(snap==null||snap.closed.isEmpty())continue;
             Candle last=snap.closed.get(snap.closed.size()-1);
-            IndicatorEngine.Result ir=new IndicatorEngine().calculateForChart(snap,snapshots.get(CandleTimeframe.D1),now);
-            SupplyDemandEngine.Result sd=new SupplyDemandEngine().analyzeForChart(snap,last.close,now);
+            IndicatorEngine.Result ir=uiIndicatorEngine.calculateForChart(snap,snapshots.get(CandleTimeframe.D1),now);
+            SupplyDemandEngine.Result sd=uiSupplyEngine.analyzeForChart(snap,last.close,now);
             out.append(tf).append(" | close=").append(fmt(last.close)).append(" | bias historis=").append(ir.bias)
                 .append(" | waktu=").append(DateFormat.getDateTimeInstance().format(new Date(last.closeTimeMs()))).append("\n");
             out.append("Swing S=").append(ir.swingSupports).append(" R=").append(ir.swingResistances).append("\n");
@@ -1142,9 +1169,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         double sup=Double.NaN,res=Double.NaN;
         if(snap!=null){
             double current=snap.closed.isEmpty()?Double.NaN:snap.closed.get(snap.closed.size()-1).close;
-            SupplyDemandEngine.Result z=new SupplyDemandEngine().analyzeForChart(snap,current,System.currentTimeMillis());
+            SupplyDemandEngine.Result z=uiSupplyEngine.analyzeForChart(snap,current,System.currentTimeMillis());
             for(SupplyDemandEngine.Zone item:z.activeZones())zones.add(new LiveCandleChartView.Zone(item.lower,item.upper,item.type==SupplyDemandEngine.ZoneType.DEMAND,item.label));
-            IndicatorEngine.Result ir=new IndicatorEngine().calculateForChart(snap,latestSnapshots.get(CandleTimeframe.D1),System.currentTimeMillis());
+            IndicatorEngine.Result ir=uiIndicatorEngine.calculateForChart(snap,latestSnapshots.get(CandleTimeframe.D1),System.currentTimeMillis());
             if(!ir.swingSupports.isEmpty())sup=ir.swingSupports.get(ir.swingSupports.size()-1);
             if(!ir.swingResistances.isEmpty())res=ir.swingResistances.get(ir.swingResistances.size()-1);
         }
@@ -1154,7 +1181,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private void updateChartIndicatorLabel(){
         if(chartIndicatorLabel==null)return;CandleEngine.Snapshot snap=latestSnapshots.get(selectedTimeframe);
         if(snap==null){chartIndicatorLabel.setText(selectedChartIndicator+": DATA UNAVAILABLE | "+selectedTimeframe.name()+" Support: -- | Resistance: --"+(selectedTimeframe==CandleTimeframe.D1?" | Pivot harian: --":""));return;}
-        IndicatorEngine.Result r=new IndicatorEngine().calculateForChart(snap,latestSnapshots.get(CandleTimeframe.D1),System.currentTimeMillis());
+        IndicatorEngine.Result r=uiIndicatorEngine.calculateForChart(snap,latestSnapshots.get(CandleTimeframe.D1),System.currentTimeMillis());
         Double v="MOM14".equals(selectedChartIndicator)?r.momentum14:"ADX14".equals(selectedChartIndicator)?r.adx14:"ATR14".equals(selectedChartIndicator)?r.atr14:r.rsi14;
         String levels=" | "+selectedTimeframe.name()+" Support: "+(r.swingSupports.isEmpty()?"--":fmt(r.swingSupports.get(r.swingSupports.size()-1)))+" | Resistance: "+(r.swingResistances.isEmpty()?"--":fmt(r.swingResistances.get(r.swingResistances.size()-1)));
         if(selectedTimeframe==CandleTimeframe.D1)levels+=" | Pivot harian: "+fmt(r.pivot)+" | S1: "+fmt(r.s1)+" | S2: "+fmt(r.s2)+" | S3: "+fmt(r.s3)+" | R1: "+fmt(r.r1)+" | R2: "+fmt(r.r2)+" | R3: "+fmt(r.r3);
@@ -1496,14 +1523,14 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
 
             final long analysisPipelineStart=android.os.SystemClock.elapsedRealtimeNanos();
             CandleEngine.Snapshot daily = snapshots.get(CandleTimeframe.D1);
-            IndicatorEngine indicatorEngine = new IndicatorEngine();
+            IndicatorEngine indicatorEngine = uiIndicatorEngine;
             java.util.Map<CandleTimeframe, IndicatorEngine.Result> indicatorResults = new java.util.EnumMap<>(CandleTimeframe.class);
             final long analysisSnapshotAt=System.currentTimeMillis();
             final String analysisStamp="Snapshot candle: "+analysisSnapshotAt+" (epoch ms)\n";
             setIndicatorSummaryText(analysisStamp+buildIndicatorSummary(snapshots, indicatorResults,analysisSnapshotAt));
 
-            MarketStructureEngine structureEngine = new MarketStructureEngine();
-            SupplyDemandEngine supplyEngine = new SupplyDemandEngine();
+            MarketStructureEngine structureEngine = uiStructureEngine;
+            SupplyDemandEngine supplyEngine = uiSupplyEngine;
             java.util.Map<CandleTimeframe, MarketStructureEngine.Result> structureResults = new java.util.EnumMap<>(CandleTimeframe.class);
             java.util.Map<CandleTimeframe, SupplyDemandEngine.Result> supplyResults = new java.util.EnumMap<>(CandleTimeframe.class);
             StringBuilder structures = new StringBuilder("MARKET STRUCTURE — CLOSED CANDLES ONLY\n");
@@ -1537,7 +1564,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }
             java.util.Map<CandleTimeframe, java.util.List<CandlePatternEngine.Pattern>> patternResults = new java.util.EnumMap<>(CandleTimeframe.class);
             StringBuilder patterns = new StringBuilder("CANDLE PATTERNS — closed OHLC only\n");
-            CandlePatternEngine patternEngine = new CandlePatternEngine();
+            CandlePatternEngine patternEngine = uiPatternEngine;
             for (CandleTimeframe tf : CandleTimeframe.values()) {
                 CandleEngine.Snapshot snap = snapshots.get(tf);
                 CandleTimeframe higherTf = higherTimeframe(tf);
@@ -2248,6 +2275,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     @Override protected void onDestroy() {
         if(signalHistoryDialog!=null) signalHistoryDialog.dismiss();
         signalHistoryExecutor.shutdownNow();
+        replayAuditExecutor.shutdownNow();
         timeframeHandler.removeCallbacks(m1BoundaryPulse);
         if(m1VoiceMonitor!=null)m1VoiceMonitor.close();
         if(zonePresenceVoiceMonitor!=null)zonePresenceVoiceMonitor.close();
@@ -2460,4 +2488,5 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }).setNegativeButton("Batal",null).show();
     }
 }
+
 

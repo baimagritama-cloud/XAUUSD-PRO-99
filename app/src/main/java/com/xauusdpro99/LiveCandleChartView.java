@@ -6,9 +6,6 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.view.MotionEvent;
 import android.view.View;
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.TimeZone;
 import com.xauusdpro99.data.candle.Candle;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -21,22 +18,45 @@ public final class LiveCandleChartView extends View {
         public final double lower, upper;
         public final boolean demand;
         public final String label;
+        private String fullText,compactText;
         public Zone(double lower,double upper,boolean demand,String label){this.lower=lower;this.upper=upper;this.demand=demand;this.label=label;}
+        private String fullText(){
+            if(fullText==null)fullText=String.format(Locale.US,"%s %.2f–%.2f",label==null?(demand?"DEMAND":"SUPPLY"):label,lower,upper);
+            return fullText;
+        }
+        private String compactText(){
+            if(compactText==null)compactText=String.format(Locale.US,"%s %.2f",label==null?(demand?"D":"S"):label,demand?upper:lower);
+            return compactText;
+        }
     }
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
     private final Paint borderPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path borderPath=new Path();
+    private final Path borderPath=new Path(),emaPath=new Path();
     /** Fixed chamfered double outline: no animation, fill, or clipping of plotted candles. */
     private void drawStaticBorder(Canvas canvas,float left,float top,float right,float bottom){
         RoboticFrameDrawable.outline(canvas,borderPaint,borderPath,left,top,right,bottom,
                 getResources().getDisplayMetrics().density,0xFF9C771F,255);
     }
+    // Only one pending pulse callback, even while tick/gesture invalidations
+    // arrive between animation frames. Stop when detached or hidden.
+    private boolean pulsePending;
+    private final Runnable pulse=new Runnable(){
+        @Override public void run(){pulsePending=false;if(shouldPulse())invalidate();}
+    };
+    private boolean shouldPulse(){return isAttachedToWindow()&&isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE&&!candles.isEmpty();}
+    private void schedulePulse(){
+        if(shouldPulse()&&!pulsePending){pulsePending=true;postDelayed(pulse,100L);}
+    }
+    private void stopPulse(){removeCallbacks(pulse);pulsePending=false;}
+    @Override protected void onDetachedFromWindow(){stopPulse();super.onDetachedFromWindow();}
     @Override public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
-        if(focused)invalidate();
+        if(focused)invalidate();else stopPulse();
     }
+    private final ChartRenderMemo memo=new ChartRenderMemo();
     private List<Candle> candles=Collections.emptyList();
     private List<Zone> zones=Collections.emptyList();
+    private final List<Zone> demandZones=new ArrayList<>(),supplyZones=new ArrayList<>();
     private final List<ZoneLines> zoneLines=new ArrayList<>();
     private Zone selectedZone;
     private boolean selectedUpper;
@@ -54,6 +74,17 @@ public final class LiveCandleChartView extends View {
 
     private static boolean sameZone(Zone a,Zone b){
         return a!=null&&b!=null&&a.demand==b.demand&&Double.compare(a.lower,b.lower)==0&&Double.compare(a.upper,b.upper)==0;
+    }
+    private static boolean sameZones(List<Zone> a,List<Zone> b){
+        if(a==b)return true;
+        if(b==null)return a.isEmpty();
+        if(a.size()!=b.size())return false;
+        for(int i=0;i<a.size();i++){
+            Zone x=a.get(i),y=b.get(i);
+            if(x==y)continue;
+            if(!sameZone(x,y)||!java.util.Objects.equals(x.label,y.label))return false;
+        }
+        return true;
     }
     private boolean stillHasZone(Zone zone){
         for(Zone current:zones)if(sameZone(zone,current))return true;
@@ -105,7 +136,10 @@ public final class LiveCandleChartView extends View {
 
     private int replayBoundary=-1;
     private double replayPrice=Double.NaN;
-    public void setReplayMarker(int before,double price){replayBoundary=before;replayPrice=price;invalidate();}
+    public void setReplayMarker(int before,double price){
+        if(replayBoundary==before&&Double.compare(replayPrice,price)==0)return;
+        replayBoundary=before;replayPrice=price;invalidate();
+    }
     private String timeframe="M1",ema="OFF";
     private float lastX,downX,downY;
     private boolean gestureMoved;
@@ -146,13 +180,21 @@ public final class LiveCandleChartView extends View {
     private final int bg=0xFF0B1220, grid=0xFF263244, up=0xFF20C997, down=0xFFFF5C70;
     public LiveCandleChartView(Context c){super(c);setContentDescription("LIVE_CANDLE_CHART");setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);setClickable(true);setBackgroundColor(bg);setMinimumHeight((int)dp(100)); }
     public void setData(List<Candle> data,List<Zone> z,String tf,double s,double r){
-        candles=data==null?Collections.emptyList():new ArrayList<>(data);
-        zones=z==null?Collections.emptyList():new ArrayList<>(z);
+        boolean candlesChanged=memo.update(data);
+        candles=memo.candles();
+        boolean zonesChanged=!sameZones(zones,z);
+        if(zonesChanged){
+            zones=z==null?Collections.emptyList():new ArrayList<>(z);
+            demandZones.clear();supplyZones.clear();
+            for(Zone zone:zones)if(validZone(zone))(zone.demand?demandZones:supplyZones).add(zone);
+        }
         String next=tf==null?"--":tf;
-        if(!next.equals(timeframe)){panBars=0;selectedZone=null;zoneLines.clear();lastPlotTapAt=0;}
+        boolean tfChanged=!next.equals(timeframe);
+        if(tfChanged){panBars=0;selectedZone=null;zoneLines.clear();lastPlotTapAt=0;}
         if(candles.isEmpty()||(selectedZone!=null&&!stillHasZone(selectedZone)))selectedZone=null;
+        boolean levelsChanged=Double.compare(support,s)!=0||Double.compare(resistance,r)!=0;
         timeframe=next;clampPan();support=s;resistance=r;
-        invalidate();
+        if(candlesChanged||zonesChanged||tfChanged||levelsChanged)invalidate();
     }
     // Read-only viewport diagnostics for instrumentation; read on the UI thread.
     private void clampPan(){panBars=Math.max(0,Math.min(Math.max(0,candles.size()-visibleBars),panBars));}
@@ -188,7 +230,9 @@ public final class LiveCandleChartView extends View {
     float chartBodyWidth(){return bodyWidth;}
     float chartLastBodyHeight(){return lastBodyHeight;}
     double chartPlottedPriceRange(){return plottedPriceRange;}
-    public void setEma(String value){ema=value==null?"OFF":value;invalidate();}
+    public void setEma(String value){String next=value==null?"OFF":value;if(!next.equals(ema)){ema=next;invalidate();}}
+    int chartGeometryBuildCount(){return memo.geometryBuilds();}
+    int chartEmaBuildCount(){return memo.emaBuilds();}
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);liveLineY=liveLabelLeft=liveLabelRight=Float.NaN;liveLabelText="";emaRenderedPoints=0;tipGlowCount=0;bodyWidth=lastBodyHeight=0;plottedPriceRange=Double.NaN;labelRows.clear();fullLabels.clear();omittedLabels=0;levelFooter="";zoneLines.clear();displayedZonePrices.clear();displayedZoneBreakout="";zoneBreakoutFits=false;zonePriceLabelLeft=zonePriceLabelRight=Float.NaN;float w=getWidth(),h=getHeight();if(w<80||h<100)return;
         float left=dp(6),right=w-priceGutter(w),top=dp(20),bottom=h-dp(25);if(right<=left||bottom<=top)return;float plotW=right-left,plotH=bottom-top;
@@ -199,8 +243,8 @@ public final class LiveCandleChartView extends View {
         for(int i=0;i<=4;i++){float y=top+plotH*i/4f;p.setColor(grid);p.setStrokeWidth(1);c.drawLine(left,y,right,y,p);}
         if(candles.isEmpty()){p.setColor(0xFFB9C7D8);p.setTextSize(14);c.drawText("DATA UNAVAILABLE — menunggu OHLC",left+8,top+plotH/2,p);drawStaticBorder(c,left,top,right,bottom);return;}
         int end=Math.max(0,candles.size()-panBars),start=Math.max(0,end-visibleBars);if(end<=start)end=Math.min(candles.size(),start+1);
-        double min=Double.MAX_VALUE,max=-Double.MAX_VALUE;
-        for(int i=start;i<end;i++){Candle b=candles.get(i);min=Math.min(min,b.low);max=Math.max(max,b.high);}
+        ChartRenderMemo.Bounds bounds=memo.bounds(start,end);
+        double min=bounds.min,max=bounds.max;
         // Overview includes all levels. Once zoomed, fit the visible candles instead of
         // flattening their bodies to fit far-away zones. Levels remain in the side list.
         if(visibleBars>=ChartPinchZoom.MAX_BARS){
@@ -243,8 +287,6 @@ public final class LiveCandleChartView extends View {
         c.restore();
         if(Double.isFinite(resistance))level(c,left,right,map(resistance,min,max,top,bottom),0xFFFF6677,"R "+String.format(Locale.US,"%.2f",resistance),top,bottom);
         if(Double.isFinite(support))level(c,left,right,map(support,min,max,top,bottom),0xFF55B8FF,"S "+String.format(Locale.US,"%.2f",support),top,bottom);
-        List<Zone> demandZones=new ArrayList<>(), supplyZones=new ArrayList<>();
-        for(Zone z:zones)if(validZone(z))(z.demand?demandZones:supplyZones).add(z);
         for(int i=0;i<Math.max(demandZones.size(),supplyZones.size());i++){
             if(i<supplyZones.size())zoneLabel(c,supplyZones.get(i),right,min,max,top,bottom);
             if(i<demandZones.size())zoneLabel(c,demandZones.get(i),right,min,max,top,bottom);
@@ -254,11 +296,13 @@ public final class LiveCandleChartView extends View {
             c.drawLine(left,liveLineY,right,liveLineY,p);
         }
         float step=plotW/Math.max(1,(end-start));float body=Math.max(0.5f,Math.min(dp(96),step*.62f));bodyWidth=body;
+        ChartRenderMemo.Geometry geometry=memo.geometry(start,end,left,step,min,max,top,bottom);
         c.save();c.clipRect(left,top,right,bottom);
         for(int i=start;i<end;i++){
             Candle b=candles.get(i);
-            float x=left+(i-start+.5f)*step;
-            float yh=map(b.high,min,max,top,bottom),yl=map(b.low,min,max,top,bottom),yo=map(b.open,min,max,top,bottom),yc=map(b.close,min,max,top,bottom);
+            int j=i-start;
+            float x=geometry.x[j];
+            float yh=geometry.high[j],yl=geometry.low[j],yo=geometry.open[j],yc=geometry.close[j];
             boolean bullish=b.close>=b.open;
             int color=bullish?0xFF00DA76:0xFFFF3858;
             float y0=Math.min(yo,yc),y1=Math.max(Math.max(yo,yc),y0+1);
@@ -280,19 +324,19 @@ public final class LiveCandleChartView extends View {
         }
         drawEma(c,start,end,left,step,min,max,top,bottom);
         // Paint after all candle bodies/wicks and EMA so the light remains visible even in dense views.
-        drawCandleTipGlows(c,start,end,left,step,min,max,top,bottom);
+        drawCandleTipGlows(c,geometry,step);
         if(replayBoundary>=0&&Double.isFinite(replayPrice)){
             p.setColor(0xFFFFD740);p.setStrokeWidth(dp(1.5f));
             float markerY=map(replayPrice,min,max,top,bottom);c.drawLine(left,markerY,right,markerY,p);
             if(replayBoundary>=start&&replayBoundary<=end){float markerX=Math.min(right-dp(1),left+(replayBoundary-start)*step);c.drawLine(markerX,top,markerX,bottom,p);}
         }
         c.restore();
-        p.setColor(0xFF9AA9BC);p.setTextSize(dp(9));SimpleDateFormat fmt=new SimpleDateFormat("MM-dd HH:mm",Locale.US);fmt.setTimeZone(TimeZone.getTimeZone("UTC"));float lastRight=-1;for(int j=0;j<3;j++){int i=start+(end-start-1)*j/2;String t=fmt.format(new Date(candles.get(i).openTimeMs));float x=Math.max(left,Math.min(right-p.measureText(t),left+(i-start+.5f)*step-p.measureText(t)/2));if(x>lastRight+dp(3)){c.drawText(t,x,bottom+dp(12),p);lastRight=x+p.measureText(t);}}c.drawText("UTC | "+(end-start)+"/"+candles.size()+" bars",left,bottom+dp(23),p);if(!fullLabels.isEmpty())drawLevelFooter(c,right,bottom);
+        p.setColor(0xFF9AA9BC);p.setTextSize(dp(9));float lastRight=-1;for(int j=0;j<3;j++){int i=start+(end-start-1)*j/2;String t=memo.timeLabel(i);float x=Math.max(left,Math.min(right-p.measureText(t),left+(i-start+.5f)*step-p.measureText(t)/2));if(x>lastRight+dp(3)){c.drawText(t,x,bottom+dp(12),p);lastRight=x+p.measureText(t);}}c.drawText("UTC | "+(end-start)+"/"+candles.size()+" bars",left,bottom+dp(23),p);if(!fullLabels.isEmpty())drawLevelFooter(c,right,bottom);
         drawSelectedZonePrices(c,left,right,top,bottom);
         drawStaticBorder(c,left,top,right,bottom);
         if(showLive)drawLivePriceLabel(c,right,liveBadgeCenter,offscreen);
         // Only the existing white tip halo softly pulses; the outline itself never animates.
-        if(isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)postInvalidateDelayed(100L);
+        schedulePulse();
     }
     private void drawLivePriceLabel(Canvas c,float right,float center,String offscreen){
         float x=right+dp(1),end=levelLabelX(right)-dp(1),width=end-x;
@@ -441,16 +485,15 @@ public final class LiveCandleChartView extends View {
         invalidate();
         return true;
     }
-    private void drawCandleTipGlows(Canvas c,int start,int end,float left,float step,double min,double max,float top,float bottom){
+    private void drawCandleTipGlows(Canvas c,ChartRenderMemo.Geometry geometry,float step){
         float density=getResources().getDisplayMetrics().density;
         float radius=CandleTipGlowStyle.radius(step,density);
         float core=CandleTipGlowStyle.coreRadius(radius);
         long phase=android.os.SystemClock.uptimeMillis();
         p.setStyle(Paint.Style.FILL);
-        for(int i=start;i<end;i++){
-            Candle b=candles.get(i);
-            float x=left+(i-start+.5f)*step;
-            float high=map(b.high,min,max,top,bottom),low=map(b.low,min,max,top,bottom);
+        for(int i=geometry.start;i<geometry.end;i++){
+            int j=i-geometry.start;
+            float x=geometry.x[j],high=geometry.high[j],low=geometry.low[j];
             int alpha=CandleTipGlowStyle.haloAlpha(i,phase);
             drawCandleTip(c,x,high,radius,core,alpha);
             drawCandleTip(c,x,low,radius,core,alpha);
@@ -476,16 +519,15 @@ public final class LiveCandleChartView extends View {
     }
     private void drawEma(Canvas c,int start,int end,float left,float step,double min,double max,float top,float bottom){
         int period;try{period=Integer.parseInt(ema);}catch(Exception ex){return;}if(period<2)return;
-        double[] closes=new double[end];for(int i=0;i<end;i++)closes[i]=candles.get(i).close;
-        double[] values=com.xauusdpro99.data.indicator.IndicatorEngine.emaSeries(closes,period);Path path=new Path();boolean begun=false;
+        double[] values=memo.emaValues(period);Path path=emaPath;path.reset();boolean begun=false;
         for(int i=start;i<end;i++){double value=values[i];if(Double.isFinite(value)){emaRenderedPoints++;float x=left+(i-start+.5f)*step,y=map(value,min,max,top,bottom);if(!begun){path.moveTo(x,y);begun=true;}else path.lineTo(x,y);}}
         p.setColor(0xFFFFD166);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.5f);c.drawPath(path,p);p.setStyle(Paint.Style.FILL);
     }
     private void level(Canvas c,float l,float r,float y,int color,String label,float top,float bottom){p.setColor(color);p.setStrokeWidth(1.2f);p.setStyle(Paint.Style.STROKE);if(y>=top&&y<=bottom)c.drawLine(l,y,r,y,p);p.setStyle(Paint.Style.FILL);label(c,label,levelLabelX(r),y,top,bottom);}
     private void zoneLabel(Canvas c,Zone z,float right,double min,double max,float top,float bottom){
         p.setColor(z.demand?0xFF55B8FF:0xFFFF7888);
-        String full=String.format(Locale.US,"%s %.2f–%.2f",z.label==null?(z.demand?"DEMAND":"SUPPLY"):z.label,z.lower,z.upper);
-        String compact=String.format(Locale.US,"%s %.2f",z.label==null?(z.demand?"D":"S"):z.label,z.demand?z.upper:z.lower);
+        String full=z.fullText();
+        String compact=z.compactText();
         label(c,full,compact,levelLabelX(right),map(z.upper,min,max,top,bottom)+dp(10),top,bottom);
     }
     private void label(Canvas c,String value,float x,float desired,float top,float bottom){
@@ -496,7 +538,7 @@ public final class LiveCandleChartView extends View {
         for(float y=top+dp(9);y<=bottom;y+=spacing){boolean free=true;for(float used:labelRows)if(Math.abs(used-y)<spacing*.9f){free=false;break;}if(free&&Math.abs(y-desired)<dist){best=y;dist=Math.abs(y-desired);}}
         if(Float.isNaN(best)){omittedLabels++;return;}float width=getWidth()-x-dp(2);if(width<p.measureText("…")){omittedLabels++;return;}String t=p.measureText(value)<=width?value:compact;if(p.measureText(t)>width){while(t.length()>0&&p.measureText(t+"…")>width)t=t.substring(0,t.length()-1);t=t+"…";}c.drawText(t,x,best,p);labelRows.add(best);
     }
-    private float map(double v,double min,double max,float top,float bottom){return bottom-(float)((v-min)/(max-min))*(bottom-top);}
+    private float map(double v,double min,double max,float top,float bottom){return ChartRenderMemo.map(v,min,max,top,bottom);}
     private double pointerSpan(MotionEvent e,int first,int second){return Math.hypot(e.getX(first)-e.getX(second),e.getY(first)-e.getY(second));}
     // Rebase only at pointer transitions, never round incremental scale factors.
     private void beginPinch(MotionEvent e,int excluded){
@@ -534,7 +576,7 @@ public final class LiveCandleChartView extends View {
             if(e.getPointerCount()>=2){gestureMoved=true;updatePinch(e);return true;}
             if(Math.abs(e.getX()-downX)>=dp(8)||Math.abs(e.getY()-downY)>=dp(8))gestureMoved=true;
             float dx=e.getX()-lastX;lastX=e.getX();
-            if(!candles.isEmpty()){float plotWidth=getWidth()-priceGutter(getWidth())-dp(6);float pixelsPerBar=plotWidth/Math.min(visibleBars,candles.size());dragRemainder+=dx/Math.max(1,Math.min(pixelsPerBar,Math.min(dp(72),plotWidth*.35f)));int shift=(int)dragRemainder;dragRemainder-=shift;panBars+=shift;clampPan();invalidate();}return true;
+            if(!candles.isEmpty()){float plotWidth=getWidth()-priceGutter(getWidth())-dp(6);float pixelsPerBar=plotWidth/Math.min(visibleBars,candles.size());dragRemainder+=dx/Math.max(1,Math.min(pixelsPerBar,Math.min(dp(72),plotWidth*.35f)));int shift=(int)dragRemainder;dragRemainder-=shift;int before=panBars;panBars+=shift;clampPan();if(panBars!=before)invalidate();}return true;
         }
         if(action==MotionEvent.ACTION_UP){endPinch();if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);}
         if(action==MotionEvent.ACTION_UP&&!gestureMoved&&Math.abs(e.getX()-downX)<dp(8)&&Math.abs(e.getY()-downY)<dp(8)&&downX<getWidth()-priceGutter(getWidth())){

@@ -19,12 +19,18 @@ public final class BiquoteOhlcClient {
     public static final String BASE_URL = "https://biquote.io/api/XAUUSD/ohlc";
 
     public List<Candle> fetch(CandleTimeframe timeframe) throws Exception {
+        return fetch(timeframe, CandleEngine.REQUEST_LIMIT);
+    }
+
+    /** The documented recent-window API supports a limit, not a verified start/end range. */
+    public List<Candle> fetch(CandleTimeframe timeframe, int limit) throws Exception {
         if (timeframe == null || !timeframe.nativeSupported || timeframe.biquoteInterval == null) {
             throw new IllegalArgumentException("BiQuote tidak mendokumentasikan interval native ini.");
         }
-        // Retry only transient socket timeouts, once, without changing candle validation.
+        if (limit < 1 || limit > CandleEngine.REQUEST_LIMIT) throw new IllegalArgumentException("Invalid OHLC request limit");
+        // Retry only transient socket timeouts, once, using the same bounded window.
         try {
-            return fetchOnce(timeframe);
+            return fetchOnce(timeframe, limit, 5_000);
         } catch (java.net.SocketTimeoutException first) {
             android.util.Log.w("OhlcTiming", "OHLC_TIMEOUT_RETRY tf=" + timeframe);
             try {
@@ -33,17 +39,13 @@ public final class BiquoteOhlcClient {
                 Thread.currentThread().interrupt();
                 throw interrupted;
             }
-            return fetchOnce(timeframe);
+            return fetchOnce(timeframe, limit, 5_000);
         }
     }
 
     // The visible M1 forecast needs only recent bars and must not wait for an all-timeframe refresh.
     List<Candle> fetchM1ForecastBars() throws Exception {
         return fetchOnce(CandleTimeframe.M1, 40, 3_000);
-    }
-
-    private List<Candle> fetchOnce(CandleTimeframe timeframe) throws Exception {
-        return fetchOnce(timeframe, CandleEngine.REQUEST_LIMIT, 5_000);
     }
 
     private List<Candle> fetchOnce(CandleTimeframe timeframe, int limit, int timeoutMs) throws Exception {

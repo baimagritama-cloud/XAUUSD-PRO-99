@@ -2,6 +2,8 @@ package com.xauusdpro99.data.structure;
 
 import com.xauusdpro99.data.candle.Candle;
 import com.xauusdpro99.data.candle.CandleEngine;
+import com.xauusdpro99.data.candle.CandleTimeframe;
+import com.xauusdpro99.data.candle.ClosedCandleCacheKey;
 import java.util.*;
 
 /** Causal market-structure scanner. A pivot is published only on its right-confirmation candle. */
@@ -34,9 +36,32 @@ public final class MarketStructureEngine {
             timeframe=tf;swings=Collections.unmodifiableList(s);events=Collections.unmodifiableList(e);
             trend=t;TransitionEvidence evidence=transitionEvidence(s,e);transition=evidence.state;transitionConfirmedAtMs=evidence.confirmedAt;lastSwingHigh=h;lastSwingLow=l;closedBars=n;updatedAtMs=u;validity=v;
         }
+        private Result(Result r,long now){
+            timeframe=r.timeframe;swings=r.swings;events=r.events;trend=r.trend;transition=r.transition;
+            transitionConfirmedAtMs=r.transitionConfirmedAtMs;lastSwingHigh=r.lastSwingHigh;lastSwingLow=r.lastSwingLow;
+            closedBars=r.closedBars;updatedAtMs=now;validity=r.validity;
+        }
     }
 
-    public Result analyze(CandleEngine.Snapshot snapshot,long nowMs) {
+    private static final class Cached {
+        final ClosedCandleCacheKey key; final Result result;
+        Cached(ClosedCandleCacheKey key,Result result){this.key=key;this.result=result;}
+    }
+    private final EnumMap<CandleTimeframe,Cached> cache=new EnumMap<>(CandleTimeframe.class);
+    private long cacheHits;
+    public synchronized long cacheHits(){return cacheHits;}
+    public synchronized Result analyze(CandleEngine.Snapshot snapshot,long nowMs){
+        if(snapshot==null)return compute(snapshot,nowMs);
+        CandleTimeframe tf=snapshot.timeframe;
+        if(snapshot.sourceStatus!=CandleEngine.SourceStatus.LIVE){cache.remove(tf);return compute(snapshot,nowMs);}
+        Cached old=cache.get(tf);
+        if(old!=null&&old.key.matches(snapshot,nowMs)){cacheHits++;return new Result(old.result,nowMs);}
+        Result r=compute(snapshot,nowMs);
+        ClosedCandleCacheKey key=ClosedCandleCacheKey.capture(snapshot,nowMs,false);
+        if(key!=null)cache.put(tf,new Cached(key,r));else cache.remove(tf);
+        return r;
+    }
+    private Result compute(CandleEngine.Snapshot snapshot,long nowMs) {
         if(snapshot==null||snapshot.sourceStatus!=CandleEngine.SourceStatus.LIVE)
             return new Result(snapshot==null?"UNKNOWN":snapshot.timeframe.name(),new ArrayList<>(),new ArrayList<>(),
                     Trend.UNKNOWN,null,null,0,nowMs,"DATA NOT LIVE");

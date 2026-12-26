@@ -76,8 +76,63 @@ public class LivePriceChartInstrumentTest {
             }
             verifyMetallicQuoteFixture(c);
             verifyIndividualCandleZoom(c);
+            verifyRenderReuse(c);
             android.util.Log.i("ChartUiTest","LIVE_MID_TOSCA_LINE_ALL_12_TIMEFRAMES_PRICE_COLOR_AND_STALE_VERIFIED");
         });
+    }
+    // Run in the existing chart fixture, before any dependency on actual LIVE.
+    private static void verifyRenderReuse(Context context){
+        float d=context.getResources().getDisplayMetrics().density;
+        int w=Math.round(640*d),h=Math.round(240*d);
+        LiveCandleChartView chart=new LiveCandleChartView(context);
+        chart.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
+        chart.layout(0,0,w,h);
+        Bitmap image=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+        try{
+            Canvas canvas=new Canvas(image);
+            java.util.List<Candle> bars=new java.util.ArrayList<>();
+            for(int i=0;i<300;i++)bars.add(new Candle("XAUUSD",CandleTimeframe.M1,i*60_000L,3600,3602,3599,3601,0,0,false,"fixture",(i+1)*60_000L));
+            java.util.List<LiveCandleChartView.Zone> zones=Collections.singletonList(new LiveCandleChartView.Zone(3599,3600,true,"DEMAND"));
+            chart.setData(bars,zones,"M1",3599,3602);chart.setEma("20");
+            chart.setLivePrice(3601,System.currentTimeMillis());chart.draw(canvas);
+            assertEquals(600,chart.chartTipGlowCount());
+            assertEquals(281,chart.chartEmaRenderedPoints());
+            assertEquals(1,chart.chartGeometryBuildCount());
+            assertEquals(1,chart.chartEmaBuildCount());
+            float initialLine=chart.chartLiveLineY();
+            java.util.List<String> labels=chart.chartFullLabels();
+            for(int i=0;i<20;i++){
+                chart.setData(new java.util.ArrayList<>(bars),Collections.singletonList(
+                        new LiveCandleChartView.Zone(3599,3600,true,"DEMAND")),"M1",3599,3602);
+                chart.setEma("20");
+                chart.setLivePrice(3600+i*.01,System.currentTimeMillis());
+                chart.draw(canvas);
+                assertEquals(600,chart.chartTipGlowCount());
+                assertEquals(281,chart.chartEmaRenderedPoints());
+                assertEquals(labels,chart.chartFullLabels());
+                assertTrue(Float.isFinite(chart.chartLiveLineY()));
+            }
+            assertTrue("LIVE badge moves without rebuilding candle geometry",chart.chartLiveLineY()>initialLine);
+            assertEquals("No repeated projected geometry",1,chart.chartGeometryBuildCount());
+            assertEquals("No repeated EMA computation",1,chart.chartEmaBuildCount());
+            chart.setLivePrice(3610,System.currentTimeMillis());chart.draw(canvas);
+            assertEquals("Out of range quote updates projection",2,chart.chartGeometryBuildCount());
+            assertEquals(1,chart.chartEmaBuildCount());
+            chart.setData(bars,Collections.singletonList(new LiveCandleChartView.Zone(3599,3600,true,"UPDATED")),"M1",3599,3602);
+            chart.draw(canvas);
+            assertTrue(chart.chartFullLabels().toString().contains("UPDATED"));
+            assertEquals("Text-only change retains projection",2,chart.chartGeometryBuildCount());
+            bars.set(299,new Candle("XAUUSD",CandleTimeframe.M1,299*60_000L,3600,3602,3599,3601.8,0,0,false,"fixture",300*60_000L));
+            chart.setData(bars,zones,"M1",3599,3602);chart.draw(canvas);
+            assertEquals("Corrected candle rebuilds projection",3,chart.chartGeometryBuildCount());
+            assertEquals("Corrected candle rebuilds EMA",2,chart.chartEmaBuildCount());
+            chart.setLivePrice(3610,System.currentTimeMillis()-16001);chart.draw(canvas);
+            assertEquals("",chart.chartLiveLabelText());
+            assertEquals("Stale LIVE never keeps expanded price scale",4,chart.chartGeometryBuildCount());
+            assertEquals(2,chart.chartEmaBuildCount());
+        }finally{image.recycle();}
+        android.util.Log.i("ChartUiTest","RENDER_MEMO_LIVE_TICKS_EMA_AND_GEOMETRY_INVALIDATION_VERIFIED");
     }
     private static void verifyIndividualCandleZoom(Context context){
         float d=context.getResources().getDisplayMetrics().density;

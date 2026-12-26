@@ -3,6 +3,9 @@ package com.xauusdpro99.data.pattern;
 import com.xauusdpro99.data.candle.Candle;
 import com.xauusdpro99.data.candle.CandleEngine;
 import com.xauusdpro99.data.candle.CandleTimeframe;
+import com.xauusdpro99.data.candle.ClosedCandleCacheKey;
+import java.util.EnumMap;
+import java.util.Objects;
 import com.xauusdpro99.data.indicator.IndicatorEngine;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -73,7 +76,44 @@ public final class CandlePatternEngine {
         return tf!=null && tf.durationMs>=CandleTimeframe.M5.durationMs;
     }
 
-    public List<Pattern> detect(CandleEngine.Snapshot snapshot,Context context,long nowMs){
+    private static final class Cached {
+        final ClosedCandleCacheKey key; final Context context; final List<Pattern> result;
+        Cached(ClosedCandleCacheKey key,Context context,List<Pattern> result){this.key=key;this.context=context;this.result=result;}
+    }
+    private final EnumMap<CandleTimeframe,Cached> cache=new EnumMap<>(CandleTimeframe.class);
+    private long cacheHits;
+    public synchronized long cacheHits(){return cacheHits;}
+    private static boolean sameLevels(IndicatorEngine.Result a,IndicatorEngine.Result b){
+        return a==b||(a!=null&&b!=null&&a.validity==b.validity
+            &&a.swingSupports.equals(b.swingSupports)&&a.swingResistances.equals(b.swingResistances));
+    }
+    private static boolean sameBias(IndicatorEngine.Result a,IndicatorEngine.Result b){
+        return a==b||(a!=null&&b!=null&&a.validity==b.validity&&a.bias==b.bias);
+    }
+    private static boolean sameContext(Context a,Context b){
+        if(!sameLevels(a.sameTimeframe,b.sameTimeframe)||!sameBias(a.higherTimeframe,b.higherTimeframe)
+           ||a.zones.size()!=b.zones.size())return false;
+        for(int i=0;i<a.zones.size();i++){
+            PriceZone x=a.zones.get(i),y=b.zones.get(i);
+            if(x!=y&&(x.type!=y.type||Double.compare(x.low,y.low)!=0||Double.compare(x.high,y.high)!=0||!Objects.equals(x.label,y.label)))return false;
+        }
+        return true;
+    }
+    public synchronized List<Pattern> detect(CandleEngine.Snapshot snapshot,Context context,long nowMs){
+        if(snapshot==null)return compute(snapshot,context,nowMs);
+        CandleTimeframe tf=snapshot.timeframe;
+        if(snapshot.sourceStatus!=CandleEngine.SourceStatus.LIVE||!supportsTimeframe(tf)){
+            cache.remove(tf);return compute(snapshot,context,nowMs);
+        }
+        Context ctx=context==null?Context.empty():context;
+        Cached old=cache.get(tf);
+        if(old!=null&&old.key.matches(snapshot,nowMs)&&sameContext(old.context,ctx)){cacheHits++;return old.result;}
+        List<Pattern> r=compute(snapshot,ctx,nowMs);
+        ClosedCandleCacheKey key=ClosedCandleCacheKey.capture(snapshot,nowMs,false);
+        if(key!=null)cache.put(tf,new Cached(key,ctx,r));else cache.remove(tf);
+        return r;
+    }
+    private List<Pattern> compute(CandleEngine.Snapshot snapshot,Context context,long nowMs){
         if(snapshot==null||!supportsTimeframe(snapshot.timeframe)||snapshot.sourceStatus!=CandleEngine.SourceStatus.LIVE||snapshot.closed==null||snapshot.closed.isEmpty())
             return Collections.emptyList();
         List<Candle> bars=new ArrayList<>();
@@ -228,3 +268,4 @@ public final class CandlePatternEngine {
     private static double bodyHigh(Candle c){return Math.max(c.open,c.close);}
     private static String fmt(double v){return String.format(java.util.Locale.US,"%.2f",v);}
 }
+

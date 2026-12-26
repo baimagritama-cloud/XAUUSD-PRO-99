@@ -2,6 +2,9 @@ package com.xauusdpro99.data.indicator;
 
 import com.xauusdpro99.data.candle.Candle;
 import com.xauusdpro99.data.candle.CandleEngine;
+import com.xauusdpro99.data.candle.CandleTimeframe;
+import com.xauusdpro99.data.candle.ClosedCandleCacheKey;
+import java.util.EnumMap;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -82,7 +85,42 @@ public final class IndicatorEngine {
     public Result calculateForChart(CandleEngine.Snapshot snapshot, CandleEngine.Snapshot dailySnapshot, long nowMs) {
         return calculateInternal(snapshot,dailySnapshot,nowMs,true);
     }
-    private Result calculateInternal(CandleEngine.Snapshot snapshot, CandleEngine.Snapshot dailySnapshot, long nowMs, boolean chartOnly) {
+    private static final class Cached {
+        final ClosedCandleCacheKey bars,pivot; final Result result;
+        Cached(ClosedCandleCacheKey bars,ClosedCandleCacheKey pivot,Result result){
+            this.bars=bars;this.pivot=pivot;this.result=result;
+        }
+    }
+    private final EnumMap<CandleTimeframe,Cached> cache=new EnumMap<>(CandleTimeframe.class);
+    private long cacheHits;
+    public synchronized long cacheHits(){return cacheHits;}
+    private static Result retime(Result r,long now){
+        return new Result(r.timeframe,r.validity,r.validityDetail,now,r.closedBars,r.rsi14,r.momentum14,
+                r.adx14,r.plusDi14,r.minusDi14,r.ema10,r.ema20,r.ema50,r.ema100,r.ema200,r.tenkan9,
+                r.kijun26,r.senkouA,r.senkouB52,r.atr14,r.atrPercent,r.atrVsAverage,r.pivot,
+                r.r1,r.r2,r.r3,r.s1,r.s2,r.s3,r.swingSupports,r.swingResistances,r.bias,
+                r.momentumDirection,r.trendStrength,r.volatility,r.chikouSpan,r.chikouReferenceClose,
+                r.cloudAtPriceA,r.cloudAtPriceB);
+    }
+    private synchronized Result calculateInternal(CandleEngine.Snapshot snapshot,CandleEngine.Snapshot dailySnapshot,long nowMs,boolean chartOnly){
+        if(snapshot==null)return compute(snapshot,dailySnapshot,nowMs,chartOnly);
+        CandleTimeframe tf=snapshot.timeframe;
+        if(snapshot.sourceStatus!=CandleEngine.SourceStatus.LIVE){
+            cache.remove(tf);
+            return compute(snapshot,dailySnapshot,nowMs,chartOnly);
+        }
+        Cached old=cache.get(tf);
+        if(old!=null&&old.bars.matches(snapshot,nowMs)&&old.pivot.matches(dailySnapshot,nowMs)){
+            cacheHits++;
+            return retime(old.result,nowMs);
+        }
+        Result result=compute(snapshot,dailySnapshot,nowMs,chartOnly);
+        ClosedCandleCacheKey bars=ClosedCandleCacheKey.capture(snapshot,nowMs,false);
+        ClosedCandleCacheKey pivot=ClosedCandleCacheKey.capture(dailySnapshot,nowMs,true);
+        if(bars!=null&&pivot!=null)cache.put(tf,new Cached(bars,pivot,result));else cache.remove(tf);
+        return result;
+    }
+    private Result compute(CandleEngine.Snapshot snapshot, CandleEngine.Snapshot dailySnapshot, long nowMs, boolean chartOnly) {
         if (snapshot == null) return Result.unavailable("UNKNOWN", Validity.UNAVAILABLE, "NO CANDLE SNAPSHOT", nowMs, 0);
         String tf = snapshot.timeframe.name();
         if (snapshot.sourceStatus == CandleEngine.SourceStatus.STALE && !chartOnly)
@@ -266,3 +304,4 @@ public final class IndicatorEngine {
     }
     private static void trimLatest(List<Double> values,int max){while(values.size()>max)values.remove(0);}
 }
+

@@ -2,7 +2,6 @@ package com.xauusdpro99.data.candle;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -13,12 +12,32 @@ public final class MultiTimeframeEngine {
     public interface Listener {
         void onUpdated(Map<CandleTimeframe, CandleEngine.Snapshot> snapshots);
         void onLog(String message);
+        /** Forecast-only update; full signal evaluation still waits for onUpdated. */
+        default void onFastUpdated(Map<CandleTimeframe, CandleEngine.Snapshot> snapshots) {}
+
     }
 
     private final EnumMap<CandleTimeframe, CandleEngine> engines = new EnumMap<>(CandleTimeframe.class);
-    private final BiquoteOhlcClient client = new BiquoteOhlcClient();
+    interface Fetcher { List<Candle> fetch(CandleTimeframe tf, int limit) throws Exception; }
+    interface TimingLogger { void record(String line, boolean success); }
+    private final Fetcher fetcher;
+    private final TimingLogger timingLogger;
+    private final java.util.function.LongSupplier elapsedNs;
+    private final NativeOhlcRecoveryPlanner recovery = new NativeOhlcRecoveryPlanner();
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private final ExecutorService network = Executors.newFixedThreadPool(2);
+    // Keep at most two simultaneous HTTP reads, but reserve one for smaller timeframes.
+    private final ExecutorService fastNetwork = Executors.newSingleThreadExecutor();
+    private final ExecutorService slowNetwork = Executors.newSingleThreadExecutor();
+    private volatile boolean closed;
+    private boolean fastInFlight, slowInFlight, slowReady;
+    private Batch fastBatch, slowBatch;
+    private final List<java.util.function.Consumer<String>> fullCompletions = new ArrayList<>();
+    private static final CandleTimeframe[] FAST_NATIVE = {
+        CandleTimeframe.M1, CandleTimeframe.M5, CandleTimeframe.M15
+    };
+    private static final CandleTimeframe[] SLOW_NATIVE = {
+        CandleTimeframe.M30, CandleTimeframe.H1, CandleTimeframe.H4, CandleTimeframe.D1
+    };
     private final Listener listener;
     private final CandleStore store;
 
@@ -27,6 +46,21 @@ public final class MultiTimeframeEngine {
     }
 
     public MultiTimeframeEngine(android.content.Context context, Listener listener) {
+        this(context, listener, new BiquoteOhlcClient()::fetch, (line,success)->{
+            if(success) android.util.Log.i("OhlcTiming", line);
+            else android.util.Log.w("OhlcTiming", line);
+        }, android.os.SystemClock::elapsedRealtimeNanos);
+    }
+
+    MultiTimeframeEngine(android.content.Context context, Listener listener, Fetcher fetcher, TimingLogger timingLogger) {
+        this(context,listener,fetcher,timingLogger,System::nanoTime);
+    }
+
+    private MultiTimeframeEngine(android.content.Context context, Listener listener, Fetcher fetcher, TimingLogger timingLogger,
+                                 java.util.function.LongSupplier elapsedNs) {
+        this.fetcher = fetcher;
+        this.timingLogger = timingLogger;
+        this.elapsedNs = elapsedNs;
         this.listener = listener;
         this.store = context == null ? null : new CandleStore(context);
         for (CandleTimeframe tf : CandleTimeframe.values()) engines.put(tf, new CandleEngine(tf));
@@ -40,7 +74,7 @@ public final class MultiTimeframeEngine {
     private final java.util.concurrent.atomic.AtomicBoolean automaticPending=new java.util.concurrent.atomic.AtomicBoolean();
     private final java.util.concurrent.atomic.AtomicLong lastLiveMinute=new java.util.concurrent.atomic.AtomicLong(-1);
     public void onLiveQuote(long receivedAtMs){
-        if(receivedAtMs<=0)return;
+        if(closed||receivedAtMs<=0)return;
         long minute=receivedAtMs/60000L, previous=lastLiveMinute.get();
         // Do not consume a minute boundary while an earlier refresh is still running.
         if(minute<=previous || !automaticPending.compareAndSet(false,true))return;
@@ -55,63 +89,134 @@ public final class MultiTimeframeEngine {
         }
     }
     public void refreshAll() {
-        if(!automaticPending.compareAndSet(false,true))return;
+        if(closed||!automaticPending.compareAndSet(false,true))return;
         try{refreshAll(null);}catch(RuntimeException e){automaticPending.set(false);throw e;}
     }
     public void refreshAll(java.util.function.Consumer<String> completion) {
-        worker.execute(() -> {
-            long started=android.os.SystemClock.elapsedRealtime();
-            try {
-            int responses=0, nonempty=0, failures=0;
-            List<Candle> m1 = null;
-            List<Candle> h4 = null;
-            List<Candle> d1 = null;
-            if (store != null) {
-                for (CandleTimeframe tf : CandleTimeframe.values()) {
-                    if (!tf.nativeSupported) continue;
-                    try { engines.get(tf).restoreNativeHistory(store.loadNative(tf, CandleEngine.RETAIN_CLOSED, System.currentTimeMillis()), System.currentTimeMillis()); }
-                    catch (Exception error) { listener.onLog(tf + ": SQLite restore failed: " + error.getMessage()); }
-                }
+        postOwner(()->{
+            if(completion != null) fullCompletions.add(completion);
+            if(!fastInFlight) {
+                fastInFlight=true;
+                automaticPending.set(true);
+                launch(FAST_NATIVE, fastNetwork, true);
             }
-            // Only network reads overlap; all engine and SQLite mutations stay on the owner worker.
-            EnumMap<CandleTimeframe, java.util.concurrent.Future<List<Candle>>> requests = new EnumMap<>(CandleTimeframe.class);
-            for (CandleTimeframe tf : CandleTimeframe.values()) {
-                if (!tf.nativeSupported) continue;
-                requests.put(tf, network.submit(() -> {
-                    long begin = android.os.SystemClock.elapsedRealtime();
+            if(!slowInFlight && !slowReady) {
+                slowInFlight=true;
+                launch(SLOW_NATIVE, slowNetwork, false);
+            }
+        });
+    }
+
+    // Only the owner mutates engines, stores, recovery state and publication state.
+    private synchronized void postOwner(Runnable task) {
+        if(closed)return;
+        worker.execute(()->{if(!closed) task.run();});
+    }
+
+    private static final class FetchResult {
+        final List<Candle> bars;
+        final long received;
+        final Exception error;
+        final NativeOhlcRecoveryPlanner.Plan plan;
+        FetchResult(List<Candle> bars, long received, Exception error, NativeOhlcRecoveryPlanner.Plan plan) {
+            this.bars=bars; this.received=received; this.error=error; this.plan=plan;
+        }
+    }
+    private static final class Batch {
+        final EnumMap<CandleTimeframe,FetchResult> results=new EnumMap<>(CandleTimeframe.class);
+        final long launchedNs;
+        Batch(long launchedNs){this.launchedNs=launchedNs;}
+        int responses, nonempty, failures;
+    }
+
+    private void launch(CandleTimeframe[] timeframes, ExecutorService network, boolean fast) {
+        final Batch batch=new Batch(elapsedNs.getAsLong());
+        final EnumMap<CandleTimeframe, NativeOhlcRecoveryPlanner.Plan> plans=new EnumMap<>(CandleTimeframe.class);
+        for(CandleTimeframe tf:timeframes) {
+            long now=System.currentTimeMillis();
+            if(store!=null) {
+                try { engines.get(tf).restoreNativeHistory(store.loadNative(tf,CandleEngine.RETAIN_CLOSED,now),now); }
+                catch(Exception error) { listener.onLog(tf+": SQLite restore failed: "+error.getMessage()); }
+            }
+            plans.put(tf,recovery.plan(tf,engines.get(tf).snapshot(now).closed,now));
+        }
+        try {
+            network.execute(()->{
+                for(CandleTimeframe tf:timeframes) {
+                    if(closed) return;
+                    long begin=elapsedNs.getAsLong();
+                    NativeOhlcRecoveryPlanner.Plan plan=plans.get(tf);
                     try {
-                        List<Candle> bars = client.fetch(tf);
-                        android.util.Log.i("OhlcTiming", "OHLC_FETCH_MS=" + (android.os.SystemClock.elapsedRealtime()-begin) + " tf=" + tf + " bars=" + bars.size() + " result=OK");
-                        return bars;
-                    } catch (Exception error) {
-                        android.util.Log.w("OhlcTiming", "OHLC_FETCH_MS=" + (android.os.SystemClock.elapsedRealtime()-begin) + " tf=" + tf + " result=ERROR");
-                        throw error;
+                        List<Candle> bars=fetcher.fetch(tf,plan.limit);
+                        long received=System.currentTimeMillis();
+                        batch.results.put(tf,new FetchResult(bars,received,null,plan));
+                        timingLogger.record("OHLC_FETCH_MS="+(elapsedNs.getAsLong()-begin)/1_000_000+" tf="+tf+" bars="+bars.size()+" result=OK",true);
+                    } catch(Exception error) {
+                        batch.results.put(tf,new FetchResult(null,System.currentTimeMillis(),error,plan));
+                        timingLogger.record("OHLC_FETCH_MS="+(elapsedNs.getAsLong()-begin)/1_000_000+" tf="+tf+" result=ERROR",false);
                     }
-                }));
-            }
-            for (CandleTimeframe tf : CandleTimeframe.values()) {
-                if (!tf.nativeSupported) continue;
+                }
+                postOwner(()->applyBatch(batch,fast));
+            });
+        } catch(java.util.concurrent.RejectedExecutionException stopped) {
+            if(!closed) throw stopped;
+        }
+    }
+
+    private void applyBatch(Batch batch, boolean fast) {
+        List<Candle> m1=null, h4=null, d1=null;
+        try {
+            for(Map.Entry<CandleTimeframe,FetchResult> e:batch.results.entrySet()) {
+                CandleTimeframe tf=e.getKey();
+                FetchResult fetched=e.getValue();
                 try {
-                    List<Candle> bars = requests.get(tf).get();
-                    responses++;
-                    if(!bars.isEmpty())nonempty++;
-                    long received = System.currentTimeMillis();
-                    engines.get(tf).replaceFromServer(bars, received, "BiQuote OHLC REST (" + tf.biquoteInterval + ")");
-                    if (store != null) {
-                        try { store.saveNative(tf, bars, received); }
-                        catch (Exception error) { listener.onLog(tf + ": SQLite save failed: " + error.getMessage()); }
+                    if(fetched.error!=null) throw fetched.error;
+                    List<Candle> bars=fetched.bars;
+                    long received=fetched.received;
+                    batch.responses++;
+                    if(!bars.isEmpty())batch.nonempty++;
+                    engines.get(tf).replaceFromServer(bars,received,"BiQuote OHLC REST ("+tf.biquoteInterval+")");
+                    if(store!=null) {
+                        try { store.saveNative(tf,bars,received); }
+                        catch(Exception error) { listener.onLog(tf+": SQLite save failed: "+error.getMessage()); }
                     }
-                    if (tf == CandleTimeframe.M1) m1 = bars;
-                    if (tf == CandleTimeframe.H4) h4 = bars;
-                    if (tf == CandleTimeframe.D1) d1 = bars;
-                    listener.onLog(tf + ": requested=" + CandleEngine.REQUEST_LIMIT + "; respons " + bars.size() + " bar; disimpan "
-                            + engines.get(tf).snapshot(received).closed.size() + " candle tertutup.");
-                } catch (Exception error) {
-                    failures++;
-                    engines.get(tf).markUnavailable("ERROR OHLC: " + error.getMessage());
-                    listener.onLog(tf + ": gagal mengambil OHLC — " + error.getMessage());
+                    listener.onLog("OHLC_RECOVERY "+tf+" "+fetched.plan+" "+recovery.observe(tf,fetched.plan,bars,received));
+                    if(tf==CandleTimeframe.M1)m1=bars;
+                    if(tf==CandleTimeframe.H4)h4=bars;
+                    if(tf==CandleTimeframe.D1)d1=bars;
+                    listener.onLog(tf+": requested="+fetched.plan.limit+"; respons "+bars.size()+" bar; disimpan "
+                        +engines.get(tf).snapshot(received).closed.size()+" candle tertutup.");
+                } catch(Exception error) {
+                    batch.failures++;
+                    engines.get(tf).markUnavailable("ERROR OHLC: "+error.getMessage());
+                    listener.onLog(tf+": gagal mengambil OHLC — "+error.getMessage());
                 }
             }
+            if(fast) {
+                aggregateFast(m1);
+                fastBatch=batch;
+                Map<CandleTimeframe,CandleEngine.Snapshot> data=snapshotAll(System.currentTimeMillis());
+                timingLogger.record("OHLC_FAST_PUBLICATION_MS="+(elapsedNs.getAsLong()-batch.launchedNs)/1_000_000+
+                    " slow_pending="+slowInFlight+" responses="+batch.responses+" failures="+batch.failures,true);
+                listener.onFastUpdated(data);
+            } else {
+                aggregateSlow(h4,d1);
+                slowBatch=batch;
+                slowReady=true;
+            }
+        } catch(RuntimeException error) {
+            listener.onLog("OHLC "+(fast?"FAST":"SLOW")+" publication ERROR: "+error.getMessage());
+            // Keep the worker usable; never silently publish a failed group as complete.
+            if(fast)fastBatch=null;
+            else {slowReady=false;slowBatch=null;}
+        } finally {
+            if(fast) {fastInFlight=false; automaticPending.set(false);}
+            else slowInFlight=false;
+        }
+        if(!closed&&!fastInFlight&&slowReady&&fastBatch!=null)publishFull();
+    }
+
+    private void aggregateFast(List<Candle> m1) {
             long now = System.currentTimeMillis();
             List<Candle> history = new ArrayList<>();
             if (store != null) {
@@ -134,6 +239,9 @@ public final class MultiTimeframeEngine {
                 engines.get(CandleTimeframe.M2).markUnavailable("UNAVAILABLE — data M1 tidak berhasil diambil");
                 engines.get(CandleTimeframe.M3).markUnavailable("UNAVAILABLE — data M1 tidak berhasil diambil");
             }
+    }
+
+    private void aggregateSlow(List<Candle> h4,List<Candle> d1) {
             long h4Now = System.currentTimeMillis();
             List<Candle> h4History = new ArrayList<>();
             if (store != null) {
@@ -189,6 +297,31 @@ public final class MultiTimeframeEngine {
                         "AGGREGATED D1 Minggu-Jumat UTC; kalender sesi belum terverifikasi", 0);
             }
             listener.onLog("W1: " + weekly.size() + " minggu historis; kalender sesi belum terverifikasi.");
+    }
+
+    /** Do not issue a network-fast forecast from missing or outdated higher context.
+     * A freshly closed H1/H4 bucket must be observed before using it. The complete
+     * lane's existing gates and rules remain unchanged.
+     */
+    public static boolean fastHigherContextReady(Map<CandleTimeframe,CandleEngine.Snapshot> data,long now) {
+        if(data==null||now<=0)return false;
+        for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.H1,CandleTimeframe.H4}){
+            CandleEngine.Snapshot context=data.get(tf);
+            long boundary=Math.floorDiv(now,tf.durationMs)*tf.durationMs;
+            if(context==null||context.timeframe!=tf||context.sourceStatus!=CandleEngine.SourceStatus.LIVE
+                    ||context.lastResponseAtMs<=0||context.lastResponseAtMs>now||context.closed.isEmpty())return false;
+            Candle latest=context.closed.get(context.closed.size()-1);
+            if(latest.timeframe!=tf||latest.isOpen||!CandleEngine.isValid(latest,now)
+                    ||latest.closeTimeMs()!=boundary)return false;
+        }
+        return true;
+    }
+
+    private void publishFull() {
+        Batch fast=fastBatch,slow=slowBatch;
+        slowReady=false;
+        slowBatch=null;
+        try {
             Map<CandleTimeframe, CandleEngine.Snapshot> result = snapshotAll(System.currentTimeMillis());
             for (CandleTimeframe tf : CandleTimeframe.values()) {
                 CandleEngine.Snapshot state = result.get(tf);
@@ -197,13 +330,22 @@ public final class MultiTimeframeEngine {
                         + "; rejected=" + state.rejectedCount + "; gaps=" + state.gapCount
                         + "; status=" + state.sourceStatus + "; kind=" + state.kind);
             }
+            if(closed)return;
             listener.onUpdated(result);
-            if(completion!=null)completion.accept("responses="+responses+";nonempty="+nonempty+";failures="+failures);
-            long elapsed = android.os.SystemClock.elapsedRealtime()-started;
-            android.util.Log.i("OhlcTiming", "OHLC_REFRESH_LATENCY_MS="+elapsed+" responses="+responses+" failures="+failures);
+            int responses=fast.responses+slow.responses, nonempty=fast.nonempty+slow.nonempty, failures=fast.failures+slow.failures;
+            String outcome="responses="+responses+";nonempty="+nonempty+";failures="+failures;
+            List<java.util.function.Consumer<String>> completions=new ArrayList<>(fullCompletions);
+            fullCompletions.clear();
+            for(java.util.function.Consumer<String> completion:completions) {
+                try { completion.accept(outcome); }
+                catch(RuntimeException error) {listener.onLog("OHLC completion error: "+error.getMessage());}
+            }
+            long elapsed=(elapsedNs.getAsLong()-Math.min(fast.launchedNs,slow.launchedNs))/1_000_000;
+            timingLogger.record("OHLC_REFRESH_LATENCY_MS="+elapsed+" responses="+responses+" failures="+failures,true);
             listener.onLog("OHLC_REFRESH_LATENCY_MS="+elapsed);
-            } finally {if(completion==null)automaticPending.set(false);}
-        });
+        } catch(RuntimeException error) {
+            listener.onLog("OHLC FULL publication ERROR: "+error.getMessage());
+        }
     }
 
     /** SQLite-only derived snapshots. Never promote cached candles to LIVE. */
@@ -386,9 +528,13 @@ public final class MultiTimeframeEngine {
         return Collections.unmodifiableMap(result);
     }
 
-    public void close() {
-        if (store != null && !worker.isShutdown()) worker.execute(store::close);
-        if (!worker.isShutdown()) worker.execute(network::shutdown);
+    public synchronized void close() {
+        if(closed)return;
+        closed=true;
+        automaticPending.set(false);
+        fastNetwork.shutdownNow();
+        slowNetwork.shutdownNow();
+        if(store!=null)worker.execute(store::close);
         worker.shutdown();
     }
 }

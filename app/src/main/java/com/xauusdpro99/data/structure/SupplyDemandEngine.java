@@ -3,6 +3,7 @@ package com.xauusdpro99.data.structure;
 import com.xauusdpro99.data.candle.Candle;
 import com.xauusdpro99.data.candle.CandleEngine;
 import com.xauusdpro99.data.candle.CandleTimeframe;
+import com.xauusdpro99.data.candle.ClosedCandleCacheKey;
 import java.util.*;
 
 /** Price-action Supply/Demand zones. No Fibonacci inputs or projections are used. */
@@ -41,27 +42,20 @@ public final class SupplyDemandEngine {
         public List<Zone> activeZones(){List<Zone>x=new ArrayList<>();for(Zone z:zones)if(z.active())x.add(z);return Collections.unmodifiableList(x);}
     }
     private static final int BASE_MAX=3, IMPULSE_LOOKAHEAD=3;
-    // Bounded, instance-local D1 geometry cache. The validated candle geometry
-    // and exact duplicate tolerance affect structure; freshness, distance and
-    // result timestamps are checked/recomputed on every call.
-    private static final class DailyCache {
-        final List<Candle> bars;
+    // Bounded exact closed-candle cache per timeframe. The price-dependent
+    // duplicate tolerance is compared, while price distance and timestamps are
+    // recomputed on every call. No LIVE status can be inferred from cached geometry.
+    private static final class GeometryCache {
+        final ClosedCandleCacheKey key;
         final double tolerance;
         final Result result;
-        DailyCache(List<Candle> bars,double tolerance,Result result) {
-            this.bars=Collections.unmodifiableList(new ArrayList<>(bars));
-            this.tolerance=tolerance;this.result=result;
-        }
-        boolean matches(List<Candle> next,double tol){
-            if(Double.compare(tolerance,tol)!=0||bars.size()!=next.size())return false;
-            for(int i=0;i<bars.size();i++){
-                Candle a=bars.get(i),b=next.get(i);
-                if(a!=b&&(a.openTimeMs!=b.openTimeMs||a.open!=b.open||a.high!=b.high||a.low!=b.low||a.close!=b.close))return false;
-            }
-            return true;
+        GeometryCache(ClosedCandleCacheKey key,double tolerance,Result result){
+            this.key=key;this.tolerance=tolerance;this.result=result;
         }
     }
-    private volatile DailyCache dailyCache;
+    private final EnumMap<CandleTimeframe,GeometryCache> geometryCache=new EnumMap<>(CandleTimeframe.class);
+    private long cacheHits;
+    public synchronized long cacheHits(){return cacheHits;}
     private static Result reprice(Result old,double price,long now){
         List<Zone> zones=new ArrayList<>(old.zones.size());
         for(Zone z:old.zones){
@@ -78,7 +72,8 @@ public final class SupplyDemandEngine {
     public Result analyzeForChart(CandleEngine.Snapshot snapshot,double currentPrice,long nowMs){
         return analyzeInternal(snapshot,currentPrice,nowMs,true);
     }
-    private Result analyzeInternal(CandleEngine.Snapshot snapshot,double currentPrice,long nowMs,boolean chartOnly){
+    private synchronized Result analyzeInternal(CandleEngine.Snapshot snapshot,double currentPrice,long nowMs,boolean chartOnly){
+        if(snapshot!=null&&snapshot.sourceStatus!=CandleEngine.SourceStatus.LIVE)geometryCache.remove(snapshot.timeframe);
         if(snapshot==null||(snapshot.sourceStatus!=CandleEngine.SourceStatus.LIVE && !(chartOnly && snapshot.sourceStatus==CandleEngine.SourceStatus.STALE))||!Double.isFinite(currentPrice)||currentPrice<=0)
             return new Result(snapshot==null?"UNKNOWN":snapshot.timeframe.name(),new ArrayList<>(),new ArrayList<>(),nowMs,"DATA NOT LIVE / INVALID PRICE");
         List<Candle>b=new ArrayList<>();
@@ -87,9 +82,11 @@ public final class SupplyDemandEngine {
         for(int i=1;i<b.size();i++)if(b.get(i).openTimeMs<=b.get(i-1).openTimeMs)return new Result(snapshot.timeframe.name(),new ArrayList<>(),new ArrayList<>(),nowMs,"DUPLICATE / UNSORTED DATA");
         if(b.size()<8)return new Result(snapshot.timeframe.name(),new ArrayList<>(),new ArrayList<>(),nowMs,"NOT ENOUGH DATA");
         double atr=atrAt(b,b.size()-1,14); double tol=Math.max(atr*0.05,currentPrice*0.000001);
-        boolean daily=snapshot.timeframe==CandleTimeframe.D1&&snapshot.sourceStatus==CandleEngine.SourceStatus.LIVE;
-        DailyCache cached=daily?dailyCache:null;
-        if(cached!=null&&cached.matches(b,tol))return reprice(cached.result,currentPrice,nowMs);
+        boolean live=snapshot.sourceStatus==CandleEngine.SourceStatus.LIVE;
+        GeometryCache cached=live?geometryCache.get(snapshot.timeframe):null;
+        if(cached!=null&&Double.compare(cached.tolerance,tol)==0&&cached.key.matches(snapshot,nowMs)){
+            cacheHits++;return reprice(cached.result,currentPrice,nowMs);
+        }
         // Keep the original exact 14-term accumulation order at every bar.
         // Rolling-sum rounding can alter a breakout at the threshold.
         double[] atrByBar=new double[b.size()], toleranceByBar=new double[b.size()];
@@ -118,7 +115,11 @@ public final class SupplyDemandEngine {
             i=baseEnd;
         }
         Result result=new Result(snapshot.timeframe.name(),zones,events,nowMs,(snapshot.sourceStatus==CandleEngine.SourceStatus.STALE?"STALE HISTORICAL CHART ONLY; ":"")+"VALID CLOSED OHLC; base <= "+BASE_MAX+" candles; displacement >= 0.8 ATR");
-        if(daily)dailyCache=new DailyCache(b,tol,result);
+        if(live){
+            ClosedCandleCacheKey key=ClosedCandleCacheKey.capture(snapshot,nowMs,false);
+            if(key!=null)geometryCache.put(snapshot.timeframe,new GeometryCache(key,tol,result));
+            else geometryCache.remove(snapshot.timeframe);
+        }
         return result;
     }
     private static Zone evaluateZone(String id,String tf,ZoneType type,double top,double bottom,long formed,List<Candle>b,

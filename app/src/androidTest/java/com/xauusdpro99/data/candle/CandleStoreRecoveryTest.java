@@ -92,4 +92,73 @@ public class CandleStoreRecoveryTest {
             }
         } finally { context.deleteDatabase(name); }
     }
+
+    /** Synthetic disconnected/reconnected REST windows. Not evidence of LIVE availability. */
+    @Test public void boundedRecoveryRepairsOnlyReturnedNativeKeysAcrossReopen() {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String name = "ohlc_incremental_recovery_test.db";
+        context.deleteDatabase(name);
+        CandleTimeframe tf = CandleTimeframe.M1;
+        long step = tf.durationMs, before = 1800000000000L;
+        long start = before - 320L * step, recoveredAt = before + 50L * step;
+        long missing = start + 345L * step;
+        try {
+            try (CandleStore store = new CandleStore(context, name)) {
+                List<Candle> initial = new ArrayList<>();
+                for (int i = 0; i < 320; i++) initial.add(bar(start + i * step, 2001, before, false));
+                store.saveNative(tf, initial, before);
+            }
+            NativeOhlcRecoveryPlanner planner = new NativeOhlcRecoveryPlanner();
+            try (CandleStore reopened = new CandleStore(context, name)) {
+                CandleEngine engine = new CandleEngine(tf);
+                engine.restoreNativeHistory(reopened.loadNative(tf, 300, recoveredAt), recoveredAt);
+                assertEquals(CandleEngine.SourceStatus.STALE, engine.snapshot(recoveredAt).sourceStatus);
+                engine.markUnavailable("synthetic disconnect");
+                NativeOhlcRecoveryPlanner.Plan p = planner.plan(tf, engine.snapshot(recoveredAt).closed, recoveredAt);
+                assertEquals(54, p.limit);
+                // Failed transport never calls observe/replaceFromServer; cache remains intact.
+                assertEquals(54, planner.plan(tf, engine.snapshot(recoveredAt).closed, recoveredAt).limit);
+                assertEquals(320, reopened.loadNative(tf, 1000, recoveredAt).size());
+
+                List<Candle> partial = new ArrayList<>();
+                for (int i = 316; i < 370; i++) {
+                    if (i != 345) partial.add(bar(start + i * step, 2001, recoveredAt, false));
+                }
+                partial.add(bar(start + 369 * step, 2001, recoveredAt, false)); // duplicate
+                partial.add(new Candle("XAUUSD", tf, missing, 2000, 2010, 1990,
+                        2001, 1, 2, false, "candidate history", recoveredAt));
+                partial.add(bar(recoveredAt, 2001, recoveredAt, true)); // not closed
+                NativeOhlcRecoveryPlanner.Observation o = planner.observe(tf, p, partial, recoveredAt);
+                assertEquals(49, o.newTailRows);
+                assertEquals(53, o.validUniqueClosed);
+                engine.replaceFromServer(partial, recoveredAt, "BiQuote OHLC REST");
+                reopened.saveNative(tf, partial, recoveredAt);
+                assertEquals(1, engine.snapshot(recoveredAt).gapCount);
+                assertEquals(369, reopened.loadNative(tf, 1000, recoveredAt).size());
+                assertFalse(reopened.hasNativeKey(tf, missing));
+                assertTrue(reopened.hasNativeKey(tf, start)); // old history outside chart survives
+
+                NativeOhlcRecoveryPlanner.Plan retry = planner.plan(tf, engine.snapshot(recoveredAt).closed, recoveredAt);
+                assertEquals(1, retry.unconfirmedInteriorGaps);
+                assertEquals(29, retry.limit);
+                List<Candle> actual = new ArrayList<>();
+                for (int i = 341; i < 370; i++) actual.add(bar(start + i * step, 2001, recoveredAt + 1, false));
+                assertEquals(1, planner.observe(tf, retry, actual, recoveredAt + 1).returnedInteriorGapRows);
+                reopened.saveNative(tf, actual, recoveredAt + 1);
+                engine.replaceFromServer(actual, recoveredAt + 1, "BiQuote OHLC REST");
+                assertEquals(0, engine.snapshot(recoveredAt + 1).gapCount);
+                assertEquals(16, planner.plan(tf, engine.snapshot(recoveredAt + 1).closed, recoveredAt + 1).limit);
+            }
+            try (CandleStore reopened = new CandleStore(context, name)) {
+                List<Candle> history = reopened.loadNative(tf, 1000, recoveredAt + 1);
+                assertEquals(370, history.size());
+                for (int i = 0; i < history.size(); i++) assertEquals(start + i * step, history.get(i).openTimeMs);
+                CandleEngine engine = new CandleEngine(tf);
+                engine.restoreNativeHistory(history, recoveredAt + 1);
+                assertEquals(CandleEngine.SourceStatus.STALE, engine.snapshot(recoveredAt + 1).sourceStatus);
+                assertEquals(0L, engine.snapshot(recoveredAt + 1).lastResponseAtMs);
+                android.util.Log.i("OhlcTiming", "NATIVE_BOUNDED_RECOVERY_PARTIAL_GAP_DEDUP_REOPEN_FIXTURE_VERIFIED");
+            }
+        } finally { context.deleteDatabase(name); }
+    }
 }

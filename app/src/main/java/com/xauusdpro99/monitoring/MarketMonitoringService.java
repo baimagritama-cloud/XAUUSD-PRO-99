@@ -46,6 +46,9 @@ public final class MarketMonitoringService extends Service
     private final ExecutorService calendarExecutor=Executors.newSingleThreadExecutor();
     private final MarketAlertEngine alertEngine=new MarketAlertEngine();
     private final SupplyDemandEngine zoneEngine=new SupplyDemandEngine();
+    private final IndicatorEngine indicatorEngine=new IndicatorEngine();
+    private final MarketStructureEngine structureEngine=new MarketStructureEngine();
+    private final CandlePatternEngine patternEngine=new CandlePatternEngine();
     private final SignalScoringEngine signalEngine=new SignalScoringEngine();
     private com.xauusdpro99.data.signal.SignalDecisionStore signalDecisionStore;
     private final NotificationPolicy policy=new NotificationPolicy();
@@ -121,6 +124,8 @@ public final class MarketMonitoringService extends Service
         FastForecastSample(long epoch,MarketAlertEngine.Input input){this.epoch=epoch;this.input=input;}
     }
     private volatile FastForecastSample latestFastForecast;
+    // Separate forecast-only network sample; never replaces full scoring/zone inputs.
+    private volatile FastForecastSample earlyNetworkForecast;
     private volatile long lastCalendarPoll;
     private final SharedPreferences.OnSharedPreferenceChangeListener voiceSelectionListener=(prefs,key)->{
         if("selected_voice_name".equals(key)||"selected_voice_locale".equals(key)){
@@ -374,8 +379,55 @@ public final class MarketMonitoringService extends Service
         }
     }
     @Override public void onLog(String message){log(message);}
+    @Override public void onFastUpdated(Map<CandleTimeframe,CandleEngine.Snapshot> data){
+        final long epoch=currentMarketEpoch();
+        final long now=System.currentTimeMillis();
+        synchronized(this){if(!forecastEpochCurrent(epoch))return; earlyNetworkForecast=null;}
+        // Higher context is already observed from an earlier round. If a new H1/H4
+        // boundary has closed without its actual candle, defer to full evaluation.
+        if(!MultiTimeframeEngine.fastHigherContextReady(data,now))return;
+        try{
+            final long started=SystemClock.elapsedRealtimeNanos();
+            Map<CandleTimeframe,IndicatorEngine.Result> inds=new EnumMap<>(CandleTimeframe.class);
+            Map<CandleTimeframe,MarketStructureEngine.Result> structs=new EnumMap<>(CandleTimeframe.class);
+            Map<CandleTimeframe,SupplyDemandEngine.Result> zones=new EnumMap<>(CandleTimeframe.class);
+            Map<CandleTimeframe,List<CandlePatternEngine.Pattern>> patterns=new EnumMap<>(CandleTimeframe.class);
+            IndicatorEngine indicators=indicatorEngine;
+            MarketStructureEngine structures=structureEngine;
+            CandlePatternEngine detector=patternEngine;
+            CandleEngine.Snapshot daily=data.get(CandleTimeframe.D1);
+            for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.M1,CandleTimeframe.M2,CandleTimeframe.M3,
+                    CandleTimeframe.M5,CandleTimeframe.M15,CandleTimeframe.H1,CandleTimeframe.H4}){
+                CandleEngine.Snapshot snap=data.get(tf);
+                inds.put(tf,indicators.calculate(snap,daily,now));
+                structs.put(tf,structures.analyze(snap,now));
+            }
+            for(CandleTimeframe tf:new CandleTimeframe[]{CandleTimeframe.M1,CandleTimeframe.M2,CandleTimeframe.M3,
+                    CandleTimeframe.M5,CandleTimeframe.M15}){
+                CandleEngine.Snapshot snap=data.get(tf);
+                SupplyDemandEngine.Result zone=zoneEngine.analyze(snap,lastClose(snap),now);
+                zones.put(tf,zone);
+                List<CandlePatternEngine.PriceZone> pz=new ArrayList<>();
+                for(SupplyDemandEngine.Zone z:zone.activeZones()) pz.add(new CandlePatternEngine.PriceZone(
+                    z.type==SupplyDemandEngine.ZoneType.DEMAND?CandlePatternEngine.ZoneType.DEMAND:CandlePatternEngine.ZoneType.SUPPLY,
+                    z.lower,z.upper,z.label));
+                patterns.put(tf,detector.detect(snap,new CandlePatternEngine.Context(inds.get(tf),inds.get(higher(tf)),pz),now));
+            }
+            MarketAlertEngine.Input fast=FastForecastLane.freeze(new MarketAlertEngine.Input(
+                data,inds,structs,zones,patterns,Collections.emptyList(),now));
+            final FastForecastSample sample=new FastForecastSample(epoch,fast);
+            synchronized(this){
+                if(!forecastEpochCurrent(epoch))return;
+                earlyNetworkForecast=sample;
+            }
+            CandleForecastAudit.observeGuarded(fast,forecastLiveCurrent(epoch),System.currentTimeMillis(),
+                    (f,path)->speakCandleForecast(epoch,f,path,started),()->forecastEpochCurrent(epoch),
+                    ()->earlyNetworkForecast==sample&&forecastLiveCurrent(epoch));
+            android.util.Log.i("AlertTiming","FAST_NETWORK_ANALYSIS_NS="+(SystemClock.elapsedRealtimeNanos()-started)+" owner=service");
+        }catch(Throwable error){log("FAST NETWORK FORECAST ERROR: "+error.getClass().getSimpleName()+" "+error.getMessage());}
+    }
     @Override public void onUpdated(Map<CandleTimeframe,CandleEngine.Snapshot> data){
-        snapshots=data;
+        synchronized(this){earlyNetworkForecast=null; snapshots=data;}
         try{
             long epoch=currentMarketEpoch();
             long now=System.currentTimeMillis();
@@ -384,9 +436,6 @@ public final class MarketMonitoringService extends Service
             Map<CandleTimeframe,MarketStructureEngine.Result> structs=new EnumMap<>(CandleTimeframe.class);
             Map<CandleTimeframe,SupplyDemandEngine.Result> zones=new EnumMap<>(CandleTimeframe.class);
             Map<CandleTimeframe,List<CandlePatternEngine.Pattern>> patterns=new EnumMap<>(CandleTimeframe.class);
-            IndicatorEngine indicatorEngine=new IndicatorEngine();
-            MarketStructureEngine structureEngine=new MarketStructureEngine();
-            CandlePatternEngine patternEngine=new CandlePatternEngine();
             CandleEngine.Snapshot daily=data.get(CandleTimeframe.D1);
             for(CandleTimeframe tf:CandleTimeframe.values())inds.put(tf,indicatorEngine.calculate(data.get(tf),daily,now));
             final long indicatorsDone=SystemClock.elapsedRealtimeNanos();
@@ -519,8 +568,13 @@ public final class MarketMonitoringService extends Service
         long now=System.currentTimeMillis();
         Long at=M1MinuteForecast.quoteTimeForChart(latestSourceAt,latestTickAt,now,latestTick.quoteAgeSeconds);
         CandleEngine.Snapshot m1=snapshots.get(CandleTimeframe.M1);
+        FastForecastSample early=earlyNetworkForecast;
         FastForecastSample fast=latestFastForecast;
-        MarketAlertEngine.Input analysis=fast!=null&&fast.epoch==marketEpoch&&fast.input.candles.get(CandleTimeframe.M1)==m1?fast.input:null;
+        MarketAlertEngine.Input analysis;
+        if(early!=null&&early.epoch==marketEpoch){
+            m1=early.input.candles.get(CandleTimeframe.M1);
+            analysis=early.input;
+        }else analysis=fast!=null&&fast.epoch==marketEpoch&&fast.input.candles.get(CandleTimeframe.M1)==m1?fast.input:null;
         MarketObservation receipt=marketObservation;
         return at==null?null:new com.xauusdpro99.voice.M1VoiceMonitor.Sample(marketEpoch,at,latestTick.mid,m1,analysis,
                 receipt==null?0L:receipt.received,receipt==null?0L:receipt.liveReceiptNs);
@@ -567,7 +621,7 @@ public final class MarketMonitoringService extends Service
             LiveLatencyAudit.Analysis sample=auditAnalysis(marketObservation,epoch,pipelineStartedNs,SystemClock.elapsedRealtimeNanos(),"FAST_FORECAST",1,true);
             voice.speakForecast(f,()->forecastLiveCurrent(epoch)&&Double.isFinite(forecastVoicePrice(f)),
                 ()->forecastLiveCurrent(epoch)?forecastVoicePrice(f):Double.NaN,
-                latencyVoiceCallback(sample,f.frame.name()+"_FORECAST",null));
+                latencyVoiceCallback(sample,f.frame.name()+"_FORECAST",null),epoch);
         }
     }
     private volatile MarketAlertEngine.Input latestAlertAnalysis;
@@ -664,3 +718,4 @@ public final class MarketMonitoringService extends Service
     private void write(String key,String value){getSharedPreferences(RUNTIME,MODE_PRIVATE).edit().putString(key,value).apply();}
     private void write(String key,long value){getSharedPreferences(RUNTIME,MODE_PRIVATE).edit().putLong(key,value).apply();}
 }
+

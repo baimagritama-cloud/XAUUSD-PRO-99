@@ -172,21 +172,7 @@ public final class CandleForecastEngine {
     // Real technical levels around a horizon-appropriate fraction of ATR.
     // No near-level fallback labelled as a full-horizon target.
     static double horizonLevel(Direction direction,double close,double atr,double fraction,Collection<Double> levels){
-        if((direction!=Direction.BULLISH&&direction!=Direction.BEARISH)||!positive(close)||
-                !positive(atr)||!Double.isFinite(fraction)||fraction<=0||fraction>1||levels==null)return Double.NaN;
-        double scale=atr*Math.sqrt(fraction),minimum=Math.max(.02,.20*scale),ideal=.65*scale;
-        double best=Double.NaN,error=Double.POSITIVE_INFINITY;
-        for(Double level:levels){
-            if(!positive(level))continue;
-            double rounded=Math.round(level*100d)/100d;
-            double distance=direction==Direction.BULLISH?rounded-close:close-rounded;
-            if(distance<minimum||distance>scale)continue;
-            double delta=Math.abs(distance-ideal);
-            if(delta<error||(delta==error&&(direction==Direction.BULLISH?rounded<best:rounded>best))){
-                best=rounded;error=delta;
-            }
-        }
-        return best;
+        return ForecastHorizonLevel.select(sign(direction),close,atr,fraction,levels);
     }
     static double nearestTechnicalTarget(Direction direction,double close,double atr,Collection<Double> levels){
         if((direction!=Direction.BULLISH&&direction!=Direction.BEARISH)||!positive(close)||!positive(atr)||levels==null)return Double.NaN;
@@ -252,3 +238,4 @@ public final class CandleForecastEngine {
         return bull==bear?0:bull?1:-1;
     }
 }
+
