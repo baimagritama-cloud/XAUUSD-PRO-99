@@ -16,6 +16,8 @@ public final class CandleForecastAudit {
     static {DISK.allowCoreThreadTimeOut(true);}
     private static volatile CandleForecastStore store;
     private static volatile Map<CandleTimeframe,CandleForecastStore.Latest> latest=Collections.emptyMap();
+    private static long lastDriftAt;
+    private static String lastDriftWarnings="";
     private static final Map<CandleTimeframe,Long> touched=new ConcurrentHashMap<>();
     private CandleForecastAudit(){}
     public static synchronized void initialize(Context context){
@@ -58,6 +60,13 @@ public final class CandleForecastAudit {
                     if(ownerCurrent.getAsBoolean()&&publicationCurrent.getAsBoolean())CandlePathAudit.onInserted(input,inserted,onInserted,ownerCurrent,publicationCurrent);
                     if(ownerCurrent.getAsBoolean()){for(CandleTimeframe tf:CandleForecastEngine.FRAMES)AdaptiveDirectionAudit.observeClosed(input.candles.get(tf),now);for(CandleForecastEngine.Forecast f:inserted)AdaptiveDirectionAudit.next(f,input.candles.get(f.frame),committedWall);}
                     latest=current.latest();
+                    // Background audit after forecast/voice dispatch, at most once per five minutes.
+                    long elapsed=android.os.SystemClock.elapsedRealtime();
+                    if(lastDriftAt==0||elapsed-lastDriftAt>=300_000L){
+                        lastDriftAt=Math.max(1,elapsed);
+                        String warnings=ForecastAccuracyDrift.warningLines(current.driftReport(committedWall));
+                        if(!warnings.equals(lastDriftWarnings)){lastDriftWarnings=warnings;if(!warnings.isEmpty())Log.w("ForecastDrift",warnings);}
+                    }
                 }catch(RuntimeException e){Log.e("CandleForecast","FORECAST_WRITE_FAILED",e);}
             });
         }catch(RejectedExecutionException e){Log.w("CandleForecast","FORECAST_QUEUE_FULL",e);}
@@ -96,7 +105,7 @@ public final class CandleForecastAudit {
         if(current==null){callback.accept("Audit prediksi belum siap.");return;}
         try{DISK.execute(()->{
             String report;
-            try{report=current.summary(System.currentTimeMillis())+AdaptiveDirectionAudit.report();}
+            try{report=current.summary(System.currentTimeMillis())+VisualForecastAudit.evidenceAndDriftReport(System.currentTimeMillis())+AdaptiveDirectionAudit.report();}
             catch(RuntimeException e){Log.e("CandleForecast","FORECAST_READ_FAILED",e);report="Audit prediksi gagal dibaca.";}
             callback.accept(report);
         });}catch(RejectedExecutionException e){callback.accept("Audit prediksi sibuk. Coba lagi.");}

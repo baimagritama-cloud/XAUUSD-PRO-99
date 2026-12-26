@@ -63,7 +63,8 @@ public final class MarketMonitoringService extends Service
     private ConnectivityManager connectivity;
     private ConnectivityManager.NetworkCallback networkCallback;
     private static volatile MarketMonitoringService activeInstance;
-    private final LiveLatencyAudit latencyAudit=new LiveLatencyAudit(line->android.util.Log.i("AlertTiming",line));
+    private final long diagnosticServiceInstance=AppEnduranceDiagnostics.newServiceInstance();
+    private final LiveLatencyAudit latencyAudit=new LiveLatencyAudit(line->android.util.Log.i("AlertTiming",line),AppEnduranceDiagnostics::voice);
     public static String currentLatencySummary(){
         MarketMonitoringService service=activeInstance;
         if(service==null||service.stopping)return "AUDIT LATENSI LIVE — service tidak aktif; belum ada sampel sesi aktif.";
@@ -167,6 +168,7 @@ public final class MarketMonitoringService extends Service
     }
     @Override public void onCreate(){
         super.onCreate();
+        AppEnduranceDiagnostics.initialize(this);
         activeInstance=this;
         createChannel();
         notifications=new NotificationCenter(this);
@@ -197,6 +199,7 @@ public final class MarketMonitoringService extends Service
                 long now=System.currentTimeMillis();
                 write("service_heartbeat_at",now);
                 latencyAudit.expire(SystemClock.elapsedRealtimeNanos());
+                AppEnduranceDiagnostics.heartbeat(this,diagnosticServiceInstance,voiceMarketFresh());
                 dispatchCalendarAlerts(now);
                 try {
                     MarketAvailabilityPolicy.State state=marketAvailability(now);
@@ -242,6 +245,10 @@ public final class MarketMonitoringService extends Service
         write("service_status","TASK REMOVED — foreground service may continue under Android policy");
         super.onTaskRemoved(rootIntent);
     }
+    @Override public void onTrimMemory(int level){
+        super.onTrimMemory(level);
+        AppEnduranceDiagnostics.trim(level);
+    }
     @Override public void onDestroy(){
         synchronized(this){
             stopping=true;marketEpoch++;
@@ -249,6 +256,7 @@ public final class MarketMonitoringService extends Service
             if(signalDecisionStore!=null){signalDecisionStore.close();signalDecisionStore=null;}
         }
         latencyAudit.close(SystemClock.elapsedRealtimeNanos());
+        AppEnduranceDiagnostics.serviceStopped(diagnosticServiceInstance);
         if(m1VoiceMonitor!=null)m1VoiceMonitor.close();
         if(zonePresenceVoiceMonitor!=null)zonePresenceVoiceMonitor.close();
         scheduler.shutdownNow();calendarExecutor.shutdownNow();
@@ -423,8 +431,10 @@ public final class MarketMonitoringService extends Service
             CandleForecastAudit.observeGuarded(fast,forecastLiveCurrent(epoch),System.currentTimeMillis(),
                     (f,path)->speakCandleForecast(epoch,f,path,started),()->forecastEpochCurrent(epoch),
                     ()->earlyNetworkForecast==sample&&forecastLiveCurrent(epoch));
-            android.util.Log.i("AlertTiming","FAST_NETWORK_ANALYSIS_NS="+(SystemClock.elapsedRealtimeNanos()-started)+" owner=service");
-        }catch(Throwable error){log("FAST NETWORK FORECAST ERROR: "+error.getClass().getSimpleName()+" "+error.getMessage());}
+            long diagnosticFastDone=SystemClock.elapsedRealtimeNanos();
+            AppEnduranceDiagnostics.analysis(1,started,diagnosticFastDone);
+            android.util.Log.i("AlertTiming","FAST_NETWORK_ANALYSIS_NS="+(diagnosticFastDone-started)+" owner=service");
+        }catch(Throwable error){AppEnduranceDiagnostics.pipelineFault(error);log("FAST NETWORK FORECAST ERROR: "+error.getClass().getSimpleName()+" "+error.getMessage());}
     }
     @Override public void onUpdated(Map<CandleTimeframe,CandleEngine.Snapshot> data){
         synchronized(this){earlyNetworkForecast=null; snapshots=data;}
@@ -502,6 +512,7 @@ public final class MarketMonitoringService extends Service
             List<MarketAlertEngine.Alert> events=alertEngine.evaluate(latestAlertAnalysis);
             long alertConfirmedAt=SystemClock.elapsedRealtimeNanos();
             android.util.Log.i("AlertTiming","ANALYSIS_PHASES_NS owner=service indicators="+(indicatorsDone-analysisPipelineStart)+" technical="+(technicalDone-indicatorsDone-fastForecastNs)+" scoring="+(scoringDone-technicalDone)+" ledger="+(alertEvalStart-scoringDone)+" alerts="+(alertConfirmedAt-alertEvalStart)+" fast_forecast="+fastForecastNs);
+            AppEnduranceDiagnostics.analysis(0,analysisPipelineStart,alertConfirmedAt);
             android.util.Log.i("AlertTiming","ALERT_ANALYSIS_PIPELINE_NS="+(alertConfirmedAt-analysisPipelineStart)+" owner=service events="+events.size());
             android.util.Log.i("AlertTiming","ALERT_EVALUATION_NS="+(alertConfirmedAt-alertEvalStart)+" owner=service events="+events.size());
             boolean fresh=quoteValid&&connection==BiquoteConnectionEngine.Status.LIVE&&networkAvailable
@@ -517,7 +528,7 @@ public final class MarketMonitoringService extends Service
             }
             deliverInstitutionalActivity(data.get(CandleTimeframe.M5),fresh,now,epoch);
             write("monitoring_status","CANDLES_UPDATED "+data.size()+" TF | alerts="+events.size());
-        }catch(Throwable ex){log("MONITOR PIPELINE ERROR: "+ex.getClass().getSimpleName()+" "+ex.getMessage());}
+        }catch(Throwable ex){AppEnduranceDiagnostics.pipelineFault(ex);log("MONITOR PIPELINE ERROR: "+ex.getClass().getSimpleName()+" "+ex.getMessage());}
     }
     // Shared eligibility ledger; notification delivery remains independently audited.
     private synchronized void recordSignalDecisions(List<SignalScoringEngine.Result> signals,long epoch){

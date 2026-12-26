@@ -2,6 +2,8 @@
 set -Eeuo pipefail
 
 mkdir -p artifacts/diagnostics artifacts/ui-screenshots
+scope="${UI_TEST_SCOPE:-offline-main}"
+live_stage=setup
 
 LIVE_LOGCAT_PID=""
 LIVE_WATCHER_PID=""
@@ -119,6 +121,16 @@ on_exit() {
   trap - EXIT
   stop_live_evidence_capture
   if [[ "$exit_code" -ne 0 ]]; then
+    if [[ "$scope" == "actual-live" ]]; then
+      # Exact test failure plus independent REST evidence (never assert market closed from 404).
+      if [[ "$live_stage" == "stage8-network" ]] && grep -Fq "Actual live baseline unavailable" artifacts/diagnostics/stage8-network-instrumentation.txt 2>/dev/null; then
+        python3 .github/scripts/probe-live-provider.py artifacts/diagnostics/provider-after-failure.json || true
+        python3 .github/scripts/probe-live-provider.py --classify artifacts/diagnostics/provider-before-test.json artifacts/diagnostics/provider-after-failure.json > artifacts/diagnostics/live-acceptance-status.txt || printf 'LIVE_ACCEPTANCE_FAILED_UNVERIFIED: baseline classification unavailable\n' > artifacts/diagnostics/live-acceptance-status.txt
+      else
+        printf 'LIVE_ACCEPTANCE_FAILED_UNVERIFIED: stage=%s exit=%s\n' "$live_stage" "$exit_code" > artifacts/diagnostics/live-acceptance-status.txt
+      fi
+      cat artifacts/diagnostics/live-acceptance-status.txt || true
+    fi
     collect_diagnostics "$exit_code"
   fi
   exit "$exit_code"
@@ -205,8 +217,9 @@ run_orchestrated() {
 } > artifacts/diagnostics/pre-ui-tts-and-display.txt 2>&1 || true
 cat artifacts/diagnostics/pre-ui-tts-and-display.txt
 
-# Independent matrix jobs: retain every legacy main gate; candidate tests get their own emulator.
-case "${UI_TEST_SCOPE:-main}" in
+# Independent matrix jobs: each legacy gate has a single designated scope,
+# except the common boot receiver assertion required by both recovery scopes.
+case "$scope" in
   candidate-history)
     # Candidate history tests are not covered by the explicit SixPageUiTest allowlist.
     # Each named method must actually execute one passing test; no synthetic fixture is live acceptance.
@@ -301,10 +314,26 @@ PY
     echo "PREMIUM_RESOLUTION_SCOPE_PASSED; all eight configurations verified" | tee artifacts/diagnostics/premium-resolution-status.txt
     exit 0
     ;;
-  main) ;;
-  *) echo "Unknown UI_TEST_SCOPE: $UI_TEST_SCOPE"; exit 1 ;;
+  provider-history)
+    wait_for_stable_framework stage5
+    start_live_evidence_capture stage5
+    run_orchestrated stage5 auditActualHistory com.xauusdpro99.data.candle.ActualHistoryAuditTest
+    stop_live_evidence_capture
+    adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage5-logcat.txt
+    adb exec-out run-as com.xauusdpro99 cat cache/actual-history-audit.tsv > artifacts/diagnostics/actual-history-audit.tsv
+    test "$(wc -l < artifacts/diagnostics/actual-history-audit.tsv)" -eq 14
+    cat artifacts/diagnostics/actual-history-audit.tsv
+    adb exec-out run-as com.xauusdpro99 cat cache/actual-indicator-audit.tsv > artifacts/diagnostics/actual-indicator-audit.tsv
+    test "$(wc -l < artifacts/diagnostics/actual-indicator-audit.tsv)" -eq 13
+    cat artifacts/diagnostics/actual-indicator-audit.tsv
+    echo "PROVIDER_HISTORY_AUDIT_EXECUTED; inspect coverage and validation reports independently, not LIVE quote acceptance." | tee artifacts/diagnostics/provider-history-status.txt
+    exit 0
+    ;;
+  offline-main|actual-live) ;;
+  *) echo "Unknown UI_TEST_SCOPE: $scope"; exit 1 ;;
 esac
 
+if [[ "$scope" == "offline-main" ]]; then
 # Fresh-install empty history gate before other tests create notification records.
 start_live_evidence_capture stage0-empty-history
 run_orchestrated stage0-empty-history emptyNotificationHistoryOnFreshInstall
@@ -463,6 +492,14 @@ start_live_evidence_capture stage4
 run_orchestrated stage4 restoresClosedHistoryWithoutLiveFeed com.xauusdpro99.data.candle.CandleStoreRecoveryTest
 wait_for_stable_framework stage4-rolling
 run_orchestrated stage4-rolling rollingNativeWindowsAccumulateAcrossReopen com.xauusdpro99.data.candle.CandleStoreRecoveryTest
+wait_for_stable_framework stage4-bounded-recovery
+run_orchestrated stage4-bounded-recovery boundedRecoveryRepairsOnlyReturnedNativeKeysAcrossReopen com.xauusdpro99.data.candle.CandleStoreRecoveryTest
+wait_for_stable_framework sqlite-backup-restore
+run_orchestrated sqlite-backup-restore nativeBackupRestorePreservesExistingKeysAndRejectsTampering com.xauusdpro99.data.candle.LocalDatabaseProtectionTest
+wait_for_stable_framework sqlite-backup-invalid-source
+run_orchestrated sqlite-backup-invalid-source invalidSourceDoesNotReplaceLastGoodSnapshot com.xauusdpro99.data.candle.LocalDatabaseProtectionTest
+wait_for_stable_framework sqlite-backup-wal
+run_orchestrated sqlite-backup-wal physicalSnapshotKeepsWalCommittedRowsWhenSupported com.xauusdpro99.data.candle.LocalDatabaseProtectionTest
 wait_for_stable_framework stage6-5-signal-distribution
 run_orchestrated stage6-5-signal-distribution aggregatesDistributionsAndDstSessions com.xauusdpro99.data.signal.SignalDecisionStoreTest
 wait_for_stable_framework stage6-6-signal-daily-statistics
@@ -487,6 +524,10 @@ wait_for_stable_framework stage-alert-outcome-dialog
 run_orchestrated stage-alert-outcome-dialog liveAlertOutcomeAuditDialog com.xauusdpro99.SixPageUiTest
 wait_for_stable_framework stage-candle-forecast-store
 run_orchestrated stage-candle-forecast-store locksPredictionAndSettlesActualClosedCandle com.xauusdpro99.data.prediction.CandleForecastStoreTest
+wait_for_stable_framework stage-forecast-drift-store
+run_orchestrated stage-forecast-drift-store prospectiveRowsAndLegacyMigrations com.xauusdpro99.data.prediction.ForecastDriftStoreTest
+adb logcat -d -s ForecastDrift:I '*:S' | tee artifacts/diagnostics/stage-forecast-drift-store-logcat.txt
+grep -F 'FORECAST_DRIFT_SQLITE_CAUSAL_COHORTS_AND_MIGRATIONS_VERIFIED' artifacts/diagnostics/stage-forecast-drift-store-logcat.txt
 wait_for_stable_framework candle-path-store
 run_orchestrated candle-path-store locksZonesAndPersistsObservedOrderAfterReopen com.xauusdpro99.data.prediction.CandlePathStoreTest
 wait_for_stable_framework stage-candle-forecast-dialog
@@ -515,17 +556,6 @@ wait_for_stable_framework stage6-8-notification-replay
 run_orchestrated stage6-8-notification-replay notificationReplayAfterNewerEventAndReopen com.xauusdpro99.SixPageUiTest
 stop_live_evidence_capture
 echo "STAGE 4 PASSED: SQLite reopen and offline freshness assertions."
-wait_for_stable_framework stage5
-start_live_evidence_capture stage5
-run_orchestrated stage5 auditActualHistory com.xauusdpro99.data.candle.ActualHistoryAuditTest
-stop_live_evidence_capture
-adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage5-logcat.txt
-adb exec-out run-as com.xauusdpro99 cat cache/actual-history-audit.tsv > artifacts/diagnostics/actual-history-audit.tsv
-test "$(wc -l < artifacts/diagnostics/actual-history-audit.tsv)" -eq 14
-cat artifacts/diagnostics/actual-history-audit.tsv
-adb exec-out run-as com.xauusdpro99 cat cache/actual-indicator-audit.tsv > artifacts/diagnostics/actual-indicator-audit.tsv
-test "$(wc -l < artifacts/diagnostics/actual-indicator-audit.tsv)" -eq 13
-cat artifacts/diagnostics/actual-indicator-audit.tsv
 # Separate instrumentation invocations and explicit process termination on disposable CI emulator only.
 wait_for_stable_framework stage6
 start_live_evidence_capture stage6
@@ -666,29 +696,17 @@ run_orchestrated stage10-offline-publication offlinePublicationRejectsBothDirect
 adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage10-offline-publication-logcat.txt
 grep -F 'OFFLINE_PUBLICATION_BLOCKED_BUY_CONFIRMED' artifacts/diagnostics/stage10-offline-publication-logcat.txt
 grep -F 'OFFLINE_PUBLICATION_BLOCKED_SELL_CONFIRMED' artifacts/diagnostics/stage10-offline-publication-logcat.txt
-# Conservative weekend window, independent of broker-specific opening hours.
-# Saturday and Sunday before 22:00 UTC are outside the normal trading window.
-# After the cutoff, actual live assertions remain mandatory; no synthetic baseline.
-read -r utc_day utc_hour <<< "$(date -u '+%u %H')"
-# Explicit decimal conversion: Bash otherwise interprets 08 and 09 as invalid octal.
-[[ "$utc_day" =~ ^[1-7]$ && "$utc_hour" =~ ^([01][0-9]|2[0-3])$ ]] || { echo "Invalid UTC clock fields"; exit 1; }
-weekend_deferred() {
-  [[ "$1" == "6" ]] || [[ "$1" == "7" && $((10#$2)) -lt 22 ]]
-}
-# Independent boundary regression, including the actual failing hour.
-for hour in 00 07 08 09 21; do
-  weekend_deferred 7 "$hour" || { echo "Weekend regression: Sunday $hour"; exit 1; }
-done
-weekend_deferred 6 23 || exit 1
-if weekend_deferred 7 22 || weekend_deferred 7 23 || weekend_deferred 1 08 || weekend_deferred 5 09; then
-  echo "Weekend regression: live window incorrectly deferred"; exit 1
-fi
-echo "WEEKEND UTC DECIMAL REGRESSION PASSED"
-echo "LIVE_GATE_CLOCK UTC day=$utc_day hour=$utc_hour"
-if weekend_deferred "$utc_day" "$utc_hour"; then
-  printf '%s\n' 'LIVE_GATES_DEFERRED_WEEKEND: stages 8,9,11,12,13,14 not executed; live acceptance remains open' | tee artifacts/diagnostics/live-gates-status.txt
-  echo "INDEPENDENT INSTRUMENTATION PASSED; LIVE GATES DEFERRED, NOT VERIFIED."
+wait_for_stable_framework stage-endurance-diagnostics
+adb logcat -c
+run_orchestrated stage-endurance-diagnostics localAuditStartsSamplesAndStopsWithoutFalselyCompleting24Hours com.xauusdpro99.monitoring.AppEnduranceDiagnosticsInstrumentTest
+adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage-endurance-diagnostics-logcat.txt
+grep -F 'LOCAL_ENDURANCE_START_SAMPLE_STOP_VERIFIED' artifacts/diagnostics/stage-endurance-diagnostics-logcat.txt
+
 else
+  # A host REST probe is diagnostic only; SignalR acceptance must execute on-device.
+  echo "LIVE_ACCEPTANCE_PENDING" | tee artifacts/diagnostics/live-acceptance-status.txt
+  python3 .github/scripts/probe-live-provider.py artifacts/diagnostics/provider-before-test.json || true
+  live_stage=stage8-network
 wait_for_stable_framework stage8-network
 start_live_evidence_capture stage8-network
 run_orchestrated stage8-network actualNetworkLossAndRecovery
@@ -696,17 +714,20 @@ stop_live_evidence_capture
 adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage8-network-logcat.txt
 grep -F 'ACTUAL_NETWORK_LOST_VERIFIED' artifacts/diagnostics/stage8-network-logcat.txt
 grep -F 'ACTUAL_NETWORK_RECOVERY_VERIFIED' artifacts/diagnostics/stage8-network-logcat.txt
+live_stage=stage9-subscription
 wait_for_stable_framework stage9-subscription
 start_live_evidence_capture stage9-subscription
 run_orchestrated stage9-subscription repeatedConnectDoesNotResubscribe
 stop_live_evidence_capture
 adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage9-subscription-logcat.txt
 grep -F 'REPEATED_CONNECT_SINGLE_SUBSCRIPTION_VERIFIED' artifacts/diagnostics/stage9-subscription-logcat.txt
+live_stage=stage11-epoch
 wait_for_stable_framework stage11-epoch
 adb logcat -c
 run_orchestrated stage11-epoch recoveredConnectionRejectsOldPublicationEpoch
 adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage11-epoch-logcat.txt
 grep -F 'RECOVERED_OLD_EPOCH_BUY_SELL_BLOCKED_32_CALLS' artifacts/diagnostics/stage11-epoch-logcat.txt
+live_stage=stage12-handoff
 wait_for_stable_framework stage12-handoff
 adb logcat -c
 start_live_evidence_capture stage12-handoff
@@ -714,6 +735,7 @@ run_orchestrated stage12-handoff exclusiveSignalROwnerHandoff
 stop_live_evidence_capture
 adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage12-handoff-logcat.txt
 grep -F 'EXCLUSIVE_SIGNALR_OWNER_HANDOFF_VERIFIED' artifacts/diagnostics/stage12-handoff-logcat.txt
+live_stage=stage13-ui-handoff
 wait_for_stable_framework stage13-ui-handoff
 adb logcat -c
 start_live_evidence_capture stage13-ui-handoff
@@ -721,6 +743,7 @@ run_orchestrated stage13-ui-handoff monitoringButtonTransfersLiveOwnership
 stop_live_evidence_capture
 adb logcat -b all -d -v threadtime > artifacts/diagnostics/stage13-ui-handoff-logcat.txt
 grep -F 'MONITORING_BUTTON_LIVE_HANDOFF_VERIFIED_TWO_CYCLES' artifacts/diagnostics/stage13-ui-handoff-logcat.txt
+live_stage=stage14-doze
 wait_for_stable_framework stage14-doze
 adb logcat -c
 start_live_evidence_capture stage14-doze
@@ -735,8 +758,6 @@ grep -F 'DOZE_ENTERED' artifacts/diagnostics/stage14-doze-logcat.txt
 grep -F 'DOZE_LONG_SAMPLE 10 ' artifacts/diagnostics/stage14-doze-logcat.txt
 grep -F 'DOZE_OBSERVED' artifacts/diagnostics/stage14-doze-logcat.txt
 grep -F 'DOZE_RECOVERY_VERIFIED' artifacts/diagnostics/stage14-doze-logcat.txt
-  echo "LIVE_GATES_VERIFIED" | tee artifacts/diagnostics/live-gates-status.txt
-  echo "MAIN PRE-REBOOT INSTRUMENTATION STAGES PASSED; premium-resolution, candidate-history and history capacity acceptance reported separately."
 fi
 
 # SharedPreferences is rewritten by Android; a read during replacement can
@@ -782,8 +803,8 @@ grep -F 'DEVICE RESTARTED' artifacts/diagnostics/stage15-runtime-before-open.xml
 grep -F 'MonitoringBootReceiver' artifacts/diagnostics/stage15-broadcasts.txt
 adb shell dumpsys activity services com.xauusdpro99 > artifacts/diagnostics/stage15-services-before-open.txt
 echo "ACTUAL_REBOOT_RECEIVER_VERIFIED; automatic foreground service startup not asserted"
-read -r postboot_day postboot_hour <<< "$(date -u '+%u %H')"
-if ! weekend_deferred "$postboot_day" "$postboot_hour"; then
+if [[ "$scope" == "actual-live" ]]; then
+  live_stage=postboot
   # No activity or instrumentation may start between reboot and this assertion.
   for attempt in $(seq 1 60); do
     if ! capture_runtime_snapshot artifacts/diagnostics/stage15-auto-runtime.xml; then
@@ -815,13 +836,13 @@ PY
   done
   grep -Fx 'POSTBOOT_AUTO_FRESH_LIVE_VERIFIED' artifacts/diagnostics/stage15-live-status.txt
 else
-  echo "POSTBOOT_LIVE_DEFERRED_WEEKEND" | tee artifacts/diagnostics/stage15-live-status.txt
+  echo "POSTBOOT_LIVE_NOT_IN_OFFLINE_SCOPE" | tee artifacts/diagnostics/stage15-live-status.txt
 fi
 
 # Independent abrupt process-death gate, after automatic live recovery.
 # Do not force-stop: that is an explicit user stop and blocks sticky restart.
-read -r death_day death_hour <<< "$(date -u '+%u %H')"
-if ! weekend_deferred "$death_day" "$death_hour"; then
+if [[ "$scope" == "actual-live" ]]; then
+  live_stage=process-death
   old_pid=$(adb shell pidof com.xauusdpro99 | tr -d '\r')
   [[ "$old_pid" =~ ^[0-9]+$ ]]
   captured=false
@@ -881,8 +902,9 @@ PY
     sleep 2
   done
   grep -Fx 'PROCESS_DEATH_FRESH_LIVE_VERIFIED' artifacts/diagnostics/stage17-status.txt
-else
-  echo "PROCESS_DEATH_DEFERRED_WEEKEND" | tee artifacts/diagnostics/stage17-status.txt
+  echo "LIVE_GATES_VERIFIED" | tee artifacts/diagnostics/live-gates-status.txt
+  echo "LIVE_ACCEPTANCE_VERIFIED: actual fresh quote, network transitions, subscription, publication epoch, ownership, Doze, OS reboot and process death." | tee artifacts/diagnostics/live-acceptance-status.txt
+  exit 0
 fi
 
 # Legacy disabled preference migration: always-on monitoring must restore after reboot.
@@ -941,5 +963,4 @@ PY
   sleep 5
 done
 echo "POSTBOOT_LEGACY_DISABLED_MIGRATION_VERIFIED" | tee artifacts/diagnostics/stage16-disabled-status.txt
-echo "MAIN INSTRUMENTATION SCOPE PASSED; premium-resolution and candidate-history matrix results required separately." | tee artifacts/diagnostics/main-scope-status.txt
-
+echo "OFFLINE_MAIN_SCOPE_PASSED; market-dependent acceptance belongs to the independent jobs and is not verified here." | tee artifacts/diagnostics/main-scope-status.txt

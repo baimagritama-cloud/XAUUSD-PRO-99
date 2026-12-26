@@ -13,16 +13,16 @@ permissions:
 
 jobs:
   emulator-ui:
-    name: Isolated UI and live-monitoring integration tests (${{ matrix.scope }})
+    name: Android acceptance (${{ matrix.scope }})
     strategy:
       fail-fast: false
       matrix:
-        scope: [main, candidate-history, premium-resolution]
+        scope: [offline-main, provider-history, actual-live, candidate-history, premium-resolution]
     runs-on: ubuntu-24.04
-    # Main includes full instrumentation, reboot, evidence upload, and runner cleanup.
+    # Offline-main and actual-live each include OS reboot and runner cleanup.
     # #965 exhausted 110 minutes; splitting #968's visual audit adds another bounded probe.
     # Preserve individual test deadlines and allow time for Doze/reboot and evidence.
-    timeout-minutes: ${{ matrix.scope == 'main' && 150 || 90 }}
+    timeout-minutes: ${{ matrix.scope == 'offline-main' && 150 || 90 }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -70,6 +70,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           bash -n .github/scripts/run-emulator-ui-tests.sh
+          python3 .github/scripts/test-probe-live-provider.py
           analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
           "$analyzer" manifest print app/build/outputs/apk/debug/app-debug.apk > artifacts/diagnostics/debug-packaged-manifest.xml
           "$analyzer" manifest print app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > artifacts/diagnostics/test-packaged-manifest.xml
@@ -161,7 +162,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.scope == 'main' && 'XAUUSD-PRO-99-orchestrated-ui-integration-evidence' || matrix.scope == 'premium-resolution' && 'XAUUSD-PRO-99-premium-resolution-evidence' || 'XAUUSD-PRO-99-candidate-history-evidence' }}
+          name: XAUUSD-PRO-99-${{ matrix.scope }}-evidence
           path: |
             artifacts/ui-screenshots/**
             artifacts/diagnostics/**

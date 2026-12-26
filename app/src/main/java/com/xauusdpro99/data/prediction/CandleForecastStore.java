@@ -95,10 +95,11 @@ final class CandleForecastStore extends SQLiteOpenHelper {
     }
     static final class Latest{
         final long start,end,created,storedAt,touchAt;
-        final String label,result,evidence,probability;
+        final String label,result,evidence,probability,model;
         final double targetPrice;
-        Latest(long start,long end,long created,String label,String result,String evidence,double targetPrice,long storedAt,long touchAt,String probability){
-            this.probability=probability;this.storedAt=storedAt;this.touchAt=touchAt;this.start=start;this.end=end;this.created=created;this.label=label;this.result=result;this.evidence=evidence;this.targetPrice=targetPrice;
+        Latest(long start,long end,long created,String label,String result,String evidence,double targetPrice,long storedAt,long touchAt,String probability){this(start,end,created,label,result,evidence,targetPrice,storedAt,touchAt,probability,null);}
+        Latest(long start,long end,long created,String label,String result,String evidence,double targetPrice,long storedAt,long touchAt,String probability,String model){
+            this.model=model;this.probability=probability;this.storedAt=storedAt;this.touchAt=touchAt;this.start=start;this.end=end;this.created=created;this.label=label;this.result=result;this.evidence=evidence;this.targetPrice=targetPrice;
         }
     }
     Map<CandleTimeframe,Latest> latest(){
@@ -106,7 +107,7 @@ final class CandleForecastStore extends SQLiteOpenHelper {
         SQLiteDatabase db=getReadableDatabase();
         for(CandleTimeframe tf:CandleForecastEngine.FRAMES)try(Cursor c=db.rawQuery(
                 "SELECT target_open,target_close,generated_at,prediction,result,evidence,target_price,stored_at,target_touch_at,version FROM forecasts WHERE frame=? ORDER BY target_open DESC LIMIT 1",new String[]{tf.name()})){
-            if(c.moveToFirst())result.put(tf,new Latest(c.getLong(0),c.getLong(1),c.getLong(2),c.getString(3),c.getString(4),c.getString(5),c.isNull(6)?Double.NaN:c.getDouble(6),c.getLong(7),c.isNull(8)?0:c.getLong(8),withAnalog(probability(db,tf,c.getString(9),c.getString(3),c.getLong(2)),c.getString(5))));
+            if(c.moveToFirst())result.put(tf,new Latest(c.getLong(0),c.getLong(1),c.getLong(2),c.getString(3),c.getString(4),c.getString(5),c.isNull(6)?Double.NaN:c.getDouble(6),c.getLong(7),c.isNull(8)?0:c.getLong(8),withAnalog(probability(db,tf,c.getString(9),c.getString(3),c.getLong(2)),c.getString(5)),c.getString(9)));
         }
         return Collections.unmodifiableMap(result);
     }
@@ -138,7 +139,7 @@ final class CandleForecastStore extends SQLiteOpenHelper {
                 else if(now>=item.end)out.append(" (histori, bukan prediksi aktif)");
                 out.append("\nTarget teknis: ").append(Double.isFinite(item.targetPrice)?String.format(Locale.US,"%.2f",item.targetPrice):"belum terkonfirmasi");
                 if(Double.isFinite(item.targetPrice))out.append(" • ").append(ForecastTargetTouch.status(item.touchAt>0)).append(item.touchAt>0?" (LIVE "+fmt.format(new Date(item.touchAt))+")":" (belum ada bukti LIVE sesudah terbit)");
-                out.append("\nBukti: ").append(item.evidence);
+                out.append("\nBukti: ").append(item.evidence).append("\n").append(ForecastEvidenceReview.rules(item.label,item.model,item.evidence,item.probability));
             }
             out.append("\n");
             // Keep distinct algorithm versions apart and use the recorded context, never today's trend.
@@ -161,7 +162,15 @@ final class CandleForecastStore extends SQLiteOpenHelper {
         try(Cursor c=getReadableDatabase().rawQuery("SELECT frame,target_open,prediction,result FROM forecasts ORDER BY target_open DESC,frame LIMIT 10",null)){
             while(c.moveToNext())out.append(c.getString(0)).append(" ").append(fmt.format(new Date(c.getLong(1)))).append(": ").append(c.getString(2)).append(" → ").append(resultText(c.getString(3))).append('\n');
         }
-        return out.append("\nRetensi 1.000 catatan per timeframe.").toString();
+        return out.append("\nRetensi 1.000 catatan per timeframe.").append(driftReport(now)).toString();
+    }
+    String driftReport(long now){
+        ForecastAccuracyDrift.Builder d=new ForecastAccuracyDrift.Builder(now);
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT frame,version,target_open,generated_at,stored_at,target_close,settled_at,prediction,result FROM forecasts ORDER BY target_open DESC LIMIT 3000",null)){
+            while(c.moveToNext())d.add("NEXT_CLOSE "+c.getString(0)+" ["+c.getString(1)+"]",c.getLong(2),
+                Math.max(c.getLong(3),c.getLong(4)),c.getLong(5),c.isNull(6)?0:c.getLong(6),c.getString(7),c.getString(8));
+        }
+        return d.report("PEMANTAUAN PENURUNAN AKURASI — next candle");
     }
     private static String resultText(String result){return "PENDING".equals(result)?"menunggu":"MISSING".equals(result)?"data hilang":result;}
 }

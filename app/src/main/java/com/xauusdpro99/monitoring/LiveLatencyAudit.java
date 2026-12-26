@@ -40,13 +40,16 @@ public final class LiveLatencyAudit {
         final boolean posted;
         Popup(Analysis a,long returnedNs,boolean posted){this.a=a;this.returnedNs=returnedNs;this.posted=posted;}
     }
+    public interface VoiceObserver { void result(String lane,long requestNs,long receiptToStartNs); }
     private final Consumer<String> sink;
+    private final VoiceObserver observer;
     private final ArrayDeque<Analysis> analyses=new ArrayDeque<>();
     private final ArrayDeque<VoiceResult> voices=new ArrayDeque<>();
     private final ArrayDeque<Popup> popups=new ArrayDeque<>();
     private final LinkedHashMap<Long,Pending> pending=new LinkedHashMap<>();
     private long sequence;
-    public LiveLatencyAudit(Consumer<String> sink){this.sink=sink;}
+    public LiveLatencyAudit(Consumer<String> sink){this(sink,null);}
+    public LiveLatencyAudit(Consumer<String> sink,VoiceObserver observer){this.sink=sink;this.observer=observer;}
     private void emit(String s){if(sink!=null)try{sink.accept(s);}catch(RuntimeException ignored){}}
     private static <T> void append(ArrayDeque<T> q,T item){if(q.size()>=LIMIT)q.removeFirst();q.addLast(item);}
     public synchronized Analysis analysis(boolean fresh,long epoch,long receivedNs,long receivedWallMs,long startedNs,long confirmedNs,String lane,int events){
@@ -89,6 +92,7 @@ public final class LiveLatencyAudit {
     private void finish(long id,Pending p,long ns,long ttsNs,String status){
         pending.remove(id);
         append(voices,new VoiceResult(p,ns,ttsNs,status));
+        if(observer!=null)try{observer.result(p.a.lane,p.requestNs,ns>0?ns-p.a.receiptNs:-1L);}catch(RuntimeException ignored){}
         String extra=ns>0?" callback_ns="+ns+" request_to_start_ns="+(ns-p.requestNs)
                 +" confirm_to_start_ns="+(ns-p.a.confirmedNs)+" receipt_to_start_ns="+(ns-p.a.receiptNs):"";
         if(ttsNs>0)extra+=" tts_request_ns="+ttsNs+" request_to_tts_ns="+(ttsNs-p.requestNs)+" tts_to_start_ns="+(ns-ttsNs);

@@ -40,6 +40,7 @@ public final class D1HourlyForecastEngine {
         public String probability(){return validationCount>0&&Double.isFinite(validationHit)?"Prob. "+Math.round(100*validationHit)+"% (n="+validationCount+")":"Prob. —";}
         public String line(){return window()+" WIB • "+(valid()?direction+" • "+price(initial)+" → "+price(target)
                 +" • "+probability()+" • VOL "+volatility+(status.startsWith("Syarat target:")?" • BERSYARAT":""):status+" • "+probability());}
+        public String explanation(){return valid()?ForecastEvidenceReview.hourly(analogSupport,analogs,validationHit,baselineHit,validationCount,mae,baselineMae):"Prediksi ditahan: "+status;}
         public String speech(){return "Prediksi harian, pukul "+time(start)+" sampai "+time(end)+
             ", "+(direction==Direction.BULLISH?"potensi naik":direction==Direction.BEARISH?"potensi turun":"potensi sideways")+
             " dari "+price(initial)+" ke "+price(target)+", volatilitas "+volatility.toLowerCase(Locale.ROOT)+". "+(validationCount>0&&Double.isFinite(validationHit)?"Uji arah "+Math.round(100*validationHit)+" persen dari "+validationCount+" sampel. ":"")+(status.startsWith("Syarat target:")?status.substring(0,status.indexOf(";"))+". ":"")+"Estimasi, bukan kepastian.";}

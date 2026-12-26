@@ -491,6 +491,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        com.xauusdpro99.monitoring.AppEnduranceDiagnostics.initialize(this);
         signalDecisionStore = new com.xauusdpro99.data.signal.SignalDecisionStore(this);
         monitoringPrefs=getSharedPreferences("monitoring_settings",MODE_PRIVATE);
         backgroundMonitoring=true;
@@ -777,11 +778,24 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         forecastAudit.setContentDescription("NEXT_CANDLE_FORECAST_AUDIT");
         forecastAudit.setOnClickListener(v->{
             forecastAudit.setEnabled(false);
-            CandleForecastAudit.readSummary(report->runOnUiThread(()->{
-                if(isFinishing()||isDestroyed())return;
-                forecastAudit.setEnabled(true);
-                new AlertDialog.Builder(this).setTitle("Audit prediksi candle").setMessage(report).setPositiveButton("OK",null).show();
-            }));
+            final long contextAt=System.currentTimeMillis();
+            final boolean contextLive=voiceMarketFresh();
+            final Map<CandleTimeframe,CandleEngine.Snapshot> contextSnapshots=
+                    (backgroundMonitoring||MarketMonitoringService.isActive())
+                        ?MarketMonitoringService.currentCandleSnapshots():latestSnapshots;
+            CandleForecastAudit.readSummary(report->{
+                String context;
+                try{context=com.xauusdpro99.data.prediction.MarketRegimeNewsReport.render(
+                        contextSnapshots,economicNewsEngine,contextAt,contextLive);}
+                catch(RuntimeException failure){context="Audit kondisi pasar belum tersedia: "+failure.getClass().getSimpleName();}
+                final String result=report+"\n\n"+context;
+                runOnUiThread(()->{
+                    if(isFinishing()||isDestroyed())return;
+                    forecastAudit.setEnabled(true);
+                    new AlertDialog.Builder(this).setTitle("Audit prediksi candle")
+                            .setMessage(result).setPositiveButton("OK",null).show();
+                });
+            });
         });
         signalPage.addView(forecastAudit,matchWrap());
         Button pathAudit=new Button(this);
@@ -963,6 +977,15 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }catch(java.util.concurrent.RejectedExecutionException e){replayAudit.setEnabled(true);}
         });
         notificationPage.addView(replayAudit,matchWrap());
+        Button dbProtection=new Button(this);
+        dbProtection.setText("PERLINDUNGAN DATABASE SQLITE");
+        dbProtection.setContentDescription("LOCAL_DATABASE_PROTECTION");
+        dbProtection.setOnClickListener(v->com.xauusdpro99.data.candle.DatabaseProtectionPanel.show(this));
+        notificationPage.addView(dbProtection,matchWrap());
+        Button enduranceAudit=new Button(this);enduranceAudit.setText("AUDIT KETAHANAN APK 24 JAM");
+        enduranceAudit.setContentDescription("APP_ENDURANCE_DIAGNOSTICS");
+        enduranceAudit.setOnClickListener(v->com.xauusdpro99.monitoring.AppEnduranceDiagnostics.show(this));
+        notificationPage.addView(enduranceAudit,matchWrap());
         notificationPage.addView(text("RIWAYAT ALERT PASAR",15,0xFFFFFFFF),matchWrap());notificationPage.addView(alertSummary,matchWrap());
         notificationPage.addView(text("LOG KONEKSI",15,0xFFFFFFFF),matchWrap());notificationPage.addView(log,matchWrap());
         Button dailyDetail=new Button(this);dailyDetail.setText("PREDIKSI D1 PER JAM");dailyDetail.setContentDescription("D1_HOURLY_FORECAST_DETAIL");
@@ -1025,9 +1048,11 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private String buildIndicatorSummary(Map<CandleTimeframe, CandleEngine.Snapshot> snapshots, Map<CandleTimeframe, IndicatorEngine.Result> indicatorResults,long indicatorNow) {
         CandleEngine.Snapshot daily = snapshots.get(CandleTimeframe.D1);
         IndicatorEngine indicatorEngine = uiIndicatorEngine;
+        java.util.EnumMap<CandleTimeframe,IndicatorEngine.Result> qualityInputs = new java.util.EnumMap<>(CandleTimeframe.class);
             StringBuilder indicators = new StringBuilder("INDIKATOR — candle tertutup\nNilai tersedia ditampilkan per indikator; data historis bukan sinyal LIVE.\n");
             for (CandleTimeframe tf : CandleTimeframe.values()) {
                 IndicatorEngine.Result r = indicatorEngine.calculate(snapshots.get(tf), daily, indicatorNow);
+                qualityInputs.put(tf,r);
                 if (indicatorResults != null) indicatorResults.put(tf, r); // Trading consumers retain strict freshness validation.
                 if (r.validity == IndicatorEngine.Validity.STALE) {
                     r = indicatorEngine.calculateForChart(snapshots.get(tf), daily, indicatorNow);
@@ -1058,6 +1083,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                         .append(indicatorValidityId(r.validity)).append("\n");
             }
 
+        indicators.append(com.xauusdpro99.data.candle.CandleQualityAlignment.audit(snapshots,qualityInputs,indicatorNow).render());
         return indicators.toString();
     }
 
@@ -1941,7 +1967,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                     body.append(" • BELUM TERSENTUH (jam belum dimulai)");
                     body.append("\nRentang estimasi close P10–P90: ").append(formatCardPrice(r.lower)).append(" – ").append(formatCardPrice(r.upper))
                             .append(" | Dukungan analog ").append(Long.toString(Math.round(r.analogSupport*100))).append("% (n=").append(Integer.toString(r.analogs)).append(")")
-                            .append("\n").append(r.status);
+                            .append("\n").append(r.status).append("\n").append(r.explanation());
                 }
                 body.append("\n\n");
                 body.setSpan(new android.text.style.ForegroundColorSpan(com.xauusdpro99.data.prediction.D1HourlyForecastEngine.color(r.start)),begin,body.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -2272,6 +2298,10 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         });
     }
 
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if(!MarketMonitoringService.isActive())com.xauusdpro99.monitoring.AppEnduranceDiagnostics.trim(level);
+    }
     @Override protected void onDestroy() {
         if(signalHistoryDialog!=null) signalHistoryDialog.dismiss();
         signalHistoryExecutor.shutdownNow();

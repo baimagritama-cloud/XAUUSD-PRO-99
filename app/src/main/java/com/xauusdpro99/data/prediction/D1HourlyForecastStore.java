@@ -8,12 +8,15 @@ import java.util.*;
 
 /** Forecast issuance is immutable. Actuals are recorded only after the exact native H1 closes. */
 final class D1HourlyForecastStore extends SQLiteOpenHelper {
+    private static final String DRIFT_MODEL="D1_NATIVE_H1_ANALOG_V1";
+    private long lastDriftAt;
+    private String cachedDrift="",lastDriftWarnings="";
     D1HourlyForecastStore(Context c){this(c,"d1_hourly_forecasts.db");}
-    D1HourlyForecastStore(Context c,String name){super(c.getApplicationContext(),name,null,2);}
+    D1HourlyForecastStore(Context c,String name){super(c.getApplicationContext(),name,null,3);}
     @Override public void onCreate(SQLiteDatabase db){
-        db.execSQL("CREATE TABLE forecasts (slot INTEGER NOT NULL,origin INTEGER NOT NULL,issued INTEGER NOT NULL,side TEXT NOT NULL,initial REAL NOT NULL,target REAL NOT NULL,lo REAL NOT NULL,hi REAL NOT NULL,support REAL NOT NULL,hit REAL NOT NULL,base_hit REAL NOT NULL,mae REAL NOT NULL,base_mae REAL NOT NULL,analogs INTEGER NOT NULL,n INTEGER NOT NULL,volatility TEXT NOT NULL,atr_ref REAL NOT NULL,actual_open REAL,actual_close REAL,actual_side TEXT,actual_vol TEXT,target_touched INTEGER NOT NULL DEFAULT 0,touch_evidence TEXT,PRIMARY KEY(slot,origin))");
+        db.execSQL("CREATE TABLE forecasts (slot INTEGER NOT NULL,origin INTEGER NOT NULL,issued INTEGER NOT NULL,side TEXT NOT NULL,initial REAL NOT NULL,target REAL NOT NULL,lo REAL NOT NULL,hi REAL NOT NULL,support REAL NOT NULL,hit REAL NOT NULL,base_hit REAL NOT NULL,mae REAL NOT NULL,base_mae REAL NOT NULL,analogs INTEGER NOT NULL,n INTEGER NOT NULL,volatility TEXT NOT NULL,atr_ref REAL NOT NULL,actual_open REAL,actual_close REAL,actual_side TEXT,actual_vol TEXT,target_touched INTEGER NOT NULL DEFAULT 0,touch_evidence TEXT,settled_at INTEGER,audit_model TEXT,PRIMARY KEY(slot,origin))");
     }
-    @Override public void onUpgrade(SQLiteDatabase db,int a,int b){if(a<2){db.execSQL("ALTER TABLE forecasts ADD COLUMN target_touched INTEGER NOT NULL DEFAULT 0");db.execSQL("ALTER TABLE forecasts ADD COLUMN touch_evidence TEXT");}}
+    @Override public void onUpgrade(SQLiteDatabase db,int a,int b){if(a<2){db.execSQL("ALTER TABLE forecasts ADD COLUMN target_touched INTEGER NOT NULL DEFAULT 0");db.execSQL("ALTER TABLE forecasts ADD COLUMN touch_evidence TEXT");}if(a<3){db.execSQL("ALTER TABLE forecasts ADD COLUMN settled_at INTEGER");db.execSQL("ALTER TABLE forecasts ADD COLUMN audit_model TEXT");}}
     void save(List<D1HourlyForecastEngine.Row> rows,long now){
         SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
         try{
@@ -22,7 +25,7 @@ final class D1HourlyForecastStore extends SQLiteOpenHelper {
                 ContentValues v=new ContentValues();v.put("slot",r.start);v.put("origin",r.origin);v.put("issued",now);
                 v.put("side",r.direction.name());v.put("initial",r.initial);v.put("target",r.target);v.put("lo",r.lower);v.put("hi",r.upper);
                 v.put("support",r.analogSupport);v.put("hit",r.validationHit);v.put("base_hit",r.baselineHit);
-                v.put("mae",r.mae);v.put("base_mae",r.baselineMae);v.put("analogs",r.analogs);v.put("n",r.validationCount);v.put("volatility",r.volatility);v.put("atr_ref",r.atrReference);
+                v.put("mae",r.mae);v.put("base_mae",r.baselineMae);v.put("analogs",r.analogs);v.put("n",r.validationCount);v.put("volatility",r.volatility);v.put("atr_ref",r.atrReference);v.put("audit_model",DRIFT_MODEL);
                 db.insertWithOnConflict("forecasts",null,v,SQLiteDatabase.CONFLICT_IGNORE);
             }
             db.setTransactionSuccessful();
@@ -39,7 +42,7 @@ final class D1HourlyForecastStore extends SQLiteOpenHelper {
                         double atr=issued.getDouble(1);if(!Double.isFinite(atr)||atr<=0)continue;
                         ContentValues v=new ContentValues();v.put("actual_open",c.open);v.put("actual_close",c.close);
                         v.put("actual_side",D1HourlyForecastEngine.direction(c.close-c.open,atr).name());
-                        v.put("actual_vol",D1HourlyForecastEngine.volatility((c.high-c.low)/atr));
+                        v.put("actual_vol",D1HourlyForecastEngine.volatility((c.high-c.low)/atr));v.put("settled_at",now);
                         db.update("forecasts",v,"slot=? AND origin=? AND actual_close IS NULL AND issued<slot",
                                 new String[]{Long.toString(c.openTimeMs),Long.toString(issued.getLong(0))});
                     }
@@ -83,15 +86,34 @@ final class D1HourlyForecastStore extends SQLiteOpenHelper {
             return "Audit forward (prediksi pertama tiap jam): "+c.getLong(1)+"/"+c.getLong(0)+" jam selesai\n"+
                 "Arah benar (ambang 0,15 ATR): "+c.getLong(2)+"/"+c.getLong(1)+" | Volatilitas benar: "+c.getLong(3)+"/"+c.getLong(1)+"\n"+
                 "MAE target close: "+(c.isNull(4)?"belum tersedia":D1HourlyForecastEngine.price(c.getDouble(4)))+
-                " USD | MAE harga awal: "+(c.isNull(5)?"belum tersedia":D1HourlyForecastEngine.price(c.getDouble(5)))+" USD";
+                " USD | MAE harga awal: "+(c.isNull(5)?"belum tersedia":D1HourlyForecastEngine.price(c.getDouble(5)))+" USD"+driftReport(System.currentTimeMillis());
         }
     }
+    private String driftReport(long now){
+        long elapsed=android.os.SystemClock.elapsedRealtime();
+        if(lastDriftAt!=0&&elapsed-lastDriftAt<300_000L&&!cachedDrift.isEmpty())return cachedDrift;
+        lastDriftAt=Math.max(1,elapsed);
+        ForecastAccuracyDrift.Builder d=new ForecastAccuracyDrift.Builder(now);
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT slot,origin,issued,side,actual_side,settled_at,audit_model FROM forecasts f WHERE origin=(SELECT MIN(origin) FROM forecasts WHERE slot=f.slot) ORDER BY slot DESC LIMIT 5000",null)){
+            while(c.moveToNext()){
+                long slot=c.getLong(0);String horizon=ForecastAccuracyDrift.hourlyHorizon(slot,c.getLong(1));
+                // Earlier schema had neither model nor observation timestamp. Never backdate either.
+                d.add(horizon==null||c.isNull(6)?null:"D1_HOURLY ["+c.getString(6)+"] "+horizon,slot,c.getLong(2),
+                    slot+D1HourlyForecastEngine.HOUR,c.isNull(5)?0:c.getLong(5),c.getString(3),c.getString(4));
+            }
+        }
+        cachedDrift=d.report("PEMANTAUAN PENURUNAN AKURASI — prediksi D1 per jam");
+        String warnings=ForecastAccuracyDrift.warningLines(cachedDrift);
+        if(!warnings.equals(lastDriftWarnings)){lastDriftWarnings=warnings;if(!warnings.isEmpty())android.util.Log.w("ForecastDrift",warnings);}
+        return cachedDrift;
+    }
     String past(long slot){
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT side,initial,target,issued,actual_open,actual_close,volatility,actual_vol,target_touched,touch_evidence,hit,n FROM forecasts WHERE slot=? ORDER BY origin ASC LIMIT 1",new String[]{Long.toString(slot)})){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT side,initial,target,issued,actual_open,actual_close,volatility,actual_vol,target_touched,touch_evidence,hit,n,support,analogs,base_hit,mae,base_mae FROM forecasts WHERE slot=? ORDER BY origin ASC LIMIT 1",new String[]{Long.toString(slot)})){
             if(!c.moveToFirst())return "Tidak ada prediksi awal tersimpan. • Prob. —";
             return "Prediksi awal "+c.getString(0)+" "+D1HourlyForecastEngine.price(c.getDouble(1))+" → "+D1HourlyForecastEngine.price(c.getDouble(2))+
                 " • "+probability(c,10,11)+" (terbit "+D1HourlyForecastEngine.time(c.getLong(3))+" WIB) • VOL "+c.getString(6)+" • "+ForecastTargetTouch.status(c.getInt(8)!=0)+(c.getInt(8)!=0?" ("+("LIVE_MID".equals(c.getString(9))?"LIVE":"range H1")+")":"")+
-                (c.isNull(5)?" | aktual menunggu close":" | aktual "+D1HourlyForecastEngine.price(c.getDouble(4))+" → "+D1HourlyForecastEngine.price(c.getDouble(5))+" • VOL "+c.getString(7));
+                (c.isNull(5)?" | aktual menunggu close":" | aktual "+D1HourlyForecastEngine.price(c.getDouble(4))+" → "+D1HourlyForecastEngine.price(c.getDouble(5))+" • VOL "+c.getString(7))+"\n"+
+                ForecastEvidenceReview.hourly(c.isNull(11)?Double.NaN:c.getDouble(11),c.getInt(12),c.isNull(9)?Double.NaN:c.getDouble(9),c.isNull(13)?Double.NaN:c.getDouble(13),c.getInt(10),c.isNull(14)?Double.NaN:c.getDouble(14),c.isNull(15)?Double.NaN:c.getDouble(15));
         }
     }
 }
