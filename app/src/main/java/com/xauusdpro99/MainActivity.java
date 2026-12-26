@@ -977,6 +977,28 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }catch(java.util.concurrent.RejectedExecutionException e){replayAudit.setEnabled(true);}
         });
         notificationPage.addView(replayAudit,matchWrap());
+        Button adaptiveAccuracy=new Button(this); adaptiveAccuracy.setText("AUDIT AKURASI ADAPTIF");
+        adaptiveAccuracy.setContentDescription("REGIME_ADAPTIVE_ACCURACY_AUDIT");
+        adaptiveAccuracy.setOnClickListener(v->{
+            if(LOCAL_HISTORY_IMPORT_RUNNING.get()){Toast.makeText(this,"Impor masih berjalan; audit setelah selesai",Toast.LENGTH_SHORT).show();return;}
+            adaptiveAccuracy.setEnabled(false);
+            final android.content.Context ctx=getApplicationContext();
+            try{
+                replayAuditExecutor.execute(()->{
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                    String report;
+                    try{report=AdaptiveAccuracyReport.run(ctx,System.currentTimeMillis());}
+                    catch(Exception e){report="Audit akurasi tidak tersedia: "+e.getClass().getSimpleName();}
+                    final String result=report;
+                    if(!Thread.currentThread().isInterrupted())runOnUiThread(()->{
+                        if(isFinishing()||isDestroyed())return;
+                        adaptiveAccuracy.setEnabled(true);
+                        new AlertDialog.Builder(this).setTitle("Audit akurasi adaptif").setMessage(result).setPositiveButton("TUTUP",null).show();
+                    });
+                });
+            }catch(java.util.concurrent.RejectedExecutionException e){adaptiveAccuracy.setEnabled(true);}
+        });
+        notificationPage.addView(adaptiveAccuracy,matchWrap());
         Button dbProtection=new Button(this);
         dbProtection.setText("PERLINDUNGAN DATABASE SQLITE");
         dbProtection.setContentDescription("LOCAL_DATABASE_PROTECTION");
