@@ -498,6 +498,10 @@ wait_for_stable_framework sqlite-backup-restore
 run_orchestrated sqlite-backup-restore nativeBackupRestorePreservesExistingKeysAndRejectsTampering com.xauusdpro99.data.candle.LocalDatabaseProtectionTest
 wait_for_stable_framework sqlite-backup-invalid-source
 run_orchestrated sqlite-backup-invalid-source invalidSourceDoesNotReplaceLastGoodSnapshot com.xauusdpro99.data.candle.LocalDatabaseProtectionTest
+wait_for_stable_framework sqlite-native-corruption
+run_orchestrated sqlite-native-corruption ordinaryCandleStoreOpenPreservesCorruptNativeFileAndHealthyBackup com.xauusdpro99.data.candle.LocalDatabaseProtectionTest
+adb logcat -d -s DatabaseProtection:I '*:S' | tee artifacts/diagnostics/sqlite-native-corruption-logcat.txt
+grep -F 'NATIVE_NORMAL_OPEN_CORRUPTION_PRESERVED_VERIFIED' artifacts/diagnostics/sqlite-native-corruption-logcat.txt
 wait_for_stable_framework sqlite-backup-wal
 run_orchestrated sqlite-backup-wal physicalSnapshotKeepsWalCommittedRowsWhenSupported com.xauusdpro99.data.candle.LocalDatabaseProtectionTest
 wait_for_stable_framework stage6-5-signal-distribution

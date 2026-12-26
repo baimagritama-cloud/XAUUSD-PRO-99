@@ -1,0 +1,5 @@
+# UI #1005 hourly evidence and native database protection
+
+Run 51889859702, offline-main job 160428502198 failed ForecastDriftStoreTest.verifyHourly line 100. Earlier causal drift assertions passed. The detail projection selected hit,n,support,analogs,base_hit,mae,base_mae at columns 10–16, but passed incorrect positional indices to ForecastEvidenceReview.hourly, including touch_evidence as hit. Read these evidence fields by SQL column name and verify distinct stored support, hit/sample n, baseline and both MAEs. Historical values and forecast logic unchanged. The original assertion remains stronger with distinct input values.
+
+Native CandleStore uses a non-deleting corruption handler; existing callers handle SQLite open errors. A disposable regression checks two failed ordinary native-store opens preserve input bytes, last-good backup and healthy database. No automatic destructive recovery and no assertion that a corrupted database is readable. Registered in offline-main with a required actual marker. No APK signer changes. Actual-live remains independently gated on fresh validated provider data; no fake LIVE.

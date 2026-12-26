@@ -16,7 +16,10 @@ public final class CandleStore extends SQLiteOpenHelper {
         this(context, "biquote_ohlc.db");
     }
     CandleStore(Context context, String databaseName) {
-        super(context.getApplicationContext(), databaseName, null, 1);
+        // Retain damaged native history for user-authorized diagnosis/backup.
+        // The framework default corruption handler may delete the damaged file.
+        super(context.getApplicationContext(), databaseName, null, 1,
+                damaged -> android.util.Log.e("DatabaseProtection","NATIVE_SQLITE_CORRUPTION_REPORTED; original database retained; no automatic destructive recovery"));
     }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE "+TABLE+" (tf TEXT NOT NULL, ts INTEGER NOT NULL, o REAL NOT NULL, h REAL NOT NULL, l REAL NOT NULL, c REAL NOT NULL, volume REAL NOT NULL, ticks INTEGER NOT NULL, received INTEGER NOT NULL, PRIMARY KEY(tf,ts))");

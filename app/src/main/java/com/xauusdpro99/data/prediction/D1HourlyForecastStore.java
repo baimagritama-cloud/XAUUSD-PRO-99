@@ -113,7 +113,13 @@ final class D1HourlyForecastStore extends SQLiteOpenHelper {
             return "Prediksi awal "+c.getString(0)+" "+D1HourlyForecastEngine.price(c.getDouble(1))+" → "+D1HourlyForecastEngine.price(c.getDouble(2))+
                 " • "+probability(c,10,11)+" (terbit "+D1HourlyForecastEngine.time(c.getLong(3))+" WIB) • VOL "+c.getString(6)+" • "+ForecastTargetTouch.status(c.getInt(8)!=0)+(c.getInt(8)!=0?" ("+("LIVE_MID".equals(c.getString(9))?"LIVE":"range H1")+")":"")+
                 (c.isNull(5)?" | aktual menunggu close":" | aktual "+D1HourlyForecastEngine.price(c.getDouble(4))+" → "+D1HourlyForecastEngine.price(c.getDouble(5))+" • VOL "+c.getString(7))+"\n"+
-                ForecastEvidenceReview.hourly(c.isNull(11)?Double.NaN:c.getDouble(11),c.getInt(12),c.isNull(9)?Double.NaN:c.getDouble(9),c.isNull(13)?Double.NaN:c.getDouble(13),c.getInt(10),c.isNull(14)?Double.NaN:c.getDouble(14),c.isNull(15)?Double.NaN:c.getDouble(15));
+                ForecastEvidenceReview.hourly(evidenceNumber(c,"support"),c.getInt(c.getColumnIndexOrThrow("analogs")),
+                    evidenceNumber(c,"hit"),evidenceNumber(c,"base_hit"),c.getInt(c.getColumnIndexOrThrow("n")),
+                    evidenceNumber(c,"mae"),evidenceNumber(c,"base_mae"));
         }
+    }
+    private static double evidenceNumber(Cursor c,String name){
+        int i=c.getColumnIndexOrThrow(name);
+        return c.isNull(i)?Double.NaN:c.getDouble(i);
     }
 }

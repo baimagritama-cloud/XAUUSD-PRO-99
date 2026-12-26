@@ -78,6 +78,38 @@ public class LocalDatabaseProtectionTest {
         }finally{ctx.deleteDatabase(source);backup.delete();corrupt.delete();}
     }
 
+    @Test public void ordinaryCandleStoreOpenPreservesCorruptNativeFileAndHealthyBackup()throws Exception {
+        Context ctx=context();
+        String good="native_startup_backup_fixture.db",bad="native_startup_corrupt_fixture.db";
+        ctx.deleteDatabase(good);ctx.deleteDatabase(bad);
+        File damaged=ctx.getDatabasePath(bad);
+        File backup=File.createTempFile("native-startup-backup-", ".bak",ctx.getCacheDir());
+        long now=System.currentTimeMillis(),start=now-now%60000L-120000L;
+        // Only disposable fixtures are affected. Never corrupt actual user databases.
+        try {
+            try(CandleStore db=new CandleStore(ctx,good)){
+                db.saveNative(CandleTimeframe.M1,Arrays.asList(bar(start,2001,now)),now);
+            }
+            LocalDatabaseProtection.backupNative(ctx.getDatabasePath(good),backup,now);
+            byte[] lastGood=Files.readAllBytes(backup.toPath());
+            byte[] bytes=new byte[4096];Arrays.fill(bytes,(byte)0x5A);
+            try(FileOutputStream o=new FileOutputStream(damaged)){o.write(bytes);}
+            for(int attempt=0;attempt<2;attempt++){
+                try(CandleStore db=new CandleStore(ctx,bad)){
+                    db.loadNative(CandleTimeframe.M1,10,System.currentTimeMillis());
+                    fail("corrupt ordinary history open unexpectedly succeeded");
+                }catch(android.database.sqlite.SQLiteException expected){}
+                assertTrue("ordinary open must retain original database",damaged.isFile());
+                assertArrayEquals(bytes,Files.readAllBytes(damaged.toPath()));
+                assertArrayEquals(lastGood,Files.readAllBytes(backup.toPath()));
+            }
+            try(CandleStore db=new CandleStore(ctx,good)){
+                assertEquals(1,db.loadNative(CandleTimeframe.M1,10,System.currentTimeMillis()).size());
+            }
+            android.util.Log.i("DatabaseProtection","NATIVE_NORMAL_OPEN_CORRUPTION_PRESERVED_VERIFIED");
+        }finally{ctx.deleteDatabase(good);ctx.deleteDatabase(bad);backup.delete();}
+    }
+
     @Test public void physicalSnapshotKeepsWalCommittedRowsWhenSupported()throws Exception {
         Context ctx=context();String name="physical_wal_backup_test.db";ctx.deleteDatabase(name);
         File snapshot=File.createTempFile("physical-wal-", ".snapshot",ctx.getCacheDir());

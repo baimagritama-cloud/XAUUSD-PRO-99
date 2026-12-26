@@ -89,7 +89,7 @@ public class ForecastDriftStoreTest {
             for(int i=0;i<60;i++){
                 long slot=first+i*24*H,settled=slot+H+100;
                 D1HourlyForecastEngine.Row f=new D1HourlyForecastEngine.Row(slot,slot-H,D1HourlyForecastEngine.Direction.BULLISH,
-                    100,102,98,104,.7,.7,.5,1,2,25,31,"fixture","SEDANG",2);
+                    100,102,98,104,.63,.71,.52,1.25,2.5,25,31,"fixture","SEDANG",2);
                 s.save(Collections.singletonList(f),slot-1000);
                 s.observe(Collections.singletonList(actual(CandleTimeframe.H1,slot,i<30,settled)),settled);
             }
@@ -97,7 +97,12 @@ public class ForecastDriftStoreTest {
             assertTrue(report,report.contains("lama 100.0% (30/30) → baru 0.0% (0/30)"));
             assertTrue(report,report.contains("PERINGATAN PENURUNAN"));
             assertTrue(report,report.contains("tidak dapat dinilai=1 dari 61"));
-            assertTrue(s.past(first).contains("uji arah kronologis 70.0% (n=31)"));
+            String detail=s.past(first);
+            assertTrue(detail,detail.contains("Prob. 71% (n=31)"));
+            assertTrue(detail,detail.contains("dukungan analog 63.0% (n=25)"));
+            assertTrue(detail,detail.contains("uji arah kronologis 71.0% (n=31), pembanding 52.0%"));
+            assertTrue(detail,detail.contains("MAE model/pembanding = 1.250/2.500 ATR"));
+            assertTrue(detail,detail.contains("Hasil uji mendukung relatif pembanding"));
         }finally{s.close();c.deleteDatabase(name);}
     }
 }
