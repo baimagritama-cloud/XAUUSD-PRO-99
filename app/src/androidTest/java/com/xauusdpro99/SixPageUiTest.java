@@ -2258,7 +2258,11 @@ public final class SixPageUiTest {
                     CharSequence value=indicator.getText();
                     assertTrue("Indicator text retains native color spans",value instanceof android.text.Spanned);
                     android.text.Spanned styled=(android.text.Spanned)value;
-                    int start=0,rows=0,timeframes=0;
+                    int start=0,rows=0;
+                    int section=0;
+                    java.util.List<String> expected=new java.util.ArrayList<>();
+                    for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values())expected.add(tf.name());
+                    java.util.List<java.util.List<String>> summaries=java.util.Arrays.asList(new java.util.ArrayList<>(),new java.util.ArrayList<>(),new java.util.ArrayList<>());
                     while(start<styled.length()){
                         int newline=styled.toString().indexOf('\n',start);
                         int end=newline<0?styled.length():newline;
@@ -2270,11 +2274,15 @@ public final class SixPageUiTest {
                             assertEquals(start,styled.getSpanStart(spans[0]));
                             assertEquals(end,styled.getSpanEnd(spans[0]));
                             rows++;
-                            if(row.matches("^(M1|M2|M3|M5|M15|M30|H1|H4|H8|H12|D1|W1) \\|.*"))timeframes++;
+                            if(row.startsWith("AUDIT KUALITAS OHLC"))section=1;
+                            if(row.startsWith("MATRIKS KESELARASAN 12 TIMEFRAME"))section=2;
+                            if(row.matches("^(M1|M2|M3|M5|M15|M30|H1|H4|H8|H12|D1|W1) \\|.*"))summaries.get(section).add(row.substring(0,row.indexOf(" |")));
                         }
                         start=end+1;
                     }
-                    assertEquals("All 12 timeframe summaries",12,timeframes);
+                    assertEquals("All 12 indicator summaries",expected,summaries.get(0));
+                    assertEquals("All 12 OHLC quality summaries",expected,summaries.get(1));
+                    assertEquals("All 12 alignment summaries",expected,summaries.get(2));
                     assertTrue("All eight rows per timeframe",rows>=12*8+2);
                     android.util.Log.i("IndicatorUiTest","INDICATOR_ROW_COLORS_12_TIMEFRAMES_VERIFIED rows="+rows);
                     return;

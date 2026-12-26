@@ -2087,3 +2087,9 @@ Run 49755007748 main job 153275530898 and candidate-history job 153275531548 suc
 
 ### 25 Dec 2026 17:22 WIB — Gate 5 diagnostic visibility and #997 regression
 - HEAD d9c384da8b430d499688b9346f1207f7ec17938e; Build #1066 (51731318769) SUCCESS; UI #997 (51731318954) FAILED, main job 159920786915. Raw job log has 31 aggregate phase samples, maximum technical 623.734921 ms, and zero TECHNICAL_TF_NS lines. Source emits new per-TF marker at DEBUG while retained aggregate markers are INFO. Align diagnostic marker to INFO to improve capture; collection filtering not yet confirmed, CI must demonstrate marker presence. No calculation or gate changes. Actual live baseline unavailable remains unresolved; do not infer holiday closure without provider evidence. No gate promoted.
+
+
+### 26 Dec 2026 10:22 WIB — independent acceptance #1004 (gates 3/4/5/11/12)
+- HEAD f21323f6f17ebbb420994a80bfd1c70c3e0b05bc; Build #1073 (51887896655) SUCCESS; UI #1004 (51887896654) premium-resolution, candidate-history, provider-history SUCCESS; offline-main and actual-live FAILED. #1003 main 160398819731 failed grouped TTS callback; 430 unit tests indexed, zero failures/errors, one skipped (live calendar). Successor corrected grouped fixture; no claim of runtime pass.
+- #1004 offline-main 160422229112 raw log: All 12 timeframe summaries expected 12 but was 36. MainActivity appends OHLC quality and alignment sections, each with 12 TF rows. Test counted all three as indicator summaries. Assert exact ordered 12 TF identities independently in each section, retain every color/span and minimum row assertion. No production change. CI pending.
+- #1004 actual-live 160422229557: baseline unavailable; independent REST before 03:08:15 UTC and after 03:10:31 UTC both HTTP 404 NO_TICK. Not proof of market closure or SignalR correctness. Actual LIVE remains failed; no gate promoted. Visual review, actual TP, latency and calendar remain open.
