@@ -547,11 +547,15 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         root.setPadding(dp(4), dp(3), dp(4), dp(3));
         root.setBackgroundColor(0xFF060D17);
         boolean wideHeader=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        int headerWidthDp=getResources().getConfiguration().screenWidthDp;
+        final boolean mockupLandscape=wideHeader&&headerWidthDp>=600;
+        final int brandHeight=mockupLandscape?Math.max(42,Math.min(62,headerWidthDp/20)):36;
         LinearLayout header=new LinearLayout(this);
         header.setOrientation(wideHeader?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
+        header.setBaselineAligned(false);
         BaimHeaderView title=new BaimHeaderView(this,premiumFont(true));
         title.setTag("BAIM_BRAND_HEADER");
-        header.addView(title,wideHeader?new LinearLayout.LayoutParams(0,dp(36),1):new LinearLayout.LayoutParams(-1,dp(36)));
+        header.addView(title,wideHeader?new LinearLayout.LayoutParams(0,dp(brandHeight),1):new LinearLayout.LayoutParams(-1,dp(brandHeight)));
         digitalClock=text("",12,0xFFFFD740);
         digitalClock.setTypeface(premiumFont(true));
         digitalClock.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
@@ -562,7 +566,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         digitalClock.setTextSize(11);
         digitalClock.setAutoSizeTextTypeUniformWithConfiguration(6,11,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         digitalClock.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
-        digitalClock.setPadding(dp(6),dp(2),dp(6),dp(2));
+        digitalClock.setPadding(dp(6),dp(2),dp(6),dp(mockupLandscape?7:2));
         // Keep the existing clock panel dimensions and right-aligned WIB date/time.
         // A compact independent robotic badge occupies only the formerly empty left area.
         LinearLayout clockPanel=new LinearLayout(this);
@@ -579,20 +583,18 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         automaticBadge.setPadding(dp(6),0,dp(6),dp(2));
         automaticBadge.setAutoSizeTextTypeUniformWithConfiguration(6,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         automaticBadge.setBackground(neonSurface(0xFF41C7F3,0xFF18394C,0xFF080F1D));
-        LinearLayout.LayoutParams badgeParams=new LinearLayout.LayoutParams(dp(78),dp(24));
+        LinearLayout.LayoutParams badgeParams=new LinearLayout.LayoutParams(dp(78),dp(mockupLandscape?brandHeight-12:24));
         badgeParams.setMargins(0,0,dp(2),0);
         clockPanel.addView(automaticBadge,badgeParams);
-        clockPanel.addView(digitalClock,new LinearLayout.LayoutParams(0,dp(36),1));
-        header.addView(clockPanel,wideHeader?new LinearLayout.LayoutParams(dp(200),dp(36)):new LinearLayout.LayoutParams(-1,dp(36)));
+        clockPanel.addView(digitalClock,new LinearLayout.LayoutParams(0,dp(brandHeight),1));
+        header.addView(clockPanel,wideHeader?new LinearLayout.LayoutParams(dp(200),dp(brandHeight)):new LinearLayout.LayoutParams(-1,dp(brandHeight)));
         RobotAssistantView robot=new RobotAssistantView(this);
         robot.setPrayerVoice(voiceEngine);
         robot.setBackground(neonSurface(0xFF56C9EA,0xFF183447,0xFF081320));
         robot.setPadding(dp(3),dp(2),dp(3),dp(4));
-        int headerWidthDp=getResources().getConfiguration().screenWidthDp;
-        final boolean mockupLandscape=wideHeader&&headerWidthDp>=600;
-        int robotWidth=wideHeader&&headerWidthDp>=840?72:54;
-        if(wideHeader)header.addView(robot,new LinearLayout.LayoutParams(dp(robotWidth),dp(36)));
-        else { LinearLayout clockRow=new LinearLayout(this);clockRow.setOrientation(LinearLayout.HORIZONTAL);header.removeView(clockPanel);clockRow.addView(clockPanel,new LinearLayout.LayoutParams(0,dp(36),1));clockRow.addView(robot,new LinearLayout.LayoutParams(dp(48),dp(36)));header.addView(clockRow,matchWrap()); }
+        int robotWidth=mockupLandscape?Math.max(54,brandHeight*2):wideHeader&&headerWidthDp>=840?72:54;
+        if(wideHeader)header.addView(robot,new LinearLayout.LayoutParams(dp(robotWidth),dp(brandHeight)));
+        else { LinearLayout clockRow=new LinearLayout(this);clockRow.setOrientation(LinearLayout.HORIZONTAL);header.removeView(clockPanel);clockRow.addView(clockPanel,new LinearLayout.LayoutParams(0,dp(brandHeight),1));clockRow.addView(robot,new LinearLayout.LayoutParams(dp(48),dp(brandHeight)));header.addView(clockRow,matchWrap()); }
         robotSpeechCaption=text("Assistant Ready",10,0xFFFFD740);
         robotSpeechCaption.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.NORMAL));
         robotSpeechCaption.setMaxLines(2);
@@ -602,8 +604,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         robotSpeechCaption.setBackground(neonSurface(0xFF287D91,0xFF142431,0xFF080F1D));
         robotSpeechCaption.setOnClickListener(v->robot.performClick());
         if(wideHeader){
-            header.addView(robotSpeechCaption,new LinearLayout.LayoutParams(dp(headerWidthDp>=840?135:88),dp(36)));
-            if(mockupLandscape){header.removeView(robot);header.addView(robot,new LinearLayout.LayoutParams(dp(robotWidth),dp(36)));}
+            header.addView(robotSpeechCaption,new LinearLayout.LayoutParams(dp(headerWidthDp>=840?135:88),dp(brandHeight)));
+            if(mockupLandscape){header.removeView(robot);header.addView(robot,new LinearLayout.LayoutParams(dp(robotWidth),dp(brandHeight)));}
         }else header.addView(robotSpeechCaption,new LinearLayout.LayoutParams(-1,dp(28)));
         header.setBackground(neonSurface(0xFF9B771F,0xFF102330,0xFF030B12));
         root.addView(header,matchWrap());
@@ -816,40 +818,52 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             livePage.addView(quoteDetails,matchWrap());
             for(TextView detail:new TextView[]{price,bidAsk,status})detail.setOnClickListener(v->showCompactQuoteDetails());
         }
-        LinearLayout actions=new LinearLayout(this);actions.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout actions=new LinearLayout(this);actions.setOrientation(LinearLayout.HORIZONTAL);actions.setBaselineAligned(false);actions.setGravity(Gravity.CENTER_VERTICAL);
         Button refresh=new Button(this);refresh.setTag("CHART_REFRESH_QUOTE");refresh.setText("REFRESH");refresh.setTextSize(11);styleCompactButton(refresh);
         refresh.setOnClickListener(v->{if(engine!=null)engine.refresh();else if(backgroundMonitoring)MarketMonitoringService.requestManualRefresh(this,false);else Toast.makeText(this,"Mesin tick belum siap",Toast.LENGTH_SHORT).show();});
         Button refreshCandles=new Button(this);refreshCandles.setTag("CHART_REFRESH_OHLC");refreshCandles.setText("REFRESH OHLC");refreshCandles.setTextSize(11);styleCompactButton(refreshCandles);
         refreshCandles.setOnClickListener(v->{if(candleEngine!=null)candleEngine.refreshAll();else if(backgroundMonitoring)MarketMonitoringService.requestManualRefresh(this,true);else Toast.makeText(this,"Mesin candle belum siap",Toast.LENGTH_SHORT).show();});
         actions.addView(refresh,new LinearLayout.LayoutParams(0,dp(40),1));actions.addView(refreshCandles,new LinearLayout.LayoutParams(0,dp(40),1));if(!landscape)livePage.addView(actions);
         LinearLayout tfRow=new LinearLayout(this);tfRow.setOrientation(LinearLayout.HORIZONTAL);
-        android.widget.HorizontalScrollView tfScroll=new android.widget.HorizontalScrollView(this);tfScroll.setHorizontalScrollBarEnabled(false);
+        tfRow.setBaselineAligned(false);
+        // Compute card widths during measurement, not after layout. In particular
+        // round each real margin separately (dp(2) != 2*dp(1) at some densities).
+        final int cardMargin=dp(1);
+        final int minCardWidth=dp(37);
+        android.widget.HorizontalScrollView tfScroll=new android.widget.HorizontalScrollView(this){
+            @Override protected void onMeasure(int widthSpec,int heightSpec){
+                if(mockupLandscape&&View.MeasureSpec.getMode(widthSpec)!=View.MeasureSpec.UNSPECIFIED&&tfRow.getChildCount()>0){
+                    int available=View.MeasureSpec.getSize(widthSpec)-getPaddingLeft()-getPaddingRight()
+                            -tfRow.getPaddingLeft()-tfRow.getPaddingRight();
+                    int fitted=Math.max(minCardWidth,available/tfRow.getChildCount()-2*cardMargin);
+                    for(int j=0;j<tfRow.getChildCount();j++){
+                        View child=tfRow.getChildAt(j);ViewGroup.LayoutParams params=child.getLayoutParams();
+                        if(params.width!=fitted){params.width=fitted;child.forceLayout();}
+                    }
+                    tfRow.forceLayout();
+                }
+                super.onMeasure(widthSpec,heightSpec);
+            }
+        };
+        tfScroll.setHorizontalScrollBarEnabled(false);
         timeframeScroll=tfScroll;
         tfScroll.setContentDescription("CHART_TIMEFRAME_NAVIGATION");
         tfScroll.addOnLayoutChangeListener((v,l,top,r,b,ol,ot,or,ob)->{
-            if(r-l!=or-ol){
-                if(mockupLandscape&&r-l>0){
-                    int fitted=Math.max(dp(37),(r-l)/12-dp(2));
-                    for(int j=0;j<tfRow.getChildCount();j++){
-                        View child=tfRow.getChildAt(j);ViewGroup.LayoutParams params=child.getLayoutParams();
-                        if(params.width!=fitted){params.width=fitted;child.setLayoutParams(params);}
-                    }
-                }
-                revealSelectedTimeframe();
-            }
+            if(r-l!=or-ol)revealSelectedTimeframe();
         });
         int refreshRowWidth=mockupLandscape?124:180;
-        int uniformTfWidth=mockupLandscape?Math.max(dp(37),(getResources().getDisplayMetrics().widthPixels-root.getPaddingLeft()-root.getPaddingRight()-dp(refreshRowWidth))/12-dp(2)):0;
+        int uniformTfWidth=mockupLandscape?Math.max(minCardWidth,(getResources().getDisplayMetrics().widthPixels-root.getPaddingLeft()-root.getPaddingRight()-dp(refreshRowWidth))/12-2*cardMargin):0;
         for(CandleTimeframe tf:CandleTimeframe.values()){final CandleTimeframe choice=tf;TimeframeTrendButton t=new TimeframeTrendButton(this,tf.name());t.setTextSize(11);styleCompactButton(t);t.setMinWidth(0);t.setMinimumWidth(0);t.setIncludeFontPadding(false);t.setCompactDashboard(mockupLandscape);t.setPadding(dp(mockupLandscape?3:5),0,dp(mockupLandscape?3:5),dp(mockupLandscape?18:ChartTimeframeForecast.supports(tf)?32:18));t.setOnClickListener(v->{selectedTimeframe=choice;timeframeBlinkOn=true;renderTimeframeMarker();revealSelectedTimeframe();updateSelectedOutlook();updateChartFromSnapshots();});if(choice==CandleTimeframe.D1)t.setOnLongClickListener(v->{android.util.Log.i("D1HourlyForecast","D1_NATIVE_LONG_CLICK_CALLBACK");showD1HourlyForecast();return true;});timeframeButtons.put(tf,t);boolean forecastCard=ChartTimeframeForecast.supports(tf);
             LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(mockupLandscape?uniformTfWidth:dp(forecastCard?181:74),dp(mockupLandscape?40:forecastCard?54:40));
             cardParams.gravity=Gravity.CENTER_VERTICAL;
-            if(mockupLandscape)cardParams.setMargins(dp(1),0,dp(1),0);
+            if(mockupLandscape)cardParams.setMargins(cardMargin,0,cardMargin,0);
             tfRow.addView(t,cardParams);}
         renderTimeframeMarker();
         tfScroll.addView(tfRow);
         if(landscape){
             LinearLayout chartControls=new LinearLayout(this);
             chartControls.setOrientation(LinearLayout.HORIZONTAL);
+            chartControls.setBaselineAligned(false);
             // The regular 40dp timeframe cards are centered inside the 54dp row.
             // Center the two equal-height refresh cards on that same axis.
             chartControls.setGravity(Gravity.CENTER_VERTICAL);

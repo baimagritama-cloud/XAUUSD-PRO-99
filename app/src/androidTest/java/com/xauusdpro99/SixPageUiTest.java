@@ -201,7 +201,7 @@ public final class SixPageUiTest {
                                         if(owner.getResources().getConfiguration().screenWidthDp>=720){
                                             android.graphics.Rect visible=new android.graphics.Rect();
                                             assertTrue("All 12 timeframes visible at wide resolution",button.getGlobalVisibleRect(visible));
-                                            assertTrue("Timeframe not cropped",visible.width()>=button.getWidth()-2);
+                                            assertTrue("Timeframe not cropped: "+button.getContentDescription()+" visible="+visible+" measured="+button.getWidth(),visible.width()>=button.getWidth()-2);
                                         }
                                     }
                                     assertTrue("Chart is dominant in landscape mockup",chart.getHeight()>=owner.getWindow().getDecorView().getHeight()/4);
@@ -2634,7 +2634,7 @@ public final class SixPageUiTest {
                             assertNotNull("Refresh control "+tag,refresh);
                             assertTrue("Refresh control still visible and clickable "+tag,refresh.isShown()&&refresh.isClickable());
                             int[] refreshLocation=new int[2];refresh.getLocationOnScreen(refreshLocation);
-                            assertTrue("Refresh top aligned with normal timeframe "+tag,
+                            assertTrue("Refresh top aligned with normal timeframe "+tag+" refreshY="+refreshLocation[1]+" tfY="+tfLocation[1],
                                     Math.abs(refreshLocation[1]-tfLocation[1])<=1);
                             assertEquals("Equal refresh/timeframe card heights "+tag,normal.getHeight(),refresh.getHeight());
                         }
