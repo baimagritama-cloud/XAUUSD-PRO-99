@@ -245,7 +245,7 @@ public final class LiveCandleChartView extends View {
     int chartEmaBuildCount(){return memo.emaBuilds();}
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);liveLineY=liveLabelLeft=liveLabelRight=Float.NaN;liveLabelText="";emaRenderedPoints=0;ichimokuPoints=ichimokuCloudSegments=ichimokuFutureSlots=0;ichimokuFullCloud=false;tipGlowCount=0;bodyWidth=lastBodyHeight=0;plottedPriceRange=Double.NaN;labelRows.clear();fullLabels.clear();omittedLabels=0;levelFooter="";zoneLines.clear();displayedZonePrices.clear();displayedZoneBreakout="";zoneBreakoutFits=false;zonePriceLabelLeft=zonePriceLabelRight=Float.NaN;float w=getWidth(),h=getHeight();if(w<80||h<100)return;
-        float left=dp(6),right=w-priceGutter(w),top=dp(20)+(ichimokuEnabled&&h>=dp(145)?dp(11):0),bottom=h-dp(25);if(right<=left||bottom<=top)return;float plotW=right-left,plotH=bottom-top;
+        float left=dp(6),right=w-priceGutter(w),top=dp(20)+(ichimokuEnabled&&h>=dp(145)?dp(11):0),bottom=h-dp(30);if(right<=left||bottom<=top)return;float plotW=right-left,plotH=bottom-top;
         p.setColor(0xFFB9C7D8);p.setTextSize(dp(10));p.setStyle(Paint.Style.FILL);String header=timeframe+"  |  "+candles.size()+" CLOSED CANDLES  |  DRAG / PINCH / DOUBLE TAP RESET";
         if(ichimokuEnabled)header=timeframe+" | "+candles.size()+" CLOSED CANDLES | ICHIMOKU 9/26/52";
         if(p.measureText(header)>w-left-dp(4))header=timeframe+" | "+candles.size()+" CLOSED CANDLES";

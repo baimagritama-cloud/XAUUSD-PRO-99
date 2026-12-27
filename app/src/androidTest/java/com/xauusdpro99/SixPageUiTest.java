@@ -117,6 +117,22 @@ public final class SixPageUiTest {
         return count;
     }
 
+    private static boolean isNativePageSelected(int index){
+        final boolean[] result={false};
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(Activity a:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                if(!(a instanceof MainActivity))continue;
+                try{
+                    java.lang.reflect.Field nav=MainActivity.class.getDeclaredField("primaryPageButtons");
+                    nav.setAccessible(true);
+                    android.widget.Button[] controls=(android.widget.Button[])nav.get(a);
+                    result[0]=controls[index].isSelected();
+                }catch(ReflectiveOperationException failure){throw new AssertionError(failure);}
+            }
+        });
+        return result[0];
+    }
+
     /** Native screenshots of every actual page; no invented quote or fixture is
      * injected into this activity. Existing full acceptance still exercises taps. */
     @Test public void raisedGoldPanelsAcrossSixPages() throws Exception {
@@ -129,6 +145,23 @@ public final class SixPageUiTest {
                 launchApp(d,portrait);
                 for(int index=0;index<PAGES.length;index++){
                     final int page=index;
+                    UiObject2 tab=null;
+                    for(int swipe=0;swipe<8;swipe++){
+                        UiObject2 strip=d.wait(Until.findObject(By.desc("MAIN_PAGE_NAVIGATION")),5000L);
+                        assertNotNull("Primary navigation strip",strip);
+                        tab=strip.findObject(By.text(PAGES[index]));
+                        if(tab!=null&&tab.getVisibleBounds().width()>0)break;
+                        android.graphics.Rect bounds=strip.getVisibleBounds();
+                        assertTrue("Scrollable native menu",d.swipe(bounds.right-bounds.width()/8,
+                                bounds.centerY(),bounds.left+bounds.width()/8,bounds.centerY(),20));
+                        android.os.SystemClock.sleep(200L);
+                    }
+                    assertNotNull("Reachable native page "+PAGES[index],tab);
+                    android.graphics.Rect target=tab.getVisibleBounds();
+                    assertTrue("Actual coordinate tap on "+PAGES[index],d.click(target.centerX(),target.centerY()));
+                    long deadline=android.os.SystemClock.elapsedRealtime()+20000L;
+                    while(!isNativePageSelected(page)&&android.os.SystemClock.elapsedRealtime()<deadline)
+                        android.os.SystemClock.sleep(150L);
                     InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
                         MainActivity owner=null;
                         for(Activity a:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED))
@@ -142,7 +175,7 @@ public final class SixPageUiTest {
                             java.util.List<?> panels=(java.util.List<?>)pages.get(owner);
                             assertEquals(6,controls.length);assertEquals(6,panels.size());
                             for(android.widget.Button control:controls)assertTrue("Navigation relief",hasRaisedFrame(control.getBackground()));
-                            assertTrue("Existing navigation click",controls[page].performClick());
+                            assertTrue("Actual navigation tap selected page",controls[page].isSelected());
                             View panel=(View)panels.get(page);
                             assertTrue("Selected page remains visible",panel.getVisibility()==View.VISIBLE);
                             assertTrue("Each analytical page has raised frames: "+PAGES[page],verifyRaisedPage(panel)>0);
@@ -1989,7 +2022,14 @@ public final class SixPageUiTest {
             android.graphics.Rect from=a.getVisibleBounds(),to=b.getVisibleBounds();
             assertTrue("Actual source and destination must be distinguishable",from.centerX()<to.centerX());
             assertTrue("Real long-press drag failed",device.drag(from.centerX(),from.centerY(),to.centerX(),to.centerY(),40));
-            awaitNavigationOrder(true,changed);
+            try{awaitNavigationOrder(true,changed);}
+            catch(AssertionError e){
+                File debug=outputDirectory();
+                device.takeScreenshot(new File(debug,"dock-reorder-failure.png"));
+                device.dumpWindowHierarchy(new File(debug,"dock-reorder-failure.xml"));
+                android.util.Log.i("ChartUiTest","DOCK_REORDER_EXPECTED "+changed+" source="+from+" destination="+to);
+                throw e;
+            }
             assertEquals("Landscape order persisted to settings",changed,prefs.getString(LandscapeNavigationController.ORDER,null));
             // Free placement is a real two-axis touch gesture, including outside the navigation bar.
             UiObject2 edit=device.wait(Until.findObject(By.desc("ATUR NAVIGASI")),5000L);

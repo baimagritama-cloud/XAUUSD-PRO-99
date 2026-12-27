@@ -21,7 +21,8 @@ final class RoboticFrameDrawable extends Drawable {
     private final int edge, top, bottom;
     private final float density;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.DITHER_FLAG);
-    private final Path shadow=new Path(),chassis=new Path(),rim=new Path(),recess=new Path(),face=new Path();
+    private final Path chassis=new Path(),rim=new Path(),recess=new Path(),face=new Path();
+    private final Path shadowBand=new Path(),chassisBand=new Path(),rimBand=new Path(),recessBand=new Path();
     private Shader metal,bevel,glass;
     private float u;
     private int alpha=255;
@@ -41,11 +42,17 @@ final class RoboticFrameDrawable extends Drawable {
         u=Math.min(density,Math.min(w,h)/23f);
         float l=b.left,r=b.right,t=b.top,bt=b.bottom;
         float cut=Math.min(8f*u,Math.min(w,h)*.25f);
-        polygon(shadow,l+.5f*u,t+2.6f*u,r-.5f*u,bt-.2f*u,cut);
         polygon(chassis,l+.6f*u,t+.2f*u,r-.6f*u,bt-1.05f*u,cut);
         polygon(rim,l+.6f*u,t+.2f*u,r-.6f*u,bt-3.7f*u,cut);
         polygon(recess,l+3.7f*u,t+2.9f*u,r-3.7f*u,bt-4.8f*u,Math.max(u,cut-2.5f*u));
         polygon(face,l+4.6f*u,t+3.65f*u,r-4.6f*u,bt-5.5f*u,Math.max(u,cut-3.4f*u));
+        // Paint non-overlapping bands rather than five entire opaque panels.
+        // Avoid full-surface overdraw on the chart and long scrolling reports.
+        ring(chassisBand,chassis,rim);
+        ring(rimBand,rim,recess);
+        ring(recessBand,recess,face);
+        // Shadow is the portion of its offset shape outside the chassis.
+        polygon(shadowBand,l+.5f*u,bt-4.5f*u,r-.5f*u,bt-.2f*u,Math.min(cut,2f*u));
         metal=new LinearGradient(0,t,0,bt,new int[]{
                 0xFFFFF4C8,0xFFAC761C,0xFF623C0A,0xFFB88020,0xFF402609},
                 new float[]{0f,.25f,.70f,.88f,1f},Shader.TileMode.CLAMP);
@@ -53,17 +60,18 @@ final class RoboticFrameDrawable extends Drawable {
         bevel=new LinearGradient(0,t,0,bt-3.7f*u,new int[]{
                 0xFFFFF5CB,0xFFD99B28,0xFFFDE285,0xFF9E6812,0xFFFFD66B,0xFF8D5A0D},
                 new float[]{0f,.10f,.19f,.67f,.88f,1f},Shader.TileMode.CLAMP);
+        boolean large=h>110f*u;
         glass=new LinearGradient(0,t+3.65f*u,0,bt-5.5f*u,new int[]{
-                mix(top,0xFFDBF4FF,.27f),top,mix(top,bottom,.50f),bottom,mix(bottom,edge,.18f)},
-                new float[]{0f,.13f,.48f,.86f,1f},Shader.TileMode.CLAMP);
+                mix(top,0xFFDBF4FF,large?.07f:.27f),top,mix(top,bottom,.50f),bottom,mix(bottom,edge,.18f)},
+                new float[]{0f,large?.025f:.13f,.48f,.86f,1f},Shader.TileMode.CLAMP);
     }
 
     @Override public void draw(Canvas canvas) {
         if(!ready)return;
-        fill(canvas,shadow,0xD900050B,null);
-        fill(canvas,chassis,Color.WHITE,metal);
-        fill(canvas,rim,Color.WHITE,bevel);
-        fill(canvas,recess,0xFF291B0B,null);
+        fill(canvas,shadowBand,0xD900050B,null);
+        fill(canvas,chassisBand,Color.WHITE,metal);
+        fill(canvas,rimBand,Color.WHITE,bevel);
+        fill(canvas,recessBand,0xFF291B0B,null);
         fill(canvas,face,Color.WHITE,glass);
         // Cyan/green/purple etc. carry semantic emphasis inside the universal gold chassis.
         stroke(canvas,face,edge,.85f*u,.92f);
@@ -81,6 +89,9 @@ final class RoboticFrameDrawable extends Drawable {
         paint.setShader(null);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(width);
         paint.setStrokeJoin(Paint.Join.MITER);paint.setColor(color);
         paint.setAlpha(Math.round(alpha*opacity));paint.setColorFilter(filter);c.drawPath(path,paint);
+    }
+    private static void ring(Path out,Path outer,Path inner){
+        out.set(outer);out.addPath(inner);out.setFillType(Path.FillType.EVEN_ODD);
     }
     private static int mix(int a,int b,float f){
         return Color.rgb(Math.round(Color.red(a)*(1-f)+Color.red(b)*f),

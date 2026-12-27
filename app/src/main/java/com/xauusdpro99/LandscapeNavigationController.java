@@ -1,11 +1,8 @@
 package com.xauusdpro99;
 
-import android.content.ClipData;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.os.Build;
-import android.view.DragEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -30,8 +27,11 @@ final class LandscapeNavigationController {
     private final View[] buttons=new View[NavigationOrder.COUNT];
     private final LinearLayout.LayoutParams[] dockParams=new LinearLayout.LayoutParams[NavigationOrder.COUNT];
     private Button editButton, resetButton;
-    private View nativeDragged, candidate;
-    private float nativeAlpha, candidateAlpha, downX, downY, offsetX, offsetY;
+    private View nativeDragged, candidate, dockDown;
+    private long dockDownAt;
+    private float dockDownX,dockDownY;
+    private boolean dockHold;
+    private float candidateAlpha, downX, downY, offsetX, offsetY;
     private int ghostWidth,ghostHeight;
     private ImageView ghost;
     private Bitmap ghostBitmap;
@@ -60,7 +60,6 @@ final class LandscapeNavigationController {
             buttons[i].setOnTouchListener(this::onTouch);
         }
         restoreDock();
-        row.setOnDragListener(this::onNativeDrag);
         edit.setOnClickListener(v->setEditing(!editing));
         reset.setOnClickListener(v->resetAll());
         overlay.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
@@ -162,7 +161,7 @@ final class LandscapeNavigationController {
         button.setTranslationZ(dp(3));
     }
     private boolean onTouch(View button,MotionEvent event){
-        if(!editing)return false;
+        if(!editing)return onDockTouch(button,event);
         if(event.getPointerCount()!=1){cancelTouch();return true;}
         switch(event.getActionMasked()){
             case MotionEvent.ACTION_DOWN:
@@ -222,6 +221,7 @@ final class LandscapeNavigationController {
         android.util.Log.i("ChartUiTest","LANDSCAPE_NAV_FREE_MOVE page="+page+" x="+x+" y="+y);
     }
     private void cancelTouch(){
+        clearDockTouch();
         View previous=candidate;candidate=null;
         if(previous!=null){
             previous.setAlpha(candidateAlpha);
@@ -230,39 +230,107 @@ final class LandscapeNavigationController {
         if(ghost!=null){overlay.removeView(ghost);ghost.setImageDrawable(null);ghost=null;}
         ghostBitmap=null; // ImageView no longer references it; let the renderer/GC release it safely.
     }
-    // Retain the pre-existing long-press dock order gesture when all six are docked.
-    private boolean beginNativeDrag(View pressed){
-        if(editing||nativeDragged!=null||row.getChildCount()!=NavigationOrder.COUNT)return false;
-        nativeDragged=pressed;nativeAlpha=pressed.getAlpha();
-        ClipData data=ClipData.newPlainText("Navigation page","");
-        View.DragShadowBuilder shadow=new View.DragShadowBuilder(pressed);
-        boolean started=Build.VERSION.SDK_INT>=24?pressed.startDragAndDrop(data,shadow,this,0):pressed.startDrag(data,shadow,this,0);
-        if(started)pressed.setAlpha(.55f);else nativeDragged=null;
-        return started;
-    }
-    private boolean onNativeDrag(View ignored,DragEvent event){
-        if(event.getLocalState()!=this||nativeDragged==null)return false;
-        if(event.getAction()==DragEvent.ACTION_DRAG_LOCATION){
-            float x=event.getX()-scroll.getScrollX();
-            int direction=x<dp(32)?-1:x>scroll.getWidth()-dp(32)?1:0;
-            if(direction!=nativeScrollDirection){row.removeCallbacks(nativeEdgeScroll);nativeScrollDirection=direction;if(direction!=0)row.postDelayed(nativeEdgeScroll,75L);}
-        }else if(event.getAction()==DragEvent.ACTION_DRAG_EXITED){
-            nativeScrollDirection=0;row.removeCallbacks(nativeEdgeScroll);
-        }else if(event.getAction()==DragEvent.ACTION_DROP){
-            nativeScrollDirection=0;row.removeCallbacks(nativeEdgeScroll);
-            int from=row.indexOfChild(nativeDragged),to=row.getChildCount()-1;
-            for(int i=0;i<row.getChildCount();i++)if(event.getX()<row.getChildAt(i).getRight()){to=i;break;}
-            if(from>=0&&to>=0&&from!=to){
-                int[] order=new int[row.getChildCount()];
-                for(int i=0;i<order.length;i++)order[i]=identities.get(row.getChildAt(i));
-                ViewGroup.LayoutParams lp=nativeDragged.getLayoutParams();
-                row.removeViewAt(from);row.addView(nativeDragged,to,lp);
-                prefs.edit().putString(ORDER,NavigationOrder.encode(NavigationOrder.move(order,from,to))).apply();
-            }
-        }else if(event.getAction()==DragEvent.ACTION_DRAG_ENDED){
-            nativeScrollDirection=0;row.removeCallbacks(nativeEdgeScroll);
-            nativeDragged.setAlpha(nativeAlpha);nativeDragged=null;
+    // A docked long-press is tracked inside the app (not OS DragShadow).
+    // Slow GPU frames may delay platform drag dispatch; the input timestamps
+    // still distinguish a hold from a quick swipe. Edit mode is independent.
+    private boolean onDockTouch(View button,MotionEvent e){
+        if(button.getParent()!=row)return false;
+        if(e.getPointerCount()!=1){boolean held=dockHold;clearDockTouch();return held;}
+        switch(e.getActionMasked()){
+            case MotionEvent.ACTION_DOWN:
+                clearDockTouch();
+                if(row.getChildCount()!=NavigationOrder.COUNT)return false;
+                dockDown=button;dockDownAt=e.getDownTime();dockDownX=e.getRawX();dockDownY=e.getRawY();
+                // Hold the first motion until its real event duration distinguishes
+                // a horizontal scroll from a long press. Release promptly on swipe.
+                row.requestDisallowInterceptTouchEvent(true);
+                return false;
+            case MotionEvent.ACTION_MOVE:
+                if(dockDown!=button)return false;
+                float dx=e.getRawX()-dockDownX,dy=e.getRawY()-dockDownY;
+                int slop=ViewConfiguration.get(row.getContext()).getScaledTouchSlop();
+                boolean moved=dx*dx+dy*dy>=slop*slop;
+                if(!dockHold){
+                    DockHoldGesture.Decision decision=DockHoldGesture.classify(dockDownAt,e.getEventTime(),
+                            ViewConfiguration.getLongPressTimeout(),dx,dy,slop);
+                    if(decision==DockHoldGesture.Decision.HOLD){
+                        beginDockHold(button);
+                    }else if(decision==DockHoldGesture.Decision.SCROLL){
+                        button.cancelLongPress();clearDockTouch();return false;
+                    }
+                }
+                if(dockHold){
+                    if(moved&&ghost==null)startGhost(button);
+                    if(ghost!=null)moveGhost(e.getRawX(),e.getRawY());
+                    scroll.getLocationOnScreen(location);
+                    float x=e.getRawX()-location[0];
+                    int direction=x<dp(32)?-1:x>scroll.getWidth()-dp(32)?1:0;
+                    if(direction!=nativeScrollDirection){
+                        row.removeCallbacks(nativeEdgeScroll);nativeScrollDirection=direction;
+                        if(direction!=0)row.postDelayed(nativeEdgeScroll,75L);
+                    }
+                    return true;
+                }
+                return false;
+            case MotionEvent.ACTION_UP:
+                if(dockDown!=button)return false;
+                if(dockHold){
+                    finishDockDrop(e.getRawX(),e.getRawY());
+                    return true;
+                }
+                clearDockTouch();return false;
+            case MotionEvent.ACTION_CANCEL:
+                boolean held=dockHold;clearDockTouch();return held;
+            default:return dockHold;
         }
+    }
+    private boolean beginDockHold(View button){
+        if(editing||dockDown!=button||row.getChildCount()!=NavigationOrder.COUNT)return false;
+        if(dockHold)return true;
+        dockHold=true;nativeDragged=button;
+        candidate=button;candidateAlpha=button.getAlpha();
+        button.getLocationOnScreen(location);
+        offsetX=dockDownX-location[0];offsetY=dockDownY-location[1];
+        button.setPressed(false);button.cancelLongPress();
+        row.requestDisallowInterceptTouchEvent(true);
+        android.util.Log.i("ChartUiTest","LANDSCAPE_DOCK_HOLD page="+identities.get(button));
         return true;
     }
+    private void finishDockDrop(float rawX,float rawY){
+        View dragged=dockDown;
+        int from=row.indexOfChild(dragged),to=-1;
+        row.getLocationOnScreen(location);
+        float x=rawX-location[0],y=rawY-location[1];
+        scroll.getLocationOnScreen(location);
+        boolean inside=rawX>=location[0]&&rawX<=location[0]+scroll.getWidth()
+                &&y>=0&&y<=row.getHeight();
+        if(inside){
+            to=row.getChildCount()-1;
+            for(int i=0;i<row.getChildCount();i++)if(x<row.getChildAt(i).getRight()){to=i;break;}
+        }
+        clearDockTouch();
+        if(from>=0&&to>=0&&from!=to){
+            int[] order=new int[row.getChildCount()];
+            for(int i=0;i<order.length;i++)order[i]=identities.get(row.getChildAt(i));
+            ViewGroup.LayoutParams lp=dragged.getLayoutParams();
+            row.removeViewAt(from);row.addView(dragged,to,lp);
+            String saved=NavigationOrder.encode(NavigationOrder.move(order,from,to));
+            prefs.edit().putString(ORDER,saved).apply();
+            android.util.Log.i("ChartUiTest","LANDSCAPE_DOCK_REORDER from="+from+" to="+to+" order="+saved);
+        }
+    }
+    private void clearDockTouch(){
+        View previous=dockDown;boolean held=dockHold;
+        dockDown=null;dockHold=false;
+        nativeDragged=null;nativeScrollDirection=0;row.removeCallbacks(nativeEdgeScroll);
+        if(previous!=null){
+            row.requestDisallowInterceptTouchEvent(false);
+            if(held){
+                previous.setAlpha(candidateAlpha);previous.setPressed(false);candidate=null;
+                if(ghost!=null){overlay.removeView(ghost);ghost.setImageDrawable(null);ghost=null;}
+                ghostBitmap=null;
+            }
+        }
+    }
+    private boolean beginNativeDrag(View pressed){return beginDockHold(pressed);}
 }
