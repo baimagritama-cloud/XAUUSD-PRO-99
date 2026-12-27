@@ -43,10 +43,10 @@ public class LivePriceChartInstrumentTest {
                         assertTrue("Higher real price must move line upwards",view.chartLiveLineY()<low);
                         assertEquals("3670.34",view.chartLiveLabelText());
                         assertEquals(LiveCandleChartView.LIVE_PRICE_UP,view.chartLivePriceColor());
-                        assertLinePixel(bitmap,Math.round(24*d),Math.round(view.chartLiveLineY()),d,LiveCandleChartView.LIVE_LINE_TOSCA);
+                        assertNeonWhiteLine(bitmap,Math.round(24*d),Math.round(view.chartLiveLineY()),d);
                         view.setLivePrice(3660.22,now);view.draw(canvas);
                         assertEquals(LiveCandleChartView.LIVE_PRICE_DOWN,view.chartLivePriceColor());
-                        assertLinePixel(bitmap,Math.round(24*d),Math.round(view.chartLiveLineY()),d,LiveCandleChartView.LIVE_LINE_TOSCA);
+                        assertNeonWhiteLine(bitmap,Math.round(24*d),Math.round(view.chartLiveLineY()),d);
                         view.setLivePrice(3660.221,now);view.draw(canvas);
                         assertEquals("Same displayed price retains color",LiveCandleChartView.LIVE_PRICE_DOWN,view.chartLivePriceColor());
                         assertTrue(view.chartLiveLabelOutsidePlot());
@@ -77,7 +77,7 @@ public class LivePriceChartInstrumentTest {
             verifyMetallicQuoteFixture(c);
             verifyIndividualCandleZoom(c);
             verifyRenderReuse(c);
-            android.util.Log.i("ChartUiTest","LIVE_MID_TOSCA_LINE_ALL_12_TIMEFRAMES_PRICE_COLOR_AND_STALE_VERIFIED");
+            android.util.Log.i("ChartUiTest","LIVE_MID_NEON_WHITE_THICK_LINE_ALL_12_TIMEFRAMES_PRICE_COLOR_AND_STALE_VERIFIED");
         });
     }
     @Test public void ichimokuRendersClosedCandlesAndForwardCloudOnAllTwelveTimeframes(){
@@ -324,14 +324,16 @@ public class LivePriceChartInstrumentTest {
         assertTrue("Several metallic shades rendered",shades.size()>4);
     }
 
-    private static void assertLinePixel(Bitmap bitmap,int x,int y,float density,int expected){
-        boolean visible=false;
-        for(int dy=-Math.max(2,Math.round(density));dy<=Math.max(2,Math.round(density));dy++){
+    private static void assertNeonWhiteLine(Bitmap bitmap,int x,int y,float density){
+        int corePixels=0;
+        int extent=Math.max(2,(int)Math.ceil(2*density));
+        for(int dy=-extent;dy<=extent;dy++){
             int color=bitmap.getPixel(x,Math.max(0,Math.min(bitmap.getHeight()-1,y+dy)));
             int red=(color>>16)&255,green=(color>>8)&255,blue=color&255;
-            int er=(expected>>16)&255,eg=(expected>>8)&255,eb=expected&255;
-            if(Math.abs(red-er)<90&&Math.abs(green-eg)<90&&Math.abs(blue-eb)<90){visible=true;break;}
+            if(red>=245&&green>=245&&blue>=245)corePixels++;
         }
-        assertTrue("Expected visible colored LIVE quote line pixels",visible);
+        int minCorePixels=Math.max(1,Math.round(2*density)-1);
+        assertTrue("White LIVE line core must be visibly thicker (2dp): "+corePixels+" < "+minCorePixels,
+                corePixels>=minCorePixels);
     }
 }

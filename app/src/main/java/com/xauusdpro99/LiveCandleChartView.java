@@ -97,7 +97,8 @@ public final class LiveCandleChartView extends View {
     private double support=Double.NaN,resistance=Double.NaN;
     private double livePrice=Double.NaN;
     private long liveReceivedAt;
-    static final int LIVE_LINE_TOSCA=0xFF00FFD5;
+    static final int LIVE_LINE_NEON_WHITE=0xFFFFFFFF;
+    private static final int LIVE_BADGE_TOSCA=0xFF00FFD5;
     static final int LIVE_PRICE_NEUTRAL=0xFFEAF2FF,LIVE_PRICE_UP=0xFF56EF72,LIVE_PRICE_DOWN=0xFFFF5365;
     static final int LIVE_PRICE_SIDEWAYS=0xFFFFE44F;
     private int livePriceColor=LIVE_PRICE_NEUTRAL,largeLivePriceColor=LIVE_PRICE_NEUTRAL;
@@ -312,17 +313,13 @@ public final class LiveCandleChartView extends View {
             if(i<supplyZones.size())zoneLabel(c,supplyZones.get(i),right,min,max,top,bottom);
             if(i<demandZones.size())zoneLabel(c,demandZones.get(i),right,min,max,top,bottom);
         }
-        if(Float.isFinite(liveLineY)){
-            p.setColor(LIVE_LINE_TOSCA);p.setStrokeWidth(dp(1.15f));p.setStyle(Paint.Style.FILL);
-            c.drawLine(left,liveLineY,right,liveLineY,p);
-        }
         float step=plotW/Math.max(1,(end-start+forward));float body=Math.max(0.5f,Math.min(dp(96),step*.62f));bodyWidth=body;
         ChartRenderMemo.Geometry geometry=memo.geometry(start,end,left,step,min,max,top,bottom);
         c.save();c.clipRect(left,top,right,bottom);
         if(overlay!=null){
             drawIchimokuCloud(c,overlay,start,end+forward,left,step,min,max,top,bottom);
-            if(Float.isFinite(liveLineY)){p.setColor(LIVE_LINE_TOSCA);p.setStrokeWidth(dp(1.15f));p.setStyle(Paint.Style.FILL);c.drawLine(left,liveLineY,right,liveLineY,p);}
         }
+        if(Float.isFinite(liveLineY))drawNeonLiveLine(c,left,liveLineY,right,liveLineY);
         for(int i=start;i<end;i++){
             Candle b=candles.get(i);
             int j=i-start;
@@ -364,16 +361,22 @@ public final class LiveCandleChartView extends View {
         // Only the existing white tip halo softly pulses; the outline itself never animates.
         schedulePulse();
     }
+    /** A steady white core with a bounded translucent halo, confined to the existing plot clip. */
+    private void drawNeonLiveLine(Canvas c,float x1,float y1,float x2,float y2){
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0x50FFFFFF);p.setStrokeWidth(dp(4f));c.drawLine(x1,y1,x2,y2,p);
+        p.setColor(LIVE_LINE_NEON_WHITE);p.setStrokeWidth(dp(2f));c.drawLine(x1,y1,x2,y2,p);
+    }
     private void drawLivePriceLabel(Canvas c,float right,float center,String offscreen){
         float x=right+dp(1),end=levelLabelX(right)-dp(1),width=end-x;
         if(!Float.isFinite(center)||width<dp(12))return;
         String number=String.format(Locale.US,"%.2f",livePrice);
         String heading="LIVE"+offscreen;
-        p.setStyle(Paint.Style.FILL);p.setColor(LIVE_LINE_TOSCA);
-        if(Float.isFinite(liveLineY)){p.setStrokeWidth(dp(1));c.drawLine(right,liveLineY,x,center,p);}
+        p.setStyle(Paint.Style.FILL);
+        if(Float.isFinite(liveLineY))drawNeonLiveLine(c,right,liveLineY,x,center);
         p.setColor(0xFF101C30);
         c.drawRoundRect(x,center-dp(11),end,center+dp(11),dp(3),dp(3),p);
-        p.setColor(LIVE_LINE_TOSCA);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));
+        p.setColor(LIVE_BADGE_TOSCA);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));
         c.drawRoundRect(x,center-dp(11),end,center+dp(11),dp(3),dp(3),p);
         p.setStyle(Paint.Style.FILL);p.setTextSize(dp(8));
         if(p.measureText(heading)>width-dp(3))p.setTextSize(p.getTextSize()*(width-dp(3))/p.measureText(heading));
