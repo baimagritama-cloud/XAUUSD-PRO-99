@@ -2776,6 +2776,13 @@ public final class SixPageUiTest {
                     assertNotNull("Forecast body",forecast);
                     assertEquals("Fixed forecast body minimum lines",2,forecast.getMinLines());
                     assertEquals("Fixed forecast body maximum lines",2,forecast.getMaxLines());
+                    android.view.View forecastBox=(android.view.View)forecast.getParent();
+                    float density=activity.getResources().getDisplayMetrics().density;
+                    int shift=Math.round(2*density),oldInset=Math.round(4*density);
+                    assertTrue("M1 text lowered 2dp without adding vertical space",forecastBox.getPaddingTop()==shift||forecastBox.getPaddingTop()==oldInset+shift);
+                    assertEquals("M1 lower inset preserves total panel space",oldInset-shift,forecastBox.getPaddingBottom());
+                    assertTrue("Forecast body remains within panel content",forecast.getTop()>=forecastBox.getPaddingTop()&&forecast.getBottom()<=forecastBox.getHeight()-forecastBox.getPaddingBottom()+1);
+                    android.util.Log.i("ChartUiTest","M1_FORECAST_TEXT_LOWERED_WITHOUT_PANEL_RESIZE_VERIFIED");
                     int expected=activity.getResources().getConfiguration().screenWidthDp<=720?2:1;
                     for(String name:new String[]{"bidAsk","source","timestamp"}){
                         java.lang.reflect.Field meta=MainActivity.class.getDeclaredField(name);

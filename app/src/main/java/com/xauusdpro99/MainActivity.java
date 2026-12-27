@@ -725,7 +725,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             forecastBox.setGravity(Gravity.CENTER);
             forecastBox.setContentDescription("LIVE_M1_FORECAST_PANEL");
             forecastBox.setBackground(neonSurface(0xFF41C7F3,0xFF12344D,0xFF0B1220));
-            forecastBox.setPadding(dp(6),dp(4),dp(6),dp(4));
+            // Move the M1 text down 2dp with the same total vertical inset.
+            // This keeps the chart height and two reserved forecast lines unchanged.
+            forecastBox.setPadding(dp(6),dp(4)+dp(2),dp(6),dp(4)-dp(2));
             TextView m1Title=text("PREDIKSI CANDLE M1",10,0xFFBCD5ED);
             m1Title.setGravity(Gravity.CENTER);
             m1Title.setSingleLine(true);
@@ -809,7 +811,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 detailRow.setOrientation(LinearLayout.HORIZONTAL);
                 detailRow.setGravity(Gravity.CENTER_VERTICAL);
                 detailRow.setBaselineAligned(false);
-                forecastBox.setPadding(dp(5),0,dp(5),dp(4));
+                forecastBox.setPadding(dp(5),dp(2),dp(5),dp(4)-dp(2));
                 m1Title.setTextSize(shortLandscape?7:8);m1ForecastPanelText.setTextSize(9);
                 if(Build.VERSION.SDK_INT>=26)m1ForecastPanelText.setAutoSizeTextTypeUniformWithConfiguration(7,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);
                 detailRow.addView(forecastBox,new LinearLayout.LayoutParams(0,dp(detailHeight),1.25f));
