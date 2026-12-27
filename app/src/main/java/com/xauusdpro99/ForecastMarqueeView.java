@@ -25,6 +25,9 @@ final class ForecastMarqueeView extends TextView {
         if(period<=0||!Float.isFinite(period))return 0;
         return -(float)((Math.max(0L,elapsed)*(double)speed/1000d)%period);
     }
+    static float trackPeriod(float width,float textWidth,float gap){
+        return Math.max(1f,width+textWidth+gap);
+    }
     @Override protected void onDraw(Canvas canvas){
         String line=getText().toString();
         long now=SystemClock.uptimeMillis();
@@ -38,7 +41,8 @@ final class ForecastMarqueeView extends TextView {
         Paint paint=getPaint();
         paint.setColor(getCurrentTextColor());paint.setTextAlign(Paint.Align.LEFT);
         float baseline=getHeight()/2f-(paint.ascent()+paint.descent())/2f;
-        float period=Math.max(1f,paint.measureText(line)+dp(36));
+        // One occurrence at a time, with space before the next right-edge entry.
+        float period=trackPeriod(getWidth(),paint.measureText(line),dp(24));
         float x=offsetAt(elapsed,dp(25),period);
         int save=canvas.save();
         canvas.clipRect(0,0,getWidth(),getHeight());

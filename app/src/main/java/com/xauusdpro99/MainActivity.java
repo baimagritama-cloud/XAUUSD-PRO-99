@@ -823,7 +823,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                     card.setTag("PRED_PANEL_"+frame.name());
                     card.setContentDescription(frame==CandleTimeframe.M1?"LIVE_M1_FORECAST_PANEL":"PRED."+frame.name());
                     card.setBackground(neonSurface(0xFF41C7F3,0xFF12344D,0xFF0B1220));
-                    card.setPadding(dp(5),dp(2),dp(5),dp(4)-dp(2));
+                    // Keep both text rows within the machined glass, clear of the gold bevel.
+                    // Same card height, slightly lower text group, independent of the chart.
+                    card.setPadding(dp(8),dp(shortLandscape?5:6),dp(8),dp(shortLandscape?4:5));
                     TextView predictionCardTitle=text("PRED."+frame.name(),shortLandscape?8:9,0xFFBCD5ED);
                     predictionCardTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
                     predictionCardTitle.setGravity(Gravity.CENTER);predictionCardTitle.setSingleLine(true);predictionCardTitle.setIncludeFontPadding(false);

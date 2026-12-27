@@ -2860,6 +2860,10 @@ public final class SixPageUiTest {
             ForecastMarqueeView body=(ForecastMarqueeView)card.findViewWithTag("PRED_BODY_"+frame);
             assertNotNull(title);assertNotNull(body);
             assertEquals("Exact static title","PRED."+frame,title.getText().toString());
+            float density=owner.getResources().getDisplayMetrics().density;
+            assertTrue("Static title and scrolling track are inset inside both gold bevels",title.getTop()>=Math.round(5*density)&&
+                    body.getLeft()>=Math.round(8*density)&&body.getRight()<=card.getWidth()-Math.round(8*density)&&
+                    body.getBottom()<=card.getHeight()-Math.round(4*density)+1);
             assertTrue("Fixed full text track is readable and contained",body.isShown()&&body.getWidth()>0&&body.getHeight()>0&&
                     body.getTop()>=title.getBottom()&&body.getBottom()<=card.getHeight()-card.getPaddingBottom()+1);
             assertEquals(1,body.getMaxLines());assertEquals(1,body.getMinLines());
@@ -2911,6 +2915,7 @@ public final class SixPageUiTest {
             body.drawTrack(new android.graphics.Canvas(second),sample,500);
             assertTrue("Actual native forecast pixels move over time",!first.sameAs(second));
             assertTrue("Marquee moves leftward",ForecastMarqueeView.offsetAt(500,25,100)<ForecastMarqueeView.offsetAt(0,25,100));
+            assertEquals("Short or long phrases never crowd the same panel with duplicates",205f,ForecastMarqueeView.trackPeriod(100f,81f,24f),0f);
             for(int y=0;y<bh;y++)assertEquals("Marquee never paints outside card",0,second.getPixel(bw+1,y));
             assertEquals("Full text remains accessible",sample,body.getText().toString());
         }finally{first.recycle();second.recycle();}
@@ -2958,8 +2963,14 @@ public final class SixPageUiTest {
                     android.view.View forecastBox=(android.view.View)forecast.getParent();
                     float density=activity.getResources().getDisplayMetrics().density;
                     int shift=Math.round(2*density),oldInset=Math.round(4*density);
-                    assertTrue("M1 text lowered 2dp without adding vertical space",forecastBox.getPaddingTop()==shift||forecastBox.getPaddingTop()==oldInset+shift);
-                    assertEquals("M1 lower inset preserves total panel space",oldInset-shift,forecastBox.getPaddingBottom());
+                    if(forecast instanceof ForecastMarqueeView){
+                        boolean shortRow=activity.getResources().getConfiguration().screenHeightDp<=420;
+                        assertEquals("M1 text inside upper glass bevel",Math.round((shortRow?5:6)*density),forecastBox.getPaddingTop());
+                        assertEquals("M1 text inside lower glass bevel",Math.round((shortRow?4:5)*density),forecastBox.getPaddingBottom());
+                    }else{
+                        assertTrue("M1 text lowered 2dp without adding vertical space",forecastBox.getPaddingTop()==shift||forecastBox.getPaddingTop()==oldInset+shift);
+                        assertEquals("M1 lower inset preserves total panel space",oldInset-shift,forecastBox.getPaddingBottom());
+                    }
                     assertTrue("Forecast body remains within panel content",forecast.getTop()>=forecastBox.getPaddingTop()&&forecast.getBottom()<=forecastBox.getHeight()-forecastBox.getPaddingBottom()+1);
                     android.util.Log.i("ChartUiTest","M1_FORECAST_TEXT_LOWERED_WITHOUT_PANEL_RESIZE_VERIFIED");
                     int expected=activity.getResources().getConfiguration().screenWidthDp<=720?2:1;
