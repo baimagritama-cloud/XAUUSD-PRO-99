@@ -824,11 +824,11 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                     card.setContentDescription(frame==CandleTimeframe.M1?"LIVE_M1_FORECAST_PANEL":"PRED."+frame.name());
                     card.setBackground(neonSurface(0xFF41C7F3,0xFF12344D,0xFF0B1220));
                     card.setPadding(dp(5),dp(2),dp(5),dp(4)-dp(2));
-                    TextView title=text("PRED."+frame.name(),shortLandscape?8:9,0xFFBCD5ED);
-                    title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-                    title.setGravity(Gravity.CENTER);title.setSingleLine(true);title.setIncludeFontPadding(false);
-                    title.setPadding(0,0,0,0);title.setTag("PRED_TITLE_"+frame.name());
-                    card.addView(title,matchWrap());
+                    TextView predictionCardTitle=text("PRED."+frame.name(),shortLandscape?8:9,0xFFBCD5ED);
+                    predictionCardTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                    predictionCardTitle.setGravity(Gravity.CENTER);predictionCardTitle.setSingleLine(true);predictionCardTitle.setIncludeFontPadding(false);
+                    predictionCardTitle.setPadding(0,0,0,0);predictionCardTitle.setTag("PRED_TITLE_"+frame.name());
+                    card.addView(predictionCardTitle,matchWrap());
                     ForecastMarqueeView body=new ForecastMarqueeView(this);
                     body.setTextSize(shortLandscape?9:10);
                     body.setTag("PRED_BODY_"+frame.name());
