@@ -254,6 +254,8 @@ public final class LiveCandleChartView extends View {
         if(p.measureText(header)>w-left-dp(4))header=timeframe+" | "+candles.size()+" BARS";
         c.drawText(header,left,dp(13),p);
         for(int i=0;i<=4;i++){float y=top+plotH*i/4f;p.setColor(grid);p.setStrokeWidth(1);c.drawLine(left,y,right,y,p);}
+        p.setColor(0x4020A6D7);
+        for(int i=1;i<11;i++){float x=left+plotW*i/11f;c.drawLine(x,top,x,bottom,p);}
         if(candles.isEmpty()){p.setColor(0xFFB9C7D8);p.setTextSize(14);c.drawText("DATA UNAVAILABLE — menunggu OHLC",left+8,top+plotH/2,p);drawStaticBorder(c,left,top,right,bottom);return;}
         int end=Math.max(0,candles.size()-panBars),start=Math.max(0,end-visibleBars);if(end<=start)end=Math.min(candles.size(),start+1);
         IchimokuOverlay overlay=ichimokuEnabled?memo.ichimoku():null;
@@ -355,7 +357,7 @@ public final class LiveCandleChartView extends View {
             if(replayBoundary>=start&&replayBoundary<=end){float markerX=Math.min(right-dp(1),left+(replayBoundary-start)*step);c.drawLine(markerX,top,markerX,bottom,p);}
         }
         c.restore();
-        p.setColor(0xFF9AA9BC);p.setTextSize(dp(9));float lastRight=-1;for(int j=0;j<3;j++){int i=start+(end-start-1)*j/2;String t=memo.timeLabel(i);float x=Math.max(left,Math.min(right-p.measureText(t),left+(i-start+.5f)*step-p.measureText(t)/2));if(x>lastRight+dp(3)){c.drawText(t,x,bottom+dp(12),p);lastRight=x+p.measureText(t);}}c.drawText("UTC | "+(end-start)+"/"+candles.size()+" bars",left,bottom+dp(23),p);if(!fullLabels.isEmpty())drawLevelFooter(c,right,bottom);
+        p.setColor(0xFF9AA9BC);p.setTextSize(dp(9));float lastRight=-1;for(int j=0;j<3;j++){int i=start+(end-start-1)*j/2;String t=memo.timeLabel(i);float x=Math.max(left,Math.min(right-p.measureText(t),left+(i-start+.5f)*step-p.measureText(t)/2));if(x>lastRight+dp(3)){c.drawText(t,x,bottom+dp(12),p);lastRight=x+p.measureText(t);}}c.drawText("UTC | "+(end-start)+"/"+candles.size()+" bars",left,bottom+dp(20),p);if(!fullLabels.isEmpty())drawLevelFooter(c,right,bottom);
         drawSelectedZonePrices(c,left,right,top,bottom);
         drawStaticBorder(c,left,top,right,bottom);
         if(showLive)drawLivePriceLabel(c,right,liveBadgeCenter,offscreen);

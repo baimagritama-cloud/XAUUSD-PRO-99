@@ -21,9 +21,9 @@ final class RoboticFrameDrawable extends Drawable {
     private final int edge, top, bottom;
     private final float density;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.DITHER_FLAG);
-    private final Path chassis=new Path(),rim=new Path(),recess=new Path(),face=new Path();
+    private final Path chassis=new Path(),rim=new Path(),recess=new Path(),face=new Path(),specular=new Path(),lowerFacet=new Path();
     private final Path shadowBand=new Path(),chassisBand=new Path(),rimBand=new Path(),recessBand=new Path();
-    private Shader metal,bevel,glass;
+    private Shader metal,bevel,glass,shine;
     private float u;
     private int alpha=255;
     private ColorFilter filter;
@@ -38,44 +38,62 @@ final class RoboticFrameDrawable extends Drawable {
         float w=b.width(),h=b.height();
         ready=w>=2&&h>=2;
         if(!ready)return;
-        // Scale down in short ticker/badge panels, retaining clear text.
-        u=Math.min(density,Math.min(w,h)/23f);
+        // Machined gold extrusion inspired by the approved thick-panel artwork:
+        // bright top lip, dark offset sidewall, double beveled face and cyan glass.
+        // Thin ticker bars scale the entire chassis, not just its bottom edge.
+        u=Math.min(density*1.30f,Math.min(w,h)/37f);
         float l=b.left,r=b.right,t=b.top,bt=b.bottom;
-        float cut=Math.min(8f*u,Math.min(w,h)*.25f);
-        polygon(chassis,l+.6f*u,t+.2f*u,r-.6f*u,bt-1.05f*u,cut);
-        polygon(rim,l+.6f*u,t+.2f*u,r-.6f*u,bt-3.7f*u,cut);
-        polygon(recess,l+3.7f*u,t+2.9f*u,r-3.7f*u,bt-4.8f*u,Math.max(u,cut-2.5f*u));
-        polygon(face,l+4.6f*u,t+3.65f*u,r-4.6f*u,bt-5.5f*u,Math.max(u,cut-3.4f*u));
-        // Paint non-overlapping bands rather than five entire opaque panels.
-        // Avoid full-surface overdraw on the chart and long scrolling reports.
+        float cut=Math.min(11.5f*u,Math.min(w,h)*.29f);
+        polygon(chassis,l+.7f*u,t+.35f*u,r-.7f*u,bt-1.1f*u,cut);
+        polygon(rim,l+.7f*u,t+.35f*u,r-.7f*u,bt-7.1f*u,cut);
+        polygon(recess,l+4.2f*u,t+3.4f*u,r-4.2f*u,bt-8.2f*u,Math.max(u,cut-2.8f*u));
+        polygon(face,l+5.6f*u,t+4.8f*u,r-5.6f*u,bt-9.1f*u,Math.max(u,cut-4.3f*u));
         ring(chassisBand,chassis,rim);
         ring(rimBand,rim,recess);
         ring(recessBand,recess,face);
-        // Shadow is the portion of its offset shape outside the chassis.
-        polygon(shadowBand,l+.5f*u,bt-4.5f*u,r-.5f*u,bt-.2f*u,Math.min(cut,2f*u));
+        polygon(shadowBand,l+1.5f*u,bt-5.1f*u,r-1.5f*u,bt-.15f*u,Math.min(cut,2.6f*u));
+        // Distinct lower edge catches warm light before the dark extruded heel.
+        lowerFacet.reset();
+        lowerFacet.moveTo(l+cut,bt-6.9f*u);lowerFacet.lineTo(r-cut,bt-6.9f*u);
+        lowerFacet.lineTo(r-cut-1.3f*u,bt-5.2f*u);lowerFacet.lineTo(l+cut+1.3f*u,bt-5.2f*u);lowerFacet.close();
         metal=new LinearGradient(0,t,0,bt,new int[]{
-                0xFFFFF4C8,0xFFAC761C,0xFF623C0A,0xFFB88020,0xFF402609},
-                new float[]{0f,.25f,.70f,.88f,1f},Shader.TileMode.CLAMP);
-        // Thin bright facets, broad middle gold and dark lower sidewall.
-        bevel=new LinearGradient(0,t,0,bt-3.7f*u,new int[]{
-                0xFFFFF5CB,0xFFD99B28,0xFFFDE285,0xFF9E6812,0xFFFFD66B,0xFF8D5A0D},
-                new float[]{0f,.10f,.19f,.67f,.88f,1f},Shader.TileMode.CLAMP);
+                0xFFFFF6CE,0xFFF6B63C,0xFF8B510B,0xFF553008,
+                0xFFDAA02A,0xFF946017,0xFF301B08,0xFF100C09},
+                new float[]{0f,.10f,.36f,.68f,.83f,.89f,.96f,1f},Shader.TileMode.CLAMP);
+        bevel=new LinearGradient(0,t,0,bt-7.1f*u,new int[]{
+                0xFFFFFEF0,0xFFFFD66C,0xFFB97107,0xFF6C4008,0xFFFFD36B,
+                0xFFFFF2A7,0xFFB87A10,0xFFFFDF77},
+                new float[]{0f,.075f,.19f,.52f,.79f,.88f,.95f,1f},Shader.TileMode.CLAMP);
         boolean large=h>110f*u;
-        glass=new LinearGradient(0,t+3.65f*u,0,bt-5.5f*u,new int[]{
-                mix(top,0xFFDBF4FF,large?.07f:.27f),top,mix(top,bottom,.50f),bottom,mix(bottom,edge,.18f)},
-                new float[]{0f,large?.025f:.13f,.48f,.86f,1f},Shader.TileMode.CLAMP);
+        glass=new LinearGradient(0,t+4.8f*u,0,bt-9.1f*u,new int[]{
+                mix(edge,0xFFF0FFFF,large?.22f:.62f),
+                mix(top,edge,large?.12f:.40f),mix(top,0xFF02060A,.55f),
+                mix(bottom,0xFF000306,.45f),mix(bottom,edge,large?.12f:.46f)},
+                new float[]{0f,large?.025f:.14f,.40f,.78f,1f},Shader.TileMode.CLAMP);
+        // Narrow glass reflections only, leaving the core dark enough for text.
+        specular.reset();
+        float y=t+5.65f*u;
+        specular.moveTo(l+cut,y+1.0f*u);specular.lineTo(l+cut+2.8f*u,y);
+        specular.lineTo(r-cut-2.8f*u,y);specular.lineTo(r-cut,y+1.0f*u);
+        specular.lineTo(r-cut-1.4f*u,y+1.7f*u);specular.lineTo(l+cut+1.4f*u,y+1.7f*u);specular.close();
+        shine=new LinearGradient(l,t,r,t,new int[]{0x00FFFFFF,0xE8ECFFFF,0x10FFFFFF,0x08FFFFFF,0xD9EAFFFF,0x00FFFFFF},
+                new float[]{0f,.13f,.32f,.68f,.88f,1f},Shader.TileMode.CLAMP);
+
     }
 
     @Override public void draw(Canvas canvas) {
         if(!ready)return;
         fill(canvas,shadowBand,0xD900050B,null);
         fill(canvas,chassisBand,Color.WHITE,metal);
+        fill(canvas,lowerFacet,0xFFC18A2A,null);
         fill(canvas,rimBand,Color.WHITE,bevel);
         fill(canvas,recessBand,0xFF291B0B,null);
         fill(canvas,face,Color.WHITE,glass);
         // Cyan/green/purple etc. carry semantic emphasis inside the universal gold chassis.
-        stroke(canvas,face,edge,.85f*u,.92f);
-        stroke(canvas,rim,0xFFFFF1B2,.55f*u,.90f);
+        stroke(canvas,recess,0xFFFBE7AB,.55f*u,.98f);
+        stroke(canvas,face,edge,1.05f*u,.98f);
+        fill(canvas,specular,0xFFFFFFFF,shine);
+        stroke(canvas,rim,0xFFFFF7C8,.62f*u,.98f);
         paint.setShader(null);
         paint.setStyle(Paint.Style.FILL);
         paint.setAlpha(255);

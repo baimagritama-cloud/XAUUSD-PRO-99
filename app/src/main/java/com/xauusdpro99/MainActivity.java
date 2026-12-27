@@ -158,7 +158,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private boolean chartActivityResumed;
     private final ChartTimeframeForecast cardForecasts=new ChartTimeframeForecast();
     private final java.text.NumberFormat cardPriceFormat=java.text.NumberFormat.getNumberInstance(new java.util.Locale("id","ID"));
-    private TextView m1ForecastPanelText;
+    private TextView m1ForecastPanelText, selectedOutlookLabel;
     private long m1DiagnosticMinute=-1L;
     private String m1DiagnosticState="";
     private long m1LastEvaluatedMinute=-1L;
@@ -321,6 +321,29 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }
             button.setTrend(label);
         }
+        updateSelectedOutlook();
+    }
+    private void updateSelectedOutlook(){
+        if(selectedOutlookLabel==null)return;
+        Button chosen=timeframeButtons.get(selectedTimeframe);
+        String value=chosen instanceof TimeframeTrendButton?
+                selectedTimeframe.name()+" | "+((TimeframeTrendButton)chosen).outlookText():
+                selectedTimeframe.name()+" | menunggu data";
+        if(!android.text.TextUtils.equals(selectedOutlookLabel.getText(),value))
+            selectedOutlookLabel.setText(value);
+    }
+    private void showTimeframeOutlooks(){
+        StringBuilder content=new StringBuilder();
+        for(CandleTimeframe tf:CandleTimeframe.values()){
+            Button b=timeframeButtons.get(tf);
+            if(b instanceof TimeframeTrendButton)content.append(tf.name()).append(" | ")
+                    .append(((TimeframeTrendButton)b).outlookText()).append("\n\n");
+        }
+        ScrollView scroll=new ScrollView(this);
+        TextView details=text(content.toString(),13,0xFFEAF2FF);details.setTextIsSelectable(true);
+        details.setPadding(dp(12),dp(8),dp(12),dp(8));scroll.addView(details);
+        new AlertDialog.Builder(this).setTitle("PREDIKSI & TREN — 12 TIMEFRAME")
+                .setView(scroll).setPositiveButton("TUTUP",null).show();
     }
     private String formatCardPrice(double value){
         cardPriceFormat.setMinimumFractionDigits(2);
@@ -521,7 +544,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         zonePresenceVoiceMonitor=new com.xauusdpro99.voice.ZonePresenceVoiceMonitor(this,this::zonePresenceVoiceSample,()->voiceEngine);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(10, 8, 10, 6);
+        root.setPadding(dp(4), dp(3), dp(4), dp(3));
         root.setBackgroundColor(0xFF060D17);
         boolean wideHeader=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         LinearLayout header=new LinearLayout(this);
@@ -566,7 +589,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         robot.setBackground(neonSurface(0xFF56C9EA,0xFF183447,0xFF081320));
         robot.setPadding(dp(3),dp(2),dp(3),dp(4));
         int headerWidthDp=getResources().getConfiguration().screenWidthDp;
-        int robotWidth=wideHeader&&headerWidthDp>=840?72:48;
+        final boolean mockupLandscape=wideHeader&&headerWidthDp>=600;
+        int robotWidth=wideHeader&&headerWidthDp>=840?72:54;
         if(wideHeader)header.addView(robot,new LinearLayout.LayoutParams(dp(robotWidth),dp(36)));
         else { LinearLayout clockRow=new LinearLayout(this);clockRow.setOrientation(LinearLayout.HORIZONTAL);header.removeView(clockPanel);clockRow.addView(clockPanel,new LinearLayout.LayoutParams(0,dp(36),1));clockRow.addView(robot,new LinearLayout.LayoutParams(dp(48),dp(36)));header.addView(clockRow,matchWrap()); }
         robotSpeechCaption=text("Assistant Ready",10,0xFFFFD740);
@@ -577,9 +601,11 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         robotSpeechCaption.setPadding(dp(6),dp(2),dp(6),dp(2));
         robotSpeechCaption.setBackground(neonSurface(0xFF287D91,0xFF142431,0xFF080F1D));
         robotSpeechCaption.setOnClickListener(v->robot.performClick());
-        if(wideHeader)header.addView(robotSpeechCaption,new LinearLayout.LayoutParams(dp(headerWidthDp>=840?160:100),dp(36)));
-        else header.addView(robotSpeechCaption,new LinearLayout.LayoutParams(-1,dp(28)));
-        header.setBackground(neonSurface(0xFF9B771F,0xFF172233,0xFF080F1D));
+        if(wideHeader){
+            header.addView(robotSpeechCaption,new LinearLayout.LayoutParams(dp(headerWidthDp>=840?135:88),dp(36)));
+            if(mockupLandscape){header.removeView(robot);header.addView(robot,new LinearLayout.LayoutParams(dp(robotWidth),dp(36)));}
+        }else header.addView(robotSpeechCaption,new LinearLayout.LayoutParams(-1,dp(28)));
+        header.setBackground(neonSurface(0xFF9B771F,0xFF102330,0xFF030B12));
         root.addView(header,matchWrap());
         root.addView(goldAccent(),new LinearLayout.LayoutParams(-1,dp(3)));
 
@@ -590,14 +616,21 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         String[] pageNames={"LIVE CHART","MARKET JOURNEY","INDICATOR CENTER","SIGNAL CENTER","NEWS","NOTIFICATIONS"};
         // Match the approved unified navy/gold navigation treatment. Equal
         // docked cards on landscape retain scroll, drag and stored free placement.
-        int dockWidth=wideHeader?Math.max(dp(108),(getResources().getDisplayMetrics().widthPixels-root.getPaddingLeft()-root.getPaddingRight()-dp(66))/pageNames.length):-2;
+        int dockWidth=wideHeader?Math.max(dp(mockupLandscape?87:108),(getResources().getDisplayMetrics().widthPixels-root.getPaddingLeft()-root.getPaddingRight()-dp(mockupLandscape?78:66))/pageNames.length):-2;
         for(int i=0;i<pageNames.length;i++){
             final int page=i;Button n=new Button(this);n.setText(pageNames[i]);n.setTextSize(10);
             styleCompactButton(n);stylePrimaryNavigation(n);primaryPageButtons[i]=n;n.setSelected(i==0);
             if(i==0)liveChartNav=n;n.setMinWidth(0);n.setPadding(dp(wideHeader?5:8),0,dp(wideHeader?5:8),dp(2));
-            if(wideHeader){n.setMaxLines(2);if(Build.VERSION.SDK_INT>=26)n.setAutoSizeTextTypeUniformWithConfiguration(8,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);}
+            if(wideHeader){n.setMaxLines(2);if(Build.VERSION.SDK_INT>=26)n.setAutoSizeTextTypeUniformWithConfiguration(8,11,1,android.util.TypedValue.COMPLEX_UNIT_SP);}
+            if(mockupLandscape){
+                n.setTypeface(android.graphics.Typeface.create("sans-serif-condensed",android.graphics.Typeface.BOLD));
+                android.graphics.drawable.Drawable icon=controlIcon(pageNames[i],0xFF38E3FF);
+                if(icon!=null)n.setCompoundDrawables(icon,null,null,null);
+            }
             n.setOnClickListener(v->showPage(page));
-            nav.addView(n,new LinearLayout.LayoutParams(dockWidth,dp(40)));
+            LinearLayout.LayoutParams navParams=new LinearLayout.LayoutParams(dockWidth,dp(40));
+            if(mockupLandscape)navParams.setMargins(dp(1),0,dp(1),0);
+            nav.addView(n,navParams);
         }
         navScroll.addView(nav);
         android.widget.FrameLayout landscapeContainer=wideHeader?new android.widget.FrameLayout(this):null;
@@ -720,8 +753,58 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 quoteDetails.addView(status,new LinearLayout.LayoutParams(-1,dp(25)));
             }
             quoteDetails.addView(timestampTicker,new LinearLayout.LayoutParams(-1,dp(22)));
-            quoteRow.addView(quoteDetails,new LinearLayout.LayoutParams(0,-2,1.35f));
-            livePage.addView(quoteRow,matchWrap());
+            if(mockupLandscape){
+                // Approved mockup: one machined quote bar with symbol, price,
+                // actual bid/ask/spread and monitoring. Keep all additional
+                // real app details directly below it, not hidden or invented.
+                quoteRow.removeView(price);quoteRow.removeView(forecastBox);
+                ((ViewGroup)bidAsk.getParent()).removeView(bidAsk);
+                ((ViewGroup)status.getParent()).removeView(status);
+                quoteDetails.removeView(timestampTicker);
+                quoteRow.setTag("WIDE_QUOTE_INLINE");
+                quoteRow.setPadding(dp(8),0,dp(8),dp(5));
+                TextView symbol=text("XAUUSD",14,0xFFF7F2DC);
+                symbol.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                symbol.setGravity(Gravity.CENTER);
+                symbol.setSingleLine(true);symbol.setPadding(0,0,0,0);
+                quoteRow.addView(symbol,new LinearLayout.LayoutParams(dp(66),-1));
+                quoteDivider(quoteRow);
+                price.setBackground(null);price.setTextSize(25);price.setSingleLine(true);
+                price.setPadding(dp(2),0,dp(2),0);
+                if(Build.VERSION.SDK_INT>=26)price.setAutoSizeTextTypeUniformWithConfiguration(13,25,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+                price.setOnClickListener(v->showCompactQuoteDetails());
+                quoteRow.addView(price,new LinearLayout.LayoutParams(0,-1,1.0f));
+                quoteDivider(quoteRow);
+                if(Build.VERSION.SDK_INT>=26)bidAsk.setAutoSizeTextTypeUniformWithConfiguration(7,12,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+                quoteRow.addView(bidAsk,new LinearLayout.LayoutParams(0,-1,1.65f));
+                quoteDivider(quoteRow);
+                quoteRow.addView(status,new LinearLayout.LayoutParams(0,-1,1.45f));
+                livePage.addView(quoteRow,new LinearLayout.LayoutParams(-1,dp(36)));
+                LinearLayout detailRow=new LinearLayout(this);
+                detailRow.setOrientation(LinearLayout.HORIZONTAL);
+                detailRow.setGravity(Gravity.CENTER_VERTICAL);
+                detailRow.setBaselineAligned(false);
+                forecastBox.setPadding(dp(5),0,dp(5),dp(4));
+                m1Title.setTextSize(8);m1ForecastPanelText.setTextSize(9);
+                if(Build.VERSION.SDK_INT>=26)m1ForecastPanelText.setAutoSizeTextTypeUniformWithConfiguration(7,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+                detailRow.addView(forecastBox,new LinearLayout.LayoutParams(0,dp(36),1.25f));
+                selectedOutlookLabel=text("M1 | MIXED",10,0xFFEAF2FF);
+                selectedOutlookLabel.setTag("SELECTED_TIMEFRAME_OUTLOOK");
+                selectedOutlookLabel.setContentDescription("DETAIL TREN DAN PREDIKSI 12 TIMEFRAME");
+                selectedOutlookLabel.setLines(2);selectedOutlookLabel.setGravity(Gravity.CENTER);
+                selectedOutlookLabel.setPadding(dp(5),0,dp(5),dp(4));
+                selectedOutlookLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                if(Build.VERSION.SDK_INT>=26)selectedOutlookLabel.setAutoSizeTextTypeUniformWithConfiguration(7,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+                selectedOutlookLabel.setBackground(neonSurface(0xFF32D5F2,0xFF0D3348,0xFF05121D));
+                selectedOutlookLabel.setOnClickListener(v->showTimeframeOutlooks());
+                detailRow.addView(selectedOutlookLabel,new LinearLayout.LayoutParams(0,dp(36),1.1f));
+                timestampTicker.setBackground(neonSurface(0xFFD3A64B,0xFF172B38,0xFF050B12));
+                detailRow.addView(timestampTicker,new LinearLayout.LayoutParams(0,dp(36),.9f));
+                livePage.addView(detailRow,matchWrap());
+            }else{
+                quoteRow.addView(quoteDetails,new LinearLayout.LayoutParams(0,-2,1.35f));
+                livePage.addView(quoteRow,matchWrap());
+            }
         }else{
             livePage.addView(price,matchWrap());
             LinearLayout quoteDetails=new LinearLayout(this);quoteDetails.setOrientation(LinearLayout.VERTICAL);
@@ -743,10 +826,24 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         android.widget.HorizontalScrollView tfScroll=new android.widget.HorizontalScrollView(this);tfScroll.setHorizontalScrollBarEnabled(false);
         timeframeScroll=tfScroll;
         tfScroll.setContentDescription("CHART_TIMEFRAME_NAVIGATION");
-        tfScroll.addOnLayoutChangeListener((v,l,top,r,b,ol,ot,or,ob)->{if(r-l!=or-ol)revealSelectedTimeframe();});
-        for(CandleTimeframe tf:CandleTimeframe.values()){final CandleTimeframe choice=tf;TimeframeTrendButton t=new TimeframeTrendButton(this,tf.name());t.setTextSize(11);styleCompactButton(t);t.setMinWidth(0);t.setMinimumWidth(0);t.setIncludeFontPadding(false);t.setPadding(dp(5),0,dp(5),dp(ChartTimeframeForecast.supports(tf)?28:14));t.setOnClickListener(v->{selectedTimeframe=choice;timeframeBlinkOn=true;renderTimeframeMarker();revealSelectedTimeframe();updateChartFromSnapshots();});if(choice==CandleTimeframe.D1)t.setOnLongClickListener(v->{android.util.Log.i("D1HourlyForecast","D1_NATIVE_LONG_CLICK_CALLBACK");showD1HourlyForecast();return true;});timeframeButtons.put(tf,t);boolean forecastCard=ChartTimeframeForecast.supports(tf);
-            LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(dp(forecastCard?181:74),dp(forecastCard?54:40));
+        tfScroll.addOnLayoutChangeListener((v,l,top,r,b,ol,ot,or,ob)->{
+            if(r-l!=or-ol){
+                if(mockupLandscape&&r-l>0){
+                    int fitted=Math.max(dp(37),(r-l)/12-dp(2));
+                    for(int j=0;j<tfRow.getChildCount();j++){
+                        View child=tfRow.getChildAt(j);ViewGroup.LayoutParams params=child.getLayoutParams();
+                        if(params.width!=fitted){params.width=fitted;child.setLayoutParams(params);}
+                    }
+                }
+                revealSelectedTimeframe();
+            }
+        });
+        int refreshRowWidth=mockupLandscape?124:180;
+        int uniformTfWidth=mockupLandscape?Math.max(dp(37),(getResources().getDisplayMetrics().widthPixels-root.getPaddingLeft()-root.getPaddingRight()-dp(refreshRowWidth))/12-dp(2)):0;
+        for(CandleTimeframe tf:CandleTimeframe.values()){final CandleTimeframe choice=tf;TimeframeTrendButton t=new TimeframeTrendButton(this,tf.name());t.setTextSize(11);styleCompactButton(t);t.setMinWidth(0);t.setMinimumWidth(0);t.setIncludeFontPadding(false);t.setCompactDashboard(mockupLandscape);t.setPadding(dp(mockupLandscape?3:5),0,dp(mockupLandscape?3:5),dp(mockupLandscape?18:ChartTimeframeForecast.supports(tf)?32:18));t.setOnClickListener(v->{selectedTimeframe=choice;timeframeBlinkOn=true;renderTimeframeMarker();revealSelectedTimeframe();updateSelectedOutlook();updateChartFromSnapshots();});if(choice==CandleTimeframe.D1)t.setOnLongClickListener(v->{android.util.Log.i("D1HourlyForecast","D1_NATIVE_LONG_CLICK_CALLBACK");showD1HourlyForecast();return true;});timeframeButtons.put(tf,t);boolean forecastCard=ChartTimeframeForecast.supports(tf);
+            LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(mockupLandscape?uniformTfWidth:dp(forecastCard?181:74),dp(mockupLandscape?40:forecastCard?54:40));
             cardParams.gravity=Gravity.CENTER_VERTICAL;
+            if(mockupLandscape)cardParams.setMargins(dp(1),0,dp(1),0);
             tfRow.addView(t,cardParams);}
         renderTimeframeMarker();
         tfScroll.addView(tfRow);
@@ -756,8 +853,14 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             // The regular 40dp timeframe cards are centered inside the 54dp row.
             // Center the two equal-height refresh cards on that same axis.
             chartControls.setGravity(Gravity.CENTER_VERTICAL);
-            chartControls.addView(actions,new LinearLayout.LayoutParams(dp(180),dp(40)));
-            chartControls.addView(tfScroll,new LinearLayout.LayoutParams(0,dp(54),1));
+            if(mockupLandscape){
+                refresh.setTextSize(9);refreshCandles.setTextSize(9);
+                refresh.setCompoundDrawables(null,null,null,null);refreshCandles.setCompoundDrawables(null,null,null,null);
+                refresh.setPadding(dp(3),0,dp(3),dp(5));refreshCandles.setPadding(dp(3),0,dp(3),dp(5));
+                if(Build.VERSION.SDK_INT>=26){refresh.setAutoSizeTextTypeUniformWithConfiguration(7,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);refreshCandles.setAutoSizeTextTypeUniformWithConfiguration(7,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);}
+            }
+            chartControls.addView(actions,new LinearLayout.LayoutParams(dp(refreshRowWidth),dp(40)));
+            chartControls.addView(tfScroll,new LinearLayout.LayoutParams(0,dp(mockupLandscape?40:54),1));
             livePage.addView(chartControls,matchWrap());
         }else livePage.addView(tfScroll,matchWrap());
         chartView=new LiveCandleChartView(this);chartView.setIchimoku(selectedIchimoku);chartView.setContentDescription("LIVE_CANDLE_CHART");livePage.addView(chartView,new LinearLayout.LayoutParams(-1,0,1));
@@ -782,7 +885,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         chartIndicatorLabel=text("RSI14: DATA UNAVAILABLE",10,0xFFFFD166);
         chartIndicatorLabel.setBackground(neonSurface(0xFF9B771F,0xFF172233,0xFF080F1D));
         chartIndicatorLabel.setPadding(dp(5),dp(2),dp(5),dp(2));
-        livePage.addView(chartIndicatorLabel,matchWrap());
+        if(!mockupLandscape)livePage.addView(chartIndicatorLabel,matchWrap());
         // Keep the chart weighted; long OHLC diagnostics must never consume its viewport.
         Button ohlcDetails=new Button(this);
         ohlcDetails.setText("DETAIL OHLC");
@@ -795,7 +898,11 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 .setView(details).setPositiveButton("TUTUP",null).show();
         });
         if(landscape) overlays.addView(ohlcDetails,new LinearLayout.LayoutParams(0,dp(40),1));
-        else secondOverlays.addView(ohlcDetails,new LinearLayout.LayoutParams(0,dp(40),1));
+        if(mockupLandscape)for(int i=0;i<overlays.getChildCount();i++){
+            LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)overlays.getChildAt(i).getLayoutParams();
+            params.setMargins(dp(1),dp(1),dp(1),dp(1));
+        }
+        if(!landscape) secondOverlays.addView(ohlcDetails,new LinearLayout.LayoutParams(0,dp(40),1));
         zoneCompact=text("POSISI ZONA: menunggu data LIVE",10,0xFFFFD166);
         zoneCompact.setBackground(neonSurface(0xFFFFB300,0xFF101820,0xFF101820));
         zoneCompact.setPadding(dp(7),0,dp(7),dp(2));
@@ -807,8 +914,19 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         zoneCompact.setMinHeight(dp(22));
         zoneCompact.setContentDescription("ZONE_POSITION_DETAILS");
         zoneCompact.setOnClickListener(v->{ScrollView scroll=new ScrollView(this);zoneDialogDetail=text("",13,0xFFEAF2FF);zoneDialogDetail.setText(zoneDetail.getText());scroll.addView(zoneDialogDetail);AlertDialog dialog=new AlertDialog.Builder(this).setTitle("POSISI HARGA LIVE — SUPPLY / DEMAND").setView(scroll).setPositiveButton("TUTUP",null).create();dialog.setOnDismissListener(x->zoneDialogDetail=null);dialog.show();});
-        livePage.addView(zoneCompact,matchWrap());
-        livePage.addView(goldAccent(),new LinearLayout.LayoutParams(-1,dp(3)));
+        if(mockupLandscape){
+            LinearLayout footer=new LinearLayout(this);footer.setOrientation(LinearLayout.HORIZONTAL);footer.setGravity(Gravity.CENTER_VERTICAL);
+            footer.setBackground(neonSurface(0xFFD9B150,0xFF0D2839,0xFF040B13));
+            chartIndicatorLabel.setBackground(null);zoneCompact.setBackground(null);
+            chartIndicatorLabel.setSingleLine(true);chartIndicatorLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            chartIndicatorLabel.setGravity(Gravity.CENTER_VERTICAL);chartIndicatorLabel.setPadding(dp(7),0,dp(3),dp(4));
+            chartIndicatorLabel.setTextSize(10);
+            chartIndicatorLabel.setOnClickListener(v->{new AlertDialog.Builder(this).setTitle("INDIKATOR CHART").setMessage(chartIndicatorLabel.getText()).setPositiveButton("TUTUP",null).show();});
+            footer.addView(chartIndicatorLabel,new LinearLayout.LayoutParams(0,dp(26),2));
+            footer.addView(zoneCompact,new LinearLayout.LayoutParams(0,dp(26),1));
+            livePage.addView(footer,matchWrap());
+        }else livePage.addView(zoneCompact,matchWrap());
+        livePage.addView(goldAccent(),new LinearLayout.LayoutParams(-1,dp(2)));
         addPage(livePage);
 
         LinearLayout journeyPage=scrollPage();zoneDetail=text("POSISI HARGA LIVE: menunggu data",12,0xFFEAF2FF);journeyPage.addView(zoneDetail,matchWrap());journeyPage.addView(marketJourneySummary,matchWrap());journeyPage.addView(supplySummary,matchWrap());journeyPage.addView(structureSummary,matchWrap());addScrollPage(journeyPage);
@@ -1417,8 +1535,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
      * and click listeners; the selected page has a clear cyan accent. */
     private void stylePrimaryNavigation(Button b){
         android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();
-        states.addState(new int[]{android.R.attr.state_selected},neonSurface(0xFF42DAF2,0xFF17465A,0xFF091D32));
-        states.addState(new int[]{},neonSurface(0xFFD4A643,0xFF182A40,0xFF090F20));
+        states.addState(new int[]{android.R.attr.state_selected},neonSurface(0xFF5CEAFF,0xFF116B8A,0xFF061C2B));
+        states.addState(new int[]{},neonSurface(0xFF54C2D9,0xFF16475B,0xFF030B13));
         b.setBackgroundTintList(null);
         b.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x44FFFFFF),states,null));
@@ -1475,6 +1593,12 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
+    private void quoteDivider(LinearLayout row){
+        View divider=new View(this);divider.setBackgroundColor(0xFFB58F43);
+        divider.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(1),dp(20));p.gravity=Gravity.CENTER_VERTICAL;
+        p.setMargins(dp(2),0,dp(2),0);row.addView(divider,p);
+    }
     private void showCompactQuoteDetails(){
         ScrollView scroll=new ScrollView(this);
         LinearLayout details=new LinearLayout(this);

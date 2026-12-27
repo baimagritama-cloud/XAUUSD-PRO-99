@@ -19,6 +19,14 @@ public final class RobotAssistantView extends View {
  private final Runnable nextFrame=()->{if(isAttachedToWindow()&&isShown()&&hasWindowFocus()&&getWindowVisibility()==VISIBLE)invalidate();};
  private final Typeface emblemFont=Typeface.create("sans-serif-condensed",Typeface.BOLD);
  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
+ private final Path armorPath=new Path();
+ private final LinearGradient armorMetal=new LinearGradient(12,1,49,44,new int[]{0xFFF8FFFF,0xFFCAD6DD,0xFF5D7383,0xFFF8FBFF,0xFF354453,0xFF101D28},new float[]{0f,.16f,.38f,.51f,.76f,1f},Shader.TileMode.CLAMP);
+ private final LinearGradient helmetBlack=new LinearGradient(0,5,0,38,new int[]{0xFF142B3B,0xFF040A11,0xFF061722},null,Shader.TileMode.CLAMP);
+ private final LinearGradient visorLight=new LinearGradient(10,14,49,22,new int[]{0xFF0B58A0,0xFF78F9FF,0xFFC9FFFF,0xFF16BFFF,0xFF073E7B},null,Shader.TileMode.CLAMP);
+ private void armor(Canvas c,Shader shader,int solid,float... xy){
+  armorPath.reset();armorPath.moveTo(xy[0],xy[1]);for(int i=2;i<xy.length;i+=2)armorPath.lineTo(xy[i],xy[i+1]);armorPath.close();
+  p.setStyle(Paint.Style.FILL);p.setShader(shader);p.setColor(solid);c.drawPath(armorPath,p);p.setShader(null);
+ }
  private final LinearGradient gold=new LinearGradient(0,0,55,44,new int[]{0xFFFFF1A0,0xFFB47712,0xFFFFD740,0xFF66400A},null,Shader.TileMode.CLAMP);
  private final LinearGradient shell=new LinearGradient(0,2,0,42,new int[]{0xFFFFFFFF,0xFFE4EBF0,0xFF758695,0xFF26313C},null,Shader.TileMode.CLAMP);
  private final LinearGradient reflection=new LinearGradient(14,7,49,24,new int[]{0x66FFFFFF,0x12FFFFFF,0x00FFFFFF},null,Shader.TileMode.CLAMP);
@@ -96,13 +104,24 @@ public final class RobotAssistantView extends View {
   float scale=fitScale(availableWidth,availableHeight);
   if(scale<=0){scheduleNextFrame(talking);return;}
   c.save();c.translate(getPaddingLeft()+(availableWidth-64*scale)/2,getPaddingTop()+(availableHeight-48*scale)/2);c.scale(scale,scale);
-  p.setShader(platformLight);c.drawOval(1,39,63,48,p);p.setShader(gold);c.drawOval(4,41,60,48,p);p.setColor(0xFF101720);p.setShader(null);c.drawOval(8,42,56,46,p);p.setShader(shell);c.drawRoundRect(17,29,47,45,8,8,p);p.setShader(null);p.setColor(0xFF394653);c.drawRoundRect(19,34,23,43,2,2,p);c.drawRoundRect(41,34,45,43,2,2,p);p.setShader(gold);c.drawRoundRect(22,33,42,44,4,4,p);p.setShader(null);p.setColor(0xFF080F19);c.drawRoundRect(23,34,41,43,3,3,p);p.setColor(0xFFFFD740);p.setTypeface(emblemFont);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(4.1f);c.drawText("XAUUSD",32,38,p);c.drawText("PRO 99",32,42,p);
-  p.setShader(gold);
-  for(int side=-1;side<=1;side+=2){c.save();c.rotate(side<0?gesture*(caution?18f:sideways?8f:32f):gesture*(news?-12f:-5f),32+side*13,36);c.drawRoundRect(32+side*17-4,32,32+side*17+4,43,3,3,p);p.setShader(shell);c.drawRoundRect(32+side*17-3,33,32+side*17+3,40,3,3,p);p.setShader(null);p.setColor(0xFF243340);c.drawCircle(32+side*17,34,2.1f,p);p.setShader(gold);c.drawCircle(32+side*17,34,1.35f,p);p.setShader(shell);if(side<0&&gestureBlend>.05f){c.drawRoundRect(10,35-7*gestureBlend,13,35,1.5f,1.5f,p);}p.setShader(gold);c.restore();}
-  c.save();c.rotate(gestureBlend*(.6f+.4f*smoothedLevel)*(float)(2.5*Math.sin(elapsed*2.1)),32,21);c.translate(0,gestureBlend*(float)(.65*Math.sin(elapsed*3.1)));
-  p.setShader(gold);c.drawRoundRect(7,2,57,37,13,13,p);c.drawRoundRect(3,13,10,28,3,3,p);c.drawRoundRect(54,13,61,28,3,3,p);
-  p.setShader(shell);c.drawRoundRect(10,4,54,35,11,11,p);p.setShader(null);p.setColor(0xBFFFFFFF);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.65f);c.drawArc(11,5,53,34,195,115,false,p);p.setStyle(Paint.Style.FILL);
-  p.setShader(visor);c.drawRoundRect(13,8,51,32,8,8,p);p.setShader(reflection);c.drawRoundRect(15,9,49,17,4,4,p);p.setShader(null);p.setColor(0xFF08121F);c.drawOval(3,14,10,27,p);c.drawOval(54,14,61,27,p);p.setColor(0xFF52DFFF);c.drawOval(5,17,8,24,p);c.drawOval(56,17,59,24,p);p.setColor(0xFFFFE9A0);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.65f);c.drawOval(4,15,9,26,p);c.drawOval(55,15,60,26,p);p.setStyle(Paint.Style.FILL);p.setColor(talking?accent:0xFF55E5FF);c.drawRoundRect(28,4,36,7,1,1,p);
+  // Metallic armored bust, inspired by the approved futuristic helmet. Retain
+  // the existing native TTS motion, eye expressions, tap and prayer semantics.
+  p.setShader(platformLight);c.drawOval(1,39,63,48,p);p.setShader(null);
+  armor(c,gold,Color.WHITE,4,46,10,36,23,31,41,31,55,36,62,46);
+  armor(c,armorMetal,Color.WHITE,6,45,11,37,24,34,27,40,21,47,8,47);
+  armor(c,armorMetal,Color.WHITE,58,45,53,37,40,34,37,40,43,47,56,47);
+  armor(c,helmetBlack,Color.WHITE,23,34,32,37,41,34,39,47,25,47);
+  armor(c,gold,Color.WHITE,23,40,32,43,41,40,39,46,25,46);
+  c.save();c.rotate(gestureBlend*(float)(2.5*Math.sin(elapsed*2.1)),32,21);
+  // Segmented silver/titanium head with gold trim and dark wrap-around visor.
+  armor(c,gold,Color.WHITE,10,10,20,2,40,1,53,8,57,19,52,31,43,40,28,40,17,34,9,24);
+  armor(c,armorMetal,Color.WHITE,12,10,22,3,39,3,51,9,54,18,50,30,42,37,28,38,19,32,11,24);
+  armor(c,helmetBlack,Color.WHITE,16,10,23,7,41,7,49,13,47,24,39,29,22,27,14,21);
+  armor(c,visorLight,Color.WHITE,15,17,24,20,39,19,49,15,48,19,40,23,24,24,15,21);
+  armor(c,armorMetal,Color.WHITE,16,25,24,29,39,29,46,25,43,34,35,38,28,37,20,32);
+  armor(c,helmetBlack,Color.WHITE,22,30,29,33,36,33,42,30,39,35,33,37,28,35);
+  p.setShader(gold);c.drawCircle(49,19,9,p);p.setShader(shell);c.drawCircle(49,19,6.9f,p);p.setShader(null);p.setColor(0xFF061220);c.drawCircle(49,19,5.5f,p);p.setColor(accent);c.drawCircle(49,19,3.3f,p);
+  p.setColor(0xFFFFECB0);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.8f);c.drawCircle(49,19,8.2f,p);p.setStyle(Paint.Style.FILL);
   p.setColor(0xFF5DEBFF);if(nextBlinkMs==0)nextBlinkMs=now+3200;
   if(blinkStartedMs<0&&now>=nextBlinkMs)blinkStartedMs=now;
   if(blinkStartedMs>=0&&now-blinkStartedMs>=150){blinkStartedMs=-1;nextBlinkMs=now+3400+(now%1300);}
@@ -118,9 +137,11 @@ public final class RobotAssistantView extends View {
   float mouth=mouthOpening(talking,range,now-rangeStartedMs,articulation);
   smoothedMouth+=(mouth-smoothedMouth)*Math.min(1f,dt/65f);
   if(!talking)smoothedMouth=1f;
-  float halfWidth=talking&&articulation==2.5f?3f:5f;c.drawRoundRect(32-halfWidth,27-smoothedMouth,32+halfWidth,27+smoothedMouth,3,3,p);c.restore();
+  float halfWidth=talking&&articulation==2.5f?2.4f:3.5f;
+  p.setColor(talking?accent:0xFF39BFE4);
+  c.drawRoundRect(32-halfWidth,34-smoothedMouth*.55f,32+halfWidth,34+smoothedMouth*.55f,1.5f,1.5f,p);c.restore();
   if(!talking)smoothedLevel=0f;
-  p.setColor(accent);for(int i=0;i<7;i++){float h=1+3*smoothedLevel*(.35f+.65f*(1-Math.abs(i-3)/3f));c.drawRoundRect(24+i*2.5f,40-h,25.5f+i*2.5f,40+h,.7f,.7f,p);}
+  p.setColor(accent);for(int i=0;i<7;i++){float h=.6f+2*smoothedLevel*(.35f+.65f*(1-Math.abs(i-3)/3f));c.drawRoundRect(24+i*2.5f,44-h,25.5f+i*2.5f,44+h,.7f,.7f,p);}
   c.restore();
   if(talking){perfFrames++;perfDrawNs+=System.nanoTime()-drawStartNs;if(now-perfStartMs>=5000){reportPerformance(now);resetPerformance();}}
   scheduleNextFrame(talking);

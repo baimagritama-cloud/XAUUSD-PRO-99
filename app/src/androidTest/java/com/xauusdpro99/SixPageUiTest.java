@@ -182,6 +182,31 @@ public final class SixPageUiTest {
                             if(page==0){
                                 LiveCandleChartView chart=(LiveCandleChartView)findChart(panel);
                                 assertNotNull(chart);assertTrue("Raised chart chassis",hasRaisedFrame(chart.getBackground()));
+                                if(!portrait&&owner.getResources().getConfiguration().screenWidthDp>=600){
+                                    View quote=owner.getWindow().getDecorView().findViewWithTag("WIDE_QUOTE_INLINE");
+                                    View outlook=owner.getWindow().getDecorView().findViewWithTag("SELECTED_TIMEFRAME_OUTLOOK");
+                                    assertNotNull("Unified mockup quote bar",quote);
+                                    assertNotNull("All original timeframe outlook details accessible",outlook);
+                                    assertTrue("Outlook detail remains tappable",outlook.isShown()&&outlook.isClickable());
+                                    java.lang.reflect.Field timeframe=MainActivity.class.getDeclaredField("timeframeButtons");
+                                    timeframe.setAccessible(true);
+                                    java.util.Map<?,?> tf=(java.util.Map<?,?>)timeframe.get(owner);
+                                    assertEquals(12,tf.size());
+                                    int width=-1;
+                                    for(Object entry:tf.values()){
+                                        View button=(View)entry;
+                                        if(width<0)width=button.getWidth();
+                                        assertEquals("Uniform mockup timeframe cards",width,button.getWidth());
+                                        assertTrue("Timeframe cards remain actionable",button.isShown()&&button.isClickable());
+                                        if(owner.getResources().getConfiguration().screenWidthDp>=720){
+                                            android.graphics.Rect visible=new android.graphics.Rect();
+                                            assertTrue("All 12 timeframes visible at wide resolution",button.getGlobalVisibleRect(visible));
+                                            assertTrue("Timeframe not cropped",visible.width()>=button.getWidth()-2);
+                                        }
+                                    }
+                                    assertTrue("Chart is dominant in landscape mockup",chart.getHeight()>=owner.getWindow().getDecorView().getHeight()/4);
+                                    android.util.Log.i("ChartUiTest","MOCKUP_UNIFIED_QUOTE_EQUAL_12_TIMEFRAMES_LARGE_CHART_VERIFIED");
+                                }
                             }
                         }catch(ReflectiveOperationException failure){throw new AssertionError(failure);}
                     });
@@ -2214,7 +2239,7 @@ public final class SixPageUiTest {
             float density=context.getResources().getDisplayMetrics().density;
             TimeframeTrendButton sample=new TimeframeTrendButton(context,"M5");
             sample.setTextSize(11);sample.setIncludeFontPadding(false);sample.setGravity(android.view.Gravity.CENTER);
-            sample.setPadding(Math.round(5*density),0,Math.round(5*density),Math.round(14*density));
+            sample.setPadding(Math.round(5*density),0,Math.round(5*density),Math.round(18*density));
             int w=Math.round(74*density),h=Math.round(40*density);
             sample.measure(android.view.View.MeasureSpec.makeMeasureSpec(w,android.view.View.MeasureSpec.EXACTLY),android.view.View.MeasureSpec.makeMeasureSpec(h,android.view.View.MeasureSpec.EXACTLY));
             sample.layout(0,0,w,h);
@@ -2245,7 +2270,7 @@ public final class SixPageUiTest {
                 if(android.os.Build.VERSION.SDK_INT>=30)assertEquals("Trend MIXED, belum terkonfirmasi",String.valueOf(sample.getStateDescription()));
                 TimeframeTrendButton m1=new TimeframeTrendButton(context,"M1");
                 m1.setTextSize(11);m1.setIncludeFontPadding(false);m1.setGravity(android.view.Gravity.CENTER);
-                m1.setPadding(Math.round(5*density),0,Math.round(5*density),Math.round(14*density));
+                m1.setPadding(Math.round(5*density),0,Math.round(5*density),Math.round(18*density));
                 m1.measure(android.view.View.MeasureSpec.makeMeasureSpec(w,android.view.View.MeasureSpec.EXACTLY),
                         android.view.View.MeasureSpec.makeMeasureSpec(h,android.view.View.MeasureSpec.EXACTLY));
                 m1.layout(0,0,w,h);
@@ -2264,7 +2289,7 @@ public final class SixPageUiTest {
                 for(String tf:new String[]{"M15","H1","H4","D1"}){
                     TimeframeTrendButton card=new TimeframeTrendButton(context,tf);
                     card.setTextSize(11);card.setIncludeFontPadding(false);card.setGravity(android.view.Gravity.CENTER);
-                    card.setPadding(Math.round(5*density),0,Math.round(5*density),Math.round(28*density));
+                    card.setPadding(Math.round(5*density),0,Math.round(5*density),Math.round(32*density));
                     card.measure(android.view.View.MeasureSpec.makeMeasureSpec(wide,android.view.View.MeasureSpec.EXACTLY),
                             android.view.View.MeasureSpec.makeMeasureSpec(tall,android.view.View.MeasureSpec.EXACTLY));
                     card.layout(0,0,wide,tall);
