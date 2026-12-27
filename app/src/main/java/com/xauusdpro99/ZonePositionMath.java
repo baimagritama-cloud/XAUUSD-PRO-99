@@ -7,6 +7,14 @@ final class ZonePositionMath {
         if (!Double.isFinite(price) || price <= 0 || !Double.isFinite(lower) || !Double.isFinite(upper) || lower > upper) return Double.NaN;
         return Math.max(0, Math.max(lower-price, price-upper));
     }
+    /** Footer style only: no directional color without valid live zone and trend evidence. */
+    static int footerColor(boolean live,boolean selectedZoneValid,String direction){
+        if(live&&selectedZoneValid){
+            if("bullish".equals(direction))return 0xFF56EF72;
+            if("bearish".equals(direction))return 0xFFFF657B;
+        }
+        return 0xFFFFD166;
+    }
     /** Independent minima; first candidate wins exact ties, as before. */
     static final class Nearest<T> {
         T supply, demand;

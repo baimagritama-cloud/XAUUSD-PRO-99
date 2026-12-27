@@ -4,6 +4,16 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class ZonePositionMathTest {
+    @Test public void footerColorFollowsConfirmedDirectionOnly() {
+        assertEquals(0xFF56EF72, ZonePositionMath.footerColor(true,true,"bullish"));
+        assertEquals(0xFFFF657B, ZonePositionMath.footerColor(true,true,"bearish"));
+        assertEquals(0xFFFFD166, ZonePositionMath.footerColor(true,true,"sideways"));
+        assertEquals(0xFFFFD166, ZonePositionMath.footerColor(true,true,"belum terkonfirmasi"));
+        assertEquals(0xFFFFD166, ZonePositionMath.footerColor(true,true,null));
+        assertEquals(0xFFFFD166, ZonePositionMath.footerColor(false,true,"bullish"));
+        assertEquals(0xFFFFD166, ZonePositionMath.footerColor(false,true,"bearish"));
+        assertEquals(0xFFFFD166, ZonePositionMath.footerColor(true,false,"bullish"));
+    }
     @Test public void inclusiveBoundariesAndInterior() {
         assertEquals(0, ZonePositionMath.distance(100,100,110),0);
         assertEquals(0, ZonePositionMath.distance(110,100,110),0);

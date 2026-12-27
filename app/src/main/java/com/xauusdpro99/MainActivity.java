@@ -876,7 +876,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         });
         int refreshRowWidth=mockupLandscape?124:180;
         int uniformTfWidth=mockupLandscape?Math.max(minCardWidth,(getResources().getDisplayMetrics().widthPixels-root.getPaddingLeft()-root.getPaddingRight()-dp(refreshRowWidth))/12-2*cardMargin):0;
-        for(CandleTimeframe tf:CandleTimeframe.values()){final CandleTimeframe choice=tf;TimeframeTrendButton t=new TimeframeTrendButton(this,tf.name());t.setTextSize(shortLandscape?10:11);styleCompactButton(t);t.setMinWidth(0);t.setMinimumWidth(0);t.setIncludeFontPadding(false);t.setCompactDashboard(mockupLandscape);t.setPadding(dp(mockupLandscape?3:5),0,dp(mockupLandscape?3:5),dp(mockupLandscape?(shortLandscape?17:18):ChartTimeframeForecast.supports(tf)?32:18));t.setOnClickListener(v->{selectedTimeframe=choice;timeframeBlinkOn=true;renderTimeframeMarker();revealSelectedTimeframe();updateSelectedOutlook();updateChartFromSnapshots();});if(choice==CandleTimeframe.D1)t.setOnLongClickListener(v->{android.util.Log.i("D1HourlyForecast","D1_NATIVE_LONG_CLICK_CALLBACK");showD1HourlyForecast();return true;});timeframeButtons.put(tf,t);boolean forecastCard=ChartTimeframeForecast.supports(tf);
+        for(CandleTimeframe tf:CandleTimeframe.values()){final CandleTimeframe choice=tf;TimeframeTrendButton t=new TimeframeTrendButton(this,tf.name());t.setTextSize(shortLandscape?10:11);styleCompactButton(t);t.setMinWidth(0);t.setMinimumWidth(0);t.setIncludeFontPadding(false);t.setCompactDashboard(mockupLandscape);t.setPadding(dp(mockupLandscape?3:5),0,dp(mockupLandscape?3:5),dp(mockupLandscape?(shortLandscape?17:18):ChartTimeframeForecast.supports(tf)?32:18));t.setOnClickListener(v->{selectedTimeframe=choice;timeframeBlinkOn=true;renderTimeframeMarker();revealSelectedTimeframe();updateSelectedOutlook();updateChartFromSnapshots();renderZonePosition();});if(choice==CandleTimeframe.D1)t.setOnLongClickListener(v->{android.util.Log.i("D1HourlyForecast","D1_NATIVE_LONG_CLICK_CALLBACK");showD1HourlyForecast();return true;});timeframeButtons.put(tf,t);boolean forecastCard=ChartTimeframeForecast.supports(tf);
             LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(mockupLandscape?uniformTfWidth:dp(forecastCard?181:74),dp(mockupLandscape?selectorHeight:forecastCard?54:40));
             cardParams.gravity=Gravity.CENTER_VERTICAL;
             if(mockupLandscape)cardParams.setMargins(cardMargin,0,cardMargin,0);
@@ -1654,6 +1654,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if(zoneCompact==null||zoneDetail==null)return;
         BiquoteTick tick=latestTick;
         if(!voiceMarketFresh()||tick==null||!Double.isFinite(tick.mid)||tick.mid<=0){
+            zoneCompact.setTextColor(ZonePositionMath.footerColor(false,false,null));
             zoneCompact.setText("ZONA: TIDAK LIVE | DETAIL");
             setZoneDetail("POSISI HARGA LIVE — DATA TIDAK LIVE");return;
         }
@@ -1661,11 +1662,13 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         java.util.List<SupplyDemandEngine.Zone> inside=new java.util.ArrayList<>();
         ZonePositionMath.Nearest<SupplyDemandEngine.Zone> nearest=new ZonePositionMath.Nearest<>();
         int covered=0;
+        boolean selectedZoneValid=false;
         for(CandleTimeframe tf:CandleTimeframe.values()){
             SupplyDemandEngine.Result result=positionZones.get(tf);
             CandleEngine.Snapshot snap=latestSnapshots.get(tf);
             if(result==null||snap==null||snap.sourceStatus!=CandleEngine.SourceStatus.LIVE||!result.validity.startsWith("VALID CLOSED OHLC"))continue;
             covered++;
+            if(tf==selectedTimeframe)selectedZoneValid=true;
             for(SupplyDemandEngine.Zone z:result.activeZones()){
                 double distance=ZonePositionMath.distance(mid,z.lower,z.upper);
                 if(!Double.isFinite(distance))continue;
@@ -1689,6 +1692,17 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if(!inside.isEmpty())zoneLine(detail,"AREA WASPADA: "+(inside.size()>1?"Zona bertumpang tindih. ":"")+"Tunggu konfirmasi rejection atau breakout.",0xFFFFD166);
         if(covered<12)zoneLine(detail,"Cakupan parsial; TF tidak LIVE atau belum cukup data dikecualikan.",0xFFB8C7D9);
         if(!inside.isEmpty())compact.append("S ").append(supplyTf.size()).append(" TF / D ").append(demandTf.size()).append(" TF");
+        // Zone presence is not a direction signal. Color only from the selected timeframe\'s existing validated trend, never from the number of supply/demand zones.
+        String direction=null;
+        if(selectedZoneValid){
+            boolean serviceOwner=backgroundMonitoring||MarketMonitoringService.isActive();
+            MarketAlertEngine.Input trendSource=serviceOwner?MarketMonitoringService.currentTrendAnalysis():latestAlertAnalysis;
+            long now=System.currentTimeMillis();
+            if(com.xauusdpro99.data.candle.FastTimeframeTrend.supports(selectedTimeframe))
+                direction=com.xauusdpro99.data.candle.FastTimeframeTrend.direction(latestSnapshots.get(selectedTimeframe),selectedTimeframe,now,mid);
+            if(direction==null)direction=MonitoringTrendContext.label(trendSource,selectedTimeframe,now);
+        }
+        zoneCompact.setTextColor(ZonePositionMath.footerColor(true,selectedZoneValid,direction));
         zoneCompact.setText(compact+" | DETAIL");
         setZoneDetail(detail);
     }

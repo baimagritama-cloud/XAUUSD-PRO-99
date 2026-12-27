@@ -2615,6 +2615,15 @@ public final class SixPageUiTest {
                     assertTrue("Badge does not overlap the date/time",badgeAt[0]+automatic.getWidth()<=clockAt[0]);
                     assertTrue("Clock retains visible date/time area",clock.isShown()&&clock.getWidth()>0&&clock.getHeight()>0);
                     assertEquals("Right-aligned date/time",android.view.Gravity.RIGHT,clock.getGravity()&android.view.Gravity.HORIZONTAL_GRAVITY_MASK);
+                    java.lang.reflect.Field zoneField=MainActivity.class.getDeclaredField("zoneCompact");
+                    zoneField.setAccessible(true);
+                    android.widget.TextView zone=(android.widget.TextView)zoneField.get(activity);
+                    assertNotNull("Native zone footer retained",zone);
+                    assertEquals("Zone footer retains native detail tap","ZONE_POSITION_DETAILS",zone.getContentDescription().toString());
+                    if(zone.getText().toString().contains("TIDAK LIVE")){
+                        assertEquals("Unavailable quote never implies a direction",0xFFFFD166,zone.getCurrentTextColor());
+                        android.util.Log.i("ChartUiTest","ZONE_FOOTER_STALE_NEUTRAL_VERIFIED");
+                    }
                     assertTrue("Badge fits inside existing clock panel height",automatic.getHeight()<clock.getHeight());
                     assertTrue("Header date and time use styled native text",clock.getText() instanceof android.text.Spanned);
                     android.text.Spanned clockText=(android.text.Spanned)clock.getText();
