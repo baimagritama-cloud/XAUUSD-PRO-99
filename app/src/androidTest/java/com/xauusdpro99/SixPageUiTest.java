@@ -204,7 +204,7 @@ public final class SixPageUiTest {
                                             assertTrue("Timeframe not cropped: "+button.getContentDescription()+" visible="+visible+" measured="+button.getWidth(),visible.width()>=button.getWidth()-2);
                                         }
                                     }
-                                    assertTrue("Chart is dominant in landscape mockup",chart.getHeight()>=owner.getWindow().getDecorView().getHeight()/4);
+                                    assertTrue("Chart is dominant in landscape mockup: chart="+chart.getHeight()+" decor="+owner.getWindow().getDecorView().getHeight()+" heightDp="+owner.getResources().getConfiguration().screenHeightDp,chart.getHeight()>=owner.getWindow().getDecorView().getHeight()/4);
                                     android.util.Log.i("ChartUiTest","MOCKUP_UNIFIED_QUOTE_EQUAL_12_TIMEFRAMES_LARGE_CHART_VERIFIED");
                                 }
                             }
@@ -227,27 +227,32 @@ public final class SixPageUiTest {
     // UiAutomation capture may time out while the emulator GPU is still
     // presenting a high-resolution frame. Retain the real screen-pixel
     // evidence contract; retry capture only, never skip layout assertions.
+    private static boolean captureActualDisplay(UiDevice device,File target) throws Exception {
+        if(target.exists()&&!target.delete())throw new AssertionError("Cannot clear stale display probe "+target.getName());
+        if(device.takeScreenshot(target))return true;
+        // UiAutomation times out at 4K on some TCG frames even with the
+        // correct real rotation. A separate genuine display capture proves it.
+        try(java.io.InputStream in=new android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                    InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand("screencap -p"));
+            java.io.FileOutputStream out=new java.io.FileOutputStream(target)){
+            byte[] buffer=new byte[32768];int n;long total=0;
+            while((n=in.read(buffer))!=-1){
+                total+=n;
+                if(total>48L*1024*1024)throw new java.io.IOException("Screenshot exceeds evidence limit");
+                out.write(buffer,0,n);
+            }
+            return total>0;
+        }catch(java.io.IOException failure){
+            android.util.Log.w("ChartUiTest","DISPLAY_CAPTURE_FALLBACK_FAILED "+failure);
+            return false;
+        }
+    }
     private static void capturePremiumScreen(UiDevice d,File png,int width,int height,String name) throws Exception{
         long deadline=android.os.SystemClock.elapsedRealtime()+30000L;
         String last="not attempted";
         for(int attempt=1;attempt<=5&&android.os.SystemClock.elapsedRealtime()<deadline;attempt++){
             if(png.exists()&&!png.delete())throw new AssertionError("Cannot clear stale screenshot "+name);
-            boolean captured=d.takeScreenshot(png);
-            if(!captured){
-                // Independent actual display capture path. The test still
-                // requires a valid PNG from this resolution and orientation.
-                try(java.io.InputStream in=new android.os.ParcelFileDescriptor.AutoCloseInputStream(
-                            InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand("screencap -p"));
-                    java.io.FileOutputStream out=new java.io.FileOutputStream(png)){
-                    byte[] buffer=new byte[32768];int n;long total=0;
-                    while((n=in.read(buffer))!=-1){
-                        total+=n;
-                        if(total>48L*1024*1024)throw new java.io.IOException("Screenshot exceeds evidence limit");
-                        out.write(buffer,0,n);
-                    }
-                    captured=total>0;
-                }catch(java.io.IOException ex){last=ex.toString();}
-            }
+            boolean captured=captureActualDisplay(d,png);
             android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();
             bounds.inJustDecodeBounds=true;
             if(captured)android.graphics.BitmapFactory.decodeFile(png.getAbsolutePath(),bounds);
@@ -2857,11 +2862,11 @@ public final class SixPageUiTest {
                 device.waitForIdle(1000L);
                 android.graphics.BitmapFactory.Options b = new android.graphics.BitmapFactory.Options();
                 b.inJustDecodeBounds = true;
-                boolean captured = device.takeScreenshot(probe);
+                boolean captured = captureActualDisplay(device,probe);
                 if (captured) android.graphics.BitmapFactory.decodeFile(probe.getAbsolutePath(), b);
                 boolean displayMatches = portrait ? device.getDisplayHeight() > device.getDisplayWidth()
                     : device.getDisplayWidth() > device.getDisplayHeight();
-                boolean screenshotMatches = captured && b.outWidth > 0 && b.outHeight > 0
+                boolean screenshotMatches = captured && b.outWidth == device.getDisplayWidth() && b.outHeight == device.getDisplayHeight()
                     && (portrait ? b.outHeight > b.outWidth : b.outWidth > b.outHeight);
                 stable = displayMatches && screenshotMatches ? stable + 1 : 0;
                 if (stable >= 2) return;
