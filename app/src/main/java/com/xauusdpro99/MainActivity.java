@@ -999,6 +999,27 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }catch(java.util.concurrent.RejectedExecutionException e){adaptiveAccuracy.setEnabled(true);}
         });
         notificationPage.addView(adaptiveAccuracy,matchWrap());
+        Button liveAccuracy=new Button(this); liveAccuracy.setText("AUDIT PREDIKSI LIVE");
+        liveAccuracy.setContentDescription("PROSPECTIVE_LIVE_ACCURACY_AUDIT");
+        liveAccuracy.setOnClickListener(v->{
+            liveAccuracy.setEnabled(false);
+            final android.content.Context ctx=getApplicationContext();
+            try{
+                replayAuditExecutor.execute(()->{
+                    android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                    String report;
+                    try{report=com.xauusdpro99.data.prediction.ProspectiveSelectionMonitor.report(ctx,System.currentTimeMillis());}
+                    catch(Exception e){report="Audit LIVE tidak tersedia: "+e.getClass().getSimpleName();}
+                    final String result=report;
+                    if(!Thread.currentThread().isInterrupted())runOnUiThread(()->{
+                        if(isFinishing()||isDestroyed())return;
+                        liveAccuracy.setEnabled(true);
+                        new AlertDialog.Builder(this).setTitle("Audit prediksi LIVE").setMessage(result).setPositiveButton("TUTUP",null).show();
+                    });
+                });
+            }catch(java.util.concurrent.RejectedExecutionException e){liveAccuracy.setEnabled(true);}
+        });
+        notificationPage.addView(liveAccuracy,matchWrap());
         Button dbProtection=new Button(this);
         dbProtection.setText("PERLINDUNGAN DATABASE SQLITE");
         dbProtection.setContentDescription("LOCAL_DATABASE_PROTECTION");
@@ -1718,6 +1739,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             if(!backgroundMonitoring&&!MarketMonitoringService.isActive()){
                 CandleForecastAudit.observeWithPathVoice(latestAlertAnalysis,voiceMarketFresh(),System.currentTimeMillis(),(f,path)->runOnUiThread(()->speakCandleForecast(f,path)));
                 MarketReplayStore.observe(this,snapshots,System.currentTimeMillis());
+                com.xauusdpro99.data.prediction.ProspectiveFullFrameAudit.offer(latestAlertAnalysis,voiceMarketFresh(),
+                    ()->chartActivityResumed&&!isFinishing()&&!isDestroyed()&&!backgroundMonitoring&&!MarketMonitoringService.isActive()&&voiceMarketFresh());
             }
 
             StringBuilder riskText = new StringBuilder("ENTRY / STOP LOSS / TAKE PROFIT — LEVEL TEKNIS AKTUAL\n");

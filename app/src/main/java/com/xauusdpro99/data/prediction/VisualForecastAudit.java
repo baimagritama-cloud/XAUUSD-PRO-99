@@ -53,6 +53,8 @@ public final class VisualForecastAudit {
     private static boolean directional(String d){return "bullish".equalsIgnoreCase(d)||"bearish".equalsIgnoreCase(d);}
     public static void recordM1(M1MinuteForecast.Reading reading,CandleEngine.Snapshot snapshot,long now){
         AdaptiveDirectionAudit.observeClosed(snapshot,now);AdaptiveDirectionAudit.m1(reading,snapshot,now);
+        ProspectiveDirectionLedger.observeClosed(snapshot,now);
+        ProspectiveDirectionLedger.m1(reading,snapshot,now);
         if(snapshot!=null&&snapshot.timeframe==CandleTimeframe.M1&&snapshot.sourceStatus==CandleEngine.SourceStatus.LIVE&&
                 !snapshot.closed.isEmpty()){
             Candle last=snapshot.closed.get(snapshot.closed.size()-1);

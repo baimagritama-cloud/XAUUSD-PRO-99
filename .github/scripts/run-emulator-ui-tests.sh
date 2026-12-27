@@ -537,6 +537,10 @@ wait_for_stable_framework stage-adaptive-accuracy-readback
 run_orchestrated stage-adaptive-accuracy-readback verifiesStoredHourlyIssuanceWithoutRewriting com.xauusdpro99.data.prediction.AdaptiveAccuracyReadbackInstrumentTest
 adb logcat -d -s AccuracyAudit:I '*:S' | tee artifacts/diagnostics/stage-adaptive-accuracy-readback-logcat.txt
 grep -F 'ADAPTIVE_ACCURACY_STORED_D1_READONLY_VERIFIED' artifacts/diagnostics/stage-adaptive-accuracy-readback-logcat.txt
+wait_for_stable_framework stage-prospective-direction-ledger
+run_orchestrated stage-prospective-direction-ledger persistsFirstPairSettlesExactNativeAndPreservesAsOfAcrossRestart com.xauusdpro99.data.prediction.ProspectiveDirectionLedgerInstrumentTest
+adb logcat -d -s AccuracyAudit:I '*:S' | tee artifacts/diagnostics/stage-prospective-direction-ledger-logcat.txt
+grep -F 'PROSPECTIVE_DIRECTION_NATIVE_PAIR_RESTART_VERIFIED' artifacts/diagnostics/stage-prospective-direction-ledger-logcat.txt
 wait_for_stable_framework candle-path-store
 run_orchestrated candle-path-store locksZonesAndPersistsObservedOrderAfterReopen com.xauusdpro99.data.prediction.CandlePathStoreTest
 wait_for_stable_framework stage-candle-forecast-dialog

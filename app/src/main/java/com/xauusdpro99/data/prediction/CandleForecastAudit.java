@@ -23,6 +23,8 @@ public final class CandleForecastAudit {
     public static synchronized void initialize(Context context){
         if(store!=null)return;
         VisualForecastAudit.initialize(context);
+        ProspectiveDirectionLedger.initialize(context);
+        ProspectiveSelectionMonitor.initialize(context);
         CandleForecastStore next=new CandleForecastStore(context);
         store=next;
         DISK.execute(()->{try{latest=next.latest();}catch(RuntimeException e){Log.e("CandleForecast","FORECAST_READ_FAILED",e);}});
@@ -58,7 +60,9 @@ public final class CandleForecastAudit {
                     // Dispatch only AFTER the forecast has been inserted. The dashboard
                     // read is independent and must not hold up valid path/voice delivery.
                     if(ownerCurrent.getAsBoolean()&&publicationCurrent.getAsBoolean())CandlePathAudit.onInserted(input,inserted,onInserted,ownerCurrent,publicationCurrent);
-                    if(ownerCurrent.getAsBoolean()){for(CandleTimeframe tf:CandleForecastEngine.FRAMES)AdaptiveDirectionAudit.observeClosed(input.candles.get(tf),now);for(CandleForecastEngine.Forecast f:inserted)AdaptiveDirectionAudit.next(f,input.candles.get(f.frame),committedWall);}
+                    if(ownerCurrent.getAsBoolean()){for(CandleTimeframe tf:CandleForecastEngine.FRAMES)AdaptiveDirectionAudit.observeClosed(input.candles.get(tf),now);for(CandleForecastEngine.Forecast f:inserted)AdaptiveDirectionAudit.next(f,input.candles.get(f.frame),committedWall);
+                        if(live&&publicationCurrent.getAsBoolean())for(CandleForecastEngine.Forecast f:inserted)
+                            ProspectiveDirectionLedger.next(f,input.candles.get(f.frame),committedWall);}
                     latest=current.latest();
                     // Background audit after forecast/voice dispatch, at most once per five minutes.
                     long elapsed=android.os.SystemClock.elapsedRealtime();

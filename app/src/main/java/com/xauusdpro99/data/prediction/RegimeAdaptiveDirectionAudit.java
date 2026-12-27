@@ -348,6 +348,47 @@ public final class RegimeAdaptiveDirectionAudit {
         Selection f=select(rows,states,targetEligibility(rows,horizon),i,horizon,true,issued,true);
         return new FrozenForecast(origin,issued,horizon,s,f,f.direction==0?"Tidak ada arah.":"");
     }
+    /** Fixed next-candle shadow hypothesis using only the frozen prefix at issue.
+     *  First publication still requires the independent prospective ledger's
+     *  receipt/target/clock checks. No incumbent or actual future candle read. */
+    public static final class FrozenNext {
+        public final MarketRegimeEngine.Regime regime;
+        public final int direction, model;
+        public final double probability;
+        public final String reason;
+        private FrozenNext(State state,Selection selection,String reason){
+            regime=state==null?MarketRegimeEngine.Regime.UNAVAILABLE:state.regime;
+            direction=selection==null?0:selection.direction;model=selection==null?-1:selection.model;
+            probability=selection==null?Double.NaN:selection.probability;
+            this.reason=reason;
+        }
+    }
+    public static FrozenNext forecastNext(CandleTimeframe tf,List<Candle> closed,long origin,long issued){
+        if(tf==null||tf==CandleTimeframe.W1||origin<=0||issued<origin||issued-origin>CandleForecastEngine.MAX_DELAY_MS)
+            return new FrozenNext(null,null,"Origin atau kalender belum valid.");
+        List<Candle> rows=validate(tf,closed,issued);
+        if(rows==null||rows.isEmpty()||rows.get(rows.size()-1).closeTimeMs()!=origin)
+            return new FrozenNext(null,null,"Prefix tidak tersedia pada waktu terbit.");
+        int i=rows.size()-1,window=featureWindow(tf);
+        if(i<window-1)return new FrozenNext(null,null,"Fitur origin belum tersedia.");
+        // Retrospective D1 archive convention does not prove a LIVE session.
+        // Require exact continuous observed feature windows for prospective origin.
+        for(int j=i-window+1;j<i;j++)if(rows.get(j).closeTimeMs()!=rows.get(j+1).openTimeMs)
+            return new FrozenNext(null,null,"Gap kalender/fitur belum terverifikasi.");
+        State[] state=states(rows,tf,issued);
+        State s=state[i];
+        if(s==null||s.latestReceipt>issued)return new FrozenNext(null,null,"Fitur origin belum tersedia.");
+        boolean[] eligible=targetEligibility(rows,0);
+        if(tf==CandleTimeframe.D1)for(int j=0;j<eligible.length;j++){
+            if(!eligible[j])continue;
+            if(j+1>=rows.size()||rows.get(j).closeTimeMs()!=rows.get(j+1).openTimeMs){eligible[j]=false;continue;}
+            for(int k=Math.max(0,j-featureWindow(tf)+1);k<j;k++)if(rows.get(k).closeTimeMs()!=rows.get(k+1).openTimeMs){
+                eligible[j]=false;break;
+            }
+        }
+        Selection f=select(rows,state,eligible,i,0,false,issued,true);
+        return new FrozenNext(s,f,f.direction==0?"Tidak ada arah.":"");
+    }
     public static Report evaluate(CandleTimeframe tf,List<Candle> nativeRows,long asOf){
         if(tf==CandleTimeframe.W1)return withheld(tf,0,ARCHIVE_SCOPE,W1_WITHHELD,Collections.emptyList());
         List<Candle> rows=validate(tf,nativeRows,asOf);

@@ -431,6 +431,8 @@ public final class MarketMonitoringService extends Service
             CandleForecastAudit.observeGuarded(fast,forecastLiveCurrent(epoch),System.currentTimeMillis(),
                     (f,path)->speakCandleForecast(epoch,f,path,started),()->forecastEpochCurrent(epoch),
                     ()->earlyNetworkForecast==sample&&forecastLiveCurrent(epoch));
+            com.xauusdpro99.data.prediction.ProspectiveFullFrameAudit.offerFast(fast,forecastLiveCurrent(epoch),
+                    ()->earlyNetworkForecast==sample&&forecastLiveCurrent(epoch));
             long diagnosticFastDone=SystemClock.elapsedRealtimeNanos();
             AppEnduranceDiagnostics.analysis(1,started,diagnosticFastDone);
             android.util.Log.i("AlertTiming","FAST_NETWORK_ANALYSIS_NS="+(diagnosticFastDone-started)+" owner=service");
@@ -487,6 +489,7 @@ public final class MarketMonitoringService extends Service
                         if(tf==CandleTimeframe.M15){
                             CandleForecastAudit.observeGuarded(fast,forecastLiveCurrent(epoch),System.currentTimeMillis(),
                                 (f,path)->speakCandleForecast(epoch,f,path,analysisPipelineStart),()->forecastEpochCurrent(epoch),()->forecastLiveCurrent(epoch));
+                            com.xauusdpro99.data.prediction.ProspectiveFullFrameAudit.offerFast(fast,forecastLiveCurrent(epoch),()->forecastLiveCurrent(epoch));
                         }
                     }
                     fastForecastNs+=SystemClock.elapsedRealtimeNanos()-fastStart;
@@ -523,6 +526,7 @@ public final class MarketMonitoringService extends Service
             }
             LiveLatencyAudit.Analysis marketAudit=auditAnalysis(observation,epoch,analysisPipelineStart,alertConfirmedAt,"OHLC_EVAL",events.size(),fresh);
             deliverMarketEvents(events,fresh,epoch,alertConfirmedAt,marketAudit);
+            com.xauusdpro99.data.prediction.ProspectiveFullFrameAudit.offer(latestAlertAnalysis,fresh,()->forecastLiveCurrent(epoch));
             if(epoch==currentMarketEpoch()){
                 com.xauusdpro99.notification.MarketReplayStore.observe(this,data,System.currentTimeMillis());
             }

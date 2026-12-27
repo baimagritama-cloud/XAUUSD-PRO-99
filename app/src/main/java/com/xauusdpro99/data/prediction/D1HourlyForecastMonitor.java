@@ -186,7 +186,11 @@ public final class D1HourlyForecastMonitor {
         D1SessionObservation.Snapshot finalState=SESSION.snapshot(System.currentTimeMillis());
         if(!finalState.sameLiveSession(observation)||!live.getAsBoolean()||System.currentTimeMillis()-now>120_000L){markStale();return;}
         now=System.currentTimeMillis();
-        store.save(rows,now);
+        List<Row> inserted=store.save(rows,now);
+        if(SESSION.snapshot(System.currentTimeMillis()).sameLiveSession(observation)&&live.getAsBoolean()){
+            ProspectiveDirectionLedger.observeClosed(h,System.currentTimeMillis());
+            ProspectiveDirectionLedger.hourly(inserted,history,now);
+        }
         String opening=observation.observedOpening()?
             "Pembukaan TERAMATI: quote OPEN "+observedTime(observation.source)+" WIB; CLOSED terakhir diterima "+observedTime(observation.lower)+" WIB, OPEN diterima "+observedTime(observation.observed)+" WIB. Bukan jadwal resmi.":
             "Jam buka aktual BELUM TERAMATI. Estimasi slot H1 bersyarat, bukan jam pembukaan.";

@@ -17,7 +17,8 @@ final class D1HourlyForecastStore extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE forecasts (slot INTEGER NOT NULL,origin INTEGER NOT NULL,issued INTEGER NOT NULL,side TEXT NOT NULL,initial REAL NOT NULL,target REAL NOT NULL,lo REAL NOT NULL,hi REAL NOT NULL,support REAL NOT NULL,hit REAL NOT NULL,base_hit REAL NOT NULL,mae REAL NOT NULL,base_mae REAL NOT NULL,analogs INTEGER NOT NULL,n INTEGER NOT NULL,volatility TEXT NOT NULL,atr_ref REAL NOT NULL,actual_open REAL,actual_close REAL,actual_side TEXT,actual_vol TEXT,target_touched INTEGER NOT NULL DEFAULT 0,touch_evidence TEXT,settled_at INTEGER,audit_model TEXT,PRIMARY KEY(slot,origin))");
     }
     @Override public void onUpgrade(SQLiteDatabase db,int a,int b){if(a<2){db.execSQL("ALTER TABLE forecasts ADD COLUMN target_touched INTEGER NOT NULL DEFAULT 0");db.execSQL("ALTER TABLE forecasts ADD COLUMN touch_evidence TEXT");}if(a<3){db.execSQL("ALTER TABLE forecasts ADD COLUMN settled_at INTEGER");db.execSQL("ALTER TABLE forecasts ADD COLUMN audit_model TEXT");}}
-    void save(List<D1HourlyForecastEngine.Row> rows,long now){
+    List<D1HourlyForecastEngine.Row> save(List<D1HourlyForecastEngine.Row> rows,long now){
+        List<D1HourlyForecastEngine.Row> inserted=new ArrayList<>();
         SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
         try{
             for(D1HourlyForecastEngine.Row r:rows){
@@ -26,10 +27,15 @@ final class D1HourlyForecastStore extends SQLiteOpenHelper {
                 v.put("side",r.direction.name());v.put("initial",r.initial);v.put("target",r.target);v.put("lo",r.lower);v.put("hi",r.upper);
                 v.put("support",r.analogSupport);v.put("hit",r.validationHit);v.put("base_hit",r.baselineHit);
                 v.put("mae",r.mae);v.put("base_mae",r.baselineMae);v.put("analogs",r.analogs);v.put("n",r.validationCount);v.put("volatility",r.volatility);v.put("atr_ref",r.atrReference);v.put("audit_model",DRIFT_MODEL);
-                db.insertWithOnConflict("forecasts",null,v,SQLiteDatabase.CONFLICT_IGNORE);
+                if(db.insertWithOnConflict("forecasts",null,v,SQLiteDatabase.CONFLICT_IGNORE)!=-1L){
+                    try(Cursor count=db.rawQuery("SELECT COUNT(*) FROM forecasts WHERE slot=?",new String[]{Long.toString(r.start)})){
+                        if(count.moveToFirst()&&count.getInt(0)==1)inserted.add(r);
+                    }
+                }
             }
             db.setTransactionSuccessful();
         }finally{db.endTransaction();}
+        return Collections.unmodifiableList(inserted);
     }
     void observe(List<Candle> history,long now){
         SQLiteDatabase db=getWritableDatabase();db.beginTransaction();

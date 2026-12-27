@@ -63,7 +63,23 @@ public final class CandleForecastEngine {
                 in.structures==null||in.nowMs<=0||now<in.nowMs||now-in.nowMs>120_000L)return null;
         return evaluateFrame(in,tf,now,true);
     }
+    /** Audit-only extension of the existing direction rules. Not a published chart,
+     * notification, trade decision or a claim that a production forecast exists.
+     * Require the exact next-candle window even for the larger frames. */
+    static Forecast auditNextClose(MarketAlertEngine.Input in,CandleTimeframe tf,long now){
+        if(tf==null||tf==CandleTimeframe.W1||in==null||in.candles==null||in.indicators==null||
+                in.structures==null||in.nowMs<=0||now<in.nowMs||now-in.nowMs>MAX_DELAY_MS)return null;
+        CandleEngine.Snapshot snap=in.candles.get(tf);
+        if(snap==null||snap.closed.isEmpty()||!onTime(snap.closed.get(snap.closed.size()-1).closeTimeMs(),now))return null;
+        Forecast f=evaluateFrame(in,tf,now,true,true);
+        if(f==null||!onTime(f.targetOpen,now))return null;
+        return new Forecast(tf,f.targetOpen,f.generatedAt,f.direction,f.bullish,f.bearish,
+                f.evidence,Double.NaN,"AUDIT_NEXT_CLOSE_V1_"+f.model,f.validationLabel,f.probabilityEstimate);
+    }
     private static Forecast evaluateFrame(MarketAlertEngine.Input in,CandleTimeframe tf,long now,boolean chart){
+        return evaluateFrame(in,tf,now,chart,false);
+    }
+    private static Forecast evaluateFrame(MarketAlertEngine.Input in,CandleTimeframe tf,long now,boolean chart,boolean auditOnly){
         CandleEngine.Snapshot snap=in.candles.get(tf);
         IndicatorEngine.Result i=in.indicators.get(tf);MarketStructureEngine.Result m=in.structures.get(tf);
         if(snap==null||snap.timeframe!=tf||snap.sourceStatus!=CandleEngine.SourceStatus.LIVE||snap.closed.size()<50||
@@ -116,6 +132,7 @@ public final class CandleForecastEngine {
         if(chart&&tf==CandleTimeframe.H1){first=CandleTimeframe.H4;second=CandleTimeframe.D1;}
         if(chart&&tf==CandleTimeframe.H4){first=CandleTimeframe.D1;second=CandleTimeframe.W1;}
         if(chart&&tf==CandleTimeframe.D1){first=CandleTimeframe.W1;second=null;}
+        if(auditOnly&&(tf==CandleTimeframe.H8||tf==CandleTimeframe.H12)){first=CandleTimeframe.D1;second=CandleTimeframe.W1;}
         int h1=higher(in,first,target,now),h4=second==null?0:higher(in,second,target,now);
         int higher=second==null?h1:h1!=0&&h1==h4?h1:0;
         int[] votes={ohlc,ema,momentum,structure,pattern,zone,higher};
