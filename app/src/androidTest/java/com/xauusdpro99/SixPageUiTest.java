@@ -4594,7 +4594,15 @@ public final class SixPageUiTest {
                         settled.lastLineVisible&&!settled.moreDown&&!settled.lastLine.isEmpty());
                 android.util.Log.i("PageScrollAudit","NEWS_SETTLED_CAPTURE "+orientation+" last="+settled.lastLine);
             }
-            assertTrue("Page end screenshot failed: "+page,device.takeScreenshot(new File(debug,key+".png")));
+            // Run #1029: UiAutomation returned null for one display capture after
+            // the real terminal swipe passed; its immediate diagnostic PNG succeeded.
+            // Reuse the bounded real-display capture (including dimensions and
+            // foreground validation), not the failed image or a synthetic substitute.
+            capturePremiumScreen(device,new File(debug,key+".png"),
+                    device.getDisplayWidth(),device.getDisplayHeight(),key);
+            PageEnd capturedEnd=pageEnd(false);
+            assertTrue("Terminal text missing or clipped after capture: "+page,
+                    !capturedEnd.lastLine.isEmpty()&&capturedEnd.lastLineVisible&&!capturedEnd.moreDown);
             device.dumpWindowHierarchy(new File(debug,key+".xml"));
         }catch(Exception|AssertionError failure){
             device.takeScreenshot(new File(debug,key+"_failed.png"));
