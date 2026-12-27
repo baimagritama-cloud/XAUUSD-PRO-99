@@ -65,6 +65,7 @@ public final class LiveCandleChartView extends View {
     private final List<String> displayedZonePrices=new ArrayList<>(2);
     private String displayedZoneBreakout="";
     private boolean zoneBreakoutFits;
+    private String zoneBreakoutFitDetail="";
 
     private static final class ZoneLines {
         final Zone zone;
@@ -217,6 +218,7 @@ public final class LiveCandleChartView extends View {
     List<String> chartDisplayedZonePrices(){return new ArrayList<>(displayedZonePrices);}
     String chartDisplayedZoneBreakout(){return displayedZoneBreakout;}
     boolean chartZoneBreakoutFits(){return zoneBreakoutFits;}
+    String chartZoneBreakoutFitDetail(){return zoneBreakoutFitDetail;}
     List<String> chartAllZoneBreakoutDetails(){return allZoneBreakoutDetails();}
     boolean chartZonePricesStayOnLeft(){
         return displayedZonePrices.size()==2&&zonePriceLabelLeft>zonePlotLeft&&
@@ -244,7 +246,7 @@ public final class LiveCandleChartView extends View {
     int chartGeometryBuildCount(){return memo.geometryBuilds();}
     int chartEmaBuildCount(){return memo.emaBuilds();}
     @Override protected void onDraw(Canvas c){
-        super.onDraw(c);liveLineY=liveLabelLeft=liveLabelRight=Float.NaN;liveLabelText="";emaRenderedPoints=0;ichimokuPoints=ichimokuCloudSegments=ichimokuFutureSlots=0;ichimokuFullCloud=false;tipGlowCount=0;bodyWidth=lastBodyHeight=0;plottedPriceRange=Double.NaN;labelRows.clear();fullLabels.clear();omittedLabels=0;levelFooter="";zoneLines.clear();displayedZonePrices.clear();displayedZoneBreakout="";zoneBreakoutFits=false;zonePriceLabelLeft=zonePriceLabelRight=Float.NaN;float w=getWidth(),h=getHeight();if(w<80||h<100)return;
+        super.onDraw(c);liveLineY=liveLabelLeft=liveLabelRight=Float.NaN;liveLabelText="";emaRenderedPoints=0;ichimokuPoints=ichimokuCloudSegments=ichimokuFutureSlots=0;ichimokuFullCloud=false;tipGlowCount=0;bodyWidth=lastBodyHeight=0;plottedPriceRange=Double.NaN;labelRows.clear();fullLabels.clear();omittedLabels=0;levelFooter="";zoneLines.clear();displayedZonePrices.clear();displayedZoneBreakout="";zoneBreakoutFits=false;zoneBreakoutFitDetail="";zonePriceLabelLeft=zonePriceLabelRight=Float.NaN;float w=getWidth(),h=getHeight();if(w<80||h<100)return;
         float left=dp(6),right=w-priceGutter(w),top=dp(20)+(ichimokuEnabled&&h>=dp(145)?dp(11):0),bottom=h-dp(30);if(right<=left||bottom<=top)return;float plotW=right-left,plotH=bottom-top;
         p.setColor(0xFFB9C7D8);p.setTextSize(dp(10));p.setStyle(Paint.Style.FILL);String header=timeframe+"  |  "+candles.size()+" CLOSED CANDLES  |  DRAG / PINCH / DOUBLE TAP RESET";
         if(ichimokuEnabled)header=timeframe+" | "+candles.size()+" CLOSED CANDLES | ICHIMOKU 9/26/52";
@@ -441,14 +443,14 @@ public final class LiveCandleChartView extends View {
             float factor=Math.min(1f,(bottom-top)/(dp(11)*count+dp(10)));
             float lineHeight=dp(11)*factor,pad=dp(2)*factor,gap=dp(2)*factor;
             float font=dp(10)*factor;
-            p.setTextSize(font);
-            float maxText=0;
-            for(String row:upperRows)maxText=Math.max(maxText,p.measureText(row));
-            for(String row:lowerRows)maxText=Math.max(maxText,p.measureText(row));
-            if(maxText>available)p.setTextSize(font*available/maxText);
-            maxText=0;
-            for(String row:upperRows)maxText=Math.max(maxText,p.measureText(row));
-            for(String row:lowerRows)maxText=Math.max(maxText,p.measureText(row));
+            // Android glyph advances may be quantized after changing text size.
+            // Fit using actual measured widths, not a single proportional estimate.
+            float fitted=ChartCalloutFit.fit(font,available,size->{
+                p.setTextSize(size);
+                return measureZoneRows(upperRows,lowerRows);
+            });
+            p.setTextSize(fitted);
+            float maxText=measureZoneRows(upperRows,lowerRows);
             float width=Math.min(maxWidth,maxText+dp(8));
             float upperH=upperRows.size()*lineHeight+2*pad,lowerH=lowerRows.size()*lineHeight+2*pad;
             zonePriceLabelLeft=x;
@@ -468,8 +470,17 @@ public final class LiveCandleChartView extends View {
             displayedZoneBreakout=ZoneBreakoutTarget.description(boundary,selectedUpper,target);
             zoneBreakoutFits=upperTop>=top-.5f&&lowerTop>=upperTop+upperH-.5f&&lowerTop+lowerH<=bottom+.5f&&
                     x+width<=(left+right)*.5f+.5f&&maxText<=available+.5f;
+            zoneBreakoutFitDetail="plot="+left+","+top+".."+right+","+bottom+
+                    " upper="+upperTop+"+"+upperH+" lower="+lowerTop+"+"+lowerH+
+                    " x="+x+" width="+width+" text="+maxText+"/"+available+" font="+fitted;
             break;
         }
+    }
+    private float measureZoneRows(List<String> upperRows,List<String> lowerRows){
+        float max=0;
+        for(String row:upperRows)max=Math.max(max,p.measureText(row));
+        for(String row:lowerRows)max=Math.max(max,p.measureText(row));
+        return max;
     }
     private void drawZonePrice(Canvas c,List<String> rows,float x,float width,float lineY,float labelTop,float height,float lineHeight,float pad,int color,int noteColor){
         float firstCenter=labelTop+pad+lineHeight*.5f;

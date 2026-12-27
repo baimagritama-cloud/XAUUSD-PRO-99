@@ -98,7 +98,7 @@ public class ZoneBoundaryChartInstrumentTest {
 
     private static void assertBreakout(LiveCandleChartView view,String expected,CandleTimeframe tf){
         assertEquals("Exact conditional text "+tf,expected,view.chartDisplayedZoneBreakout());
-        assertTrue("Breakout and boundary prices must fit inside left plot "+tf,view.chartZoneBreakoutFits());
+        assertTrue("Breakout and boundary prices must fit inside left plot "+tf+" :: "+view.chartZoneBreakoutFitDetail(),view.chartZoneBreakoutFits());
         assertTrue(view.chartZonePricesStayOnLeft());
     }
 
