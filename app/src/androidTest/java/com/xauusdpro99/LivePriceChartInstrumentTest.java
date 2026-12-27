@@ -80,6 +80,51 @@ public class LivePriceChartInstrumentTest {
             android.util.Log.i("ChartUiTest","LIVE_MID_TOSCA_LINE_ALL_12_TIMEFRAMES_PRICE_COLOR_AND_STALE_VERIFIED");
         });
     }
+    @Test public void ichimokuRendersClosedCandlesAndForwardCloudOnAllTwelveTimeframes(){
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            Context ctx=InstrumentationRegistry.getInstrumentation().getTargetContext();
+            float d=ctx.getResources().getDisplayMetrics().density;
+            for(int[] size:new int[][]{{260,320},{640,240}}){
+                int w=Math.round(size[0]*d),h=Math.round(size[1]*d);
+                for(CandleTimeframe tf:CandleTimeframe.values()){
+                    LiveCandleChartView chart=new LiveCandleChartView(ctx);
+                    chart.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));chart.layout(0,0,w,h);
+                    java.util.List<Candle> bars=new java.util.ArrayList<>();
+                    for(int i=0;i<300;i++){
+                        double x=3600+Math.sin(i*.09)*4+i*.02;
+                        bars.add(new Candle("XAUUSD",tf,1_800_000L+i*tf.durationMs,x,x+2,x-1,x+.5,1,1,false,"fixture",1_800_000L+(i+1)*tf.durationMs));
+                    }
+                    Bitmap b=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+                    try{
+                        Canvas canvas=new Canvas(b);chart.setData(bars,Collections.emptyList(),tf.name(),Double.NaN,Double.NaN);chart.setEma("20");
+                        chart.draw(canvas);assertEquals(0,chart.chartIchimokuPoints());assertEquals(0,chart.chartIchimokuBuildCount());
+                        chart.setIchimoku(true);chart.draw(canvas);
+                        assertTrue(tf+" all series drawing",chart.chartIchimokuPoints()>1000);
+                        assertTrue(tf+" cloud segments",chart.chartIchimokuCloudSegments()>200);
+                        assertEquals(26,chart.chartIchimokuFutureSlots());assertTrue(chart.chartIchimokuFullCloud());
+                        assertEquals(300,chart.chartClosedCount());assertEquals(281,chart.chartEmaRenderedPoints());assertEquals(600,chart.chartTipGlowCount());
+                        assertEquals(1,chart.chartIchimokuBuildCount());
+                        if(tf==CandleTimeframe.M15){
+                            java.io.File dir=new java.io.File(ctx.getCacheDir(),"ui-screenshots");
+                            assertTrue(dir.isDirectory()||dir.mkdirs());
+                            try(java.io.FileOutputStream png=new java.io.FileOutputStream(new java.io.File(dir,"ichimoku_fixture_"+(w>h?"landscape":"portrait")+".png"))){
+                                assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,png));
+                            }catch(java.io.IOException e){throw new AssertionError(e);}
+                        }
+                        float before=chart.chartBodyWidth();
+                        for(int i=0;i<5&&chart.chartVisibleBars()>1;i++)pinchFixture(chart,w*.27f,h*.45f,Math.max(8*d,w*.02f),w*.20f);
+                        chart.draw(canvas);assertEquals(1,chart.chartVisibleBars());assertEquals(0,chart.chartIchimokuFutureSlots());
+                        assertTrue(chart.chartBodyWidth()>before);assertEquals(1,chart.chartIchimokuBuildCount());
+                        chart.setIchimoku(false);chart.draw(canvas);
+                        assertEquals(0,chart.chartIchimokuPoints());assertEquals(0,chart.chartIchimokuCloudSegments());assertEquals("20",chart.chartEmaSelection());
+                        chart.setIchimoku(true);chart.setData(bars.subList(0,8),Collections.emptyList(),tf.name(),Double.NaN,Double.NaN);chart.draw(canvas);
+                        assertFalse(chart.chartIchimokuFullCloud());assertEquals(0,chart.chartIchimokuCloudSegments());assertEquals(8,chart.chartClosedCount());
+                    }finally{b.recycle();}
+                }
+            }
+            android.util.Log.i("ChartUiTest","ICHIMOKU_CLOUD_SHIFT_ALL_12_MEMO_AND_SINGLE_CANDLE_ZOOM_VERIFIED");
+        });
+    }
     // Run in the existing chart fixture, before any dependency on actual LIVE.
     private static void verifyRenderReuse(Context context){
         float d=context.getResources().getDisplayMetrics().density;

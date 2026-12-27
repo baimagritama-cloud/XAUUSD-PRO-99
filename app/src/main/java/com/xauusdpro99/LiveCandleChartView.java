@@ -31,7 +31,7 @@ public final class LiveCandleChartView extends View {
     }
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
     private final Paint borderPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path borderPath=new Path(),emaPath=new Path();
+    private final Path borderPath=new Path(),emaPath=new Path(),ichimokuPath=new Path();
     /** Fixed chamfered double outline: no animation, fill, or clipping of plotted candles. */
     private void drawStaticBorder(Canvas canvas,float left,float top,float right,float bottom){
         RoboticFrameDrawable.outline(canvas,borderPaint,borderPath,left,top,right,bottom,
@@ -141,6 +141,9 @@ public final class LiveCandleChartView extends View {
         replayBoundary=before;replayPrice=price;invalidate();
     }
     private String timeframe="M1",ema="OFF";
+    private boolean ichimokuEnabled;
+    private int ichimokuPoints,ichimokuCloudSegments,ichimokuFutureSlots;
+    private boolean ichimokuFullCloud;
     private float lastX,downX,downY;
     private boolean gestureMoved;
     private int panBars=0, visibleBars=ChartPinchZoom.MAX_BARS;
@@ -231,18 +234,31 @@ public final class LiveCandleChartView extends View {
     float chartLastBodyHeight(){return lastBodyHeight;}
     double chartPlottedPriceRange(){return plottedPriceRange;}
     public void setEma(String value){String next=value==null?"OFF":value;if(!next.equals(ema)){ema=next;invalidate();}}
+    public void setIchimoku(boolean enabled){if(ichimokuEnabled!=enabled){ichimokuEnabled=enabled;invalidate();}}
+    boolean chartIchimokuEnabled(){return ichimokuEnabled;}
+    int chartIchimokuPoints(){return ichimokuPoints;}
+    int chartIchimokuCloudSegments(){return ichimokuCloudSegments;}
+    int chartIchimokuFutureSlots(){return ichimokuFutureSlots;}
+    boolean chartIchimokuFullCloud(){return ichimokuFullCloud;}
+    int chartIchimokuBuildCount(){return memo.ichimokuBuilds();}
     int chartGeometryBuildCount(){return memo.geometryBuilds();}
     int chartEmaBuildCount(){return memo.emaBuilds();}
     @Override protected void onDraw(Canvas c){
-        super.onDraw(c);liveLineY=liveLabelLeft=liveLabelRight=Float.NaN;liveLabelText="";emaRenderedPoints=0;tipGlowCount=0;bodyWidth=lastBodyHeight=0;plottedPriceRange=Double.NaN;labelRows.clear();fullLabels.clear();omittedLabels=0;levelFooter="";zoneLines.clear();displayedZonePrices.clear();displayedZoneBreakout="";zoneBreakoutFits=false;zonePriceLabelLeft=zonePriceLabelRight=Float.NaN;float w=getWidth(),h=getHeight();if(w<80||h<100)return;
-        float left=dp(6),right=w-priceGutter(w),top=dp(20),bottom=h-dp(25);if(right<=left||bottom<=top)return;float plotW=right-left,plotH=bottom-top;
+        super.onDraw(c);liveLineY=liveLabelLeft=liveLabelRight=Float.NaN;liveLabelText="";emaRenderedPoints=0;ichimokuPoints=ichimokuCloudSegments=ichimokuFutureSlots=0;ichimokuFullCloud=false;tipGlowCount=0;bodyWidth=lastBodyHeight=0;plottedPriceRange=Double.NaN;labelRows.clear();fullLabels.clear();omittedLabels=0;levelFooter="";zoneLines.clear();displayedZonePrices.clear();displayedZoneBreakout="";zoneBreakoutFits=false;zonePriceLabelLeft=zonePriceLabelRight=Float.NaN;float w=getWidth(),h=getHeight();if(w<80||h<100)return;
+        float left=dp(6),right=w-priceGutter(w),top=dp(20)+(ichimokuEnabled&&h>=dp(145)?dp(11):0),bottom=h-dp(25);if(right<=left||bottom<=top)return;float plotW=right-left,plotH=bottom-top;
         p.setColor(0xFFB9C7D8);p.setTextSize(dp(10));p.setStyle(Paint.Style.FILL);String header=timeframe+"  |  "+candles.size()+" CLOSED CANDLES  |  DRAG / PINCH / DOUBLE TAP RESET";
+        if(ichimokuEnabled)header=timeframe+" | "+candles.size()+" CLOSED CANDLES | ICHIMOKU 9/26/52";
         if(p.measureText(header)>w-left-dp(4))header=timeframe+" | "+candles.size()+" CLOSED CANDLES";
         if(p.measureText(header)>w-left-dp(4))header=timeframe+" | "+candles.size()+" BARS";
         c.drawText(header,left,dp(13),p);
         for(int i=0;i<=4;i++){float y=top+plotH*i/4f;p.setColor(grid);p.setStrokeWidth(1);c.drawLine(left,y,right,y,p);}
         if(candles.isEmpty()){p.setColor(0xFFB9C7D8);p.setTextSize(14);c.drawText("DATA UNAVAILABLE — menunggu OHLC",left+8,top+plotH/2,p);drawStaticBorder(c,left,top,right,bottom);return;}
         int end=Math.max(0,candles.size()-panBars),start=Math.max(0,end-visibleBars);if(end<=start)end=Math.min(candles.size(),start+1);
+        IchimokuOverlay overlay=ichimokuEnabled?memo.ichimoku():null;
+        int forward=overlay==null?0:overlay.futureSlots(start,end);
+        ichimokuFutureSlots=forward;
+        ichimokuFullCloud=overlay!=null&&overlay.fullCloudAvailable();
+        if(overlay!=null)drawIchimokuLegend(c,left,right,top,overlay);
         ChartRenderMemo.Bounds bounds=memo.bounds(start,end);
         double min=bounds.min,max=bounds.max;
         // Overview includes all levels. Once zoomed, fit the visible candles instead of
@@ -250,6 +266,7 @@ public final class LiveCandleChartView extends View {
         if(visibleBars>=ChartPinchZoom.MAX_BARS){
             for(Zone z:zones)if(validZone(z)){min=Math.min(min,z.lower);max=Math.max(max,z.upper);}
             if(Double.isFinite(support))min=Math.min(min,support);if(Double.isFinite(resistance))max=Math.max(max,resistance);
+            if(overlay!=null){double[] ext=overlay.includeVisibleRange(start,end+forward,min,max);min=ext[0];max=ext[1];}
         }
         if(replayBoundary>=0&&Double.isFinite(replayPrice)){min=Math.min(min,replayPrice);max=Math.max(max,replayPrice);}
         boolean showLive=hasLivePrice(System.currentTimeMillis());
@@ -295,9 +312,13 @@ public final class LiveCandleChartView extends View {
             p.setColor(LIVE_LINE_TOSCA);p.setStrokeWidth(dp(1.15f));p.setStyle(Paint.Style.FILL);
             c.drawLine(left,liveLineY,right,liveLineY,p);
         }
-        float step=plotW/Math.max(1,(end-start));float body=Math.max(0.5f,Math.min(dp(96),step*.62f));bodyWidth=body;
+        float step=plotW/Math.max(1,(end-start+forward));float body=Math.max(0.5f,Math.min(dp(96),step*.62f));bodyWidth=body;
         ChartRenderMemo.Geometry geometry=memo.geometry(start,end,left,step,min,max,top,bottom);
         c.save();c.clipRect(left,top,right,bottom);
+        if(overlay!=null){
+            drawIchimokuCloud(c,overlay,start,end+forward,left,step,min,max,top,bottom);
+            if(Float.isFinite(liveLineY)){p.setColor(LIVE_LINE_TOSCA);p.setStrokeWidth(dp(1.15f));p.setStyle(Paint.Style.FILL);c.drawLine(left,liveLineY,right,liveLineY,p);}
+        }
         for(int i=start;i<end;i++){
             Candle b=candles.get(i);
             int j=i-start;
@@ -323,6 +344,7 @@ public final class LiveCandleChartView extends View {
             p.setColor(color);c.drawRect(x-body/2,y0,x+body/2,y1,p);
         }
         drawEma(c,start,end,left,step,min,max,top,bottom);
+        if(overlay!=null)drawIchimokuLines(c,overlay,start,end+forward,left,step,min,max,top,bottom);
         // Paint after all candle bodies/wicks and EMA so the light remains visible even in dense views.
         drawCandleTipGlows(c,geometry,step);
         if(replayBoundary>=0&&Double.isFinite(replayPrice)){
@@ -517,6 +539,68 @@ public final class LiveCandleChartView extends View {
         levelFooter=footer;
         c.drawText(footer,x,bottom+dp(15),p);
     }
+    private static final int TENKAN_COLOR=0xFF38DFF5,KIJUN_COLOR=0xFFFFAB4A,SPAN_A_COLOR=0xFF63E890,
+            SPAN_B_COLOR=0xFFF0A2DD,CHIKOU_COLOR=0xFFB47BFF;
+    private void drawIchimokuLegend(Canvas c,float left,float right,float top,IchimokuOverlay overlay){
+        if(top<dp(30))return; // compact plot: do not take additional candle height
+        String[] labels={"T9","K26","A+26","B52+26","C−26"};
+        int[] colors={TENKAN_COLOR,KIJUN_COLOR,SPAN_A_COLOR,SPAN_B_COLOR,CHIKOU_COLOR};
+        p.setStyle(Paint.Style.FILL);p.setTextSize(dp(8.5f));
+        float total=0;
+        for(String label:labels)total+=p.measureText(label)+dp(9);
+        String status=overlay.fullCloudAvailable()?" KUMO":" HISTORI KUMO KURANG";
+        total+=p.measureText(status);
+        float available=right-left-dp(3);
+        if(total>available&&available>0)p.setTextSize(Math.max(dp(6),p.getTextSize()*available/total));
+        float x=left, y=top-dp(3);
+        for(int i=0;i<labels.length;i++){
+            if(x+p.measureText(labels[i])>right)break;
+            p.setColor(colors[i]);c.drawText(labels[i],x,y,p);x+=p.measureText(labels[i])+dp(6);
+        }
+        p.setColor(0xFFB9C7D8);
+        if(x+p.measureText(status)<=right)c.drawText(status,x,y,p);
+    }
+    private void drawIchimokuCloud(Canvas c,IchimokuOverlay o,int start,int end,float left,float step,double min,double max,float top,float bottom){
+        p.setStyle(Paint.Style.FILL);
+        for(int i=start;i+1<end&&i+1<o.spanA.length;i++){
+            double a=o.spanA[i],b=o.spanB[i],a2=o.spanA[i+1],b2=o.spanB[i+1];
+            if(!Double.isFinite(a)||!Double.isFinite(b)||!Double.isFinite(a2)||!Double.isFinite(b2))continue;
+            float x=left+(i-start+.5f)*step,x2=x+step;
+            float ya=map(a,min,max,top,bottom),yb=map(b,min,max,top,bottom);
+            float ya2=map(a2,min,max,top,bottom),yb2=map(b2,min,max,top,bottom);
+            boolean bull=a>=b,bull2=a2>=b2;
+            if(bull!=bull2){
+                double delta=a-b,delta2=a2-b2;
+                float fraction=(float)(delta/(delta-delta2));
+                float crossX=x+fraction*(x2-x),crossY=ya+fraction*(ya2-ya);
+                fillKumo(c,x,ya,yb,crossX,crossY,crossY,bull);
+                fillKumo(c,crossX,crossY,crossY,x2,ya2,yb2,bull2);
+            }else fillKumo(c,x,ya,yb,x2,ya2,yb2,bull);
+            ichimokuCloudSegments++;
+        }
+    }
+    private void fillKumo(Canvas c,float x,float a,float b,float next,float a2,float b2,boolean bull){
+        Path path=ichimokuPath;path.reset();path.moveTo(x,a);path.lineTo(next,a2);path.lineTo(next,b2);path.lineTo(x,b);path.close();
+        p.setColor(bull?0x3B35CE79:0x3BFF576D);c.drawPath(path,p);
+    }
+    private void drawIchimokuLines(Canvas c,IchimokuOverlay o,int start,int end,float left,float step,double min,double max,float top,float bottom){
+        drawIchimokuLine(c,o.tenkan,TENKAN_COLOR,start,end,left,step,min,max,top,bottom);
+        drawIchimokuLine(c,o.kijun,KIJUN_COLOR,start,end,left,step,min,max,top,bottom);
+        drawIchimokuLine(c,o.spanA,SPAN_A_COLOR,start,end,left,step,min,max,top,bottom);
+        drawIchimokuLine(c,o.spanB,SPAN_B_COLOR,start,end,left,step,min,max,top,bottom);
+        drawIchimokuLine(c,o.chikou,CHIKOU_COLOR,start,end,left,step,min,max,top,bottom);
+        p.setStyle(Paint.Style.FILL);
+    }
+    private void drawIchimokuLine(Canvas c,double[] values,int color,int start,int end,float left,float step,double min,double max,float top,float bottom){
+        Path path=ichimokuPath;path.reset();boolean begun=false;
+        for(int i=start;i<end&&i<values.length;i++){
+            if(!Double.isFinite(values[i])){begun=false;continue;}
+            float x=left+(i-start+.5f)*step,y=map(values[i],min,max,top,bottom);
+            if(begun)path.lineTo(x,y);else path.moveTo(x,y);
+            begun=true;ichimokuPoints++;
+        }
+        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1f,dp(.85f)));p.setColor(color);c.drawPath(path,p);
+    }
     private void drawEma(Canvas c,int start,int end,float left,float step,double min,double max,float top,float bottom){
         int period;try{period=Integer.parseInt(ema);}catch(Exception ex){return;}if(period<2)return;
         double[] values=memo.emaValues(period);Path path=emaPath;path.reset();boolean begun=false;
@@ -576,7 +660,7 @@ public final class LiveCandleChartView extends View {
             if(e.getPointerCount()>=2){gestureMoved=true;updatePinch(e);return true;}
             if(Math.abs(e.getX()-downX)>=dp(8)||Math.abs(e.getY()-downY)>=dp(8))gestureMoved=true;
             float dx=e.getX()-lastX;lastX=e.getX();
-            if(!candles.isEmpty()){float plotWidth=getWidth()-priceGutter(getWidth())-dp(6);float pixelsPerBar=plotWidth/Math.min(visibleBars,candles.size());dragRemainder+=dx/Math.max(1,Math.min(pixelsPerBar,Math.min(dp(72),plotWidth*.35f)));int shift=(int)dragRemainder;dragRemainder-=shift;int before=panBars;panBars+=shift;clampPan();if(panBars!=before)invalidate();}return true;
+            if(!candles.isEmpty()){float plotWidth=getWidth()-priceGutter(getWidth())-dp(6);int shown=Math.min(visibleBars,candles.size());int f=ichimokuEnabled&&panBars==0?memo.ichimoku().futureSlots(candles.size()-shown,candles.size()):0;float pixelsPerBar=plotWidth/Math.max(1,shown+f);dragRemainder+=dx/Math.max(1,Math.min(pixelsPerBar,Math.min(dp(72),plotWidth*.35f)));int shift=(int)dragRemainder;dragRemainder-=shift;int before=panBars;panBars+=shift;clampPan();if(panBars!=before)invalidate();}return true;
         }
         if(action==MotionEvent.ACTION_UP){endPinch();if(getParent()!=null)getParent().requestDisallowInterceptTouchEvent(false);}
         if(action==MotionEvent.ACTION_UP&&!gestureMoved&&Math.abs(e.getX()-downX)<dp(8)&&Math.abs(e.getY()-downY)<dp(8)&&downX<getWidth()-priceGutter(getWidth())){

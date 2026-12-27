@@ -20,9 +20,10 @@ final class ChartRenderMemo {
     private Bounds bounds;
     private int emaPeriod;
     private double[] emaValues;
+    private IchimokuOverlay ichimoku;
     private String[] timeLabels=new String[0];
     private final SimpleDateFormat utcFormat=new SimpleDateFormat("MM-dd HH:mm",Locale.US);
-    private int geometryBuilds,emaBuilds;
+    private int geometryBuilds,emaBuilds,ichimokuBuilds;
     ChartRenderMemo(){utcFormat.setTimeZone(TimeZone.getTimeZone("UTC"));}
 
     static boolean sameProjection(List<Candle> a,List<Candle> b){
@@ -34,7 +35,7 @@ final class ChartRenderMemo {
             if(x==y)continue;
             // All and only fields read by the chart. Native provenance and
             // receipt metadata are never consumed by this visual projection.
-            if(x.openTimeMs!=y.openTimeMs||Double.compare(x.open,y.open)!=0||
+            if(x.openTimeMs!=y.openTimeMs||x.isOpen!=y.isOpen||x.timeframe!=y.timeframe||Double.compare(x.open,y.open)!=0||
                     Double.compare(x.high,y.high)!=0||Double.compare(x.low,y.low)!=0||
                     Double.compare(x.close,y.close)!=0)return false;
         }
@@ -43,7 +44,7 @@ final class ChartRenderMemo {
     boolean update(List<Candle> incoming) {
         if(sameProjection(candles,incoming))return false;
         candles=incoming==null?Collections.emptyList():new ArrayList<>(incoming);
-        geometry=null;bounds=null;emaValues=null;timeLabels=new String[candles.size()];
+        geometry=null;bounds=null;emaValues=null;ichimoku=null;timeLabels=new String[candles.size()];
         return true;
     }
     List<Candle> candles(){return candles;}
@@ -108,6 +109,11 @@ final class ChartRenderMemo {
         }
         return emaValues;
     }
+    IchimokuOverlay ichimoku(){
+        if(ichimoku==null){ichimoku=new IchimokuOverlay(candles);ichimokuBuilds++;}
+        return ichimoku;
+    }
+    int ichimokuBuilds(){return ichimokuBuilds;}
     String timeLabel(int index){
         String label=timeLabels[index];
         if(label==null)timeLabels[index]=label=utcFormat.format(new Date(candles.get(index).openTimeMs));

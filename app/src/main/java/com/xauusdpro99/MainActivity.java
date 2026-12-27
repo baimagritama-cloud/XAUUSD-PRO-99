@@ -71,6 +71,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private TextView price, bidAsk, timestamp, status, source, log, candleSummary, indicatorSummary, patternSummary, structureSummary, supplySummary, signalSummary, entryRiskSummary, marketJourneySummary, alertSummary;
     private LinearLayout pageHost;
     private LinearLayout mainNavigationRow;
+    private final Button[] primaryPageButtons=new Button[6];
     private final java.util.List<View> appPages=new java.util.ArrayList<>();
     private LiveCandleChartView chartView;
     private CandleTimeframe selectedTimeframe=CandleTimeframe.M1;
@@ -373,6 +374,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         }
     }
     private String selectedEma="OFF",selectedChartIndicator="RSI14";
+    private boolean selectedIchimoku;
     private TextView chartIndicatorLabel,forecastSummary;
     private volatile BiquoteConnectionEngine.Status connectionStatus = BiquoteConnectionEngine.Status.DISCONNECTED;
     private TextView zoneCompact, zoneDetail, zoneDialogDetail;
@@ -491,6 +493,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        selectedIchimoku=getSharedPreferences("chart_display_settings",MODE_PRIVATE).getBoolean("ichimoku_enabled",false);
         com.xauusdpro99.monitoring.AppEnduranceDiagnostics.initialize(this);
         signalDecisionStore = new com.xauusdpro99.data.signal.SignalDecisionStore(this);
         monitoringPrefs=getSharedPreferences("monitoring_settings",MODE_PRIVATE);
@@ -583,7 +586,17 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         navScroll.setHorizontalScrollBarEnabled(false);
         navScroll.setContentDescription("MAIN_PAGE_NAVIGATION");
         String[] pageNames={"LIVE CHART","MARKET JOURNEY","INDICATOR CENTER","SIGNAL CENTER","NEWS","NOTIFICATIONS"};
-        for(int i=0;i<pageNames.length;i++){final int page=i;Button n=new Button(this);n.setText(pageNames[i]);n.setTextSize(10);styleCompactButton(n);if(i==0)liveChartNav=n;n.setMinWidth(0);n.setPadding(dp(8),0,dp(8),0);n.setOnClickListener(v->showPage(page));nav.addView(n,new LinearLayout.LayoutParams(-2,dp(40)));}
+        // Match the approved unified navy/gold navigation treatment. Equal
+        // docked cards on landscape retain scroll, drag and stored free placement.
+        int dockWidth=wideHeader?Math.max(dp(108),(getResources().getDisplayMetrics().widthPixels-root.getPaddingLeft()-root.getPaddingRight()-dp(66))/pageNames.length):-2;
+        for(int i=0;i<pageNames.length;i++){
+            final int page=i;Button n=new Button(this);n.setText(pageNames[i]);n.setTextSize(10);
+            styleCompactButton(n);stylePrimaryNavigation(n);primaryPageButtons[i]=n;n.setSelected(i==0);
+            if(i==0)liveChartNav=n;n.setMinWidth(0);n.setPadding(dp(wideHeader?4:8),0,dp(wideHeader?4:8),0);
+            if(wideHeader){n.setMaxLines(2);if(Build.VERSION.SDK_INT>=26)n.setAutoSizeTextTypeUniformWithConfiguration(8,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);}
+            n.setOnClickListener(v->showPage(page));
+            nav.addView(n,new LinearLayout.LayoutParams(dockWidth,dp(40)));
+        }
         navScroll.addView(nav);
         android.widget.FrameLayout landscapeContainer=wideHeader?new android.widget.FrameLayout(this):null;
         android.widget.FrameLayout floatingNav=wideHeader?new android.widget.FrameLayout(this):null;
@@ -644,6 +657,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             LinearLayout quoteRow=new LinearLayout(this);
             quoteRow.setBaselineAligned(false);
             quoteRow.setGravity(Gravity.CENTER_VERTICAL);
+            quoteRow.setBackground(neonSurface(0xFF9B771F,0xFF131E2C,0xFF080F1D));
+            price.setGravity(Gravity.CENTER);
             quoteRow.addView(price,new LinearLayout.LayoutParams(-2,-2));
             LinearLayout forecastBox=new LinearLayout(this);
             forecastBox.setOrientation(LinearLayout.VERTICAL);
@@ -687,8 +702,21 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             status.setOnClickListener(v->showCompactQuoteDetails());
             // The provider and received/source timestamps remain updated for quote
             // auditing, but are not attached to the compact live-chart header.
-            quoteDetails.addView(bidAsk,matchWrap());
-            quoteDetails.addView(status,new LinearLayout.LayoutParams(-1,dp(25)));
+            // On broad landscape displays arrange the actual Bid/Ask/Spread
+            // and monitoring status inline as in the mockup. Preserve the
+            // separate received date ticker and M1 prediction, and retain
+            // compact stacked rows where text would otherwise be crowded.
+            if(headerWidthDp>=1000){
+                LinearLayout inlineQuote=new LinearLayout(this);inlineQuote.setTag("WIDE_QUOTE_INLINE");
+                inlineQuote.setOrientation(LinearLayout.HORIZONTAL);inlineQuote.setGravity(Gravity.CENTER_VERTICAL);
+                if(Build.VERSION.SDK_INT>=26)bidAsk.setAutoSizeTextTypeUniformWithConfiguration(8,12,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+                inlineQuote.addView(bidAsk,new LinearLayout.LayoutParams(0,dp(25),1.4f));
+                inlineQuote.addView(status,new LinearLayout.LayoutParams(0,dp(25),1));
+                quoteDetails.addView(inlineQuote,matchWrap());
+            }else{
+                quoteDetails.addView(bidAsk,matchWrap());
+                quoteDetails.addView(status,new LinearLayout.LayoutParams(-1,dp(25)));
+            }
             quoteDetails.addView(timestampTicker,new LinearLayout.LayoutParams(-1,dp(22)));
             quoteRow.addView(quoteDetails,new LinearLayout.LayoutParams(0,-2,1.35f));
             livePage.addView(quoteRow,matchWrap());
@@ -730,11 +758,25 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             chartControls.addView(tfScroll,new LinearLayout.LayoutParams(0,dp(54),1));
             livePage.addView(chartControls,matchWrap());
         }else livePage.addView(tfScroll,matchWrap());
-        chartView=new LiveCandleChartView(this);chartView.setContentDescription("LIVE_CANDLE_CHART");livePage.addView(chartView,new LinearLayout.LayoutParams(-1,0,1));
+        chartView=new LiveCandleChartView(this);chartView.setIchimoku(selectedIchimoku);chartView.setContentDescription("LIVE_CANDLE_CHART");livePage.addView(chartView,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout overlays=new LinearLayout(this);overlays.setOrientation(LinearLayout.HORIZONTAL);
         Button ema=new Button(this);ema.setText("EMA: "+selectedEma);ema.setTextSize(10);styleCompactButton(ema);ema.setOnClickListener(v->{String[] opts={"OFF","10","20","50","100","200"};int idx=0;for(int i=0;i<opts.length;i++)if(opts[i].equals(selectedEma))idx=i;selectedEma=opts[(idx+1)%opts.length];chartView.setEma(selectedEma);ema.setText("EMA: "+selectedEma);});
+        Button ichimoku=new Button(this);ichimoku.setText("ICHIMOKU: "+(selectedIchimoku?"ON":"OFF"));
+        ichimoku.setTextSize(10);styleCompactButton(ichimoku);
+        ichimoku.setOnClickListener(v->{
+            selectedIchimoku=!selectedIchimoku;
+            getSharedPreferences("chart_display_settings",MODE_PRIVATE).edit().putBoolean("ichimoku_enabled",selectedIchimoku).apply();
+            ichimoku.setText("ICHIMOKU: "+(selectedIchimoku?"ON":"OFF"));styleCompactButton(ichimoku);
+            chartView.setIchimoku(selectedIchimoku);
+        });
         Button indicator=new Button(this);indicator.setText("INDICATOR: "+selectedChartIndicator);indicator.setTextSize(10);styleCompactButton(indicator);indicator.setOnClickListener(v->{String[] opts={"RSI14","MOM14","ADX14","ATR14"};int idx=0;for(int i=0;i<opts.length;i++)if(opts[i].equals(selectedChartIndicator))idx=i;selectedChartIndicator=opts[(idx+1)%opts.length];indicator.setText("INDICATOR: "+selectedChartIndicator);updateChartIndicatorLabel();});
-        overlays.addView(ema,new LinearLayout.LayoutParams(0,dp(40),1));overlays.addView(indicator,new LinearLayout.LayoutParams(0,dp(40),1));livePage.addView(overlays);
+        overlays.addView(ema,new LinearLayout.LayoutParams(0,dp(40),1));
+        overlays.addView(ichimoku,new LinearLayout.LayoutParams(0,dp(40),1));
+        LinearLayout secondOverlays=new LinearLayout(this);secondOverlays.setOrientation(LinearLayout.HORIZONTAL);
+        if(landscape)overlays.addView(indicator,new LinearLayout.LayoutParams(0,dp(40),1));
+        else secondOverlays.addView(indicator,new LinearLayout.LayoutParams(0,dp(40),1));
+        livePage.addView(overlays);
+        if(!landscape)livePage.addView(secondOverlays);
         chartIndicatorLabel=text("RSI14: DATA UNAVAILABLE",10,0xFFFFD166);
         chartIndicatorLabel.setBackground(neonSurface(0xFF9B771F,0xFF172233,0xFF080F1D));
         chartIndicatorLabel.setPadding(dp(5),dp(2),dp(5),dp(2));
@@ -751,7 +793,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 .setView(details).setPositiveButton("TUTUP",null).show();
         });
         if(landscape) overlays.addView(ohlcDetails,new LinearLayout.LayoutParams(0,dp(40),1));
-        else livePage.addView(ohlcDetails,new LinearLayout.LayoutParams(-1,dp(40)));
+        else secondOverlays.addView(ohlcDetails,new LinearLayout.LayoutParams(0,dp(40),1));
         zoneCompact=text("POSISI ZONA: menunggu data LIVE",10,0xFFFFD166);
         zoneCompact.setBackground(neonSurface(0xFFFFB300,0xFF101820,0xFF101820));
         zoneCompact.setPadding(dp(6),0,dp(6),0);
@@ -1199,7 +1241,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }
         }
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.addView(content);LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.addView(scroll,new LinearLayout.LayoutParams(-1,-1));addPage(page);}
-    private void showPage(int index){for(int i=0;i<appPages.size();i++)appPages.get(i).setVisibility(i==index?View.VISIBLE:View.GONE);if(index==0)revealSelectedTimeframe();}
+    private void showPage(int index){for(int i=0;i<appPages.size();i++)appPages.get(i).setVisibility(i==index?View.VISIBLE:View.GONE);for(int i=0;i<primaryPageButtons.length;i++)if(primaryPageButtons[i]!=null)primaryPageButtons[i].setSelected(i==index);if(index==0)revealSelectedTimeframe();}
     // Display-only historical context. Never feed these results to scoring or alerts.
     private String historicalJourneyContext(Map<CandleTimeframe,CandleEngine.Snapshot> snapshots){
         StringBuilder out=new StringBuilder("\nKONTEKS HISTORIS — bukan sinyal LIVE\n");
@@ -1245,7 +1287,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             if(!ir.swingResistances.isEmpty())res=ir.swingResistances.get(ir.swingResistances.size()-1);
         }
         chartView.setData(snap==null?java.util.Collections.emptyList():snap.closed,zones,selectedTimeframe.name()+(snap!=null && snap.sourceStatus==CandleEngine.SourceStatus.STALE?" | STALE HISTORIS":""),sup,res);
-        chartView.setEma(selectedEma);renderChartLivePrice();updateChartIndicatorLabel();
+        chartView.setEma(selectedEma);chartView.setIchimoku(selectedIchimoku);renderChartLivePrice();updateChartIndicatorLabel();
     }
     private void updateChartIndicatorLabel(){
         if(chartIndicatorLabel==null)return;CandleEngine.Snapshot snap=latestSnapshots.get(selectedTimeframe);
@@ -1314,7 +1356,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
 
     private android.graphics.drawable.Drawable controlIcon(String label,int color){
         final String kind=label;
-        if(!(kind.equals("LIVE CHART")||kind.equals("MARKET JOURNEY")||kind.equals("INDICATOR CENTER")||kind.equals("SIGNAL CENTER")||kind.equals("NEWS")||kind.equals("NOTIFICATIONS")||kind.equals("REFRESH")||kind.equals("REFRESH OHLC")||kind.startsWith("EMA:")||kind.startsWith("INDICATOR:")||kind.equals("DETAIL OHLC")))return null;
+        if(!(kind.equals("LIVE CHART")||kind.equals("MARKET JOURNEY")||kind.equals("INDICATOR CENTER")||kind.equals("SIGNAL CENTER")||kind.equals("NEWS")||kind.equals("NOTIFICATIONS")||kind.equals("REFRESH")||kind.equals("REFRESH OHLC")||kind.startsWith("EMA:")||kind.startsWith("ICHIMOKU:")||kind.startsWith("INDICATOR:")||kind.equals("DETAIL OHLC")))return null;
         android.graphics.drawable.Drawable icon=new android.graphics.drawable.Drawable(){
             private final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
             @Override public void draw(android.graphics.Canvas c){
@@ -1323,6 +1365,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 android.graphics.Path q=new android.graphics.Path();
                 if(kind.equals("LIVE CHART")||kind.startsWith("EMA:")){
                     q.moveTo(3,3);q.lineTo(3,21);q.lineTo(22,21);q.moveTo(6,16);q.lineTo(11,10);q.lineTo(15,13);q.lineTo(21,5);q.moveTo(16,5);q.lineTo(21,5);q.lineTo(21,10);
+                }else if(kind.startsWith("ICHIMOKU:")){
+                    q.moveTo(2,17);q.lineTo(7,8);q.lineTo(12,12);q.lineTo(17,5);q.lineTo(22,7);
+                    q.moveTo(2,21);q.lineTo(7,14);q.lineTo(12,16);q.lineTo(17,11);q.lineTo(22,13);
                 }else if(kind.equals("MARKET JOURNEY")){
                     q.moveTo(3,5);q.lineTo(9,2);q.lineTo(15,5);q.lineTo(21,2);q.lineTo(21,19);q.lineTo(15,22);q.lineTo(9,19);q.lineTo(3,22);q.close();q.moveTo(9,2);q.lineTo(9,19);q.moveTo(15,5);q.lineTo(15,22);
                 }else if(kind.equals("SIGNAL CENTER")){
@@ -1355,11 +1400,23 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if(rajdhaniFont==null)rajdhaniFont=android.graphics.Typeface.createFromAsset(getAssets(),"fonts/Rajdhani-Bold.ttf");
         return rajdhaniFont;
     }
+    /** Gold-edged navy cards keep existing page names, icons, accessibility
+     * and click listeners; the selected page has a clear cyan accent. */
+    private void stylePrimaryNavigation(Button b){
+        android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_selected},neonSurface(0xFF42DAF2,0xFF17465A,0xFF091D32));
+        states.addState(new int[]{},neonSurface(0xFFD4A643,0xFF182A40,0xFF090F20));
+        b.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x44FFFFFF),states,null));
+    }
     private void styleCompactButton(Button button) {
         String label=button.getText().toString();
         int edge=0xFF28A9FF, top=0xFF123D70, bottom=0xFF071D42;
         if(label.equals("LIVE CHART")||label.startsWith("EMA:")){
             edge=0xFFFFC107;top=0xFF624000;bottom=0xFF302000;
+        }else if(label.startsWith("ICHIMOKU:")){
+            boolean on=label.endsWith("ON");
+            edge=on?0xFF50FFB0:0xFF329C85;top=on?0xFF146D4D:0xFF153F37;bottom=on?0xFF093D2F:0xFF092823;
         }else if(label.equals("INDICATOR CENTER")||label.startsWith("INDICATOR:")){
             edge=0xFFC471FF;top=0xFF49206C;bottom=0xFF241039;
         }else if(label.equals("SIGNAL CENTER")){

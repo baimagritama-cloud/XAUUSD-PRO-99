@@ -34,6 +34,66 @@ public final class SixPageUiTest {
         "SIGNAL CENTER", "NEWS", "NOTIFICATIONS"
     };
 
+    @Test public void ichimokuIndependentToggleAndSymmetricLayout() throws Exception {
+        UiDevice d=device();
+        try(HeadsUpIsolation isolation=new HeadsUpIsolation(d)){
+            launchApp(d,false);click(d,"LIVE CHART");
+            selectEmaOffForEvidence(d);
+            if(d.hasObject(By.text("ICHIMOKU: ON")))click(d,"ICHIMOKU: ON");
+            assertTrue(d.wait(Until.hasObject(By.text("ICHIMOKU: OFF")),10000L));
+            String[] labels={"EMA: OFF","ICHIMOKU: OFF","INDICATOR: RSI14","DETAIL OHLC"};
+            android.graphics.Rect[] bounds=new android.graphics.Rect[4];
+            for(int i=0;i<labels.length;i++){
+                UiObject2 control=d.wait(Until.findObject(By.text(labels[i])),10000L);
+                if(control==null&&i==2)control=d.wait(Until.findObject(By.textStartsWith("INDICATOR: ")),10000L);
+                assertNotNull(labels[i],control);bounds[i]=control.getVisibleBounds();
+            }
+            for(int i=1;i<4;i++){
+                assertTrue("All four landscape controls must share one row",Math.abs(bounds[i].centerY()-bounds[0].centerY())<=2);
+                assertTrue("Equal landscape card width",Math.abs(bounds[i].width()-bounds[0].width())<=2);
+                assertTrue("Control order",bounds[i].left>=bounds[i-1].right-1);
+            }
+            click(d,"ICHIMOKU: OFF");
+            assertTrue(d.wait(Until.hasObject(By.text("ICHIMOKU: ON")),10000L));
+            click(d,"EMA: OFF");
+            assertTrue(d.wait(Until.hasObject(By.text("EMA: 10")),10000L));
+            assertIchimokuView(true,"10");
+            launchApp(d,true);click(d,"LIVE CHART");
+            assertTrue("Toggle must persist across rotation",d.wait(Until.hasObject(By.text("ICHIMOKU: ON")),10000L));
+            selectEmaOffForEvidence(d);assertIchimokuView(true,"OFF");
+            click(d,"ICHIMOKU: ON");
+            assertTrue(d.wait(Until.hasObject(By.text("ICHIMOKU: OFF")),10000L));
+            assertIchimokuView(false,"OFF");
+            android.util.Log.i("ChartUiTest","ICHIMOKU_INDEPENDENT_TOGGLE_SYMMETRIC_LAYOUT_ROTATION_VERIFIED");
+        }finally{d.unfreezeRotation();}
+    }
+    private static void assertIchimokuView(boolean on,String ema){
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                View view=findChart(activity.getWindow().getDecorView());
+                if(view instanceof LiveCandleChartView){
+                    LiveCandleChartView chart=(LiveCandleChartView)view;
+                    assertEquals(on,chart.chartIchimokuEnabled());assertEquals(ema,chart.chartEmaSelection());
+                    if(activity.getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE){
+                        try{
+                            java.lang.reflect.Field field=MainActivity.class.getDeclaredField("primaryPageButtons");field.setAccessible(true);
+                            android.widget.Button[] menus=(android.widget.Button[])field.get(activity);
+                            assertEquals(6,menus.length);int width=menus[0].getWidth();assertTrue(width>0);
+                            for(int i=0;i<menus.length;i++){
+                                assertEquals("Equal docked navigation width",width,menus[i].getWidth());
+                                assertEquals("Only active tab highlighted",i==0,menus[i].isSelected());
+                            }
+                            View inline=activity.getWindow().getDecorView().findViewWithTag("WIDE_QUOTE_INLINE");
+                            if(activity.getResources().getConfiguration().screenWidthDp>=1000)
+                                assertTrue("Wide layout actual inline quote panel",inline!=null&&inline.getWidth()>0);
+                        }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+                    }
+                    return;
+                }
+            }
+            throw new AssertionError("Native chart unavailable for Ichimoku switch");
+        });
+    }
     @Test public void premiumResolutionHd() throws Exception { premiumResolutionEvidence("720x1280"); }
     @Test public void premiumResolutionFhd() throws Exception { premiumResolutionEvidence("1080x1920"); }
     @Test public void premiumResolutionQhd() throws Exception { premiumResolutionEvidence("1440x2560"); }
