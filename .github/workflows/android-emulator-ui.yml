@@ -20,9 +20,12 @@ jobs:
         scope: [offline-main, provider-history, actual-live, candidate-history, premium-resolution]
     runs-on: ubuntu-24.04
     # Offline-main and actual-live each include OS reboot and runner cleanup.
-    # #965 exhausted 110 minutes; splitting #968's visual audit adds another bounded probe.
-    # Preserve individual test deadlines and allow time for Doze/reboot and evidence.
-    timeout-minutes: ${{ matrix.scope == 'offline-main' && 150 || 90 }}
+    # Run #1028 exhausted the 150-minute job limit during stage7-repeat,
+    # after the native chart, notification, voice selection and audio gates passed.
+    # Allow time for remaining offline publication, endurance, both actual OS
+    # reboots and artifact upload. Keep every per-instrumentation deadline and
+    # all assertions unchanged; other matrix scopes retain their 90-minute limit.
+    timeout-minutes: ${{ matrix.scope == 'offline-main' && 210 || 90 }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
