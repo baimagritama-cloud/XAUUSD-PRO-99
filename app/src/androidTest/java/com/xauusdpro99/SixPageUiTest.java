@@ -136,14 +136,22 @@ public final class SixPageUiTest {
     /** Native screenshots of every actual page; no invented quote or fixture is
      * injected into this activity. Existing full acceptance still exercises taps. */
     @Test public void raisedGoldPanelsAcrossSixPages() throws Exception {
+        verifyRaisedGoldPages(false);
+        verifyRaisedGoldPages(true);
+        android.util.Log.i("ChartUiTest","RAISED_GOLD_CHASSIS_ALL_SIX_PAGES_BOTH_ORIENTATIONS_VERIFIED");
+    }
+    @Test public void raisedGoldPanelsLandscape() throws Exception { verifyRaisedGoldPages(false); }
+    @Test public void raisedGoldPanelsPortrait() throws Exception { verifyRaisedGoldPages(true); }
+    private void verifyRaisedGoldPages(boolean portrait) throws Exception {
         UiDevice d=device();
         File out=new File(outputDirectory(),"robotic-4d");
         assertTrue(out.isDirectory()||out.mkdirs());
         verifyRoboticFramePixels();
         try(HeadsUpIsolation isolation=new HeadsUpIsolation(d)){
-            for(boolean portrait:new boolean[]{false,true}){
+            {
                 launchApp(d,portrait);
                 for(int index=0;index<PAGES.length;index++){
+                    android.util.Log.i("ChartUiTest","RAISED_GOLD_PAGE_BEGIN "+(portrait?"portrait":"landscape")+" "+PAGES[index]);
                     final int page=index;
                     UiObject2 tab=null;
                     for(int swipe=0;swipe<8;swipe++){
@@ -213,10 +221,12 @@ public final class SixPageUiTest {
                     InstrumentationRegistry.getInstrumentation().waitForIdleSync();
                     android.os.SystemClock.sleep(250);
                     String name=(portrait?"portrait_":"landscape_")+PAGES[index].toLowerCase(java.util.Locale.ROOT).replace(' ','_');
-                    assertTrue("Actual native screenshot "+name,d.takeScreenshot(new File(out,name+".png")));
+                    // Use actual display capture with verified dimensions/foreground and no synthetic image.
+                    capturePremiumScreen(d,new File(out,name+".png"),d.getDisplayWidth(),d.getDisplayHeight(),name);
+                    android.util.Log.i("ChartUiTest","RAISED_GOLD_PAGE_CAPTURED "+name);
                 }
             }
-            android.util.Log.i("ChartUiTest","RAISED_GOLD_CHASSIS_ALL_SIX_PAGES_BOTH_ORIENTATIONS_VERIFIED");
+            android.util.Log.i("ChartUiTest","RAISED_GOLD_CHASSIS_ALL_SIX_PAGES_"+(portrait?"PORTRAIT":"LANDSCAPE")+"_VERIFIED");
         }finally{d.unfreezeRotation();}
     }
 

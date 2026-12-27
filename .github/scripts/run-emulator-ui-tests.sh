@@ -351,11 +351,40 @@ run_orchestrated chart-ichimoku-toggle ichimokuIndependentToggleAndSymmetricLayo
 adb logcat -d -s ChartUiTest:I '*:S' | tee artifacts/diagnostics/chart-ichimoku-toggle-logcat.txt
 grep -F 'ICHIMOKU_INDEPENDENT_TOGGLE_SYMMETRIC_LAYOUT_ROTATION_VERIFIED' artifacts/diagnostics/chart-ichimoku-toggle-logcat.txt
 export_instrumentation_evidence
-wait_for_stable_framework robotic-4d-layout
-run_orchestrated robotic-4d-layout raisedGoldPanelsAcrossSixPages
-adb logcat -d -s ChartUiTest:I '*:S' | tee artifacts/diagnostics/robotic-4d-layout-logcat.txt
-grep -F 'RAISED_GOLD_CHASSIS_ALL_SIX_PAGES_BOTH_ORIENTATIONS_VERIFIED' artifacts/diagnostics/robotic-4d-layout-logcat.txt
+# #1019 captured all six landscape pages, then the single 600s
+# process expired before portrait evidence. Require both independent
+# orientations with their own bounded budget and preserve all native assertions.
+wait_for_stable_framework robotic-4d-landscape
+start_live_evidence_capture robotic-4d-landscape
+instrumentation_timeout=900 run_orchestrated robotic-4d-landscape raisedGoldPanelsLandscape
+stop_live_evidence_capture
+adb logcat -d -s ChartUiTest:I '*:S' | tee artifacts/diagnostics/robotic-4d-landscape-logcat.txt
+grep -F 'RAISED_GOLD_CHASSIS_ALL_SIX_PAGES_LANDSCAPE_VERIFIED' artifacts/diagnostics/robotic-4d-landscape-logcat.txt
 export_instrumentation_evidence
+wait_for_stable_framework robotic-4d-portrait
+start_live_evidence_capture robotic-4d-portrait
+instrumentation_timeout=900 run_orchestrated robotic-4d-portrait raisedGoldPanelsPortrait
+stop_live_evidence_capture
+adb logcat -d -s ChartUiTest:I '*:S' | tee artifacts/diagnostics/robotic-4d-layout-logcat.txt
+grep -F 'RAISED_GOLD_CHASSIS_ALL_SIX_PAGES_PORTRAIT_VERIFIED' artifacts/diagnostics/robotic-4d-layout-logcat.txt
+export_instrumentation_evidence
+python3 - artifacts/ui-screenshots/instrumentation/ui-screenshots/robotic-4d <<'PY'
+import pathlib, struct, sys
+root = pathlib.Path(sys.argv[1])
+pages = ("live_chart", "market_journey", "indicator_center", "signal_center", "news", "notifications")
+for orientation in ("landscape", "portrait"):
+    files = sorted(root.glob(orientation + "_*.png"))
+    assert len(files) == 6, (orientation, files)
+    for page in pages:
+        file = root / (orientation + "_" + page + ".png")
+        with file.open("rb") as stream:
+            header = stream.read(24)
+        assert header[:8] == b"\x89PNG\r\n\x1a\n", file
+        w, h = struct.unpack(">II", header[16:24])
+        assert min(w, h) > 0 and (w > h if orientation == "landscape" else h > w), (file, w, h)
+        print("ROBOTIC_4D_NATIVE_PAGE_VERIFIED", file, w, h)
+print("RAISED_GOLD_CHASSIS_ALL_SIX_PAGES_BOTH_ORIENTATIONS_VERIFIED")
+PY
 
 # Stage 1: independently test both orientations.
 echo "STAGE 1/2: six-page landscape UI test"
