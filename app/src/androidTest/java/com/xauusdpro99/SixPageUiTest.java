@@ -1621,7 +1621,7 @@ public final class SixPageUiTest {
         epoch.setAccessible(true);
         java.lang.reflect.Method fresh=MarketMonitoringService.class.getDeclaredMethod("voiceMarketFresh");
         fresh.setAccessible(true);
-        java.lang.reflect.Method deliver=MarketMonitoringService.class.getDeclaredMethod("deliverMarketEvents",java.util.List.class,boolean.class,long.class);
+        java.lang.reflect.Method deliver=MarketMonitoringService.class.getDeclaredMethod("deliverMarketEvents",java.util.List.class,boolean.class,long.class,long.class,com.xauusdpro99.monitoring.LiveLatencyAudit.Analysis.class);
         deliver.setAccessible(true);
         java.lang.reflect.Field tickField=MarketMonitoringService.class.getDeclaredField("latestTick");
         java.lang.reflect.Field atField=MarketMonitoringService.class.getDeclaredField("latestTickAt");
@@ -1647,7 +1647,7 @@ public final class SixPageUiTest {
             java.util.List<java.util.concurrent.Future<?>> tasks=new java.util.ArrayList<>();
             for(com.xauusdpro99.data.alert.MarketAlertEngine.Type type:new com.xauusdpro99.data.alert.MarketAlertEngine.Type[]{com.xauusdpro99.data.alert.MarketAlertEngine.Type.BUY_CONFIRMED,com.xauusdpro99.data.alert.MarketAlertEngine.Type.SELL_CONFIRMED}){
                 com.xauusdpro99.data.alert.MarketAlertEngine.Alert candidate=ctor.newInstance(type,"M5",2000.0,System.currentTimeMillis(),"CONFIRMED",token,"fixture");
-                for(int i=0;i<16;i++)tasks.add(pool.submit(()->{deliver.invoke(service,java.util.Collections.singletonList(candidate),true,old);return null;}));
+                for(int i=0;i<16;i++)tasks.add(pool.submit(()->{deliver.invoke(service,java.util.Collections.singletonList(candidate),true,old,0L,null);return null;}));
             }
             for(java.util.concurrent.Future<?> task:tasks)task.get(5,java.util.concurrent.TimeUnit.SECONDS);
             assertTrue("Freshness must remain valid after rejected calls",(Boolean)fresh.invoke(service));
