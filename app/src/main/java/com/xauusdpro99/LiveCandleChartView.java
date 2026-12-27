@@ -32,7 +32,7 @@ public final class LiveCandleChartView extends View {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
     private final Paint borderPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path borderPath=new Path(),emaPath=new Path(),ichimokuPath=new Path();
-    /** Fixed chamfered double outline: no animation, fill, or clipping of plotted candles. */
+    /** Thin plot outline inside the raised chart chassis; never clips candles. */
     private void drawStaticBorder(Canvas canvas,float left,float top,float right,float bottom){
         RoboticFrameDrawable.outline(canvas,borderPaint,borderPath,left,top,right,bottom,
                 getResources().getDisplayMetrics().density,0xFF9C771F,255);
@@ -181,7 +181,7 @@ public final class LiveCandleChartView extends View {
         return new int[]{scroll.getScrollY(),viewport.height(),scroll.canScrollVertically(1)?1:0,Math.max(0,finalBottom-(scrollLocation[1]+scroll.getHeight()-scroll.getPaddingBottom())),text.getLineCount()};
     }
     private final int bg=0xFF0B1220, grid=0xFF263244, up=0xFF20C997, down=0xFFFF5C70;
-    public LiveCandleChartView(Context c){super(c);setContentDescription("LIVE_CANDLE_CHART");setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);setClickable(true);setBackgroundColor(bg);setMinimumHeight((int)dp(100)); }
+    public LiveCandleChartView(Context c){super(c);setContentDescription("LIVE_CANDLE_CHART");setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);setClickable(true);setBackground(new RoboticFrameDrawable(getResources().getDisplayMetrics().density,0xFF9C771F,bg,bg));setMinimumHeight((int)dp(100)); }
     public void setData(List<Candle> data,List<Zone> z,String tf,double s,double r){
         boolean candlesChanged=memo.update(data);
         candles=memo.candles();

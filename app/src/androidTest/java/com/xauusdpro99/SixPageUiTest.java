@@ -94,6 +94,74 @@ public final class SixPageUiTest {
             throw new AssertionError("Native chart unavailable for Ichimoku switch");
         });
     }
+    private static boolean hasRaisedFrame(android.graphics.drawable.Drawable d){
+        if(d instanceof RoboticFrameDrawable)return true;
+        if(d instanceof android.graphics.drawable.RippleDrawable){
+            android.graphics.drawable.RippleDrawable ripple=(android.graphics.drawable.RippleDrawable)d;
+            for(int i=0;i<ripple.getNumberOfLayers();i++)if(hasRaisedFrame(ripple.getDrawable(i)))return true;
+        }else if(d instanceof android.graphics.drawable.StateListDrawable){
+            android.graphics.drawable.Drawable active=d.getCurrent();
+            return active!=d&&hasRaisedFrame(active);
+        }
+        return false;
+    }
+    private static int verifyRaisedPage(View view){
+        int count=hasRaisedFrame(view.getBackground())?1:0;
+        if(view instanceof android.widget.Button)
+            assertTrue("Native button has raised gold chassis: "+((android.widget.Button)view).getText(),
+                    hasRaisedFrame(view.getBackground()));
+        if(view instanceof android.view.ViewGroup){
+            android.view.ViewGroup group=(android.view.ViewGroup)view;
+            for(int i=0;i<group.getChildCount();i++)count+=verifyRaisedPage(group.getChildAt(i));
+        }
+        return count;
+    }
+
+    /** Native screenshots of every actual page; no invented quote or fixture is
+     * injected into this activity. Existing full acceptance still exercises taps. */
+    @Test public void raisedGoldPanelsAcrossSixPages() throws Exception {
+        UiDevice d=device();
+        File out=new File(outputDirectory(),"robotic-4d");
+        assertTrue(out.isDirectory()||out.mkdirs());
+        verifyRoboticFramePixels();
+        try(HeadsUpIsolation isolation=new HeadsUpIsolation(d)){
+            for(boolean portrait:new boolean[]{false,true}){
+                launchApp(d,portrait);
+                for(int index=0;index<PAGES.length;index++){
+                    final int page=index;
+                    InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                        MainActivity owner=null;
+                        for(Activity a:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED))
+                            if(a instanceof MainActivity){owner=(MainActivity)a;break;}
+                        assertNotNull("Native MainActivity",owner);
+                        try{
+                            java.lang.reflect.Field nav=MainActivity.class.getDeclaredField("primaryPageButtons");
+                            java.lang.reflect.Field pages=MainActivity.class.getDeclaredField("appPages");
+                            nav.setAccessible(true);pages.setAccessible(true);
+                            android.widget.Button[] controls=(android.widget.Button[])nav.get(owner);
+                            java.util.List<?> panels=(java.util.List<?>)pages.get(owner);
+                            assertEquals(6,controls.length);assertEquals(6,panels.size());
+                            for(android.widget.Button control:controls)assertTrue("Navigation relief",hasRaisedFrame(control.getBackground()));
+                            assertTrue("Existing navigation click",controls[page].performClick());
+                            View panel=(View)panels.get(page);
+                            assertTrue("Selected page remains visible",panel.getVisibility()==View.VISIBLE);
+                            assertTrue("Each analytical page has raised frames: "+PAGES[page],verifyRaisedPage(panel)>0);
+                            if(page==0){
+                                LiveCandleChartView chart=(LiveCandleChartView)findChart(panel);
+                                assertNotNull(chart);assertTrue("Raised chart chassis",hasRaisedFrame(chart.getBackground()));
+                            }
+                        }catch(ReflectiveOperationException failure){throw new AssertionError(failure);}
+                    });
+                    InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+                    android.os.SystemClock.sleep(250);
+                    String name=(portrait?"portrait_":"landscape_")+PAGES[index].toLowerCase(java.util.Locale.ROOT).replace(' ','_');
+                    assertTrue("Actual native screenshot "+name,d.takeScreenshot(new File(out,name+".png")));
+                }
+            }
+            android.util.Log.i("ChartUiTest","RAISED_GOLD_CHASSIS_ALL_SIX_PAGES_BOTH_ORIENTATIONS_VERIFIED");
+        }finally{d.unfreezeRotation();}
+    }
+
     @Test public void premiumResolutionHd() throws Exception { premiumResolutionEvidence("720x1280"); }
     @Test public void premiumResolutionFhd() throws Exception { premiumResolutionEvidence("1080x1920"); }
     @Test public void premiumResolutionQhd() throws Exception { premiumResolutionEvidence("1440x2560"); }
@@ -2482,7 +2550,16 @@ public final class SixPageUiTest {
             frame.draw(new android.graphics.Canvas(a));
             frame.draw(new android.graphics.Canvas(b));
             assertEquals("Chamfer leaves corner unpainted",0,android.graphics.Color.alpha(a.getPixel(0,0)));
-            assertTrue("Outer neon edge visible",android.graphics.Color.blue(a.getPixel(60,0))>100);
+            // The outer metallic chassis is now gold for every panel; the
+            // interior still carries the original blue/green/red semantic color.
+            int gold=a.getPixel(60,1),sidewall=a.getPixel(60,45),glass=a.getPixel(60,24);
+            assertTrue("Thick gold highlight visible",android.graphics.Color.red(gold)>190
+                    &&android.graphics.Color.green(gold)>120
+                    &&android.graphics.Color.red(gold)>android.graphics.Color.blue(gold));
+            assertTrue("Separate darker bottom extrusion",android.graphics.Color.red(gold)
+                    -android.graphics.Color.red(sidewall)>35);
+            assertTrue("Colored glass face remains blue",android.graphics.Color.blue(glass)
+                    >android.graphics.Color.red(glass)&&android.graphics.Color.blue(glass)>android.graphics.Color.green(glass));
             assertTrue("Native frame is static across draws",a.sameAs(b));
             android.graphics.Rect p=new android.graphics.Rect();
             assertFalse("Frame must not add layout padding",frame.getPadding(p));

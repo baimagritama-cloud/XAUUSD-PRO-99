@@ -351,6 +351,11 @@ run_orchestrated chart-ichimoku-toggle ichimokuIndependentToggleAndSymmetricLayo
 adb logcat -d -s ChartUiTest:I '*:S' | tee artifacts/diagnostics/chart-ichimoku-toggle-logcat.txt
 grep -F 'ICHIMOKU_INDEPENDENT_TOGGLE_SYMMETRIC_LAYOUT_ROTATION_VERIFIED' artifacts/diagnostics/chart-ichimoku-toggle-logcat.txt
 export_instrumentation_evidence
+wait_for_stable_framework robotic-4d-layout
+run_orchestrated robotic-4d-layout raisedGoldPanelsAcrossSixPages
+adb logcat -d -s ChartUiTest:I '*:S' | tee artifacts/diagnostics/robotic-4d-layout-logcat.txt
+grep -F 'RAISED_GOLD_CHASSIS_ALL_SIX_PAGES_BOTH_ORIENTATIONS_VERIFIED' artifacts/diagnostics/robotic-4d-layout-logcat.txt
+export_instrumentation_evidence
 
 # Stage 1: independently test both orientations.
 echo "STAGE 1/2: six-page landscape UI test"

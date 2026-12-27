@@ -25,6 +25,7 @@ public final class BaimHeaderView extends View {
     private final Paint brand = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
     private final Bitmap brandArtwork;
     private final Bitmap sholawatArtwork;
+    private final RoboticFrameDrawable logoChassis, sholawatChassis;
     private final RectF sholawatBounds = new RectF();
     private final RectF brandBounds = new RectF();
     private final TextPaint arabic = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
@@ -38,6 +39,9 @@ public final class BaimHeaderView extends View {
 
     public BaimHeaderView(Context context, Typeface displayFont) {
         super(context);
+        float density=getResources().getDisplayMetrics().density;
+        logoChassis=new RoboticFrameDrawable(density,0xFF41C7F3,0xFF18384A,0xFF06101B);
+        sholawatChassis=new RoboticFrameDrawable(density,0xFFFFC75A,0xFF172638,0xFF07111B);
         brandArtwork=BitmapFactory.decodeResource(getResources(),R.drawable.baim_robotics_logo);
         sholawatArtwork=BitmapFactory.decodeResource(getResources(),R.drawable.sholawat_robotic_gold);
         arabic.setTypeface(Typeface.create("serif", Typeface.NORMAL));
@@ -57,15 +61,17 @@ public final class BaimHeaderView extends View {
         oBounds.setEmpty();
         textTrack.setEmpty();
         brandBounds.setEmpty();
+        logoChassis.setBounds(0,0,0,0);
+        sholawatChassis.setBounds(0,0,0,0);
         if (w<=0 || h<=0) return;
 
         // Approved logo artwork is drawn as a single, aspect-preserving lockup.
         // Its subtitle is already aligned to the full wordmark; star is drawn separately.
         if(brandArtwork==null)return;
         float aspect=brandArtwork.getWidth()/(float)brandArtwork.getHeight();
-        float x=dp(3),maxWidth=Math.max(1f,w*.52f-x);
-        float logoWidth=Math.min(maxWidth,h*.94f*aspect),logoHeight=logoWidth/aspect;
-        float top=(h-logoHeight)/2f;
+        float x=dp(6),maxWidth=Math.max(1f,w*.52f-x);
+        float logoWidth=Math.min(maxWidth,h*.77f*aspect),logoHeight=logoWidth/aspect;
+        float top=(h-logoHeight)/2f-dp(1);
         brandBounds.set(x,top,x+logoWidth,top+logoHeight);
         // Exact normalized bounds of the final O's hollow in the approved cropped artwork.
         oBounds.set(x+logoWidth*.889f,top+logoHeight*.203f,
@@ -82,7 +88,10 @@ public final class BaimHeaderView extends View {
 
         // Reserve a permanent gap after the entire title; the running text fades before it.
         float brandRight=brandBounds.right;
-        float left=brandRight+Math.max(dp(16),w*.06f),right=w-dp(6);
+        int split=Math.min(w,Math.round(brandRight+dp(6)));
+        logoChassis.setBounds(0,0,split,h);
+        sholawatChassis.setBounds(split,0,w,h);
+        float left=brandRight+Math.max(dp(16),w*.06f),right=w-dp(8);
         float available=right-left;
         if(available<dp(12)) return;
         textTrack.set(left,0,right,h);
@@ -90,7 +99,7 @@ public final class BaimHeaderView extends View {
             // Use the exact approved silver glyph faces and gold edge artwork;
             // preserve proportions and the pre-existing animation track.
             float arabicAspect=sholawatArtwork.getWidth()/(float)sholawatArtwork.getHeight();
-            int width=Math.max(1,(int)Math.floor(Math.min(available*.78f,h*.90f*arabicAspect)));
+            int width=Math.max(1,(int)Math.floor(Math.min(available*.78f,h*.76f*arabicAspect)));
             float height=width/arabicAspect;
             textY=(h-height)/2f;
             sholawatBounds.set(0,0,width,height);
@@ -124,6 +133,7 @@ public final class BaimHeaderView extends View {
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
+        logoChassis.draw(canvas);sholawatChassis.draw(canvas);
         if(brandArtwork!=null&&!brandBounds.isEmpty())canvas.drawBitmap(brandArtwork,null,brandBounds,brand);
         long elapsed=Math.max(0L,SystemClock.uptimeMillis()-animationEpoch);
         if(starRadius>0){

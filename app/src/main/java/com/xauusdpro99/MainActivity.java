@@ -522,7 +522,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(10, 8, 10, 6);
-        root.setBackgroundColor(0xFF080F1D);
+        root.setBackgroundColor(0xFF060D17);
         boolean wideHeader=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         LinearLayout header=new LinearLayout(this);
         header.setOrientation(wideHeader?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
@@ -553,7 +553,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         automaticBadge.setGravity(Gravity.CENTER);
         automaticBadge.setSingleLine(true);
         automaticBadge.setIncludeFontPadding(false);
-        automaticBadge.setPadding(dp(3),0,dp(3),0);
+        automaticBadge.setPadding(dp(6),0,dp(6),dp(2));
         automaticBadge.setAutoSizeTextTypeUniformWithConfiguration(6,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         automaticBadge.setBackground(neonSurface(0xFF41C7F3,0xFF18394C,0xFF080F1D));
         LinearLayout.LayoutParams badgeParams=new LinearLayout.LayoutParams(dp(78),dp(24));
@@ -563,6 +563,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         header.addView(clockPanel,wideHeader?new LinearLayout.LayoutParams(dp(200),dp(36)):new LinearLayout.LayoutParams(-1,dp(36)));
         RobotAssistantView robot=new RobotAssistantView(this);
         robot.setPrayerVoice(voiceEngine);
+        robot.setBackground(neonSurface(0xFF56C9EA,0xFF183447,0xFF081320));
+        robot.setPadding(dp(3),dp(2),dp(3),dp(4));
         int headerWidthDp=getResources().getConfiguration().screenWidthDp;
         int robotWidth=wideHeader&&headerWidthDp>=840?72:48;
         if(wideHeader)header.addView(robot,new LinearLayout.LayoutParams(dp(robotWidth),dp(36)));
@@ -592,7 +594,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         for(int i=0;i<pageNames.length;i++){
             final int page=i;Button n=new Button(this);n.setText(pageNames[i]);n.setTextSize(10);
             styleCompactButton(n);stylePrimaryNavigation(n);primaryPageButtons[i]=n;n.setSelected(i==0);
-            if(i==0)liveChartNav=n;n.setMinWidth(0);n.setPadding(dp(wideHeader?4:8),0,dp(wideHeader?4:8),0);
+            if(i==0)liveChartNav=n;n.setMinWidth(0);n.setPadding(dp(wideHeader?5:8),0,dp(wideHeader?5:8),dp(2));
             if(wideHeader){n.setMaxLines(2);if(Build.VERSION.SDK_INT>=26)n.setAutoSizeTextTypeUniformWithConfiguration(8,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);}
             n.setOnClickListener(v->showPage(page));
             nav.addView(n,new LinearLayout.LayoutParams(dockWidth,dp(40)));
@@ -652,7 +654,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         LinearLayout livePage=new LinearLayout(this);livePage.setOrientation(LinearLayout.VERTICAL);
         boolean landscape=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         price.setBackground(neonSurface(0xFFFFC107,0xFF242015,0xFF0B1220));
-        price.setPadding(dp(5),dp(2),dp(5),dp(2));
+        price.setPadding(dp(8),dp(3),dp(8),dp(5));
         if(landscape){
             LinearLayout quoteRow=new LinearLayout(this);
             quoteRow.setBaselineAligned(false);
@@ -796,7 +798,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         else secondOverlays.addView(ohlcDetails,new LinearLayout.LayoutParams(0,dp(40),1));
         zoneCompact=text("POSISI ZONA: menunggu data LIVE",10,0xFFFFD166);
         zoneCompact.setBackground(neonSurface(0xFFFFB300,0xFF101820,0xFF101820));
-        zoneCompact.setPadding(dp(6),0,dp(6),0);
+        zoneCompact.setPadding(dp(7),0,dp(7),dp(2));
         zoneCompact.setMaxLines(1);
         zoneCompact.setEllipsize(android.text.TextUtils.TruncateAt.END);
         zoneCompact.setTextSize(12);
@@ -1223,12 +1225,16 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private void addScrollPage(LinearLayout content){
         int[] accents={0xFFFFC107,0xFF28A9FF,0xFFC471FF,0xFF56EF72,0xFFFF526B,0xFF28A9FF};
         int accent=accents[Math.min(appPages.size(),accents.length-1)];
-        content.setBackgroundColor(0xFF080F1D);
+        content.setBackgroundColor(0xFF060D17);
         for(int i=0;i<content.getChildCount();i++){
             View child=content.getChildAt(i);
             if(child instanceof Button){
                 Button button=(Button)child;
-                button.setBackground(neonSurface(accent,0xFF18283C,0xFF0C1523));
+                button.setBackground(new android.graphics.drawable.RippleDrawable(
+                        android.content.res.ColorStateList.valueOf(0x44FFFFFF),
+                        neonSurface(accent,0xFF18283C,0xFF0C1523),null));
+                button.setBackgroundTintList(null);
+                button.setPadding(dp(9),dp(4),dp(9),dp(6));
                 button.setTextColor(0xFFEAF2FF);
                 button.setTypeface(premiumFont(false));
                 button.setPaintFlags(button.getPaintFlags()|android.graphics.Paint.ANTI_ALIAS_FLAG|android.graphics.Paint.SUBPIXEL_TEXT_FLAG);
@@ -1237,7 +1243,14 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 if(label.getTextSize()>=15*getResources().getDisplayMetrics().scaledDensity&&label.getText().length()<64){
                     label.setTextColor(accent);
                     label.setTypeface(premiumFont(false));
+                }else{
+                    label.setBackground(neonSurface(accent,0xFF122235,0xFF080F1D));
+                    label.setPadding(dp(9),dp(8),dp(9),dp(10));
                 }
+            }
+            if(child.getLayoutParams() instanceof LinearLayout.LayoutParams){
+                LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)child.getLayoutParams();
+                params.bottomMargin=dp(3);
             }
         }
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.addView(content);LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.addView(scroll,new LinearLayout.LayoutParams(-1,-1));addPage(page);}
@@ -1406,6 +1419,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();
         states.addState(new int[]{android.R.attr.state_selected},neonSurface(0xFF42DAF2,0xFF17465A,0xFF091D32));
         states.addState(new int[]{},neonSurface(0xFFD4A643,0xFF182A40,0xFF090F20));
+        b.setBackgroundTintList(null);
         b.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x44FFFFFF),states,null));
     }
@@ -1435,8 +1449,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         }
         states.addState(new int[]{},neonSurface(edge,top,bottom));
         if(button instanceof TimeframeTrendButton)((TimeframeTrendButton)button).applyTrendBackground();
-        else button.setBackground(new android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(0x44FFFFFF),states,null));
+        else {button.setBackgroundTintList(null);button.setBackground(new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x44FFFFFF),states,null));}
         button.setTextColor(0xFFFFFFFF);
         android.graphics.drawable.Drawable icon=controlIcon(label,edge);
         if(icon!=null){button.setCompoundDrawables(icon,null,null,null);button.setCompoundDrawablePadding(dp(3));}
@@ -1445,7 +1459,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         button.setGravity(Gravity.CENTER);
         button.setMinHeight(0);
         button.setMinimumHeight(0);
-        button.setPadding(dp(4),0,dp(4),0);
+        button.setPadding(dp(5),0,dp(5),dp(2));
     }
 
     private TextView text(String value, int size, int color) {
