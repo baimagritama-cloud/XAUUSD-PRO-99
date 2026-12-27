@@ -2616,6 +2616,26 @@ public final class SixPageUiTest {
                     assertTrue("Clock retains visible date/time area",clock.isShown()&&clock.getWidth()>0&&clock.getHeight()>0);
                     assertEquals("Right-aligned date/time",android.view.Gravity.RIGHT,clock.getGravity()&android.view.Gravity.HORIZONTAL_GRAVITY_MASK);
                     assertTrue("Badge fits inside existing clock panel height",automatic.getHeight()<clock.getHeight());
+                    assertTrue("Header date and time use styled native text",clock.getText() instanceof android.text.Spanned);
+                    android.text.Spanned clockText=(android.text.Spanned)clock.getText();
+                    int lineBreak=clockText.toString().indexOf('\n');
+                    assertTrue("WIB time is above date",lineBreak>0&&clockText.subSequence(0,lineBreak).toString().matches("\\d{2}:\\d{2}:\\d{2} WIB")&&clockText.subSequence(lineBreak+1,clockText.length()).toString().matches("\\d{2} .+ \\d{4}"));
+                    android.text.style.ForegroundColorSpan[] timeColors=clockText.getSpans(0,lineBreak,android.text.style.ForegroundColorSpan.class);
+                    android.text.style.ForegroundColorSpan[] dateColors=clockText.getSpans(lineBreak+1,clockText.length(),android.text.style.ForegroundColorSpan.class);
+                    assertEquals("Date has one color",1,dateColors.length);
+                    assertEquals("Date is neon blue",0xFF36BFFF,dateColors[0].getForegroundColor());
+                    assertEquals("WIB time has one color",1,timeColors.length);
+                    assertEquals("WIB time is pure white",0xFFFFFFFF,timeColors[0].getForegroundColor());
+                    MainActivity.HeaderTimeWeightSpan[] weight=clockText.getSpans(0,clockText.length(),MainActivity.HeaderTimeWeightSpan.class);
+                    assertEquals("Only one extra bold span",1,weight.length);
+                    assertEquals("Extra weight starts at time, not date",0,clockText.getSpanStart(weight[0]));
+                    assertEquals("Extra weight covers full time line",lineBreak,clockText.getSpanEnd(weight[0]));
+                    android.text.TextPaint measure=new android.text.TextPaint(clock.getPaint());
+                    android.text.TextPaint draw=new android.text.TextPaint(clock.getPaint());
+                    measure.setFakeBoldText(false);draw.setFakeBoldText(false);
+                    weight[0].updateMeasureState(measure);weight[0].updateDrawState(draw);
+                    assertTrue("Time weight affects both measurement and drawing",measure.isFakeBoldText()&&draw.isFakeBoldText());
+                    android.util.Log.i("ChartUiTest","HEADER_BLUE_DATE_WHITE_BOLD_TIME_VERIFIED");
                     for(String name:new String[]{"source","timestamp"}){
                         java.lang.reflect.Field f=MainActivity.class.getDeclaredField(name);
                         f.setAccessible(true);

@@ -100,16 +100,30 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             ds.setColor(bright?0xFF20C997:0xFF0A4232);
         }
     }
+    // Preserve the original robotic typeface; add synthetic weight only to the time line.
+    static final class HeaderTimeWeightSpan extends android.text.style.MetricAffectingSpan {
+        @Override public void updateDrawState(android.text.TextPaint paint){paint.setFakeBoldText(true);}
+        @Override public void updateMeasureState(android.text.TextPaint paint){paint.setFakeBoldText(true);}
+    }
+    private static CharSequence styledHeaderClock(String value){
+        int lineBreak=value.indexOf('\n');
+        if(lineBreak<0)return value;
+        android.text.SpannableString styled=new android.text.SpannableString(value);
+        int flags=android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
+        styled.setSpan(new android.text.style.ForegroundColorSpan(0xFFFFFFFF),0,lineBreak,flags);
+        styled.setSpan(new android.text.style.ForegroundColorSpan(0xFF36BFFF),lineBreak+1,value.length(),flags);
+        styled.setSpan(new HeaderTimeWeightSpan(),0,lineBreak,flags);
+        return styled;
+    }
     private Button liveChartNav;
     private final Runnable clockPulse=new Runnable(){
         @Override public void run(){
             if(digitalClock!=null){
-                java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("dd MMM yyyy\nHH:mm:ss 'WIB'",new java.util.Locale("id","ID"));
+                java.text.SimpleDateFormat fmt=new java.text.SimpleDateFormat("HH:mm:ss 'WIB'\ndd MMM yyyy",new java.util.Locale("id","ID"));
                 fmt.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Jakarta"));
                 String clockText=fmt.format(new java.util.Date());
-                if(!android.text.TextUtils.equals(digitalClock.getText(),clockText))digitalClock.setText(clockText);
+                if(!android.text.TextUtils.equals(digitalClock.getText(),clockText))digitalClock.setText(styledHeaderClock(clockText));
                 boolean bright=(android.os.SystemClock.uptimeMillis()/500L)%2L==0L;
-                digitalClock.setTextColor(bright?0xFFFFD740:0xFFFFC060);
                 if(liveStatusPulsing&&status!=null)status.invalidate();
                 if(liveChartNav!=null)liveChartNav.setAlpha(bright?1f:.78f);
             }
@@ -565,7 +579,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         BaimHeaderView title=new BaimHeaderView(this,premiumFont(true));
         title.setTag("BAIM_BRAND_HEADER");
         header.addView(title,wideHeader?new LinearLayout.LayoutParams(0,dp(brandHeight),1):new LinearLayout.LayoutParams(-1,dp(brandHeight)));
-        digitalClock=text("",12,0xFFFFD740);
+        digitalClock=text("",12,0xFFFFFFFF);
         digitalClock.setTypeface(premiumFont(true));
         digitalClock.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         digitalClock.setMaxLines(2);
