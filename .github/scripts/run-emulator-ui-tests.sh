@@ -456,11 +456,15 @@ for file in files:
     assert struct.unpack(">II", header[16:24]) == (1920, 1080), file
     print("FULL_HD_VERIFIED", file)
 PY
-for audit_method in landscapeAlertSettingsAudit landscapeNotificationSettingsAudit; do
+# UI #1020 reached the notification settings composite's 600s process deadline.
+# Keep all original assertions and actual native interactions, each independent
+# settings section has its own bounded deadline and exported evidence.
+for audit_method in landscapeAlertSettingsAudit landscapeNotificationMasterCategoryAudit landscapeNotificationCooldownAudit landscapeNotificationHistoryVoiceChoicesAudit landscapeNotificationSessionCancelAudit landscapeNotificationRecoveryVoiceHistoryAudit; do
   wait_for_stable_framework "$audit_method"
   start_live_evidence_capture "$audit_method"
-  run_orchestrated "$audit_method" "$audit_method"
+  instrumentation_timeout=900 run_orchestrated "$audit_method" "$audit_method"
   stop_live_evidence_capture
+  export_instrumentation_evidence
 done
 wait_for_stable_framework stage1-compact
 start_live_evidence_capture stage1-compact

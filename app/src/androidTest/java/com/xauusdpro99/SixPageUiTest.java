@@ -1232,44 +1232,117 @@ public final class SixPageUiTest {
         }
     }
 
+    private static void auditMasterAndCategorySwitches(UiDevice device) throws Exception {
+        android.content.SharedPreferences notificationPrefs=InstrumentationRegistry.getInstrumentation().getTargetContext().getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
+        boolean initial=notificationPrefs.getBoolean("notifications_enabled",true);
+        String original="NOTIFIKASI: "+(initial?"AKTIF":"NONAKTIF");
+        String changed="NOTIFIKASI: "+(initial?"NONAKTIF":"AKTIF");
+        try{
+            tapFreshSettingsControl(device,By.pkg(PACKAGE).text(original),original);
+            assertTrue("Notification toggle label",device.wait(Until.hasObject(By.text(changed)),10000L));
+            assertTrue("Notification toggle preference",notificationPrefs.getBoolean("notifications_enabled",true)!=initial);
+        }finally{
+            if(notificationPrefs.getBoolean("notifications_enabled",true)!=initial)
+                tapFreshSettingsControl(device,By.pkg(PACKAGE).text(changed),changed);
+        }
+        assertTrue("Notification toggle restore label",device.wait(Until.hasObject(By.text(original)),10000L));
+        assertTrue("Notification toggle restore preference",notificationPrefs.getBoolean("notifications_enabled",true)==initial);
+        android.util.Log.i("SettingsUiAudit","NOTIFICATION_MASTER_TOGGLE_RESTORE_VERIFIED");
+        auditNotificationCategorySwitches(device,notificationPrefs);
+    }
+
+    private static void auditCooldownSection(UiDevice device) throws Exception {
+        android.util.Log.i("SettingsUiAudit","BEGIN auditCooldownSettings");
+        auditCooldownSettings(device);
+    }
+
+    private static void auditHistoryVoiceChoicesSection(UiDevice device) throws Exception {
+        android.util.Log.i("SettingsUiAudit","BEGIN auditNotificationHistory");
+        auditNotificationHistory(device);
+        android.util.Log.i("SettingsUiAudit","BEGIN auditVoiceChoices");
+        auditVoiceChoices(device);
+    }
+
+    private static void auditSessionCancelSection(UiDevice device) throws Exception {
+        android.util.Log.i("SettingsUiAudit","BEGIN auditSessionSettingsCancel");
+        auditSessionSettingsCancel(device);
+    }
+
+    private static void auditRecoveryVoiceHistorySection(UiDevice device) throws Exception {
+        android.util.Log.i("SettingsUiAudit","BEGIN auditBatterySettings");
+        auditBatterySettings(device);
+        android.util.Log.i("SettingsUiAudit","BEGIN auditMonitoringLog");
+        auditMonitoringLog(device);
+        android.util.Log.i("SettingsUiAudit","BEGIN auditDialog");
+        auditDialog(device,"RIWAYAT SUARA","Riwayat Suara (50 terakhir)","TUTUP");
+    }
+
     @Test public void landscapeNotificationSettingsAudit() throws Exception {
         UiDevice device=device();
-        // #904 and #905 show live heads-up overlays obscuring dialog interactions.
-        // Suppress only the emulator-wide heads-up overlay for this entire settings audit.
-        // Live ingestion, notification records, tray delivery and voice remain enabled.
+        // Isolate only the emulator heads-up overlay; restore it on exit.
         try(HeadsUpIsolation isolation=new HeadsUpIsolation(device)){
             launchApp(device,false);
             openNotificationPage(device);
-            android.content.SharedPreferences notificationPrefs=InstrumentationRegistry.getInstrumentation().getTargetContext().getSharedPreferences("notification_settings",Context.MODE_PRIVATE);
-            boolean initial=notificationPrefs.getBoolean("notifications_enabled",true);
-            String original="NOTIFIKASI: "+(initial?"AKTIF":"NONAKTIF");
-            String changed="NOTIFIKASI: "+(initial?"NONAKTIF":"AKTIF");
-            try{
-                tapFreshSettingsControl(device,By.pkg(PACKAGE).text(original),original);
-                assertTrue("Notification toggle label",device.wait(Until.hasObject(By.text(changed)),10000L));
-                assertTrue("Notification toggle preference",notificationPrefs.getBoolean("notifications_enabled",true)!=initial);
-            }finally{
-                if(notificationPrefs.getBoolean("notifications_enabled",true)!=initial)
-                    tapFreshSettingsControl(device,By.pkg(PACKAGE).text(changed),changed);
-            }
-            assertTrue("Notification toggle restore label",device.wait(Until.hasObject(By.text(original)),10000L));
-            assertTrue("Notification toggle restore preference",notificationPrefs.getBoolean("notifications_enabled",true)==initial);
-            android.util.Log.i("SettingsUiAudit","NOTIFICATION_MASTER_TOGGLE_RESTORE_VERIFIED");
-            auditNotificationCategorySwitches(device,notificationPrefs);
-            android.util.Log.i("SettingsUiAudit","BEGIN auditCooldownSettings");
-            auditCooldownSettings(device);
-            android.util.Log.i("SettingsUiAudit","BEGIN auditNotificationHistory");
-            auditNotificationHistory(device);
-            android.util.Log.i("SettingsUiAudit","BEGIN auditVoiceChoices");
-            auditVoiceChoices(device);
-            android.util.Log.i("SettingsUiAudit","BEGIN auditSessionSettingsCancel");
-            auditSessionSettingsCancel(device);
-            android.util.Log.i("SettingsUiAudit","BEGIN auditBatterySettings");
-            auditBatterySettings(device);
-            android.util.Log.i("SettingsUiAudit","BEGIN auditMonitoringLog");
-            auditMonitoringLog(device);
-            android.util.Log.i("SettingsUiAudit","BEGIN auditDialog");
-            auditDialog(device,"RIWAYAT SUARA","Riwayat Suara (50 terakhir)","TUTUP");
+            auditMasterAndCategorySwitches(device);
+            auditCooldownSection(device);
+            auditHistoryVoiceChoicesSection(device);
+            auditSessionCancelSection(device);
+            auditRecoveryVoiceHistorySection(device);
+        }
+        android.util.Log.i("SettingsUiAudit","LANDSCAPE_SETTINGS_OVERLAY_ISOLATION_RESTORED");
+    }
+
+    @Test public void landscapeNotificationMasterCategoryAudit() throws Exception {
+        UiDevice device=device();
+        // Isolate only the emulator heads-up overlay; restore it on exit.
+        try(HeadsUpIsolation isolation=new HeadsUpIsolation(device)){
+            launchApp(device,false);
+            openNotificationPage(device);
+            auditMasterAndCategorySwitches(device);
+        }
+        android.util.Log.i("SettingsUiAudit","LANDSCAPE_SETTINGS_OVERLAY_ISOLATION_RESTORED");
+    }
+
+    @Test public void landscapeNotificationCooldownAudit() throws Exception {
+        UiDevice device=device();
+        // Isolate only the emulator heads-up overlay; restore it on exit.
+        try(HeadsUpIsolation isolation=new HeadsUpIsolation(device)){
+            launchApp(device,false);
+            openNotificationPage(device);
+            auditCooldownSection(device);
+        }
+        android.util.Log.i("SettingsUiAudit","LANDSCAPE_SETTINGS_OVERLAY_ISOLATION_RESTORED");
+    }
+
+    @Test public void landscapeNotificationHistoryVoiceChoicesAudit() throws Exception {
+        UiDevice device=device();
+        // Isolate only the emulator heads-up overlay; restore it on exit.
+        try(HeadsUpIsolation isolation=new HeadsUpIsolation(device)){
+            launchApp(device,false);
+            openNotificationPage(device);
+            auditHistoryVoiceChoicesSection(device);
+        }
+        android.util.Log.i("SettingsUiAudit","LANDSCAPE_SETTINGS_OVERLAY_ISOLATION_RESTORED");
+    }
+
+    @Test public void landscapeNotificationSessionCancelAudit() throws Exception {
+        UiDevice device=device();
+        // Isolate only the emulator heads-up overlay; restore it on exit.
+        try(HeadsUpIsolation isolation=new HeadsUpIsolation(device)){
+            launchApp(device,false);
+            openNotificationPage(device);
+            auditSessionCancelSection(device);
+        }
+        android.util.Log.i("SettingsUiAudit","LANDSCAPE_SETTINGS_OVERLAY_ISOLATION_RESTORED");
+    }
+
+    @Test public void landscapeNotificationRecoveryVoiceHistoryAudit() throws Exception {
+        UiDevice device=device();
+        // Isolate only the emulator heads-up overlay; restore it on exit.
+        try(HeadsUpIsolation isolation=new HeadsUpIsolation(device)){
+            launchApp(device,false);
+            openNotificationPage(device);
+            auditRecoveryVoiceHistorySection(device);
         }
         android.util.Log.i("SettingsUiAudit","LANDSCAPE_SETTINGS_OVERLAY_ISOLATION_RESTORED");
     }
