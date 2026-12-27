@@ -199,6 +199,48 @@ public final class SixPageUiTest {
     @Test public void premiumResolutionFhd() throws Exception { premiumResolutionEvidence("1080x1920"); }
     @Test public void premiumResolutionQhd() throws Exception { premiumResolutionEvidence("1440x2560"); }
     @Test public void premiumResolution4k() throws Exception { premiumResolutionEvidence("2160x3840"); }
+    // UiAutomation capture may time out while the emulator GPU is still
+    // presenting a high-resolution frame. Retain the real screen-pixel
+    // evidence contract; retry capture only, never skip layout assertions.
+    private static void capturePremiumScreen(UiDevice d,File png,int width,int height,String name) throws Exception{
+        long deadline=android.os.SystemClock.elapsedRealtime()+30000L;
+        String last="not attempted";
+        for(int attempt=1;attempt<=5&&android.os.SystemClock.elapsedRealtime()<deadline;attempt++){
+            if(png.exists()&&!png.delete())throw new AssertionError("Cannot clear stale screenshot "+name);
+            boolean captured=d.takeScreenshot(png);
+            if(!captured){
+                // Independent actual display capture path. The test still
+                // requires a valid PNG from this resolution and orientation.
+                try(java.io.InputStream in=new android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                            InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand("screencap -p"));
+                    java.io.FileOutputStream out=new java.io.FileOutputStream(png)){
+                    byte[] buffer=new byte[32768];int n;long total=0;
+                    while((n=in.read(buffer))!=-1){
+                        total+=n;
+                        if(total>48L*1024*1024)throw new java.io.IOException("Screenshot exceeds evidence limit");
+                        out.write(buffer,0,n);
+                    }
+                    captured=total>0;
+                }catch(java.io.IOException ex){last=ex.toString();}
+            }
+            android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds=true;
+            if(captured)android.graphics.BitmapFactory.decodeFile(png.getAbsolutePath(),bounds);
+            boolean correct=captured&&bounds.outWidth==width&&bounds.outHeight==height
+                    &&(width>height?d.getDisplayWidth()>d.getDisplayHeight():d.getDisplayHeight()>d.getDisplayWidth())
+                    &&PACKAGE.equals(d.getCurrentPackageName());
+            if(correct){
+                android.util.Log.i("PremiumResolution","RESOLUTION_CAPTURE_VERIFIED "+name+" attempt="+attempt);
+                return;
+            }
+            last="attempt="+attempt+" captured="+captured+" image="+bounds.outWidth+"x"+bounds.outHeight
+                    +" display="+d.getDisplayWidth()+"x"+d.getDisplayHeight()+" package="+d.getCurrentPackageName();
+            android.util.Log.w("PremiumResolution","RESOLUTION_CAPTURE_RETRY "+name+" "+last);
+            android.os.SystemClock.sleep(1200L);
+        }
+        throw new AssertionError("Screenshot failed "+name+" "+last);
+    }
+
     private void premiumResolutionEvidence(String resolution) throws Exception {
         UiDevice d=device();
         File out=new File(outputDirectory(),"premium-resolution");
@@ -219,7 +261,9 @@ public final class SixPageUiTest {
                     assertTrue("Chart bounds empty "+size,chart.getVisibleBounds().height()>0&&chart.getVisibleBounds().width()>0);
                     String name=size+"_"+(portrait?"portrait":"landscape");
                     File png=new File(out,name+".png");
-                    assertTrue("Screenshot failed "+name,d.takeScreenshot(png));
+                    int expectedWidth=Integer.parseInt(dimensions[portrait?0:1]);
+                    int expectedHeight=Integer.parseInt(dimensions[portrait?1:0]);
+                    capturePremiumScreen(d,png,expectedWidth,expectedHeight,name);
                     android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();
                     opts.inJustDecodeBounds=true;
                     android.graphics.BitmapFactory.decodeFile(png.getAbsolutePath(),opts);
@@ -2262,7 +2306,7 @@ public final class SixPageUiTest {
                 try{
                     chart.draw(new android.graphics.Canvas(bitmap));
                     org.junit.Assert.assertEquals("Two high/low tip glows per visible bar",count*2,chart.chartTipGlowCount());
-                    float left=6*density,right=w-Math.min(156*density,w*.4f),top=20*density,bottom=h-25*density;
+                    float left=6*density,right=w-Math.min(156*density,w*.4f),top=20*density,bottom=h-30*density; // 4D chassis footer reserves 30dp; test exact independent plot geometry.
                     float step=(right-left)/count;
                     double lo=1999-9*.08,hi=2008+9*.08;
                     for(int j:new int[]{count/2,count/2+1}){
