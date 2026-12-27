@@ -172,7 +172,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private boolean chartActivityResumed;
     private final ChartTimeframeForecast cardForecasts=new ChartTimeframeForecast();
     private final java.text.NumberFormat cardPriceFormat=java.text.NumberFormat.getNumberInstance(new java.util.Locale("id","ID"));
-    private TextView m1ForecastPanelText, selectedOutlookLabel;
+    private TextView m1ForecastPanelText;
+    private final Map<CandleTimeframe,ForecastMarqueeView> forecastBodies=new java.util.EnumMap<>(CandleTimeframe.class);
     private long m1DiagnosticMinute=-1L;
     private String m1DiagnosticState="";
     private long m1LastEvaluatedMinute=-1L;
@@ -234,7 +235,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         button.setMinuteForecast(forecast.direction);
         if(forecast.dataStatus==com.xauusdpro99.data.candle.M1MinuteForecast.DataStatus.EVALUATED)
             m1LastEvaluatedMinute=forecast.minuteOpenMs;
-        renderM1ForecastPanel(forecast);
+        renderM1ForecastPanel(forecast,!(chartVisible&&m1ForecastPanelText!=null&&com.xauusdpro99.data.candle.M1MinuteForecast.inPreviewWindow(now)));
         if(chartVisible&&m1ForecastPanelText!=null&&com.xauusdpro99.data.candle.M1MinuteForecast.inPreviewWindow(now)){
             CandleEngine.Snapshot previewData=m1ForecastFeed.preview(now,freshQuote,shared,m1DataReady);
             com.xauusdpro99.data.candle.M1MinuteForecast.Preview preview=
@@ -250,8 +251,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 line+=" • "+com.xauusdpro99.data.prediction.VisualForecastAudit.label("M1_PREVIEW",CandleTimeframe.M1,"M1_PREVIEW_V1",preview.direction);
             }
             if(Double.isFinite(forecast.target))line+="\nM1 "+fmt(forecast.target)+" • "+com.xauusdpro99.data.prediction.ForecastTargetTouch.status(forecast.reached);
-            m1ForecastPanelText.setText(line);
-            m1ForecastPanelText.setTextColor(up?0xFF56EF72:down?0xFFFF7889:0xFFFFD166);
+            setForecastPanelText(m1ForecastPanelText,line,up?0xFF56EF72:down?0xFFFF657B:0xFFFFD166);
             String diagnostic=next+":"+(preview==null?"PENDING":preview.direction);
             if(!diagnostic.equals(m1PreviewDiagnostic)){
                 m1PreviewDiagnostic=diagnostic;
@@ -298,15 +298,15 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 String trend="Tren "+TimeframeTrendPalette.from(label).badge;
                 if(Double.isFinite(trendTarget))trend+=" ke "+formatCardPrice(trendTarget);
                 String outlook="Pred. menunggu data";
-                int color=0xFFEAF2FF;
+                int color=0xFFFFD166;
                 if(prediction!=null){
                     switch(prediction.direction){
-                        case BULLISH: color=0xFFB9FFCD; break;
-                        case BEARISH: color=0xFFFFB8C4; break;
-                        case DOJI: color=0xFFFFDF87; break;
+                        case BULLISH: color=0xFF56EF72; break;
+                        case BEARISH: color=0xFFFF657B; break;
+                        case DOJI: color=0xFFFFD166; break;
                         default: break;
                     }
-                    outlook="Pred. "+(prediction.direction==CandleForecastEngine.Direction.DOJI?"SIDEWAYS":prediction.direction.name());
+                    outlook="Pred. "+(prediction.direction==CandleForecastEngine.Direction.DOJI?"SIDWAY":prediction.direction.name());
                     if(Double.isFinite(prediction.target)){
                         if(Double.isFinite(prediction.projectedStart))
                             outlook+=" jika "+formatCardPrice(prediction.projectedStart)+"→"+formatCardPrice(prediction.target);
@@ -332,26 +332,29 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                     }
                 }
                 button.setCardOutlook(trend,outlook,color);
+                ForecastMarqueeView fixed=forecastBodies.get(tf);
+                if(fixed!=null)setForecastPanelText(fixed,outlook,color);
             }
             button.setTrend(label);
         }
-        updateSelectedOutlook();
     }
-    private void updateSelectedOutlook(){
-        if(selectedOutlookLabel==null)return;
-        Button chosen=timeframeButtons.get(selectedTimeframe);
-        String value=chosen instanceof TimeframeTrendButton?
-                selectedTimeframe.name()+" | "+((TimeframeTrendButton)chosen).outlookText():
-                selectedTimeframe.name()+" | menunggu data";
-        if(!android.text.TextUtils.equals(selectedOutlookLabel.getText(),value))
-            selectedOutlookLabel.setText(value);
+    private void setForecastPanelText(TextView view,String wording,int color){
+        if(view instanceof ForecastMarqueeView){
+            wording=wording.replace("\n"," • ").replace("SIDEWAYS","SIDWAY");
+        }
+        if(!android.text.TextUtils.equals(view.getText(),wording))view.setText(wording);
+        if(view.getCurrentTextColor()!=color)view.setTextColor(color);
     }
     private void showTimeframeOutlooks(){
         StringBuilder content=new StringBuilder();
         for(CandleTimeframe tf:CandleTimeframe.values()){
             Button b=timeframeButtons.get(tf);
-            if(b instanceof TimeframeTrendButton)content.append(tf.name()).append(" | ")
-                    .append(((TimeframeTrendButton)b).outlookText()).append("\n\n");
+            if(b instanceof TimeframeTrendButton){
+                content.append(tf.name()).append(" | ").append(((TimeframeTrendButton)b).outlookText());
+                if(tf==CandleTimeframe.M1&&m1ForecastPanelText!=null)
+                    content.append(" | ").append(m1ForecastPanelText.getText());
+                content.append("\n\n");
+            }
         }
         ScrollView scroll=new ScrollView(this);
         TextView details=text(content.toString(),13,0xFFEAF2FF);details.setTextIsSelectable(true);
@@ -364,11 +367,11 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         cardPriceFormat.setMaximumFractionDigits(2);
         return cardPriceFormat.format(value);
     }
-    private void renderM1ForecastPanel(com.xauusdpro99.data.candle.M1MinuteForecast.Reading forecast){
+    private void renderM1ForecastPanel(com.xauusdpro99.data.candle.M1MinuteForecast.Reading forecast,boolean displayRegular){
         if(m1ForecastPanelText==null)return;
         boolean bullish="bullish".equals(forecast.direction),bearish="bearish".equals(forecast.direction);
         boolean sideways="sideways".equals(forecast.direction);
-        String wording=sideways?"SIDEWAYS • potensi mendatar":"MIXED • sudah dihitung, arah belum jelas";
+        String wording=sideways?"SIDWAY • potensi mendatar":"MIXED • sudah dihitung, arah belum jelas";
         if(!bullish&&!bearish&&!sideways){
             if("CLOSED_SETUP_LIVE_VETO".equals(forecast.evidence))wording="MIXED • harga LIVE berlawanan";
             else if("CONFLICT".equals(forecast.evidence))wording="MIXED • pola dan momentum bertentangan";
@@ -405,10 +408,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             wording="Sisa menit: "+wording;
         wording=(forecast.anchorAt>0?forecastAnchorFormat.format(new Date(forecast.anchorAt)):
                 m1MinuteFormat.format(new Date(forecast.minuteOpenMs)))+" • "+wording;
-        if(!android.text.TextUtils.equals(m1ForecastPanelText.getText(),wording)){
-            m1ForecastPanelText.setText(wording);
-            m1ForecastPanelText.setTextColor(bullish?0xFF56EF72:bearish?0xFFFF7889:sideways?0xFFFFD166:0xFFEAF2FF);
-        }
+        boolean evaluated=forecast.dataStatus==com.xauusdpro99.data.candle.M1MinuteForecast.DataStatus.EVALUATED;
+        if(displayRegular)setForecastPanelText(m1ForecastPanelText,wording,evaluated&&bullish?0xFF56EF72:evaluated&&bearish?0xFFFF657B:0xFFFFD166);
     }
     private String selectedEma="OFF",selectedChartIndicator="RSI14";
     private boolean selectedIchimoku;
@@ -811,22 +812,33 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 detailRow.setOrientation(LinearLayout.HORIZONTAL);
                 detailRow.setGravity(Gravity.CENTER_VERTICAL);
                 detailRow.setBaselineAligned(false);
-                forecastBox.setPadding(dp(5),dp(2),dp(5),dp(4)-dp(2));
-                m1Title.setTextSize(shortLandscape?7:8);m1ForecastPanelText.setTextSize(9);
-                if(Build.VERSION.SDK_INT>=26)m1ForecastPanelText.setAutoSizeTextTypeUniformWithConfiguration(7,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-                detailRow.addView(forecastBox,new LinearLayout.LayoutParams(0,dp(detailHeight),1.25f));
-                selectedOutlookLabel=text("M1 | MIXED",10,0xFFEAF2FF);
-                selectedOutlookLabel.setTag("SELECTED_TIMEFRAME_OUTLOOK");
-                selectedOutlookLabel.setContentDescription("DETAIL TREN DAN PREDIKSI 12 TIMEFRAME");
-                selectedOutlookLabel.setLines(2);selectedOutlookLabel.setGravity(Gravity.CENTER);
-                selectedOutlookLabel.setPadding(dp(5),0,dp(5),dp(4));
-                selectedOutlookLabel.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                if(Build.VERSION.SDK_INT>=26)selectedOutlookLabel.setAutoSizeTextTypeUniformWithConfiguration(7,10,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-                selectedOutlookLabel.setBackground(neonSurface(0xFF32D5F2,0xFF0D3348,0xFF05121D));
-                selectedOutlookLabel.setOnClickListener(v->showTimeframeOutlooks());
-                detailRow.addView(selectedOutlookLabel,new LinearLayout.LayoutParams(0,dp(detailHeight),1.1f));
-                timestampTicker.setBackground(neonSurface(0xFFD3A64B,0xFF172B38,0xFF050B12));
-                detailRow.addView(timestampTicker,new LinearLayout.LayoutParams(0,dp(detailHeight),.9f));
+                // Five fixed, equal cards replace the previous three-panel row.
+                // The header retains date/time; the full received date remains in quote details.
+                detailRow.setTag("FIXED_PREDICTION_ROW");
+                for(CandleTimeframe frame:new CandleTimeframe[]{CandleTimeframe.M1,CandleTimeframe.M5,
+                        CandleTimeframe.M15,CandleTimeframe.H1,CandleTimeframe.H4}){
+                    LinearLayout card=new LinearLayout(this);
+                    card.setOrientation(LinearLayout.VERTICAL);
+                    card.setGravity(Gravity.CENTER);
+                    card.setTag("PRED_PANEL_"+frame.name());
+                    card.setContentDescription(frame==CandleTimeframe.M1?"LIVE_M1_FORECAST_PANEL":"PRED."+frame.name());
+                    card.setBackground(neonSurface(0xFF41C7F3,0xFF12344D,0xFF0B1220));
+                    card.setPadding(dp(5),dp(2),dp(5),dp(4)-dp(2));
+                    TextView title=text("PRED."+frame.name(),shortLandscape?8:9,0xFFBCD5ED);
+                    title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                    title.setGravity(Gravity.CENTER);title.setSingleLine(true);title.setIncludeFontPadding(false);
+                    title.setPadding(0,0,0,0);title.setTag("PRED_TITLE_"+frame.name());
+                    card.addView(title,matchWrap());
+                    ForecastMarqueeView body=new ForecastMarqueeView(this);
+                    body.setTextSize(shortLandscape?9:10);
+                    body.setTag("PRED_BODY_"+frame.name());
+                    setForecastPanelText(body,"Menunggu data",0xFFFFD166);
+                    card.addView(body,new LinearLayout.LayoutParams(-1,0,1));
+                    card.setOnClickListener(v->showTimeframeOutlooks());
+                    forecastBodies.put(frame,body);
+                    if(frame==CandleTimeframe.M1)m1ForecastPanelText=body;
+                    detailRow.addView(card,new LinearLayout.LayoutParams(0,dp(detailHeight),1));
+                }
                 livePage.addView(detailRow,matchWrap());
             }else{
                 quoteRow.addView(quoteDetails,new LinearLayout.LayoutParams(0,-2,1.35f));
@@ -878,7 +890,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         });
         int refreshRowWidth=mockupLandscape?124:180;
         int uniformTfWidth=mockupLandscape?Math.max(minCardWidth,(getResources().getDisplayMetrics().widthPixels-root.getPaddingLeft()-root.getPaddingRight()-dp(refreshRowWidth))/12-2*cardMargin):0;
-        for(CandleTimeframe tf:CandleTimeframe.values()){final CandleTimeframe choice=tf;TimeframeTrendButton t=new TimeframeTrendButton(this,tf.name());t.setTextSize(shortLandscape?10:11);styleCompactButton(t);t.setMinWidth(0);t.setMinimumWidth(0);t.setIncludeFontPadding(false);t.setCompactDashboard(mockupLandscape);t.setPadding(dp(mockupLandscape?3:5),0,dp(mockupLandscape?3:5),dp(mockupLandscape?(shortLandscape?17:18):ChartTimeframeForecast.supports(tf)?32:18));t.setOnClickListener(v->{selectedTimeframe=choice;timeframeBlinkOn=true;renderTimeframeMarker();revealSelectedTimeframe();updateSelectedOutlook();updateChartFromSnapshots();renderZonePosition();});if(choice==CandleTimeframe.D1)t.setOnLongClickListener(v->{android.util.Log.i("D1HourlyForecast","D1_NATIVE_LONG_CLICK_CALLBACK");showD1HourlyForecast();return true;});timeframeButtons.put(tf,t);boolean forecastCard=ChartTimeframeForecast.supports(tf);
+        for(CandleTimeframe tf:CandleTimeframe.values()){final CandleTimeframe choice=tf;TimeframeTrendButton t=new TimeframeTrendButton(this,tf.name());t.setTextSize(shortLandscape?10:11);styleCompactButton(t);t.setMinWidth(0);t.setMinimumWidth(0);t.setIncludeFontPadding(false);t.setCompactDashboard(mockupLandscape);t.setPadding(dp(mockupLandscape?3:5),0,dp(mockupLandscape?3:5),dp(mockupLandscape?(shortLandscape?17:18):tf!=CandleTimeframe.M5&&ChartTimeframeForecast.supports(tf)?32:18));t.setOnClickListener(v->{selectedTimeframe=choice;timeframeBlinkOn=true;renderTimeframeMarker();revealSelectedTimeframe();updateChartFromSnapshots();renderZonePosition();});if(choice==CandleTimeframe.D1)t.setOnLongClickListener(v->{android.util.Log.i("D1HourlyForecast","D1_NATIVE_LONG_CLICK_CALLBACK");showD1HourlyForecast();return true;});timeframeButtons.put(tf,t);boolean forecastCard=tf!=CandleTimeframe.M5&&ChartTimeframeForecast.supports(tf);
             LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(mockupLandscape?uniformTfWidth:dp(forecastCard?181:74),dp(mockupLandscape?selectorHeight:forecastCard?54:40));
             cardParams.gravity=Gravity.CENTER_VERTICAL;
             if(mockupLandscape)cardParams.setMargins(cardMargin,0,cardMargin,0);
@@ -1646,6 +1658,11 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             TextView line=text(original==status?fullConnectionStatus:original.getText().toString(),13,original.getCurrentTextColor());
             line.setTextIsSelectable(true);
             details.addView(line,matchWrap());
+        }
+        if(timestampTicker!=null){
+            TextView receivedDate=text(timestampTicker.dateLine(),13,0xFFFFD166);
+            receivedDate.setTextIsSelectable(true);
+            details.addView(receivedDate,matchWrap());
         }
         scroll.addView(details);
         new AlertDialog.Builder(this).setTitle("DETAIL QUOTE BIQUOTE")

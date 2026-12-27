@@ -16,7 +16,7 @@ public final class ChartTimeframeForecast {
     private final EnumMap<CandleTimeframe,Reading> active=new EnumMap<>(CandleTimeframe.class);
 
     public static boolean supports(CandleTimeframe tf){
-        return tf==CandleTimeframe.M15||tf==CandleTimeframe.H1||tf==CandleTimeframe.H4||tf==CandleTimeframe.D1;
+        return tf==CandleTimeframe.M5||tf==CandleTimeframe.M15||tf==CandleTimeframe.H1||tf==CandleTimeframe.H4||tf==CandleTimeframe.D1;
     }
 
     public static final class Reading {

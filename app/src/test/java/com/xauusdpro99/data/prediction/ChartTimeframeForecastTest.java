@@ -41,6 +41,16 @@ public class ChartTimeframeForecastTest {
                 Arrays.asList(3577.0))));
     }
 
+    @Test public void m5VisualCardUsesExistingHorizonAndRejectsUnavailableOrStaleInputs(){
+        assertTrue(ChartTimeframeForecast.supports(CandleTimeframe.M5));
+        assertTrue(CandleForecastEngine.supports(CandleTimeframe.M5));
+        assertFalse(ChartTimeframeForecast.supports(CandleTimeframe.M2));
+        ChartTimeframeForecast cards=new ChartTimeframeForecast();
+        assertNull(cards.update(null,CandleTimeframe.M5,OPEN,3600,OPEN-15001));
+        assertNull(cards.update(null,CandleTimeframe.M5,OPEN,3600,OPEN));
+        assertNull(cards.current(CandleTimeframe.M5,OPEN));
+    }
+
     @Test public void rollingCardAndOneCandleTargetsScaleWithTheirOwnAtr(){
         assertTrue(ChartTimeframeForecast.supports(CandleTimeframe.H4));
         java.util.List<Double> levels=Arrays.asList(99.7,99.0,97.0,94.0,88.0,104.0);

@@ -192,10 +192,8 @@ public final class SixPageUiTest {
                                 assertNotNull(chart);assertTrue("Raised chart chassis",hasRaisedFrame(chart.getBackground()));
                                 if(!portrait&&owner.getResources().getConfiguration().screenWidthDp>=600){
                                     View quote=owner.getWindow().getDecorView().findViewWithTag("WIDE_QUOTE_INLINE");
-                                    View outlook=owner.getWindow().getDecorView().findViewWithTag("SELECTED_TIMEFRAME_OUTLOOK");
                                     assertNotNull("Unified mockup quote bar",quote);
-                                    assertNotNull("All original timeframe outlook details accessible",outlook);
-                                    assertTrue("Outlook detail remains tappable",outlook.isShown()&&outlook.isClickable());
+                                    verifyFixedPredictionRow(owner);
                                     java.lang.reflect.Field timeframe=MainActivity.class.getDeclaredField("timeframeButtons");
                                     timeframe.setAccessible(true);
                                     java.util.Map<?,?> tf=(java.util.Map<?,?>)timeframe.get(owner);
@@ -2373,6 +2371,8 @@ public final class SixPageUiTest {
                     assertEquals("M5",sample.getText().toString());
                     assertEquals(state.equals("belum terkonfirmasi")?"MIXED":state.toUpperCase(java.util.Locale.ROOT),sample.badgeText());
                     assertTrue("Status overlaps timeframe text or is clipped "+state,sample.badgeFits());
+                    assertEquals("Exact visible trend indicator",state.equals("bullish")?"▲":state.equals("bearish")?"▼":state.equals("sideways")?"SIDWAY":"MIXED",sample.displayBadge());
+                    assertEquals("Visible semantic color",state.equals("bullish")?0xFF56EF72:state.equals("bearish")?0xFFFF657B:0xFFFFD166,sample.badgeColor());
                     colors.add(sample.badgeColor());
                     // Sample the interior fill (away from the text/border) for active and inactive states.
                     for(boolean selected:new boolean[]{false,true}){
@@ -2387,7 +2387,7 @@ public final class SixPageUiTest {
                         else assertTrue("Unknown state not blue",blue>red&&blue>green);
                     }
                 }
-                assertEquals("Each trend state distinct color",4,colors.size());
+                assertEquals("Three display colors: mixed and sidway both yellow",3,colors.size());
                 if(android.os.Build.VERSION.SDK_INT>=30)assertEquals("Trend MIXED, belum terkonfirmasi",String.valueOf(sample.getStateDescription()));
                 TimeframeTrendButton m1=new TimeframeTrendButton(context,"M1");
                 m1.setTextSize(11);m1.setIncludeFontPadding(false);m1.setGravity(android.view.Gravity.CENTER);
@@ -2399,6 +2399,7 @@ public final class SixPageUiTest {
                 m1.draw(new android.graphics.Canvas(img));
                 assertEquals("M1",m1.getText().toString());
                 assertEquals("PRED. BEARISH",m1.badgeText());
+                assertEquals("M1 directional badge is triangle only","▼",m1.displayBadge());
                 assertTrue("M1 forecast badge must fit",m1.badgeFits());
                 m1.setMinuteForecast("belum terkonfirmasi");
                 assertEquals("PRED. MIXED",m1.badgeText());
@@ -2426,6 +2427,7 @@ public final class SixPageUiTest {
                     }
                 }
             }finally{cardImage.recycle();}
+            verifyBlinkingTrianglesAndMarquee(context,density);
             android.util.Log.i("ChartUiTest","M15_H1_H4_D1_OUTLOOK_ROWS_VERIFIED");
             android.util.Log.i("ChartUiTest","ALL_12_TIMEFRAME_TREND_BADGES_VERIFIED");
             android.util.Log.i("ChartUiTest","TIMEFRAME_TREND_BACKGROUND_COLORS_VERIFIED");
@@ -2741,10 +2743,14 @@ public final class SixPageUiTest {
                     java.lang.reflect.Field receivedField=MainActivity.class.getDeclaredField("latestQuoteReceivedAtMs");
                     receivedField.setAccessible(true);
                     long receivedAt=receivedField.getLong(activity);
-                    assertTrue("Fixed one-line timestamp ticker",ticker.isShown()&&ticker.getWidth()>0&&ticker.getHeight()>0);
-                    assertEquals("Actual received WIB date, weton, lunar date and Hijri year",
+                    boolean fixedPredictions=activity.getWindow().getDecorView().findViewWithTag("FIXED_PREDICTION_ROW")!=null;
+                    if(fixedPredictions)assertTrue("Removed running date only from replaced landscape row",ticker.getParent()==null&&!ticker.isShown());
+                    else{
+                        assertTrue("Fixed one-line timestamp ticker remains in other layouts",ticker.isShown()&&ticker.getWidth()>0&&ticker.getHeight()>0);
+                        assertTrue("Metallic gold date ticker paint",ticker.hasMetallicGoldPaint());
+                    }
+                    assertEquals("Actual received WIB date, weton, lunar date and Hijri year still retained",
                             JavaneseDate.formatTickerReceivedAt(receivedAt),ticker.dateLine());
-                    assertTrue("Metallic gold date ticker paint",ticker.hasMetallicGoldPaint());
                     assertTrue("No slash in date ticker",!ticker.dateLine().contains("/"));
                     if(!"—".equals(ticker.dateLine()))assertTrue("Weton in parentheses",ticker.dateLine().contains(" (")&&ticker.dateLine().contains(") - "));
                     android.util.Log.i("ChartUiTest","GOLD_METALLIC_WETON_TIMESTAMP_TICKER_VERIFIED");
@@ -2832,6 +2838,85 @@ public final class SixPageUiTest {
         android.util.Log.i("ChartUiTest","ROBOTIC_FRAME_CHAMFER_STATIC_NO_LAYOUT_PADDING_NO_CHART_FILL_VERIFIED");
     }
 
+    private static void verifyFixedPredictionRow(MainActivity owner){
+        View decor=owner.getWindow().getDecorView();
+        android.widget.LinearLayout row=(android.widget.LinearLayout)decor.findViewWithTag("FIXED_PREDICTION_ROW");
+        assertNotNull("Five-panel prediction row",row);
+        assertEquals("Exactly five prediction cards",5,row.getChildCount());
+        String[] frames={"M1","M5","M15","H1","H4"};
+        int width=-1,height=-1,total=0;
+        for(int i=0;i<frames.length;i++){
+            String frame=frames[i];
+            View card=row.getChildAt(i);
+            assertEquals("Fixed frame order","PRED_PANEL_"+frame,card.getTag());
+            assertTrue("Every forecast card remains native and clickable",card.isShown()&&card.isClickable());
+            assertTrue("Retained raised robotic frame",hasRaisedFrame(card.getBackground()));
+            assertTrue("Prediction card width is positive",card.getWidth()>0);
+            if(width<0){width=card.getWidth();height=card.getHeight();}
+            assertTrue("Equal prediction card widths, pixel rounding only",Math.abs(width-card.getWidth())<=1);
+            assertEquals("Equal card height",height,card.getHeight());
+            total+=card.getWidth();
+            android.widget.TextView title=(android.widget.TextView)card.findViewWithTag("PRED_TITLE_"+frame);
+            ForecastMarqueeView body=(ForecastMarqueeView)card.findViewWithTag("PRED_BODY_"+frame);
+            assertNotNull(title);assertNotNull(body);
+            assertEquals("Exact static title","PRED."+frame,title.getText().toString());
+            assertTrue("Fixed full text track is readable and contained",body.isShown()&&body.getWidth()>0&&body.getHeight()>0&&
+                    body.getTop()>=title.getBottom()&&body.getBottom()<=card.getHeight()-card.getPaddingBottom()+1);
+            assertEquals(1,body.getMaxLines());assertEquals(1,body.getMinLines());
+        }
+        assertEquals("Five panels occupy original full row",row.getWidth(),total);
+        android.util.Log.i("ChartUiTest","FIVE_EQUAL_FIXED_NATIVE_PREDICTION_CARDS_VERIFIED");
+    }
+
+    private static void verifyBlinkingTrianglesAndMarquee(Context context,float density){
+        int w=Math.round(74*density),h=Math.round(40*density);
+        android.graphics.Bitmap pixels=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);
+        try{
+            for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values()){
+                TimeframeTrendButton button=new TimeframeTrendButton(context,tf.name());
+                button.setCompactDashboard(true);
+                button.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
+                button.layout(0,0,w,h);
+                int cx=w/2,baseline=Math.round(30*density),top=Math.round(baseline-8*density);
+                int outerX=cx+Math.round(3*density);
+                for(boolean up:new boolean[]{true,false}){
+                    if(tf==com.xauusdpro99.data.candle.CandleTimeframe.M1)button.setMinuteForecast(up?"bullish":"bearish");
+                    else button.setTrend(up?"bullish":"bearish");
+                    pixels.eraseColor(0);
+                    button.drawStatusAt(new android.graphics.Canvas(pixels),baseline,0);
+                    int bright=pixels.getPixel(cx,(baseline+top)/2);
+                    assertEquals("Filled triangle actual bright pixel "+tf,up?0xFF56EF72:0xFFFF657B,bright);
+                    int broad=pixels.getPixel(outerX,up?baseline-Math.max(1,Math.round(density)):top+Math.max(1,Math.round(density)));
+                    int narrow=pixels.getPixel(outerX,up?top+Math.max(1,Math.round(density)):baseline-Math.max(1,Math.round(density)));
+                    assertTrue("Triangle geometry points in correct direction "+tf,android.graphics.Color.alpha(broad)>180&&android.graphics.Color.alpha(narrow)<90);
+                    pixels.eraseColor(0);button.drawStatusAt(new android.graphics.Canvas(pixels),baseline,600);
+                    int dim=android.graphics.Color.alpha(pixels.getPixel(cx,(baseline+top)/2));
+                    assertTrue("Real blink dims the filled triangle "+tf,dim>0&&dim<100);
+                }
+                button.setTrend("sideways");assertEquals("SIDWAY",button.displayBadge());assertEquals(0xFFFFD166,button.badgeColor());
+                button.setTrend("belum terkonfirmasi");assertEquals("MIXED",button.displayBadge());assertEquals(0xFFFFD166,button.badgeColor());
+            }
+        }finally{pixels.recycle();}
+        ForecastMarqueeView body=new ForecastMarqueeView(context);
+        body.setTextSize(10);body.setTextColor(0xFF56EF72);
+        String sample="TEST ONLY • scrolling forecast sample";
+        body.setText(sample);
+        int bw=Math.round(100*density),bh=Math.round(16*density);
+        body.measure(View.MeasureSpec.makeMeasureSpec(bw,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(bh,View.MeasureSpec.EXACTLY));
+        body.layout(0,0,bw,bh);
+        android.graphics.Bitmap first=android.graphics.Bitmap.createBitmap(bw+4,bh,android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Bitmap second=android.graphics.Bitmap.createBitmap(bw+4,bh,android.graphics.Bitmap.Config.ARGB_8888);
+        try{
+            body.drawTrack(new android.graphics.Canvas(first),sample,0);
+            body.drawTrack(new android.graphics.Canvas(second),sample,500);
+            assertTrue("Actual native forecast pixels move over time",!first.sameAs(second));
+            assertTrue("Marquee moves leftward",ForecastMarqueeView.offsetAt(500,25,100)<ForecastMarqueeView.offsetAt(0,25,100));
+            for(int y=0;y<bh;y++)assertEquals("Marquee never paints outside card",0,second.getPixel(bw+1,y));
+            assertEquals("Full text remains accessible",sample,body.getText().toString());
+        }finally{first.recycle();second.recycle();}
+        android.util.Log.i("ChartUiTest","BLINKING_TRIANGLES_ALL_12_SIDWAY_MIXED_YELLOW_AND_FORECAST_MARQUEE_VERIFIED");
+    }
+
     private static void verifyM1ForecastPanelBounds(UiDevice device){
         verifyBaimHeaderAndQuotePrivacy();
         UiObject2 box=device.wait(Until.findObject(By.desc("LIVE_M1_FORECAST_PANEL")),10000L);
@@ -2839,7 +2924,17 @@ public final class SixPageUiTest {
         assertNotNull("M1 landscape panel missing",box);
         assertNotNull("Timeframe controls missing",strip);
         android.graphics.Rect panel=box.getVisibleBounds(),controls=strip.getVisibleBounds();
-        assertTrue("Forecast panel too narrow",panel.width()>=device.getDisplayWidth()/4);
+        // Fixed wide landscape row uses five equal native cards. Legacy narrow
+        // landscape retains its previous single M1 panel and width requirement.
+        java.util.concurrent.atomic.AtomicBoolean fixedRow=new java.util.concurrent.atomic.AtomicBoolean();
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(Activity a:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                if(a instanceof MainActivity&&a.getWindow().getDecorView().findViewWithTag("FIXED_PREDICTION_ROW")!=null){
+                    verifyFixedPredictionRow((MainActivity)a);fixedRow.set(true);
+                }
+            }
+        });
+        assertTrue("Forecast panel too narrow",panel.width()>=device.getDisplayWidth()/(fixedRow.get()?6:4));
         assertTrue("Forecast panel must remain above timeframe buttons",panel.bottom<=controls.top);
         UiObject2 chart=device.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),10000L);
         assertNotNull("Candle chart missing below forecast header",chart);
@@ -2857,8 +2952,9 @@ public final class SixPageUiTest {
                     field.setAccessible(true);
                     android.widget.TextView forecast=(android.widget.TextView)field.get(activity);
                     assertNotNull("Forecast body",forecast);
-                    assertEquals("Fixed forecast body minimum lines",2,forecast.getMinLines());
-                    assertEquals("Fixed forecast body maximum lines",2,forecast.getMaxLines());
+                    int lines=forecast instanceof ForecastMarqueeView?1:2;
+                    assertEquals("Fixed forecast body minimum lines",lines,forecast.getMinLines());
+                    assertEquals("Fixed forecast body maximum lines",lines,forecast.getMaxLines());
                     android.view.View forecastBox=(android.view.View)forecast.getParent();
                     float density=activity.getResources().getDisplayMetrics().density;
                     int shift=Math.round(2*density),oldInset=Math.round(4*density);

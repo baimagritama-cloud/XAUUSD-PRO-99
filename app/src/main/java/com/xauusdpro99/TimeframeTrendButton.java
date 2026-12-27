@@ -12,7 +12,8 @@ final class TimeframeTrendButton extends Button {
     private final String timeframe;
     private final Paint trendPaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
     private TimeframeTrendPalette palette=TimeframeTrendPalette.UNKNOWN;
-    private float badgeBaseline;
+    private float badgeBaseline, statusBaseline;
+    private final android.graphics.Path trendTriangle=new android.graphics.Path();
     private boolean minuteForecast;
     private final boolean expanded;
     private boolean compactDashboard;
@@ -28,7 +29,7 @@ final class TimeframeTrendButton extends Button {
         applyTrendBackground();
     }
     void setCompactDashboard(boolean compact){compactDashboard=compact;applyTrendBackground();invalidate();}
-    String outlookText(){return expanded?trendRow+" | "+forecastRow:badgeText();}
+    String outlookText(){return expanded||"M5".equals(timeframe)?trendRow+" | "+forecastRow:badgeText();}
     void setTrend(String value){setBadge(value,false);}
     void setMinuteForecast(String value){setBadge(value,true);}
     private void setBadge(String value,boolean forecast){
@@ -41,7 +42,7 @@ final class TimeframeTrendButton extends Button {
         invalidate();
     }
     void setCardOutlook(String trend,String prediction,int color){
-        if(!expanded||(trendRow.equals(trend)&&forecastRow.equals(prediction)&&forecastColor==color))return;
+        if((!expanded&&!"M5".equals(timeframe))||(trendRow.equals(trend)&&forecastRow.equals(prediction)&&forecastColor==color))return;
         trendRow=trend;
         forecastRow=prediction;
         forecastColor=color;
@@ -56,7 +57,10 @@ final class TimeframeTrendButton extends Button {
     }
     String trendLabel(){return palette.label;}
     String badgeText(){return minuteForecast?"PRED. "+palette.badge:palette.badge;}
-    int badgeColor(){return palette.badgeColor;}
+    int badgeColor(){return palette==TimeframeTrendPalette.BULLISH?0xFF56EF72:palette==TimeframeTrendPalette.BEARISH?0xFFFF657B:0xFFFFD166;}
+    String displayBadge(){return palette==TimeframeTrendPalette.BULLISH?"▲":palette==TimeframeTrendPalette.BEARISH?"▼":palette==TimeframeTrendPalette.SIDEWAYS?"SIDWAY":"MIXED";}
+    boolean directional(){return palette==TimeframeTrendPalette.BULLISH||palette==TimeframeTrendPalette.BEARISH;}
+    static int triangleAlpha(long uptime){return Math.floorMod(uptime,1200L)<600L?255:55;}
     void applyTrendBackground(){
         // Only the selected outline is gold; the fill always retains the current market state.
         int l=getPaddingLeft(),t=getPaddingTop(),r=getPaddingRight(),b=getPaddingBottom();
@@ -75,23 +79,48 @@ final class TimeframeTrendButton extends Button {
     private float dp(float n){return n*getResources().getDisplayMetrics().density;}
     @Override protected void onDraw(Canvas canvas){
         super.onDraw(canvas);
+        long now=android.os.SystemClock.uptimeMillis();
+        trendPaint.setTextSize(Math.min(dp(11),(compactDashboard?8.5f:9f)*getResources().getDisplayMetrics().scaledDensity));
         if(expanded&&!compactDashboard){
-            drawCardRow(canvas,trendRow,badgeColor(),getHeight()-dp(25));
+            statusBaseline=getHeight()-dp(25);
+            drawStatusAt(canvas,statusBaseline,now);
             badgeBaseline=getHeight()-dp(11);
             drawCardRow(canvas,forecastRow,forecastColor,badgeBaseline);
-            return;
+        }else{
+            statusBaseline=getHeight()-dp(8)-trendPaint.descent();
+            badgeBaseline=statusBaseline;
+            drawStatusAt(canvas,statusBaseline,now);
         }
-        trendPaint.setTextSize((compactDashboard?8.5f:9f)*getResources().getDisplayMetrics().scaledDensity);
-        float width=Math.max(1,getWidth()-dp(compactDashboard?12:8));
-        String badge=badgeText();
-        float measured=trendPaint.measureText(badge);
-        if(measured>width)trendPaint.setTextSize(trendPaint.getTextSize()*width/measured);
-        // Reserve the lower row inside the existing 40dp button, independent of selected marker.
-        if(trendPaint.getTextSize()>dp(11))trendPaint.setTextSize(dp(11));
+        if(directional()&&isAttachedToWindow()&&isShown()&&getWindowVisibility()==VISIBLE)
+            postInvalidateDelayed(600L-Math.floorMod(now,600L));
+    }
+    void drawStatusAt(Canvas canvas,float baseline,long uptime){
         trendPaint.setColor(badgeColor());
-        trendPaint.setTextAlign(Paint.Align.CENTER);
-        badgeBaseline=getHeight()-dp(8)-trendPaint.descent();
-        canvas.drawText(badge,getWidth()/2f,badgeBaseline,trendPaint);
+        if(directional()){
+            // Filled geometric arrow: no directional words, and no glyph/font dependency.
+            float cx=getWidth()/2f,half=Math.min(dp(5),Math.max(1f,(getWidth()-dp(12))/2f));
+            float top=baseline-dp(8),bottom=baseline;
+            trendTriangle.reset();
+            boolean up=palette==TimeframeTrendPalette.BULLISH;
+            trendTriangle.moveTo(cx,up?top:bottom);
+            trendTriangle.lineTo(cx-half,up?bottom:top);
+            trendTriangle.lineTo(cx+half,up?bottom:top);
+            trendTriangle.close();
+            trendPaint.setAlpha(triangleAlpha(uptime));
+            canvas.drawPath(trendTriangle,trendPaint);
+            trendPaint.setAlpha(255);
+        }else{
+            String label=displayBadge();
+            float width=Math.max(1,getWidth()-dp(12));
+            float measured=trendPaint.measureText(label);
+            if(measured>width)trendPaint.setTextSize(trendPaint.getTextSize()*width/measured);
+            trendPaint.setTextAlign(Paint.Align.CENTER);
+            canvas.drawText(label,getWidth()/2f,baseline,trendPaint);
+        }
+    }
+    @Override protected void onWindowVisibilityChanged(int visibility){
+        super.onWindowVisibilityChanged(visibility);
+        if(visibility==VISIBLE)invalidate();
     }
     private void drawCardRow(Canvas canvas,String text,int color,float baseline){
         trendPaint.setTextSize(Math.min(dp(11),10f*getResources().getDisplayMetrics().scaledDensity));
@@ -105,8 +134,10 @@ final class TimeframeTrendButton extends Button {
     boolean badgeFits(){
         if(expanded&&!compactDashboard)return badgeBaseline>0&&getBaseline()+getPaint().descent()<getHeight()-dp(29)&&
                 trendPaint.measureText(forecastRow)<=getWidth()-dp(9)&&badgeBaseline+trendPaint.descent()<=getHeight();
-        return badgeBaseline>0&&trendPaint.measureText(badgeText())<=getWidth()-dp(7)&&
-                badgeBaseline+trendPaint.descent()<=getHeight()&&
-                badgeBaseline+trendPaint.ascent()>=getBaseline()+getPaint().descent();
+        float top=directional()?statusBaseline-dp(8):statusBaseline+trendPaint.ascent();
+        float width=directional()?dp(10):trendPaint.measureText(displayBadge());
+        return statusBaseline>0&&width<=getWidth()-dp(7)&&
+                statusBaseline+trendPaint.descent()<=getHeight()&&
+                top>=getBaseline()+getPaint().descent();
     }
 }
