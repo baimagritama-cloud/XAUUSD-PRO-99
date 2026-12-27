@@ -442,9 +442,26 @@ stop_live_evidence_capture
 export_instrumentation_evidence
 verify_page_evidence "$evidence_root/compact-4x3" landscape
 echo "STAGE 1B: six-page portrait UI test"
-start_live_evidence_capture stage1-portrait
-run_orchestrated stage1-portrait allSixPagesRenderInPortrait
+# #1018 completed selectors, real pinch/drag and both pan limits but the
+# 600s composite expired during the real chart-level dialog reopen. As
+# with landscape, require every equivalent subgroup rather than letting
+# cumulative emulator latency consume one shared 600s budget.
+wait_for_stable_framework stage1-portrait
+start_live_evidence_capture stage1-portrait-selectors
+instrumentation_timeout=900 run_orchestrated stage1-portrait-selectors standardPortraitChartSelectors
 stop_live_evidence_capture
+export_instrumentation_evidence
+wait_for_stable_framework stage1-portrait-gestures
+start_live_evidence_capture stage1-portrait-gestures
+instrumentation_timeout=900 run_orchestrated stage1-portrait-gestures standardPortraitChartGestures
+stop_live_evidence_capture
+export_instrumentation_evidence
+wait_for_stable_framework stage1-portrait-pages
+start_live_evidence_capture stage1-portrait-pages
+instrumentation_timeout=900 run_orchestrated stage1-portrait standardPortraitSixPagesEvidence
+stop_live_evidence_capture
+adb logcat -d -s ChartUiTest:I '*:S' | tee artifacts/diagnostics/standard-portrait-logcat.txt
+grep -F 'STANDARD_PORTRAIT_SIX_PAGES_VERIFIED' artifacts/diagnostics/standard-portrait-logcat.txt
 export_instrumentation_evidence
 verify_page_evidence "$evidence_root" landscape
 verify_page_evidence "$evidence_root" portrait

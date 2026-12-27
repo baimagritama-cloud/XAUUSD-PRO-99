@@ -902,6 +902,39 @@ public final class SixPageUiTest {
         assertScreenshots(output, "portrait");
     }
 
+    // Split the original portrait composite into independently bounded
+    // native acceptance groups. The composite remains available for local
+    // use; the CI pipeline requires each equivalent subgroup, in order.
+    @Test
+    public void standardPortraitChartSelectors() throws Exception {
+        UiDevice device=device();
+        launchApp(device,true);
+        exerciseChartSelectors(device);
+        android.util.Log.i("ChartUiTest","STANDARD_PORTRAIT_SELECTORS_VERIFIED");
+    }
+
+    @Test
+    public void standardPortraitChartGestures() throws Exception {
+        UiDevice device=device();
+        launchApp(device,true);
+        clickTimeframe(device,"M1");
+        selectEmaOffForEvidence(device);
+        click(device,"EMA: OFF");
+        assertTrue("EMA10 selection before portrait gesture audit",device.wait(Until.hasObject(By.text("EMA: 10")),10000L));
+        exerciseChartGestures(device);
+        android.util.Log.i("ChartUiTest","STANDARD_PORTRAIT_GESTURES_VERIFIED");
+    }
+
+    @Test
+    public void standardPortraitSixPagesEvidence() throws Exception {
+        UiDevice device=device();
+        File output=outputDirectory();
+        launchApp(device,true);
+        captureAllPages(device,output,"portrait");
+        assertScreenshots(output,"portrait");
+        android.util.Log.i("ChartUiTest","STANDARD_PORTRAIT_SIX_PAGES_VERIFIED");
+    }
+
     @Test
     public void fullHdLandscapeChartControls() throws Exception {
         UiDevice device = device();
