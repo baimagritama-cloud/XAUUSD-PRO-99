@@ -3,6 +3,8 @@ package com.xauusdpro99;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.Typeface;
 import android.os.SystemClock;
 import android.widget.TextView;
 
@@ -12,11 +14,14 @@ import android.widget.TextView;
 final class ForecastMarqueeView extends TextView {
     private String lastDrawn="";
     private long epoch;
+    private final Paint trackPaint=new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+    private final Rect glyphBounds=new Rect();
     ForecastMarqueeView(Context context){
         super(context);
         setSingleLine(true);
         setLines(1);
         setIncludeFontPadding(false);
+        setTypeface(Typeface.DEFAULT_BOLD);
         setPadding(0,0,0,0);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
@@ -38,9 +43,17 @@ final class ForecastMarqueeView extends TextView {
     }
     void drawTrack(Canvas canvas,String line,long elapsed){
         if(line.isEmpty()||getWidth()<=0||getHeight()<=0)return;
-        Paint paint=getPaint();
+        // Center the larger bold glyphs by actual ink bounds, not font line padding.
+        // Fit unusually tall glyphs or accessibility font sizes without touching layout.
+        Paint paint=trackPaint;paint.set(getPaint());
         paint.setColor(getCurrentTextColor());paint.setTextAlign(Paint.Align.LEFT);
-        float baseline=getHeight()/2f-(paint.ascent()+paint.descent())/2f;
+        paint.getTextBounds(line,0,line.length(),glyphBounds);
+        float available=Math.max(1f,getHeight()-dp(1));
+        if(glyphBounds.height()>available){
+            paint.setTextSize(paint.getTextSize()*available/glyphBounds.height());
+            paint.getTextBounds(line,0,line.length(),glyphBounds);
+        }
+        float baseline=getHeight()/2f-(glyphBounds.top+glyphBounds.bottom)/2f;
         // One occurrence at a time, with space before the next right-edge entry.
         float period=trackPeriod(getWidth(),paint.measureText(line),dp(24));
         float x=offsetAt(elapsed,dp(25),period);

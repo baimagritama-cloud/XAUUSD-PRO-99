@@ -2689,9 +2689,11 @@ public final class SixPageUiTest {
                 assertTrue("O counter inside approved artwork",logo.contains(o));
                 assertTrue("Star fitted within O glyph",o.width()>0&&o.height()>0&&header.starRadius()>0&&2*header.starRadius()<Math.min(o.width(),o.height()));
                 assertTrue("Reserved gap after BAIM PRO",!track.isEmpty()&&track.left>logo.right);
-                assertTrue("Running text stays within its own area",header.runningTextWidth()>0
-                        &&header.runningEndX()>=track.left&&header.runningStartX()>header.runningEndX()
-                        &&header.runningStartX()+header.runningTextWidth()<=track.right+1);
+                assertTrue("Sholawat enters at right border and fully exits at left border",header.runningTextWidth()>0
+                        &&Math.abs(header.runningStartX()-track.right)<=1
+                        &&Math.abs(header.runningEndX()+header.runningTextWidth()-track.left)<=1);
+                assertTrue("Logo is smaller and raised with subtitle clearance",logo.height()<=header.getHeight()*.66f+1&&logo.bottom<header.getHeight()*.85f+1);
+                assertTrue("Arabic artwork is raised and fully inside its panel",header.runningTextTop()>=track.top-1&&header.runningTextBottom()<=track.bottom+1&&header.runningTextBottom()<header.getHeight()-2);
                 try{
                     android.widget.TextView automatic=(android.widget.TextView)activity.getWindow().getDecorView().findViewWithTag("HEADER_AUTOMATIC_BADGE");
                     assertNotNull("AUTOMATIC robotic badge",automatic);
@@ -2705,7 +2707,9 @@ public final class SixPageUiTest {
                     automatic.getLocationOnScreen(badgeAt);clock.getLocationOnScreen(clockAt);
                     assertTrue("Badge does not overlap the date/time",badgeAt[0]+automatic.getWidth()<=clockAt[0]);
                     assertTrue("Clock retains visible date/time area",clock.isShown()&&clock.getWidth()>0&&clock.getHeight()>0);
-                    assertEquals("Right-aligned date/time",android.view.Gravity.RIGHT,clock.getGravity()&android.view.Gravity.HORIZONTAL_GRAVITY_MASK);
+                    assertEquals("Centered date/time in its own card",android.view.Gravity.CENTER_HORIZONTAL,clock.getGravity()&android.view.Gravity.HORIZONTAL_GRAVITY_MASK);
+                    assertEquals("Vertically centered date/time",android.view.Gravity.CENTER_VERTICAL,clock.getGravity()&android.view.Gravity.VERTICAL_GRAVITY_MASK);
+                    assertEquals("Symmetric clock vertical inset",clock.getPaddingTop(),clock.getPaddingBottom());
                     java.lang.reflect.Field zoneField=MainActivity.class.getDeclaredField("zoneCompact");
                     zoneField.setAccessible(true);
                     android.widget.TextView zone=(android.widget.TextView)zoneField.get(activity);
@@ -2767,7 +2771,7 @@ public final class SixPageUiTest {
                     pulsingField.setAccessible(true);
                     boolean pulse=pulsingField.getBoolean(activity);
                     if(pulse){
-                        assertEquals("Exact background LIVE label, no separators or ellipses","LIVE Background Monitoring",status.getText().toString());
+                        assertEquals("Exactly four spaces after LIVE, no separators or ellipses","LIVE    Background Monitoring",status.getText().toString());
                         assertTrue("Live label uses styled text",status.getText() instanceof android.text.Spanned);
                         android.text.Spanned styled=(android.text.Spanned)status.getText();
                         MainActivity.LivePulseSpan[] spans=styled.getSpans(0,styled.length(),MainActivity.LivePulseSpan.class);
@@ -2867,9 +2871,13 @@ public final class SixPageUiTest {
             assertNotNull(title);assertNotNull(body);
             assertEquals("Exact static title","PRED."+frame,title.getText().toString());
             float density=owner.getResources().getDisplayMetrics().density;
-            assertTrue("Static title and scrolling track are inset inside both gold bevels",title.getTop()>=Math.round(5*density)&&
+            assertTrue("Static title and scrolling track are inset inside both gold bevels",title.getTop()>=Math.round(3*density)&&
                     body.getLeft()>=Math.round(8*density)&&body.getRight()<=card.getWidth()-Math.round(8*density)&&
-                    body.getBottom()<=card.getHeight()-Math.round(4*density)+1);
+                    body.getBottom()<=card.getHeight()-Math.round(6*density)+1);
+            boolean shortRow=owner.getResources().getConfiguration().screenHeightDp<=420;
+            float expectedSize=android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,shortRow?11:12,owner.getResources().getDisplayMetrics());
+            assertEquals("Larger forecast track font",expectedSize,body.getTextSize(),.1f);
+            assertTrue("Bold running forecast text",body.getTypeface().isBold());
             assertTrue("Fixed full text track is readable and contained",body.isShown()&&body.getWidth()>0&&body.getHeight()>0&&
                     body.getTop()>=title.getBottom()&&body.getBottom()<=card.getHeight()-card.getPaddingBottom()+1);
             assertEquals(1,body.getMaxLines());assertEquals(1,body.getMinLines());
@@ -2971,8 +2979,8 @@ public final class SixPageUiTest {
                     int shift=Math.round(2*density),oldInset=Math.round(4*density);
                     if(forecast instanceof ForecastMarqueeView){
                         boolean shortRow=activity.getResources().getConfiguration().screenHeightDp<=420;
-                        assertEquals("M1 text inside upper glass bevel",Math.round((shortRow?5:6)*density),forecastBox.getPaddingTop());
-                        assertEquals("M1 text inside lower glass bevel",Math.round((shortRow?4:5)*density),forecastBox.getPaddingBottom());
+                        assertEquals("M1 text inside upper glass bevel",Math.round((shortRow?3:4)*density),forecastBox.getPaddingTop());
+                        assertEquals("M1 text raised by 2dp inside lower glass bevel",Math.round((shortRow?6:7)*density),forecastBox.getPaddingBottom());
                     }else{
                         assertTrue("M1 text lowered 2dp without adding vertical space",forecastBox.getPaddingTop()==shift||forecastBox.getPaddingTop()==oldInset+shift);
                         assertEquals("M1 lower inset preserves total panel space",oldInset-shift,forecastBox.getPaddingBottom());
@@ -4237,7 +4245,7 @@ public final class SixPageUiTest {
                 long liveDeadline=android.os.SystemClock.elapsedRealtime()+60000L;
                 boolean liveReady=false;
                 while(android.os.SystemClock.elapsedRealtime()<liveDeadline){
-                    UiObject2 live=device.findObject(By.pkg(PACKAGE).clazz("android.widget.TextView").text("LIVE Background Monitoring"));
+                    UiObject2 live=device.findObject(By.pkg(PACKAGE).clazz("android.widget.TextView").text("LIVE    Background Monitoring"));
                     UiObject2 stale=device.findObject(By.pkg(PACKAGE).textContains("STALE HISTORIS"));
                     if(live!=null && stale==null && chartState()[0]>=2){
                         // The canvas status is not exposed as a text node; verify
@@ -4252,7 +4260,7 @@ public final class SixPageUiTest {
                     }
                     android.os.SystemClock.sleep(500L);
                 }
-                android.util.Log.i("ChartUiTest","COMPACT_M1_UI_EVIDENCE liveLabel="+(device.findObject(By.pkg(PACKAGE).clazz("android.widget.TextView").text("LIVE Background Monitoring"))!=null)
+                android.util.Log.i("ChartUiTest","COMPACT_M1_UI_EVIDENCE liveLabel="+(device.findObject(By.pkg(PACKAGE).clazz("android.widget.TextView").text("LIVE    Background Monitoring"))!=null)
                     +" staleLabel="+(device.findObject(By.pkg(PACKAGE).textContains("STALE HISTORIS"))!=null)
                     +" closed="+chartState()[0]);
                 android.util.Log.i("ChartUiTest",liveReady?"COMPACT_M1_LIVE_READY":"COMPACT_M1_LIVE_NOT_VERIFIED");

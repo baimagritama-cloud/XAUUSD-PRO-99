@@ -595,7 +595,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         header.addView(title,wideHeader?new LinearLayout.LayoutParams(0,dp(brandHeight),1):new LinearLayout.LayoutParams(-1,dp(brandHeight)));
         digitalClock=text("",12,0xFFFFFFFF);
         digitalClock.setTypeface(premiumFont(true));
-        digitalClock.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        digitalClock.setGravity(Gravity.CENTER);
         digitalClock.setMaxLines(2);
         digitalClock.setTypeface(premiumFont(true));
         digitalClock.setIncludeFontPadding(false);
@@ -603,8 +603,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         digitalClock.setTextSize(11);
         digitalClock.setAutoSizeTextTypeUniformWithConfiguration(6,11,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         digitalClock.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
-        digitalClock.setPadding(dp(6),dp(2),dp(6),dp(mockupLandscape?7:2));
-        // Keep the existing clock panel dimensions and right-aligned WIB date/time.
+        digitalClock.setPadding(dp(4),dp(3),dp(4),dp(3));
+        // Keep the existing clock panel dimensions and center WIB date/time in its own area.
         // A compact independent robotic badge occupies only the formerly empty left area.
         LinearLayout clockPanel=new LinearLayout(this);
         clockPanel.setOrientation(LinearLayout.HORIZONTAL);
@@ -837,15 +837,15 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                     card.setContentDescription(frame==CandleTimeframe.M1?"LIVE_M1_FORECAST_PANEL":"PRED."+frame.name());
                     card.setBackground(neonSurface(0xFF41C7F3,0xFF12344D,0xFF0B1220));
                     // Keep both text rows within the machined glass, clear of the gold bevel.
-                    // Same card height, slightly lower text group, independent of the chart.
-                    card.setPadding(dp(8),dp(shortLandscape?5:6),dp(8),dp(shortLandscape?4:5));
+                    // Lift the two text rows by 2dp without changing the card or chart height.
+                    card.setPadding(dp(8),dp(shortLandscape?3:4),dp(8),dp(shortLandscape?6:7));
                     TextView predictionCardTitle=text("PRED."+frame.name(),shortLandscape?8:9,0xFFBCD5ED);
                     predictionCardTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
                     predictionCardTitle.setGravity(Gravity.CENTER);predictionCardTitle.setSingleLine(true);predictionCardTitle.setIncludeFontPadding(false);
                     predictionCardTitle.setPadding(0,0,0,0);predictionCardTitle.setTag("PRED_TITLE_"+frame.name());
                     card.addView(predictionCardTitle,matchWrap());
                     ForecastMarqueeView body=new ForecastMarqueeView(this);
-                    body.setTextSize(shortLandscape?9:10);
+                    body.setTextSize(shortLandscape?11:12);
                     body.setTag("PRED_BODY_"+frame.name());
                     setForecastPanelText(body,"Menunggu data",0xFFFFD166);
                     card.addView(body,new LinearLayout.LayoutParams(-1,0,1));
@@ -1763,7 +1763,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             fullConnectionStatus+=" | "+MarketMonitoringService.currentConnectionDetail();
         boolean backgroundLive=value==BiquoteConnectionEngine.Status.LIVE
                 &&detail!=null&&detail.startsWith("Background Monitoring");
-        String shown=backgroundLive?"LIVE Background Monitoring":value.name()+(detail==null||detail.isEmpty()?"":" "+detail);
+        String shown=backgroundLive?"LIVE    Background Monitoring":value.name()+(detail==null||detail.isEmpty()?"":" "+detail);
         if(!shown.contentEquals(status.getText())||liveStatusPulsing!=backgroundLive){
             if(backgroundLive){
                 android.text.SpannableString styled=new android.text.SpannableString(shown);
