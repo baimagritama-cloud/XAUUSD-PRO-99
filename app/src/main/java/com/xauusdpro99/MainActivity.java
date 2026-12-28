@@ -152,17 +152,30 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         for(Map.Entry<CandleTimeframe,Button> entry:timeframeButtons.entrySet()){
             boolean active=entry.getKey()==selectedTimeframe;
             Button button=entry.getValue();
-            button.setSelected(active);
-            android.graphics.drawable.Drawable dot=null;
-            if(active){
+            if(button.isSelected()!=active)button.setSelected(active);
+            int padding=dp(2);
+            if(button.getCompoundDrawablePadding()!=padding)button.setCompoundDrawablePadding(padding);
+            android.graphics.drawable.Drawable existing=button.getCompoundDrawables()[0];
+            if(!active){
+                if(existing!=null)button.setCompoundDrawables(null,null,null,null);
+                continue;
+            }
+            int markerColor=timeframeBlinkOn?0xFFFFD166:0xFF756438;
+            if(existing instanceof android.graphics.drawable.GradientDrawable){
+                // Blink changes paint only. Reinstalling drawables on every card
+                // triggered unnecessary layout work on the main thread.
+                android.graphics.drawable.GradientDrawable marker=(android.graphics.drawable.GradientDrawable)existing;
+                if(marker.getColor()==null||marker.getColor().getDefaultColor()!=markerColor){
+                    marker.setColor(markerColor);
+                    button.invalidate();
+                }
+            }else{
                 android.graphics.drawable.GradientDrawable marker=new android.graphics.drawable.GradientDrawable();
                 marker.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-                marker.setColor(timeframeBlinkOn?0xFFFFD166:0xFF756438);
+                marker.setColor(markerColor);
                 marker.setBounds(0,0,dp(5),dp(5));
-                dot=marker;
+                button.setCompoundDrawables(marker,null,null,null);
             }
-            button.setCompoundDrawablePadding(dp(2));
-            button.setCompoundDrawables(dot,null,null,null);
         }
     }
     private final com.xauusdpro99.data.candle.M1MinuteForecast m1MinuteForecast=new com.xauusdpro99.data.candle.M1MinuteForecast();

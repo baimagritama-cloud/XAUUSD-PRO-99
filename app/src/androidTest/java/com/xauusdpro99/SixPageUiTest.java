@@ -1944,8 +1944,10 @@ public final class SixPageUiTest {
         long deadline=android.os.SystemClock.elapsedRealtime()+6500L;
         int previous=0, transitions=0;
         long lastChange=0;
+        final android.graphics.drawable.Drawable[] attachedMarker={null};
         while(android.os.SystemClock.elapsedRealtime()<deadline && transitions<4){
             final int[] color={0};
+            final long[] observedAt={0};
             InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
                 for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
                     if(!(activity instanceof MainActivity))continue;
@@ -1959,13 +1961,17 @@ public final class SixPageUiTest {
                             markers++;
                             org.junit.Assert.assertEquals("Blink marker owner","M1",button.getText().toString());
                             assertTrue("Blink marker drawable",marker instanceof android.graphics.drawable.GradientDrawable);
+                            if(attachedMarker[0]==null)attachedMarker[0]=marker;
+                            else org.junit.Assert.assertSame("Blink must reuse the active marker drawable",attachedMarker[0],marker);
                             color[0]=((android.graphics.drawable.GradientDrawable)marker).getColor().getDefaultColor();
+                            observedAt[0]=android.os.SystemClock.elapsedRealtime();
                         }
                         org.junit.Assert.assertEquals("Blink marker count",1,markers);
                     }catch(IllegalAccessException e){throw new AssertionError(e);}
                 }
             });
-            long now=android.os.SystemClock.elapsedRealtime();
+            long now=observedAt[0];
+            assertTrue("Blink marker observation must come from the UI thread",now>0L);
             assertTrue("Unexpected marker color "+Integer.toHexString(color[0]),color[0]==0xFFFFD166||color[0]==0xFF756438);
             if(previous!=0 && previous!=color[0]){
                 if(lastChange!=0){
