@@ -8,6 +8,7 @@ records = {}
 ohlc_records = {}
 alert_records = {}
 phase_records = {}
+technical_records = {}
 withheld_records = {}
 voice_records = {}
 outcome_records = {}
@@ -20,6 +21,8 @@ for path in sorted((root / "diagnostics").rglob("*.txt")):
                 ohlc_records.setdefault(line.strip(), []).append(str(path))
             if re.search(r"\bALERT_(?:QUOTE_TO_DISPATCH_MS|EVALUATION_NS|ANALYSIS_PIPELINE_NS|CONFIRM_TO_NOTIFY_RETURN_NS)=\d+\b", line):
                 alert_records.setdefault(line.strip(), []).append(str(path))
+            if re.search(r"\bTECHNICAL_TF_NS owner=service\b", line):
+                technical_records.setdefault(line.strip(), []).append(str(path))
             if re.search(r"\bANALYSIS_PHASES_NS owner=service\b", line):
                 phase_records.setdefault(line.strip(), []).append(str(path))
             if re.search(r"\bALERT_CLAIM_WITHHELD owner=(activity|service) id=\d+\b", line):
@@ -92,6 +95,29 @@ print("ANALYSIS_PHASE_SCOPE", json.dumps({k:v for k,v in phase_summary.items() i
 for line in phase_records:
     print(line)
 (root / "diagnostics" / "analysis-phase-evidence.json").write_text(json.dumps(phase_summary, indent=2), encoding="utf-8")
+
+
+# Attribute technical cost by timeframe; absent or malformed evidence is not PASS.
+technical_pattern = re.compile(r"\bTECHNICAL_TF_NS owner=service tf=(\S+) structure=(\d+) zones=(\d+) context=(\d+) patterns=(\d+)\b")
+technical_samples = {}
+for line in technical_records:
+    match = technical_pattern.search(line)
+    if match:
+        tf, *values = match.groups()
+        technical_samples.setdefault(tf, []).append(tuple(map(int, values)))
+technical_summary = {
+    "status": "RAW_EVIDENCE_ONLY" if technical_samples else "NOT_MEASURED",
+    "frames": {tf: {"count": len(samples), "max_ms": {
+        key: max(sample[i] for sample in samples)/1e6
+        for i, key in enumerate(("structure", "zones", "context", "patterns"))
+    }} for tf, samples in sorted(technical_samples.items())},
+    "unparsed_lines": len(technical_records) - sum(map(len, technical_samples.values())),
+}
+print("TECHNICAL_TF_SCOPE", json.dumps(technical_summary, sort_keys=True))
+(root / "diagnostics" / "technical-tf-evidence.json").write_text(json.dumps({
+    "summary": technical_summary,
+    "records": [{"line": k, "files": sorted(set(v))} for k,v in technical_records.items()]
+}, indent=2), encoding="utf-8")
 
 # A withheld claim is not a delivered alert or proof of a recoverable event.
 withheld_summary = []
