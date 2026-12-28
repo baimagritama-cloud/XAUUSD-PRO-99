@@ -3972,8 +3972,19 @@ public final class SixPageUiTest {
             boolean tapped=false;
             // Require three matching snapshots; validate and inject the real touch in the
             // same bounded loop. Never repeat a touch after injection.
-            long deadline=android.os.SystemClock.elapsedRealtime()+45000L;
-            while(android.os.SystemClock.elapsedRealtime()<deadline){
+            // On a loaded runner an accessibility sample may itself consume ~17 seconds.
+            // Allow a bounded completion window only when two consecutive native AND
+            // accessibility samples already agree; mismatches retain the original budget.
+            final long started=android.os.SystemClock.elapsedRealtime();
+            final long deadline=started+45000L;
+            final long stableCompletionDeadline=started+90000L;
+            boolean extensionLogged=false;
+            while(android.os.SystemClock.elapsedRealtime()<deadline||
+                    (matches>=2&&android.os.SystemClock.elapsedRealtime()<stableCompletionDeadline)){
+                if(!extensionLogged&&android.os.SystemClock.elapsedRealtime()>=deadline){
+                    extensionLogged=true;
+                    android.util.Log.i("ChartUiTest","COMPACT_STABLE_SAMPLE_COMPLETION "+name+" matches="+matches+" elapsedMs="+(android.os.SystemClock.elapsedRealtime()-started));
+                }
                 long sampleStart=android.os.SystemClock.elapsedRealtime();
                 samples++;
                 android.graphics.Rect nativeBounds=compactTimeframeBounds(name,matches==0);
