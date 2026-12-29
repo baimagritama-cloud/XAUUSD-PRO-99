@@ -466,14 +466,19 @@ for audit_method in landscapeAlertSettingsAudit landscapeNotificationMasterCateg
   stop_live_evidence_capture
   export_instrumentation_evidence
 done
-wait_for_stable_framework stage1-compact
-start_live_evidence_capture stage1-compact
-# Compact scope includes all 12 selectors, 6 page captures and real settings dialogs.
-# #974 reached successful test status at the old 600s deadline; allow Orchestrator cleanup.
-instrumentation_timeout=900 run_orchestrated stage1-compact allSixPagesRenderInCompactLandscape
-stop_live_evidence_capture
-export_instrumentation_evidence
+# #1038 exhausted the 900s composite deadline during the actual battery
+# dialog reopen, after six real screenshots. Run the two independent
+# compact page groups with their own bounded instrumentation deadlines.
+# Keep every native assertion and require both groups and all six screenshots.
+for compact_method in compactChartAndAnalysisPages compactSignalNewsNotificationPages; do
+  wait_for_stable_framework "$compact_method"
+  start_live_evidence_capture "$compact_method"
+  instrumentation_timeout=900 run_orchestrated "$compact_method" "$compact_method"
+  stop_live_evidence_capture
+  export_instrumentation_evidence
+done
 verify_page_evidence "$evidence_root/compact-4x3" landscape
+echo "COMPACT_NAVIGATION_VERIFIED (both page groups)"
 echo "STAGE 1B: six-page portrait UI test"
 # #1018 completed selectors, real pinch/drag and both pan limits but the
 # 600s composite expired during the real chart-level dialog reopen. As

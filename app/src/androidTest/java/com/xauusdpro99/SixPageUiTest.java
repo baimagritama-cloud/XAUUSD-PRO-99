@@ -1379,8 +1379,20 @@ public final class SixPageUiTest {
         UiDevice device=device();
         File output=outputDirectory();
         android.util.Log.i("ChartUiTest","COMPACT_NAVIGATION_BEGIN");
-        verifyCompactSixPageNavigation(device,output);
+        verifyCompactSixPageNavigation(device,output,PAGES,true);
         android.util.Log.i("ChartUiTest","COMPACT_NAVIGATION_VERIFIED");
+    }
+
+    @Test
+    public void compactChartAndAnalysisPages() throws Exception {
+        verifyCompactSixPageNavigation(device(),outputDirectory(),java.util.Arrays.copyOfRange(PAGES,0,3),true);
+        android.util.Log.i("ChartUiTest","COMPACT_CHART_ANALYSIS_PAGES_VERIFIED");
+    }
+
+    @Test
+    public void compactSignalNewsNotificationPages() throws Exception {
+        verifyCompactSixPageNavigation(device(),outputDirectory(),java.util.Arrays.copyOfRange(PAGES,3,6),false);
+        android.util.Log.i("ChartUiTest","COMPACT_SIGNAL_NEWS_NOTIFICATION_PAGES_VERIFIED");
     }
 
     @Test
@@ -3092,7 +3104,7 @@ public final class SixPageUiTest {
         android.util.Log.i("ChartUiTest","M1_PRICE_FORECAST_PANEL_LAYOUT_VERIFIED width="+device.getDisplayWidth());
     }
 
-    private static void verifyCompactSixPageNavigation(UiDevice device,File output) throws Exception {
+    private static void verifyCompactSixPageNavigation(UiDevice device,File output,String[] pages,boolean verifyM1Panel) throws Exception {
         String originalSize=device.executeShellCommand("wm size");
         String originalDensity=device.executeShellCommand("wm density");
         java.util.regex.Matcher sizeOverride=java.util.regex.Pattern.compile("Override size: (\\d+x\\d+)").matcher(originalSize);
@@ -3110,24 +3122,24 @@ public final class SixPageUiTest {
                 Thread.sleep(500);
             }
             assertTrue("Compact 4:3 display not applied: "+device.getDisplayWidth()+"x"+device.getDisplayHeight(),device.getDisplayWidth()==640&&device.getDisplayHeight()==480);
-            verifyM1ForecastPanelBounds(device);
+            if(verifyM1Panel)verifyM1ForecastPanelBounds(device);
             File compact=new File(output,"compact-4x3");
             assertTrue("Cannot create compact evidence directory",compact.isDirectory()||compact.mkdirs());
             android.util.Log.i("ChartUiTest","COMPACT_CAPTURE_BEGIN");
             // Isolate layout evidence from transient System UI banners; restore the emulator setting on exit.
             try (HeadsUpIsolation isolation = new HeadsUpIsolation(device)) {
-                captureAllPages(device,compact,"landscape",false);
+                captureAllPages(device,compact,"landscape",false,pages);
             }
             android.util.Log.i("ChartUiTest","COMPACT_HEADS_UP_ISOLATION_RESTORED");
             android.util.Log.i("ChartUiTest","COMPACT_CAPTURE_END");
-            assertScreenshots(compact,"landscape");
-            for(String page:PAGES){
+            assertScreenshots(compact,"landscape",pages);
+            for(String page:pages){
                 android.graphics.BitmapFactory.Options bounds=new android.graphics.BitmapFactory.Options();
                 bounds.inJustDecodeBounds=true;
                 android.graphics.BitmapFactory.decodeFile(new File(compact,"landscape_"+page.toLowerCase().replace(' ','_')+".png").getAbsolutePath(),bounds);
                 assertTrue("Compact screenshot dimensions incorrect for "+page,bounds.outWidth==640&&bounds.outHeight==480);
             }
-            android.util.Log.i("ChartUiTest","All six pages verified at 640x480 px, 160 dpi");
+            android.util.Log.i("ChartUiTest","Compact pages verified at 640x480 px, 160 dpi: "+java.util.Arrays.toString(pages));
         }catch(Exception | AssertionError error){
             captureFailure=error;
             throw error;
@@ -4154,9 +4166,13 @@ public final class SixPageUiTest {
     }
 
     private static void captureAllPages(UiDevice device, File output, String orientation, boolean exerciseControls) throws Exception {
+        captureAllPages(device,output,orientation,exerciseControls,PAGES);
+    }
+
+    private static void captureAllPages(UiDevice device, File output, String orientation, boolean exerciseControls,String[] pages) throws Exception {
         File debug = new File(output, "debug");
         if (!debug.exists()) debug.mkdirs();
-        for (String page : PAGES) {
+        for (String page : pages) {
             awaitOrientation(device, orientation.equals("portrait"));
             UiObject2 nav = waitForText(device, page, 3_000L);
             for (int attempt = 0; nav == null && attempt < 12; attempt++) {
@@ -5950,7 +5966,11 @@ public final class SixPageUiTest {
     }
 
     private static void assertScreenshots(File output, String orientation) {
-        for (String page : PAGES) {
+        assertScreenshots(output,orientation,PAGES);
+    }
+
+    private static void assertScreenshots(File output, String orientation,String[] pages) {
+        for (String page : pages) {
             File screenshot = new File(output,
                 orientation + "_" + page.toLowerCase().replace(' ', '_') + ".png");
             assertTrue("Missing or empty screenshot: " + screenshot,
