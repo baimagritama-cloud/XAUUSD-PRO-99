@@ -1810,6 +1810,14 @@ public final class SixPageUiTest {
         if(!verified.get())android.util.Log.w("ZoneLiveAudit","ZONE_FOOTER_SERVICE_COVERAGE_NOT_MEASURED no stable eligible service input");
     }
 
+    private static android.graphics.Rect zoneCloseBounds(UiDevice device) {
+        UiObject2 action=device.wait(Until.findObject(By.res("android","button1").text("TUTUP")),10000L);
+        assertNotNull("Zone close action missing",action);
+        android.graphics.Rect bounds=action.getVisibleBounds();
+        assertTrue("Zone close action not visible",!bounds.isEmpty());
+        return bounds;
+    }
+
     private static void auditZoneLiveRecovery(UiDevice device,File debug) throws Exception {
         // Isolated synchronous status-path check on the actual open dialog.
         // Retain the real tick; never publish a fabricated quote or status.
@@ -1853,10 +1861,12 @@ public final class SixPageUiTest {
             return;
         }
         auditServiceZoneFooter();
+        android.graphics.Rect closeBounds=zoneCloseBounds(device);
         String[] moved=awaitZoneSample(first[3],first[2],true,90000);
         android.util.Log.i("ZoneLiveAudit","ZONE_DIALOG_LIVE_PRICE_CHANGED "+first[2]+" -> "+moved[2]);
         device.takeScreenshot(new File(debug,"zone_live_changed.png"));
         device.dumpWindowHierarchy(new File(debug,"zone_live_changed.xml"));
+        assertEquals("Zone close button moved after live report change",closeBounds,zoneCloseBounds(device));
         try{
             device.executeShellCommand("svc wifi disable");
             device.executeShellCommand("svc data disable");
@@ -1864,6 +1874,7 @@ public final class SixPageUiTest {
             android.util.Log.i("ZoneLiveAudit","ZONE_DIALOG_NOT_LIVE_VERIFIED "+stale[0]);
             device.takeScreenshot(new File(debug,"zone_not_live.png"));
             device.dumpWindowHierarchy(new File(debug,"zone_not_live.xml"));
+            assertEquals("Zone close button moved in non-LIVE state",closeBounds,zoneCloseBounds(device));
         }finally{
             device.executeShellCommand("svc wifi enable");
             device.executeShellCommand("svc data enable");
@@ -1872,6 +1883,8 @@ public final class SixPageUiTest {
         android.util.Log.i("ZoneLiveAudit","ZONE_DIALOG_RECOVERED_LIVE "+recovered[2]);
         device.takeScreenshot(new File(debug,"zone_recovered_live.png"));
         device.dumpWindowHierarchy(new File(debug,"zone_recovered_live.xml"));
+        assertEquals("Zone close button moved after LIVE recovery",closeBounds,zoneCloseBounds(device));
+        android.util.Log.i("ZoneLiveAudit","ZONE_DIALOG_FIXED_ACTION_BOUNDS_VERIFIED "+closeBounds);
     }
 
     private static boolean activityLiveAfter(long after) throws Exception {
@@ -4361,7 +4374,12 @@ public final class SixPageUiTest {
                 device.dumpWindowHierarchy(new File(debug,orientation+"_zone_dialog.xml"));
                 if("landscape".equals(orientation)&&exerciseControls) auditZoneLiveRecovery(device,debug);
                 click(device,"TUTUP");
-                assertTrue("Zone dialog did not close",device.wait(Until.hasObject(By.desc("LIVE_CANDLE_CHART")),10000L));
+                boolean closed=device.wait(Until.hasObject(By.desc("LIVE_CANDLE_CHART")),10000L);
+                if(!closed){
+                    device.takeScreenshot(new File(debug,orientation+"_zone_dialog_close_failed.png"));
+                    device.dumpWindowHierarchy(new File(debug,orientation+"_zone_dialog_close_failed.xml"));
+                }
+                assertTrue("Zone dialog did not close",closed);
                 android.util.Log.i("ChartUiTest","ZONE_DIALOG_OPEN_CLOSE_VERIFIED "+orientation+" exerciseControls="+exerciseControls);
             }
             String pageKey = page.toLowerCase().replace(' ', '_');

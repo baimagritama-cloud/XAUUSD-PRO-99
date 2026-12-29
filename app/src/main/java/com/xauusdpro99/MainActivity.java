@@ -978,7 +978,23 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         zoneCompact.setGravity(Gravity.CENTER_VERTICAL);
         zoneCompact.setMinHeight(dp(22));
         zoneCompact.setContentDescription("ZONE_POSITION_DETAILS");
-        zoneCompact.setOnClickListener(v->{ScrollView scroll=new ScrollView(this);zoneDialogDetail=text("",13,0xFFEAF2FF);zoneDialogDetail.setText(zoneDetail.getText());scroll.addView(zoneDialogDetail);AlertDialog dialog=new AlertDialog.Builder(this).setTitle("POSISI HARGA LIVE — SUPPLY / DEMAND").setView(scroll).setPositiveButton("TUTUP",null).create();dialog.setOnDismissListener(x->zoneDialogDetail=null);dialog.show();});
+        zoneCompact.setOnClickListener(v->{
+            ScrollView scroll=new ScrollView(this);
+            zoneDialogDetail=text("",13,0xFFEAF2FF);
+            zoneDialogDetail.setText(zoneDetail.getText());
+            scroll.addView(zoneDialogDetail);
+            // Keep the action row stationary as the live report grows or shrinks.
+            // Only the report scrolls; the close button must not follow its height.
+            int windowHeight=getWindow().getDecorView().getHeight();
+            if(windowHeight<=0)windowHeight=getResources().getDisplayMetrics().heightPixels;
+            int reportHeight=Math.max(dp(100),Math.min(dp(440),Math.round(windowHeight*0.42f)));
+            android.widget.FrameLayout report=new android.widget.FrameLayout(this);
+            report.addView(scroll,new android.widget.FrameLayout.LayoutParams(-1,reportHeight));
+            AlertDialog dialog=new AlertDialog.Builder(this).setTitle("POSISI HARGA LIVE — SUPPLY / DEMAND")
+                    .setView(report).setPositiveButton("TUTUP",null).create();
+            dialog.setOnDismissListener(x->zoneDialogDetail=null);
+            dialog.show();
+        });
         if(mockupLandscape){
             LinearLayout footer=new LinearLayout(this);footer.setOrientation(LinearLayout.HORIZONTAL);footer.setGravity(Gravity.CENTER_VERTICAL);
             footer.setBackground(neonSurface(0xFFD9B150,0xFF0D2839,0xFF040B13));
