@@ -95,7 +95,8 @@ public final class MarketAlertEngine {
  static boolean insideZone(double price,double lower,double upper){
   return finitePositive(price)&&finitePositive(lower)&&finitePositive(upper)&&lower<upper&&price>=lower&&price<=upper;
  }
- private static boolean zoneInputFresh(Input in,CandleTimeframe tf,long now){
+ /** Read-only shared LIVE freshness gate for zone displays and notifications. */
+ public static boolean zoneInputFresh(Input in,CandleTimeframe tf,long now){
   if(in==null||in.candles==null||in.zones==null||in.nowMs<=0||now<in.nowMs||now-in.nowMs>tf.durationMs)return false;
   CandleEngine.Snapshot snap=in.candles.get(tf);
   SupplyDemandEngine.Result sd=in.zones.get(tf);
@@ -104,7 +105,8 @@ public final class MarketAlertEngine {
   for(Candle c:snap.closed)if(c!=null&&!c.isOpen&&c.timeframe==tf&&c.isClosedAt(now)&&CandleEngine.isValid(c,now))latest=Math.max(latest,c.closeTimeMs());
   return latest>0&&now>=latest&&now-latest<=tf.durationMs;
  }
- private static boolean validZone(SupplyDemandEngine.Zone z,CandleTimeframe tf,long now){
+ /** Read-only active geometry check; historical chart zones must not imply live membership. */
+ public static boolean validZone(SupplyDemandEngine.Zone z,CandleTimeframe tf,long now){
   return z!=null&&z.active()&&tf.name().equals(z.timeframe)&&z.formedAtMs>0&&z.formedAtMs<=z.confirmedAtMs&&z.confirmedAtMs<=now&&finitePositive(z.lower)&&finitePositive(z.upper)&&z.lower<z.upper;
  }
  private final LiveZoneVisitLedger zoneVisits=new LiveZoneVisitLedger();

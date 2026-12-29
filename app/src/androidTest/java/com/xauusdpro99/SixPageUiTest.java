@@ -1741,6 +1741,46 @@ public final class SixPageUiTest {
         throw new AssertionError("Zone state timeout live="+live+" sample="+java.util.Arrays.toString(sample));
     }
 
+    // Require matching counts from the actual LIVE owner when a completed,
+    // temporally stable service analysis is available. No fixture enters the UI.
+    private static void auditServiceZoneFooter() throws Exception {
+        long deadline=android.os.SystemClock.elapsedRealtime()+20_000L;
+        final java.util.concurrent.atomic.AtomicBoolean verified=new java.util.concurrent.atomic.AtomicBoolean();
+        while(!verified.get()&&android.os.SystemClock.elapsedRealtime()<deadline){
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                    if(!(activity instanceof MainActivity))continue;
+                    try{
+                        java.lang.reflect.Method fresh=MainActivity.class.getDeclaredMethod("voiceMarketFresh");
+                        java.lang.reflect.Method render=MainActivity.class.getDeclaredMethod("renderZonePosition");
+                        java.lang.reflect.Field detail=MainActivity.class.getDeclaredField("zoneDetail");
+                        java.lang.reflect.Field compact=MainActivity.class.getDeclaredField("zoneCompact");
+                        fresh.setAccessible(true);render.setAccessible(true);detail.setAccessible(true);compact.setAccessible(true);
+                        com.xauusdpro99.data.alert.MarketAlertEngine.Input source=MarketMonitoringService.currentTrendAnalysis();
+                        if(source==null||!(Boolean)fresh.invoke(activity))return;
+                        int before=0,after=0;long start=System.currentTimeMillis();
+                        for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values())
+                            if(com.xauusdpro99.data.alert.MarketAlertEngine.zoneInputFresh(source,tf,start))before++;
+                        if(before==0)return;
+                        render.invoke(activity);
+                        long end=System.currentTimeMillis();
+                        for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values())
+                            if(com.xauusdpro99.data.alert.MarketAlertEngine.zoneInputFresh(source,tf,end))after++;
+                        if(before!=after||source!=MarketMonitoringService.currentTrendAnalysis()||!(Boolean)fresh.invoke(activity))return;
+                        String shown=((android.widget.TextView)detail.get(activity)).getText().toString();
+                        String footer=((android.widget.TextView)compact.get(activity)).getText().toString();
+                        assertTrue("Zone detail must use current service coverage "+before+": "+shown,shown.contains("TF valid "+before+"/12"));
+                        assertFalse("Valid service data must not show DATA BELUM TERSEDIA",footer.contains("DATA BELUM TERSEDIA"));
+                        android.util.Log.i("ZoneLiveAudit","ZONE_FOOTER_SERVICE_COVERAGE_VERIFIED "+before+"/12 "+footer);
+                        verified.set(true);return;
+                    }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+                }
+            });
+            if(!verified.get())Thread.sleep(400L);
+        }
+        if(!verified.get())android.util.Log.w("ZoneLiveAudit","ZONE_FOOTER_SERVICE_COVERAGE_NOT_MEASURED no stable eligible service input");
+    }
+
     private static void auditZoneLiveRecovery(UiDevice device,File debug) throws Exception {
         // Isolated synchronous status-path check on the actual open dialog.
         // Retain the real tick; never publish a fabricated quote or status.
@@ -1783,6 +1823,7 @@ public final class SixPageUiTest {
             android.util.Log.w("ZoneLiveAudit","ZONE_DIALOG_LIVE_ACCEPTANCE_DEFERRED_PROVIDER_UNAVAILABLE");
             return;
         }
+        auditServiceZoneFooter();
         String[] moved=awaitZoneSample(first[3],first[2],true,90000);
         android.util.Log.i("ZoneLiveAudit","ZONE_DIALOG_LIVE_PRICE_CHANGED "+first[2]+" -> "+moved[2]);
         device.takeScreenshot(new File(debug,"zone_live_changed.png"));

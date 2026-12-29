@@ -429,7 +429,6 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private TextView chartIndicatorLabel,forecastSummary;
     private volatile BiquoteConnectionEngine.Status connectionStatus = BiquoteConnectionEngine.Status.DISCONNECTED;
     private TextView zoneCompact, zoneDetail, zoneDialogDetail;
-    private final java.util.Map<CandleTimeframe, SupplyDemandEngine.Result> positionZones = new java.util.EnumMap<>(CandleTimeframe.class);
     private final Runnable zoneTicker = new Runnable(){public void run(){if(backgroundMonitoring){
         MarketMonitoringService.renderQuoteTo(MainActivity.this);
         Map<CandleTimeframe,CandleEngine.Snapshot> serviceData=MarketMonitoringService.currentCandleSnapshots();
@@ -1686,24 +1685,30 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
 
     private void renderZonePosition(){
         if(zoneCompact==null||zoneDetail==null)return;
-        BiquoteTick tick=latestTick;
-        if(!voiceMarketFresh()||tick==null||!Double.isFinite(tick.mid)||tick.mid<=0){
+        QuoteObservation quote=quoteObservation;
+        BiquoteTick tick=quote==null?null:quote.tick;
+        if(!voiceMarketFresh(quote)||tick==null||!Double.isFinite(tick.mid)||tick.mid<=0){
             zoneCompact.setTextColor(ZonePositionMath.footerColor(false,false,null));
             zoneCompact.setText("ZONA: TIDAK LIVE | DETAIL");
             setZoneDetail("POSISI HARGA LIVE — DATA TIDAK LIVE");return;
         }
         double mid=tick.mid;
+        // Read a single completed analysis from the actual monitoring owner. Do not
+        // pair historical chart geometry or a discarded Activity cache with LIVE quotes.
+        boolean serviceOwner=backgroundMonitoring||MarketMonitoringService.isActive();
+        MarketAlertEngine.Input trendSource=serviceOwner?MarketMonitoringService.currentTrendAnalysis():latestAlertAnalysis;
+        long now=System.currentTimeMillis();
         java.util.List<SupplyDemandEngine.Zone> inside=new java.util.ArrayList<>();
         ZonePositionMath.Nearest<SupplyDemandEngine.Zone> nearest=new ZonePositionMath.Nearest<>();
         int covered=0;
         boolean selectedZoneValid=false;
         for(CandleTimeframe tf:CandleTimeframe.values()){
-            SupplyDemandEngine.Result result=positionZones.get(tf);
-            CandleEngine.Snapshot snap=latestSnapshots.get(tf);
-            if(result==null||snap==null||snap.sourceStatus!=CandleEngine.SourceStatus.LIVE||!result.validity.startsWith("VALID CLOSED OHLC"))continue;
+            if(!MarketAlertEngine.zoneInputFresh(trendSource,tf,now))continue;
+            SupplyDemandEngine.Result result=trendSource.zones.get(tf);
             covered++;
             if(tf==selectedTimeframe)selectedZoneValid=true;
             for(SupplyDemandEngine.Zone z:result.activeZones()){
+                if(!MarketAlertEngine.validZone(z,tf,now))continue;
                 double distance=ZonePositionMath.distance(mid,z.lower,z.upper);
                 if(!Double.isFinite(distance))continue;
                 if(distance==0)inside.add(z);
@@ -1729,11 +1734,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         // Zone presence is not a direction signal. Color only from the selected timeframe\'s existing validated trend, never from the number of supply/demand zones.
         String direction=null;
         if(selectedZoneValid){
-            boolean serviceOwner=backgroundMonitoring||MarketMonitoringService.isActive();
-            MarketAlertEngine.Input trendSource=serviceOwner?MarketMonitoringService.currentTrendAnalysis():latestAlertAnalysis;
-            long now=System.currentTimeMillis();
             if(com.xauusdpro99.data.candle.FastTimeframeTrend.supports(selectedTimeframe))
-                direction=com.xauusdpro99.data.candle.FastTimeframeTrend.direction(latestSnapshots.get(selectedTimeframe),selectedTimeframe,now,mid);
+                direction=com.xauusdpro99.data.candle.FastTimeframeTrend.direction(trendSource.candles.get(selectedTimeframe),selectedTimeframe,now,mid);
             if(direction==null)direction=MonitoringTrendContext.label(trendSource,selectedTimeframe,now);
         }
         zoneCompact.setTextColor(ZonePositionMath.footerColor(true,selectedZoneValid,direction));
@@ -1942,9 +1944,6 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             structureSummary.setText(structures.toString());
              supplySummary.setText(supplies.toString());
 
-            positionZones.clear();
-            positionZones.putAll(supplyResults);
-            renderZonePosition();
             QuoteObservation signalObservation=quoteObservation;
             BiquoteTick tick=signalObservation==null?null:signalObservation.tick;
             final long signalQuoteAt=signalObservation==null?0:signalObservation.receivedAt;
@@ -2001,6 +2000,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             signalSummary.setText(analysisStamp+"Harga evaluasi sinyal: "+fmt(tick==null?Double.NaN:tick.mid)+" | waktu quote: "+signalQuoteAt+" (epoch ms)\n"+signals.toString());
             long alertEvalStart=android.os.SystemClock.elapsedRealtimeNanos();
             latestAlertAnalysis=new MarketAlertEngine.Input(snapshots, indicatorResults, structureResults, supplyResults, patternResults, scoredResults, System.currentTimeMillis());
+            renderZonePosition();
             renderTimeframeTrends();
             java.util.List<MarketAlertEngine.Alert> alerts = marketAlertEngine.evaluate(latestAlertAnalysis);
             long alertConfirmedAt=android.os.SystemClock.elapsedRealtimeNanos();

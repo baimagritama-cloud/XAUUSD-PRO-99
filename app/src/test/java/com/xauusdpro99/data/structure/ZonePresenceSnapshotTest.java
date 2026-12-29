@@ -33,6 +33,14 @@ public class ZonePresenceSnapshotTest {
         assertEquals((1<<CandleTimeframe.M5.ordinal())|(1<<CandleTimeframe.M15.ordinal()),first.demandMask);
         assertEquals(1<<CandleTimeframe.H1.ordinal(),first.supplyMask);
         assertEquals(first.demandMask|first.supplyMask,first.validMask);
+        int footerMask=0;
+        for(CandleTimeframe tf:CandleTimeframe.values())if(MarketAlertEngine.zoneInputFresh(input,tf,now))footerMask|=1<<tf.ordinal();
+        assertEquals("Footer must use the same eligible LIVE inputs as notification membership",first.validMask,footerMask);
+        assertFalse(MarketAlertEngine.zoneInputFresh(null,CandleTimeframe.M5,now));
+        assertFalse(MarketAlertEngine.zoneInputFresh(input,CandleTimeframe.M5,now-1));
+        assertFalse(MarketAlertEngine.zoneInputFresh(input,CandleTimeframe.M5,now+CandleTimeframe.M5.durationMs+1));
+        assertFalse(MarketAlertEngine.zoneInputFresh(input,CandleTimeframe.H4,now));
+        assertFalse(MarketAlertEngine.validZone(zone(CandleTimeframe.M5,SupplyDemandEngine.ZoneType.DEMAND,now,SupplyDemandEngine.ZoneStatus.INVALIDATED),CandleTimeframe.M5,now));
         for(MarketAlertEngine.Alert alert:alerts)engine.acknowledgeLiveZoneClaim(alert,now);
         assertTrue(engine.evaluateLiveZones(input,3600,now+1000).isEmpty());
         assertEquals(first.demandMask,engine.currentZonePresence(input,3600,now+1000).demandMask);
