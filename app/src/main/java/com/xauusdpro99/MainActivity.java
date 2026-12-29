@@ -994,7 +994,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         livePage.addView(goldAccent(),new LinearLayout.LayoutParams(-1,dp(2)));
         addPage(livePage);
 
-        LinearLayout journeyPage=scrollPage();zoneDetail=text("POSISI HARGA LIVE: menunggu data",12,0xFFEAF2FF);journeyPage.addView(zoneDetail,matchWrap());journeyPage.addView(marketJourneySummary,matchWrap());journeyPage.addView(supplySummary,matchWrap());journeyPage.addView(structureSummary,matchWrap());addScrollPage(journeyPage);
+        LinearLayout journeyPage=scrollPage();zoneDetail=text("POSISI HARGA LIVE: menunggu data",12,0xFFEAF2FF);journeyPage.addView(zoneDetail,matchWrap());journeyPage.addView(marketJourneySummary,matchWrap());journeyPage.addView(supplySummary,matchWrap());journeyPage.addView(structureSummary,matchWrap());addScrollPage(journeyPage,true);
         LinearLayout indicatorPage=scrollPage();indicatorPage.addView(indicatorSummary,matchWrap());addScrollPage(indicatorPage);
         LinearLayout signalPage=scrollPage();
         forecastSummary=text("PREDIKSI CANDLE BERIKUTNYA (uji)\nM3: menunggu | M5: menunggu | M15: menunggu",12,0xFFFFD166);
@@ -1405,7 +1405,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
 
     private LinearLayout scrollPage(){LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(8,8,8,20);return content;}
     private void addPage(View page){appPages.add(page);pageHost.addView(page,new LinearLayout.LayoutParams(-1,-1));}
-    private void addScrollPage(LinearLayout content){
+    private void addScrollPage(LinearLayout content){addScrollPage(content,false);}
+    private void addScrollPage(LinearLayout content,boolean keepEnd){
         int[] accents={0xFFFFC107,0xFF28A9FF,0xFFC471FF,0xFF56EF72,0xFFFF526B,0xFF28A9FF};
         int accent=accents[Math.min(appPages.size(),accents.length-1)];
         content.setBackgroundColor(0xFF060D17);
@@ -1436,7 +1437,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 params.bottomMargin=dp(3);
             }
         }
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.addView(content);LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.addView(scroll,new LinearLayout.LayoutParams(-1,-1));addPage(page);}
+        ScrollView scroll=keepEnd?new EndAnchoredScrollView(this):new ScrollView(this);scroll.setFillViewport(false);scroll.addView(content);LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.addView(scroll,new LinearLayout.LayoutParams(-1,-1));addPage(page);}
     private void showPage(int index){for(int i=0;i<appPages.size();i++)appPages.get(i).setVisibility(i==index?View.VISIBLE:View.GONE);for(int i=0;i<primaryPageButtons.length;i++)if(primaryPageButtons[i]!=null)primaryPageButtons[i].setSelected(i==index);if(index==0)revealSelectedTimeframe();}
     // Display-only historical context. Never feed these results to scoring or alerts.
     private String historicalJourneyContext(Map<CandleTimeframe,CandleEngine.Snapshot> snapshots){

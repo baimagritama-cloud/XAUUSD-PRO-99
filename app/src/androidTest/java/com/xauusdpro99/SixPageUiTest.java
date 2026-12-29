@@ -933,11 +933,40 @@ public final class SixPageUiTest {
         android.util.Log.i("ChartUiTest","STANDARD_PORTRAIT_GESTURES_VERIFIED");
     }
 
+    private static void auditJourneyEndAnchorReflow(){
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+            EndAnchoredScrollView scroll=new EndAnchoredScrollView(context);
+            scroll.setPadding(0,0,0,0);scroll.setFillViewport(false);
+            View content=new View(context);content.setMinimumHeight(600);
+            scroll.addView(content,new android.widget.FrameLayout.LayoutParams(300,600));
+            int width=View.MeasureSpec.makeMeasureSpec(300,View.MeasureSpec.EXACTLY);
+            int height=View.MeasureSpec.makeMeasureSpec(200,View.MeasureSpec.EXACTLY);
+            scroll.measure(width,height);scroll.layout(0,0,300,200);
+            scroll.scrollTo(0,600);
+            assertEquals("Fixture at original end",400,scroll.getScrollY());
+            content.getLayoutParams().height=674;content.setMinimumHeight(674);content.requestLayout();
+            scroll.measure(width,height);scroll.layout(0,0,300,200);
+            assertEquals("Report grows while reading its end",474,scroll.getScrollY());
+            assertFalse("New terminal content clipped",scroll.canScrollVertically(1));
+            scroll.scrollTo(0,100);
+            content.getLayoutParams().height=748;content.setMinimumHeight(748);content.requestLayout();
+            scroll.measure(width,height);scroll.layout(0,0,300,200);
+            assertEquals("Interior reading position not pulled to end",100,scroll.getScrollY());
+            scroll.scrollTo(0,748);
+            content.getLayoutParams().height=620;content.setMinimumHeight(620);content.requestLayout();
+            scroll.measure(width,height);scroll.layout(0,0,300,200);
+            assertEquals("Shrinking report remains at end",420,scroll.getScrollY());
+            android.util.Log.i("PageScrollAudit","JOURNEY_END_ANCHOR_REFLOW_VERIFIED");
+        });
+    }
+
     @Test
     public void standardPortraitSixPagesEvidence() throws Exception {
         UiDevice device=device();
         File output=outputDirectory();
         launchApp(device,true);
+        auditJourneyEndAnchorReflow();
         captureAllPages(device,output,"portrait");
         assertScreenshots(output,"portrait");
         android.util.Log.i("ChartUiTest","STANDARD_PORTRAIT_SIX_PAGES_VERIFIED");
