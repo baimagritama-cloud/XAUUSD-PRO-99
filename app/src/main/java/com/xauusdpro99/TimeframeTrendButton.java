@@ -11,13 +11,13 @@ import android.widget.Button;
 final class TimeframeTrendButton extends Button {
     private final String timeframe;
     private final Paint trendPaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
-    private TimeframeTrendPalette palette=TimeframeTrendPalette.UNKNOWN;
+    private TimeframeTrendPalette palette=TimeframeTrendPalette.DATA_UNAVAILABLE;
     private float badgeBaseline, statusBaseline;
     private final android.graphics.Path trendTriangle=new android.graphics.Path();
     private boolean minuteForecast;
     private final boolean expanded;
     private boolean compactDashboard;
-    private String trendRow="Tren MIXED",forecastRow="Pred. menunggu data";
+    private String trendRow="Tren DATA BELUM CUKUP",forecastRow="Pred. menunggu data";
     private int forecastColor=0xFFEAF2FF;
     TimeframeTrendButton(Context c,String timeframe){
         super(c);
@@ -57,8 +57,19 @@ final class TimeframeTrendButton extends Button {
     }
     String trendLabel(){return palette.label;}
     String badgeText(){return minuteForecast?"PRED. "+palette.badge:palette.badge;}
-    int badgeColor(){return palette==TimeframeTrendPalette.BULLISH?0xFF56EF72:palette==TimeframeTrendPalette.BEARISH?0xFFFF657B:0xFFFFD166;}
-    String displayBadge(){return palette==TimeframeTrendPalette.BULLISH?"▲":palette==TimeframeTrendPalette.BEARISH?"▼":palette==TimeframeTrendPalette.SIDEWAYS?"SIDWAY":"MIXED";}
+    int badgeColor(){return palette==TimeframeTrendPalette.BULLISH||palette==TimeframeTrendPalette.POTENTIAL_BULLISH?0xFF56EF72:palette==TimeframeTrendPalette.BEARISH||palette==TimeframeTrendPalette.POTENTIAL_BEARISH?0xFFFF657B:0xFFFFD166;}
+    String displayBadge(){
+        switch(palette){
+            case BULLISH:return "▲";
+            case BEARISH:return "▼";
+            case POTENTIAL_BULLISH:return "POT. ▲";
+            case POTENTIAL_BEARISH:return "POT. ▼";
+            case SIDEWAYS:return "SIDWAY";
+            case WEAK:return "BUKTI KRG";
+            case DATA_UNAVAILABLE:return "DATA KRG";
+            default:return "MIXED";
+        }
+    }
     boolean directional(){return palette==TimeframeTrendPalette.BULLISH||palette==TimeframeTrendPalette.BEARISH;}
     static int triangleAlpha(long uptime){return Math.floorMod(uptime,1200L)<600L?255:55;}
     void applyTrendBackground(){

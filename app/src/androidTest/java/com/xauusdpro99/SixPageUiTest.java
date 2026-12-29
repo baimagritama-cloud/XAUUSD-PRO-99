@@ -2450,7 +2450,7 @@ public final class SixPageUiTest {
                     assertTrue("Missing trend row "+tf,control instanceof TimeframeTrendButton);
                     TimeframeTrendButton button=(TimeframeTrendButton)control;
                     assertEquals("Exact tap label preserved",tf.name(),button.getText().toString());
-                    assertTrue("Invalid trend label "+tf,java.util.Arrays.asList("bullish","bearish","sideways","belum terkonfirmasi").contains(button.trendLabel()));
+                    assertTrue("Invalid trend label "+tf,java.util.Arrays.asList("bullish","bearish","sideways","belum terkonfirmasi","potensi bullish","potensi bearish","mixed","bukti kurang","data belum cukup").contains(button.trendLabel()));
                     assertTrue("Button must remain clickable "+tf,button.isEnabled()&&button.isClickable());
                 }
             }catch(ReflectiveOperationException ex){throw new AssertionError(ex);}
@@ -2988,6 +2988,8 @@ public final class SixPageUiTest {
             for(com.xauusdpro99.data.candle.CandleTimeframe tf:com.xauusdpro99.data.candle.CandleTimeframe.values()){
                 TimeframeTrendButton button=new TimeframeTrendButton(context,tf.name());
                 button.setCompactDashboard(true);
+                button.setTextSize(10);button.setIncludeFontPadding(false);button.setGravity(android.view.Gravity.CENTER);
+                button.setPadding(Math.round(3*density),0,Math.round(3*density),Math.round(17*density));
                 button.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));
                 button.layout(0,0,w,h);
                 int cx=w/2,baseline=Math.round(30*density),top=Math.round(baseline-8*density);
@@ -3008,6 +3010,19 @@ public final class SixPageUiTest {
                 }
                 button.setTrend("sideways");assertEquals("SIDWAY",button.displayBadge());assertEquals(0xFFFFD166,button.badgeColor());
                 button.setTrend("belum terkonfirmasi");assertEquals("MIXED",button.displayBadge());assertEquals(0xFFFFD166,button.badgeColor());
+                String[] grades={"potensi bullish","potensi bearish","mixed","bukti kurang","data belum cukup"};
+                String[] badges={"POT. ▲","POT. ▼","MIXED","BUKTI KRG","DATA KRG"};
+                int[] gradeColors={0xFF56EF72,0xFFFF657B,0xFFFFD166,0xFFFFD166,0xFFFFD166};
+                for(int j=0;j<grades.length;j++){
+                    button.setTrend(grades[j]);
+                    pixels.eraseColor(0);
+                    button.draw(new android.graphics.Canvas(pixels));
+                    assertEquals(tf+" distinct grade",badges[j],button.displayBadge());
+                    assertEquals(tf+" grade color",gradeColors[j],button.badgeColor());
+                    assertEquals(tf+" original tap label",tf.name(),button.getText().toString());
+                    assertFalse("Potential never uses the confirmed direction triangle",button.directional());
+                    assertTrue(tf+" grade badge must fit",button.badgeFits());
+                }
             }
         }finally{pixels.recycle();}
         ForecastMarqueeView body=new ForecastMarqueeView(context);
@@ -3029,6 +3044,7 @@ public final class SixPageUiTest {
             assertEquals("Full text remains accessible",sample,body.getText().toString());
         }finally{first.recycle();second.recycle();}
         android.util.Log.i("ChartUiTest","BLINKING_TRIANGLES_ALL_12_SIDWAY_MIXED_YELLOW_AND_FORECAST_MARQUEE_VERIFIED");
+        android.util.Log.i("ChartUiTest","GRADED_TREND_BADGES_ALL_12_VERIFIED");
     }
 
     private static void verifyM1ForecastPanelBounds(UiDevice device){

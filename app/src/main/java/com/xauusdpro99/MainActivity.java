@@ -245,7 +245,13 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         com.xauusdpro99.data.candle.M1MinuteForecast.Reading forecast=m1MinuteForecast.update(minuteData,now,
                 chartQuoteAt,chartQuoteAt!=null&&now-chartQuoteAt<=15_000L?quote.tick.mid:Double.NaN,highs,lows);
         com.xauusdpro99.data.prediction.VisualForecastAudit.recordM1(forecast,minuteData,now);
-        button.setMinuteForecast(forecast.direction);
+        String minuteLabel=forecast.direction;
+        if(forecast.dataStatus!=com.xauusdpro99.data.candle.M1MinuteForecast.DataStatus.EVALUATED)
+            minuteLabel="data belum cukup";
+        else if("belum terkonfirmasi".equals(minuteLabel))
+            minuteLabel="CONFLICT".equals(forecast.evidence)||"CLOSED_SETUP_LIVE_VETO".equals(forecast.evidence)||
+                    "CALIBRATED_LIVE_VETO".equals(forecast.evidence)?"mixed":"bukti kurang";
+        button.setMinuteForecast(minuteLabel);
         if(forecast.dataStatus==com.xauusdpro99.data.candle.M1MinuteForecast.DataStatus.EVALUATED)
             m1LastEvaluatedMinute=forecast.minuteOpenMs;
         renderM1ForecastPanel(forecast,!(chartVisible&&m1ForecastPanelText!=null&&com.xauusdpro99.data.candle.M1MinuteForecast.inPreviewWindow(now)));
@@ -295,20 +301,22 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 renderM1ForecastOnly(button,source,fastSnapshots.get(tf),quote,chartQuoteAt,now,freshQuote);
                 continue;
             }
-            String label;
-            if(com.xauusdpro99.data.candle.FastTimeframeTrend.supports(tf)){
-                if(!freshQuote)label="belum terkonfirmasi";
-                else{
-                    label=com.xauusdpro99.data.candle.FastTimeframeTrend.direction(fastSnapshots.get(tf),tf,now,quote.tick.mid);
-                    if(label==null)label=MonitoringTrendContext.label(source,tf,now);
-                }
-            }else label=MonitoringTrendContext.label(source,tf,now);
+            MonitoringTrendContext.Grade grade=freshQuote?MonitoringTrendContext.assess(source,tf,now):
+                    MonitoringTrendContext.Grade.DATA_UNAVAILABLE;
+            if(freshQuote&&com.xauusdpro99.data.candle.FastTimeframeTrend.supports(tf)&&
+                    (grade==MonitoringTrendContext.Grade.DATA_UNAVAILABLE||grade==MonitoringTrendContext.Grade.INSUFFICIENT_EVIDENCE)){
+                // Fast independently validated closed price action is potential, not a strong trend.
+                String fast=com.xauusdpro99.data.candle.FastTimeframeTrend.direction(fastSnapshots.get(tf),tf,now,quote.tick.mid);
+                if("bullish".equals(fast))grade=MonitoringTrendContext.Grade.POTENTIAL_BULLISH;
+                else if("bearish".equals(fast))grade=MonitoringTrendContext.Grade.POTENTIAL_BEARISH;
+            }
+            String label=grade.label;
             if(ChartTimeframeForecast.supports(tf)){
                 double mid=freshQuote?quote.tick.mid:Double.NaN;
                 double trendTarget=cardForecasts.trendTarget(source,tf,now,mid,label);
                 ChartTimeframeForecast.Reading prediction=freshForecastQuote?
                         cardForecasts.update(source,tf,now,mid,chartQuoteAt):null;
-                String trend="Tren "+TimeframeTrendPalette.from(label).badge;
+                String trend="Tren "+grade.description;
                 if(Double.isFinite(trendTarget))trend+=" ke "+formatCardPrice(trendTarget);
                 String outlook="Pred. menunggu data";
                 int color=0xFFFFD166;
@@ -319,7 +327,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                         case DOJI: color=0xFFFFD166; break;
                         default: break;
                     }
-                    outlook="Pred. "+(prediction.direction==CandleForecastEngine.Direction.DOJI?"SIDWAY":prediction.direction.name());
+                    outlook="Pred. "+prediction.displayDirection;
                     if(Double.isFinite(prediction.target)){
                         if(Double.isFinite(prediction.projectedStart))
                             outlook+=" jika "+formatCardPrice(prediction.projectedStart)+"→"+formatCardPrice(prediction.target);

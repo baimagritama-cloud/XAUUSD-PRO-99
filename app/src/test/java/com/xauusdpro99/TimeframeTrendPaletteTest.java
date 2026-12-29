@@ -15,12 +15,19 @@ public class TimeframeTrendPaletteTest {
         assertEquals("belum terkonfirmasi",TimeframeTrendPalette.from("unrecognized").label);
         assertEquals("MIXED, belum terkonfirmasi",TimeframeTrendPalette.from(null).accessible);
     }
+    @Test public void missingAndConflictingEvidenceHaveDistinctBadges(){
+        assertEquals("MIXED",TimeframeTrendPalette.from("mixed").badge);
+        assertEquals("DATA BELUM CUKUP",TimeframeTrendPalette.from("data belum cukup").badge);
+        assertEquals("BUKTI ARAH BELUM CUKUP",TimeframeTrendPalette.from("bukti kurang").badge);
+        assertEquals("POTENSI BULLISH",TimeframeTrendPalette.from("potensi bullish").badge);
+        assertEquals("POTENSI BEARISH",TimeframeTrendPalette.from("potensi bearish").badge);
+    }
     @Test public void bothGradientStopsFollowRegimeAndSelectionOnlyChangesOutline(){
         for(TimeframeTrendPalette p:TimeframeTrendPalette.values()){
             for(int color:new int[]{p.top,p.bottom}){
                 switch(p){
-                    case BULLISH:assertTrue(g(color)>r(color)&&g(color)>b(color));break;
-                    case BEARISH:assertTrue(r(color)>g(color)&&r(color)>b(color));break;
+                    case POTENTIAL_BULLISH:case BULLISH:assertTrue(g(color)>r(color)&&g(color)>b(color));break;
+                    case POTENTIAL_BEARISH:case BEARISH:assertTrue(r(color)>g(color)&&r(color)>b(color));break;
                     case SIDEWAYS:assertTrue(r(color)>b(color)&&g(color)>b(color));break;
                     default:assertTrue(b(color)>r(color)&&b(color)>g(color));
                 }

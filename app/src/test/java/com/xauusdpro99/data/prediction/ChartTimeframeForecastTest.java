@@ -7,6 +7,13 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class ChartTimeframeForecastTest {
+    @Test public void mixedForecastDistinguishesConflictFromInsufficientVotesWithoutChangingDirection(){
+        assertEquals("MIXED",ChartTimeframeForecast.Reading.directionLabel(CandleForecastEngine.Direction.MIXED,1,1));
+        assertEquals("BUKTI ARAH BELUM CUKUP",ChartTimeframeForecast.Reading.directionLabel(CandleForecastEngine.Direction.MIXED,2,0));
+        assertEquals("BUKTI ARAH BELUM CUKUP",ChartTimeframeForecast.Reading.directionLabel(CandleForecastEngine.Direction.MIXED,0,0));
+        assertEquals("SIDWAY",ChartTimeframeForecast.Reading.directionLabel(CandleForecastEngine.Direction.DOJI,0,0));
+        assertEquals("BULLISH",ChartTimeframeForecast.Reading.directionLabel(CandleForecastEngine.Direction.BULLISH,3,1));
+    }
     private static final long DAY=86_400_000L, OPEN=20*DAY;
     private static final CandleForecastEngine.Direction DOWN=CandleForecastEngine.Direction.BEARISH;
     private static final CandleForecastEngine.Direction UP=CandleForecastEngine.Direction.BULLISH;

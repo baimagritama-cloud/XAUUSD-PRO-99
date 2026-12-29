@@ -21,7 +21,7 @@ public final class ChartTimeframeForecast {
 
     public static final class Reading {
         public final CandleForecastEngine.Direction direction;
-        public final String model,validationLabel,probabilityEstimate,evidence;
+        public final String model,validationLabel,probabilityEstimate,evidence,displayDirection;
         final int[] shadows;
         public final double anchor,target,projectedStart;
         public final long generatedAt,expiresAt,session,anchorAt;
@@ -31,12 +31,18 @@ public final class ChartTimeframeForecast {
             this(direction,anchor,target,generatedAt,expiresAt,session,anchorAt,projectedStart,CandleForecastEngine.VERSION,"UJI 60%: DATA BELUM CUKUP","Prob. —");
         }
         Reading(CandleForecastEngine.Direction direction,double anchor,double target,long generatedAt,long expiresAt,long session,long anchorAt,double projectedStart,String model,String validationLabel,String probabilityEstimate){
-            this(direction,anchor,target,generatedAt,expiresAt,session,anchorAt,projectedStart,model,validationLabel,probabilityEstimate,new int[AdaptiveDirectionPair.MODELS],null);
+            this(direction,anchor,target,generatedAt,expiresAt,session,anchorAt,projectedStart,model,validationLabel,probabilityEstimate,new int[AdaptiveDirectionPair.MODELS],null,0,0);
         }
-        private Reading(CandleForecastEngine.Direction direction,double anchor,double target,long generatedAt,long expiresAt,long session,long anchorAt,double projectedStart,String model,String validationLabel,String probabilityEstimate,int[] shadows,String evidence){
+        private Reading(CandleForecastEngine.Direction direction,double anchor,double target,long generatedAt,long expiresAt,long session,long anchorAt,double projectedStart,String model,String validationLabel,String probabilityEstimate,int[] shadows,String evidence,int bull,int bear){
             this.shadows=shadows.clone();this.evidence=evidence;
+            this.displayDirection=directionLabel(direction,bull,bear);
             this.direction=direction;this.model=model;this.validationLabel=validationLabel;this.probabilityEstimate=probabilityEstimate; this.anchor=anchor; this.target=target;
             this.generatedAt=generatedAt; this.expiresAt=expiresAt; this.session=session;this.anchorAt=anchorAt;this.projectedStart=projectedStart;
+        }
+        static String directionLabel(CandleForecastEngine.Direction direction,int bull,int bear){
+            if(direction==CandleForecastEngine.Direction.DOJI)return "SIDWAY";
+            if(direction==CandleForecastEngine.Direction.MIXED)return bull>0&&bear>0?"MIXED":"BUKTI ARAH BELUM CUKUP";
+            return direction.name();
         }
         public boolean reached(){return touched;}
         boolean observe(Long source,long now,double mid){
@@ -77,7 +83,7 @@ public final class ChartTimeframeForecast {
                 CandleForecastEngine.Direction.BEARISH:CandleForecastEngine.Direction.BULLISH;
         double candidate=CandleForecastEngine.technicalTarget(opposite,mid,i.atr14,i,zones,f.targetOpen,now);
         double start=conditionalStart(f.direction,mid,target,candidate,i.atr14,fraction);
-        Reading result=new Reading(f.direction,mid,target,now,until,session,quoteAt,start,f.model,f.validationLabel,f.probabilityEstimate,AdaptiveDirectionAudit.predictions(snap,f.targetOpen,now),f.evidence);
+        Reading result=new Reading(f.direction,mid,target,now,until,session,quoteAt,start,f.model,f.validationLabel,f.probabilityEstimate,AdaptiveDirectionAudit.predictions(snap,f.targetOpen,now),f.evidence,f.bullish,f.bearish);
         // If no scenario can be displayed, allow the next valid refresh to find one.
         if(Double.isFinite(target))active.put(tf,result);
         return result;

@@ -58,6 +58,33 @@ public class MonitoringTrendContextTest {
             assertEquals("belum terkonfirmasi",MonitoringTrendContext.label(null,tf,NOW));
         }
     }
+    @Test public void gradesUseRealEnginesForEveryFrameAndRejectExpiredOrShortData(){
+        for(CandleTimeframe tf:CandleTimeframe.values()){
+            for(int direction:new int[]{-1,0,1}){
+                MarketAlertEngine.Input in=input(snapshot(tf,direction,90));
+                MonitoringTrendContext.Grade expected=tf==CandleTimeframe.W1?MonitoringTrendContext.Grade.DATA_UNAVAILABLE:
+                        direction<0?MonitoringTrendContext.Grade.BEARISH_STRONG:
+                        direction>0?MonitoringTrendContext.Grade.BULLISH_STRONG:MonitoringTrendContext.Grade.SIDEWAYS;
+                assertEquals(tf.name(),expected,MonitoringTrendContext.assess(in,tf,NOW));
+                assertEquals(MonitoringTrendContext.Grade.DATA_UNAVAILABLE,MonitoringTrendContext.assess(in,tf,NOW+tf.durationMs+1));
+            }
+            assertEquals(MonitoringTrendContext.Grade.DATA_UNAVAILABLE,MonitoringTrendContext.assess(input(snapshot(tf,1,20)),tf,NOW));
+        }
+    }
+    @Test public void potentialNeedsCorroborationAndNeverOverridesConflict(){
+        for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++)for(int c=-1;c<=1;c++)for(int d=-1;d<=1;d++){
+            int up=0,down=0;
+            for(int v:new int[]{a,b,c,d}){if(v>0)up++;else if(v<0)down++;}
+            MonitoringTrendContext.Grade g=MonitoringTrendContext.potential(a,b,c,d,false,false);
+            if(up>0&&down>0)assertEquals(MonitoringTrendContext.Grade.MIXED,g);
+            else if(up>=2&&(b>0||c>0))assertEquals(MonitoringTrendContext.Grade.POTENTIAL_BULLISH,g);
+            else if(down>=2&&(b<0||c<0))assertEquals(MonitoringTrendContext.Grade.POTENTIAL_BEARISH,g);
+            else assertEquals(MonitoringTrendContext.Grade.INSUFFICIENT_EVIDENCE,g);
+        }
+        assertEquals(MonitoringTrendContext.Grade.MIXED,MonitoringTrendContext.potential(1,1,1,1,true,false));
+        assertEquals(MonitoringTrendContext.Grade.MIXED,MonitoringTrendContext.potential(-1,-1,-1,-1,false,true));
+        assertEquals(MonitoringTrendContext.Grade.INSUFFICIENT_EVIDENCE,MonitoringTrendContext.potential(0,0,0,0,false,false));
+    }
     @Test public void scopeIncludesPriceMonitoringAndExcludesTradesAndNews(){
         for(MarketAlertEngine.Type type:MarketAlertEngine.Type.values()){
             boolean excluded=type==MarketAlertEngine.Type.BUY_CONFIRMED||type==MarketAlertEngine.Type.SELL_CONFIRMED||type==MarketAlertEngine.Type.NEWS_ALERT;
