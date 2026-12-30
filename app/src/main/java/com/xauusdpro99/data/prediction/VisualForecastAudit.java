@@ -78,6 +78,29 @@ public final class VisualForecastAudit {
         if(r==null||!directional(r.direction.name())||!Double.isFinite(r.target))return;
         record("CHART_END",tf,r.model,r.direction.name(),r.generatedAt,r.generatedAt,r.expiresAt,r.anchor,r.evidence,r.probabilityEstimate);
     }
+    private static String m5Kind(int bars){return "M5_HORIZON_"+(bars*5);}
+    public static String m5HorizonLabel(M5HorizonForecast.Reading r){
+        if(r==null||r.direction==0)return "—";
+        Stats actual=counts.get(key(m5Kind(r.bars),CandleTimeframe.M5,M5HorizonForecast.VERSION,r.direction>0?"BULLISH":"BEARISH"));
+        return actual==null?"belum ada hasil":String.format(Locale.US,"%.1f%% (%d/%d)",100d*actual.hits/actual.n,actual.hits,actual.n);
+    }
+    public static void recordM5Horizon(M5HorizonForecast.Reading r,long issued){
+        if(store==null||r==null||r.direction==0||issued<r.cutoff||issued>=r.cutoff+CandleTimeframe.M5.durationMs||
+                r.end<=issued||!Double.isFinite(r.anchor)||r.anchor<=0)return;
+        String kind=m5Kind(r.bars),id="record:"+kind;
+        if(!mark(id,r.cutoff))return;
+        String evidence=r.summary()+"; "+r.pullback()+"; arah akhir terhadap close acuan; bukan target touch.";
+        if(!submit(()->store.insert(kind,CandleTimeframe.M5,M5HorizonForecast.VERSION,r.direction>0?"BULLISH":"BEARISH",
+                r.cutoff,issued,r.end,r.anchor,evidence,r.probability())))offered.remove(id,r.cutoff);
+    }
+    public static void observeClosedM5(CandleEngine.Snapshot snap,long now){
+        if(store==null||snap==null||snap.timeframe!=CandleTimeframe.M5||snap.sourceStatus!=CandleEngine.SourceStatus.LIVE||
+                snap.lastResponseAtMs<=0||snap.lastResponseAtMs>now||snap.closed.isEmpty())return;
+        Candle last=snap.closed.get(snap.closed.size()-1);
+        if(!AdaptiveDirectionPair.nativeBar(last,CandleTimeframe.M5,now)||!mark("settle:M5_HORIZON",last.openTimeMs))return;
+        List<Candle> copy=new ArrayList<>(snap.closed);
+        if(!submit(()->{store.settleM5Horizons(copy,now);counts=store.allStats();}))offered.remove("settle:M5_HORIZON",last.openTimeMs);
+    }
     private static boolean mark(String key,long window){
         Long previous=offered.put(key,window);return previous==null||previous!=window;
     }
@@ -153,6 +176,35 @@ public final class VisualForecastAudit {
                 db.setTransactionSuccessful();
             }finally{db.endTransaction();}
         }
+        // Exact native closed endpoint; every 5-minute bucket in the prediction path must exist.
+        void settleM5Horizons(List<Candle> closed,long now){
+            Map<Long,Candle> actual=new HashMap<>();
+            for(Candle b:closed)if(AdaptiveDirectionPair.nativeBar(b,CandleTimeframe.M5,now)){
+                if(actual.put(b.openTimeMs,b)!=null)return;
+            }
+            SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+            try{
+                try(Cursor c=db.rawQuery("SELECT kind,window,issued,ends,anchor FROM visual WHERE frame='M5' AND kind IN ('M5_HORIZON_10','M5_HORIZON_15','M5_HORIZON_30') AND result='PENDING' AND ends<=?",new String[]{Long.toString(now)})){
+                    while(c.moveToNext()){
+                        String kind=c.getString(0);long start=c.getLong(1),issued=c.getLong(2),end=c.getLong(3);
+                        int bars="M5_HORIZON_10".equals(kind)?2:"M5_HORIZON_15".equals(kind)?3:6;
+                        if(end-start!=bars*CandleTimeframe.M5.durationMs)continue;
+                        Candle last=null;boolean valid=true;
+                        for(long t=start;t<end;t+=CandleTimeframe.M5.durationMs){
+                            Candle b=actual.get(t);
+                            if(b==null||b.receivedAtMs<issued){valid=false;break;}last=b;
+                        }
+                        if(!valid||last==null)continue;
+                        int d=M5HorizonForecast.outcome(c.getDouble(4),last.close);
+                        ContentValues v=new ContentValues();v.put("result",d>0?"BULLISH":d<0?"BEARISH":"DOJI");v.put("actual",last.close);v.put("settled_at",now);
+                        db.update("visual",v,"kind=? AND frame='M5' AND window=? AND result='PENDING'",new String[]{kind,Long.toString(start)});
+                    }
+                }
+                ContentValues missing=new ContentValues();missing.put("result","MISSING");missing.put("settled_at",now);
+                db.update("visual",missing,"frame='M5' AND kind IN ('M5_HORIZON_10','M5_HORIZON_15','M5_HORIZON_30') AND result='PENDING' AND ends<?",new String[]{Long.toString(now-MISSING_AFTER)});
+                db.setTransactionSuccessful();
+            }finally{db.endTransaction();}
+        }
         int settleChart(long source,double mid,long now){
             SQLiteDatabase db=getWritableDatabase();int changed=0;
             db.beginTransaction();
@@ -176,7 +228,7 @@ public final class VisualForecastAudit {
                     String kind=c.getString(0),prob=c.getString(7);
                     out.append(kind).append(" ").append(c.getString(1)).append(" ").append(c.getString(3))
                         .append(c.getLong(5)<=now?" (histori)":" (masih dalam horizon, bukan konfirmasi LIVE)").append('\n');
-                    out.append("CHART_END".equals(kind)?ForecastEvidenceReview.rules(c.getString(3),c.getString(2),c.getString(6),prob):ForecastEvidenceReview.m1(c.getString(6),prob)).append('\n');
+                    out.append(kind.startsWith("M5_HORIZON_")?String.valueOf(c.getString(6))+" • "+prob+" • hasil "+c.getString(8):"CHART_END".equals(kind)?ForecastEvidenceReview.rules(c.getString(3),c.getString(2),c.getString(6),prob):ForecastEvidenceReview.m1(c.getString(6),prob)).append('\n');
                 }
             }
             return out.toString();
@@ -206,3 +258,4 @@ public final class VisualForecastAudit {
         }
     }
 }
+

@@ -63,8 +63,39 @@ public class CandleForecastStoreTest {
         verifyVersionOneUpgradePreservesForecast(context);
         verifyD1TargetTouch(context);
         verifyVisualProbabilities(context);
+        verifyM5HorizonSettlement(context);
         verifyGuardedFastLane(context);
         verifyAdaptiveDirectionPairs(context);
+    }
+    private void verifyM5HorizonSettlement(Context context){
+        String db="m5_horizon_"+System.nanoTime()+".db";
+        VisualForecastAudit.Store store=new VisualForecastAudit.Store(context,db);
+        CandleTimeframe tf=CandleTimeframe.M5;long step=tf.durationMs,start=1797552000000L;
+        start-=start%step;long now=start+6*step+1000;
+        try{
+            for(int h:new int[]{2,3,6})store.insert("M5_HORIZON_"+(h*5),tf,M5HorizonForecast.VERSION,"BULLISH",start,start+1000,start+h*step,100);
+            store.insert("M5_HORIZON_10",tf,M5HorizonForecast.VERSION,"BEARISH",start,start+2000,start+2*step,100);
+            double[] close={99,98,101,102,103,104};List<Candle> bars=new ArrayList<>();
+            for(int j=0;j<close.length;j++){
+                long open=start+j*step;double o=j==0?100:close[j-1],c=close[j];
+                bars.add(new Candle("XAUUSD",tf,open,o,Math.max(o,c)+1,Math.min(o,c)-1,c,1,1,false,"BiQuote OHLC REST",open+step+10));
+            }
+            ArrayList<Candle> gap=new ArrayList<>(bars);gap.remove(1);
+            store.settleM5Horizons(gap,now);assertTrue(store.allStats().isEmpty());
+            store.settleM5Horizons(bars.subList(0,2),start+2*step+500);
+            String k10=VisualForecastAudit.key("M5_HORIZON_10",tf,M5HorizonForecast.VERSION,"BULLISH");
+            String k15=VisualForecastAudit.key("M5_HORIZON_15",tf,M5HorizonForecast.VERSION,"BULLISH");
+            String k30=VisualForecastAudit.key("M5_HORIZON_30",tf,M5HorizonForecast.VERSION,"BULLISH");
+            assertEquals("Prob. 0% (n=1)",store.allStats().get(k10).label());
+            assertFalse(store.allStats().containsKey(k15));assertFalse(store.allStats().containsKey(k30));
+            store.settleM5Horizons(bars,now);
+            assertEquals("Prob. 100% (n=1)",store.allStats().get(k15).label());
+            assertEquals("Prob. 100% (n=1)",store.allStats().get(k30).label());
+            assertEquals("Prob. 0% (n=1)",store.allStats().get(k10).label());
+            store.close();store=new VisualForecastAudit.Store(context,db);
+            assertEquals("Prob. 100% (n=1)",store.allStats().get(k30).label());
+            android.util.Log.i("CandleForecast","M5_HORIZON_SEPARATE_CLOSE_AND_PULLBACK_GAP_VERIFIED");
+        }finally{store.close();context.deleteDatabase(db);}
     }
     private void verifyVisualProbabilities(Context context){
         String name="visual_accuracy_"+System.nanoTime()+".db";
@@ -206,3 +237,4 @@ public class CandleForecastStoreTest {
     }
 
 }
+

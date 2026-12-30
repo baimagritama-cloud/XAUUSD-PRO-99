@@ -34,6 +34,7 @@ import com.xauusdpro99.data.prediction.CandlePathAudit;
 import com.xauusdpro99.data.prediction.CandlePathVoice;
 import com.xauusdpro99.data.prediction.CandleForecastEngine;
 import com.xauusdpro99.data.prediction.ChartTimeframeForecast;
+import com.xauusdpro99.data.prediction.M5HorizonForecast;
 import com.xauusdpro99.data.connection.BiquoteTick;
 import com.xauusdpro99.data.candle.Candle;
 import com.xauusdpro99.data.candle.CandleEngine;
@@ -194,6 +195,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private final java.text.SimpleDateFormat forecastAnchorFormat=new java.text.SimpleDateFormat("HH:mm:ss",java.util.Locale.getDefault());
     private boolean chartActivityResumed;
     private final ChartTimeframeForecast cardForecasts=new ChartTimeframeForecast();
+    private final M5HorizonForecast.Tracker m5HorizonForecasts=new M5HorizonForecast.Tracker();
     private final java.text.NumberFormat cardPriceFormat=java.text.NumberFormat.getNumberInstance(new java.util.Locale("id","ID"));
     private TextView m1ForecastPanelText;
     private final Map<CandleTimeframe,ForecastMarqueeView> forecastBodies=new java.util.EnumMap<>(CandleTimeframe.class);
@@ -325,7 +327,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             if(ChartTimeframeForecast.supports(tf)){
                 double mid=freshQuote?quote.tick.mid:Double.NaN;
                 double trendTarget=cardForecasts.trendTarget(source,tf,now,mid,label);
-                ChartTimeframeForecast.Reading prediction=freshForecastQuote?
+                ChartTimeframeForecast.Reading prediction=freshForecastQuote&&tf!=CandleTimeframe.M5?
                         cardForecasts.update(source,tf,now,mid,chartQuoteAt):null;
                 if(prediction==null)chatChartReadings.remove(tf);else chatChartReadings.put(tf,prediction);
                 String trend="Tren "+grade.description;
@@ -364,13 +366,32 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                         }else if(next!=null){outlook="Pred. per jam • "+next.status+" • "+next.probability();color=0xFFFFD166;}
                     }
                 }
+                if(tf==CandleTimeframe.M5){
+                    outlook="Pred. M5 10/15/30 menit • menunggu data";
+                    color=0xFFFFD166;
+                    if(!freshForecastQuote)m5HorizonForecasts.update(null,now,Double.NaN,0);
+                    if(freshForecastQuote){
+                        java.util.List<M5HorizonForecast.Reading> rows=m5HorizonForecasts.update(source,now,mid,chartQuoteAt);
+                        if(!rows.isEmpty()){
+                            StringBuilder line=new StringBuilder("Pred. M5 ");
+                            for(M5HorizonForecast.Reading r:rows){
+                                if(r.bars!=2)line.append(" • ");
+                                line.append(r.summary());
+                                com.xauusdpro99.data.prediction.VisualForecastAudit.recordM5Horizon(r,m5HorizonForecasts.issued());
+                            }
+                            outlook=line.toString()+" • estimasi, bukan warna candle pertama";
+                            int d=rows.get(rows.size()-1).direction;
+                            color=d>0?0xFF56EF72:d<0?0xFFFF657B:0xFFFFD166;
+                        }
+                    }
+                }
                 if(tf==CandleTimeframe.M5&&freshForecastQuote){
                     // Separate early setup, not a change to the published/locked prediction or alert gates.
                     com.xauusdpro99.data.prediction.EarlyBreakoutSetup.Setup early=
                         com.xauusdpro99.data.prediction.EarlyBreakoutSetup.live(fastSnapshots.get(tf),now,mid);
                     if(early!=null){
-                        boolean conflict=prediction!=null&&
-                            (early.bullish?prediction.direction==CandleForecastEngine.Direction.BEARISH:prediction.direction==CandleForecastEngine.Direction.BULLISH);
+                        boolean conflict=false;for(M5HorizonForecast.Reading r:m5HorizonForecasts.current(now))
+                            conflict|=early.bullish?r.direction<0:r.direction>0;
                         outlook=early.summary(mid)+" • "+outlook;
                         color=conflict?0xFFFFD166:early.bullish?0xFF56EF72:0xFFFF657B;
                     }
@@ -404,6 +425,15 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 content.append(tf.name()).append(" | ").append(((TimeframeTrendButton)b).outlookText());
                 if(tf==CandleTimeframe.M1&&m1ForecastPanelText!=null)
                     content.append(" | ").append(m1ForecastPanelText.getText());
+                if(tf==CandleTimeframe.M5&&voiceMarketFresh(q)){
+                    for(M5HorizonForecast.Reading r:m5HorizonForecasts.current(now)){
+                        content.append('\n').append(r.summary()).append(" • acuan close ").append(formatCardPrice(r.anchor))
+                            .append(" • evaluasi ").append(com.xauusdpro99.data.prediction.MarketChatEngine.time(r.end))
+                            .append(" • ").append(r.pullback())
+                            .append(" • audit LIVE ").append(com.xauusdpro99.data.prediction.VisualForecastAudit.m5HorizonLabel(r));
+                    }
+                    content.append("\nProb. analog = frekuensi arah akhir historis; pullback awal bukan kesalahan arah akhir. Belum ada klaim lulus 60%.");
+                }
                 if(tf==CandleTimeframe.M5&&early!=null){
                     com.xauusdpro99.data.prediction.EarlyBreakoutSetup.Audit audit=
                         com.xauusdpro99.data.prediction.EarlyBreakoutSetup.audit(m5,early,now);
@@ -1815,6 +1845,22 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                     forecasts.put(tf,new com.xauusdpro99.data.prediction.MarketChatEngine.Prediction(r.direction,r.model,
                         com.xauusdpro99.data.prediction.VisualForecastAudit.label(r.lateEstimate?"M1_LATE":"M1_CLOSE",tf,r.model,r.direction,r.probabilityEstimate),
                         r.evidence,r.lateEstimate?"sisa menit":"M1",r.target,r.anchor,r.projectedStart,r.evaluatedAtMs,r.minuteOpenMs+tf.durationMs,r.reached));
+            }else if(tf==CandleTimeframe.M5){
+                java.util.List<M5HorizonForecast.Reading> rows=m5HorizonForecasts.current(now);
+                if(!rows.isEmpty()){
+                    M5HorizonForecast.Reading primary=rows.get(rows.size()-1);
+                    StringBuilder evidence=new StringBuilder("Arah akhir, bukan warna candle pertama.");
+                    for(M5HorizonForecast.Reading r:rows){
+                        evidence.append("\nPrediksi M5 ").append(r.summary()).append(" • sampai ")
+                            .append(com.xauusdpro99.data.prediction.MarketChatEngine.time(r.end))
+                            .append(" • ").append(r.pullback()).append(" • audit LIVE ")
+                            .append(com.xauusdpro99.data.prediction.VisualForecastAudit.m5HorizonLabel(r));
+                    }
+                    evidence.append("\nProb. analog adalah frekuensi historis; belum merupakan jaminan atau klaim lulus 60%.");
+                    forecasts.put(tf,new com.xauusdpro99.data.prediction.MarketChatEngine.Prediction(primary.direction(),M5HorizonForecast.VERSION,
+                        primary.probability(),evidence.toString(),"M5 30 menit",primary.target,primary.anchor,Double.NaN,
+                        m5HorizonForecasts.issued(),primary.end,primary.touched()));
+                }
             }else{
                 ChartTimeframeForecast.Reading r=chatChartReadings.get(tf);
                 if(r!=null&&r.generatedAt<=now&&r.expiresAt>now)
@@ -1976,6 +2022,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if(touchAt!=null){
             if(!backgroundMonitoring&&!MarketMonitoringService.isActive())CandleForecastAudit.observeQuote(touchAt,m1Now,tick.mid);
             boolean cardHit=cardForecasts.observeQuote(touchAt,m1Now,tick.mid);
+            cardHit|=m5HorizonForecasts.observeQuote(touchAt,m1Now,tick.mid);
             boolean m1Hit=m1MinuteForecast.observeQuote(touchAt,m1Now,tick.mid);
             if(cardHit&&chartActivityResumed)renderTimeframeTrends();
             else if(m1ChartVisible()&&(m1Hit||m1LastEvaluatedMinute!=m1Now-Math.floorMod(m1Now,CandleTimeframe.M1.durationMs)))renderM1ForecastOnly();

@@ -123,7 +123,7 @@ public final class MarketChatSource {
         }
         // No locked forecast? Use the existing chronological model selection, only as chat research.
         // Only the independently qualified held-out model may add direction; the result never enters the production ledger.
-        if(prediction==null&&tf!=CandleTimeframe.M1&&next>now&&indicatorValid&&structureValid){
+        if(prediction==null&&tf!=CandleTimeframe.M1&&tf!=CandleTimeframe.M5&&next>now&&indicatorValid&&structureValid){
             CausalForecastCalibration.Result cal=CausalForecastCalibration.evaluate(s,now);
             details.append("\nUji model alternatif: ").append(cal.label());
             if(cal.qualified){

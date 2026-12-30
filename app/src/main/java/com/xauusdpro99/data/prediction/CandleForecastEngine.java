@@ -79,7 +79,14 @@ public final class CandleForecastEngine {
     private static Forecast evaluateFrame(MarketAlertEngine.Input in,CandleTimeframe tf,long now,boolean chart){
         return evaluateFrame(in,tf,now,chart,false);
     }
+    static Forecast m5HorizonDirection(MarketAlertEngine.Input in,long now){
+        if(in==null||in.candles==null||in.indicators==null||in.structures==null||in.nowMs<=0||in.nowMs>now||now-in.nowMs>120_000L)return null;
+        return evaluateFrame(in,CandleTimeframe.M5,now,true,false,false);
+    }
     private static Forecast evaluateFrame(MarketAlertEngine.Input in,CandleTimeframe tf,long now,boolean chart,boolean auditOnly){
+        return evaluateFrame(in,tf,now,chart,auditOnly,true);
+    }
+    private static Forecast evaluateFrame(MarketAlertEngine.Input in,CandleTimeframe tf,long now,boolean chart,boolean auditOnly,boolean calibrateNextClose){
         CandleEngine.Snapshot snap=in.candles.get(tf);
         IndicatorEngine.Result i=in.indicators.get(tf);MarketStructureEngine.Result m=in.structures.get(tf);
         if(snap==null||snap.timeframe!=tf||snap.sourceStatus!=CandleEngine.SourceStatus.LIVE||snap.closed.size()<50||
@@ -144,7 +151,7 @@ public final class CandleForecastEngine {
             if(votes[j]!=0){if(notes.length()>0)notes.append("; ");notes.append(names[j]).append(votes[j]>0?" bullish":" bearish");}
         }
         Direction direction=choose(bull,bear,ohlc,ema,structure,doji,i.adx14,m.trend);
-        CausalForecastCalibration.Result calibration=CausalForecastCalibration.evaluate(snap,now);
+        CausalForecastCalibration.Result calibration=calibrateNextClose?CausalForecastCalibration.evaluate(snap,now):CausalForecastCalibration.insufficient();
         String model=VERSION;
         if(calibration.qualified){direction=calibration.direction>0?Direction.BULLISH:Direction.BEARISH;model="CAL_V1_WALK_FORWARD";}
         if(notes.length()==0)notes.append("Bukti arah belum cukup");
@@ -255,4 +262,5 @@ public final class CandleForecastEngine {
         return bull==bear?0:bull?1:-1;
     }
 }
+
 

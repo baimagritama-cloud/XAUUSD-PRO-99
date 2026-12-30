@@ -60,7 +60,7 @@ public final class CandleForecastAudit {
                     // Dispatch only AFTER the forecast has been inserted. The dashboard
                     // read is independent and must not hold up valid path/voice delivery.
                     if(ownerCurrent.getAsBoolean()&&publicationCurrent.getAsBoolean())CandlePathAudit.onInserted(input,inserted,onInserted,ownerCurrent,publicationCurrent);
-                    if(ownerCurrent.getAsBoolean()){for(CandleTimeframe tf:CandleForecastEngine.FRAMES)AdaptiveDirectionAudit.observeClosed(input.candles.get(tf),now);for(CandleForecastEngine.Forecast f:inserted)AdaptiveDirectionAudit.next(f,input.candles.get(f.frame),committedWall);
+                    if(ownerCurrent.getAsBoolean()){VisualForecastAudit.observeClosedM5(input.candles.get(CandleTimeframe.M5),now);for(CandleTimeframe tf:CandleForecastEngine.FRAMES)AdaptiveDirectionAudit.observeClosed(input.candles.get(tf),now);for(CandleForecastEngine.Forecast f:inserted)AdaptiveDirectionAudit.next(f,input.candles.get(f.frame),committedWall);
                         if(live&&publicationCurrent.getAsBoolean())for(CandleForecastEngine.Forecast f:inserted)
                             ProspectiveDirectionLedger.next(f,input.candles.get(f.frame),committedWall);}
                     latest=current.latest();
@@ -122,3 +122,4 @@ public final class CandleForecastAudit {
         });}catch(RejectedExecutionException e){callback.accept("Audit prediksi sibuk. Coba lagi.");}
     }
 }
+

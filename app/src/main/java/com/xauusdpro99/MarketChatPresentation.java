@@ -91,8 +91,8 @@ final class MarketChatPresentation {
         if(line.startsWith("Prediksi ")){
             int colon=line.indexOf(':');
             String direction=colon<0?"":line.substring(colon+1).trim().toUpperCase(Locale.ROOT);
-            if(direction.startsWith("BULLISH"))return Tone.BULL;
-            if(direction.startsWith("BEARISH"))return Tone.BEAR;
+            if((direction.startsWith("BULLISH")||direction.startsWith("POTENSI BULLISH")))return Tone.BULL;
+            if((direction.startsWith("BEARISH")||direction.startsWith("POTENSI BEARISH")))return Tone.BEAR;
             return Tone.PREDICTION;
         }
         if(line.startsWith("NAIK:"))return Tone.RISE;
