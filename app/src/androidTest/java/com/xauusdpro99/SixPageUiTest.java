@@ -3374,12 +3374,16 @@ public final class SixPageUiTest {
         } finally { probe.delete(); }
     }
 
-    private static void exerciseChartControls(UiDevice device) {
+    private static void exerciseChartControls(UiDevice device) throws Exception {
         exerciseChartSelectors(device);
         exerciseChartGestures(device);
     }
 
-    private static void exerciseChartSelectors(UiDevice device) {
+    private static void exerciseChartSelectors(UiDevice device) throws Exception {
+        // #1049: SystemUI NotificationShade consumed the W1 tap at (1841,224),
+        // despite matching stable native/accessibility bounds. Keep real app
+        // notifications and LIVE data enabled; isolate only emulator overlay.
+        try (HeadsUpIsolation isolation = new HeadsUpIsolation(device)) {
         click(device, "REFRESH");
         click(device, "REFRESH OHLC");
         exerciseTimeframes(device);
@@ -3405,6 +3409,8 @@ public final class SixPageUiTest {
         }
         verifyEmaRender(device);
         android.util.Log.i("ChartUiTest","CHART_SELECTOR_FULL_CYCLE_VERIFIED");
+        }
+        android.util.Log.i("ChartUiTest","CHART_SELECTOR_HEADS_UP_ISOLATION_RESTORED");
     }
 
     private static void exerciseChartGestures(UiDevice device) {
