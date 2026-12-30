@@ -1734,7 +1734,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if(isFinishing()||isDestroyed())return;
         showPage(0);
         if(chatPanel==null){
-            chatPanel=new MarketChatPanel(this,this::submitMarketChat,this::closeMarketChat);
+            chatPanel=new MarketChatPanel(this,this::submitMarketChat,this::closeMarketChat,()->lastChatTimeframe=null);
             if(chatSplit!=null){
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,37);
                 lp.leftMargin=dp(2);

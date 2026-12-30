@@ -54,6 +54,24 @@ final class MarketChatPresentation {
         }
         return result;
     }
+    /** Summary is a projection of the same answer, not a second forecast.
+     * Omit only identified technical detail; unrecognized/warning text is never lost. */
+    static String compact(String report){
+        if(report==null||!report.startsWith("XAUUSD • SNAPSHOT"))return report;
+        StringBuilder out=new StringBuilder();
+        boolean hourly=false;
+        for(String line:report.split("\\n",-1)){
+            if(line.startsWith("PREDIKSI D1 PER JAM"))hourly=true;
+            if(line.startsWith("Sumber BiQuote")||line.startsWith("OHLC terakhir")
+                    ||line.startsWith("RSI14")||line.startsWith("EMA10/20/50/100/200:")
+                    ||line.startsWith("Ichimoku Tenkan/Kijun:")||line.startsWith("Pivot harian")
+                    ||line.startsWith("Pola ")||line.startsWith("Uji model alternatif:")
+                    ||line.startsWith("Model:")||(hourly&&line.startsWith("Rentang close P10–P90:")))continue;
+            if(out.length()>0)out.append('\n');
+            out.append(line);
+        }
+        return out.toString().trim();
+    }
     private static Tone classify(String line){
         if(line.startsWith("XAUUSD • SNAPSHOT")||line.startsWith("Mid ")||line.startsWith("Sumber BiQuote"))return Tone.LIVE;
         if(line.startsWith("━━ "))return Tone.FRAME;

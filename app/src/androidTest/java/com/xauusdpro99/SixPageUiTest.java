@@ -962,24 +962,60 @@ public final class SixPageUiTest {
             // Verify the native span renderer, including semantic direction colors,
             // without requiring a particular market direction or sample count.
             InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
-                String report="XAUUSD • SNAPSHOT test\\nMid 1.00\\n━━ M15 ━━\\nRSI14 47\\nEMA10/20/50/100/200: 1 / 2\\nSupply terdekat: 2–3\\nDemand terdekat: 0.5–0.9\\nPrediksi M15: bearish → 1.00 | Prob. 26%\\nNAIK: jika close di atas 2\\nWaktu breakout: referensi historis\\nTURUN: jika close di bawah 1";
+                String report="XAUUSD • SNAPSHOT 13:01:00 WIB\nMid 1.00\n━━ M15 ━━\nStruktur: BULLISH / BEARISH / MIXED\nRSI14 47\nEMA10/20/50/100/200: 1 / 2\nSupply terdekat: 2–3\nDemand terdekat: 0.5–0.9\nPrediksi M15: bearish → 1.00 | Prob. 26%\nNAIK: jika close di atas 2\nWaktu breakout: referensi historis\nTURUN: jika close di bawah 1";
                 CharSequence formatted=MarketChatPanel.styledAnswer(report);
                 assertTrue("Native answer must retain styled spans",formatted instanceof android.text.Spanned);
                 android.text.Spanned spans=(android.text.Spanned)formatted;
                 String rendered=formatted.toString();
                 for(String line:report.split("\\n"))assertTrue("Missing evidence line: "+line,rendered.contains(line));
-                assertTrue("Answer has readable paragraph spacing",rendered.contains("\\n\\nINDIKATOR TEKNIKAL\\n"));
+                assertTrue("Answer has readable paragraph spacing",rendered.contains("\n\nINDIKATOR TEKNIKAL\n"));
                 java.util.HashSet<Integer> colors=new java.util.HashSet<>();
                 for(android.text.style.ForegroundColorSpan color:spans.getSpans(0,spans.length(),android.text.style.ForegroundColorSpan.class))colors.add(color.getForegroundColor());
                 assertTrue("Distinct readable section colors",colors.size()>=7);
                 assertTrue("Headings bold",spans.getSpans(0,spans.length(),android.text.style.StyleSpan.class).length>=7);
+                for(String keyword:new String[]{"13:01:00","1.00","bearish","26%"}){
+                    int at=rendered.indexOf(keyword);assertTrue("Key value retained",at>=0);
+                    boolean bold=false;
+                    for(android.text.style.StyleSpan span:spans.getSpans(at,at+keyword.length(),android.text.style.StyleSpan.class))
+                        if(span.getStyle()==android.graphics.Typeface.BOLD&&spans.getSpanStart(span)<=at&&spans.getSpanEnd(span)>=at+keyword.length())bold=true;
+                    assertTrue("Important value bold: "+keyword,bold);
+                }
+                String[] directions={"BULLISH","BEARISH","MIXED"};
+                int[] directionColors={MarketChatPresentation.Tone.BULL.color,MarketChatPresentation.Tone.BEAR.color,MarketChatPresentation.Tone.PREDICTION.color};
+                for(int k=0;k<directions.length;k++){
+                    int at=rendered.indexOf(directions[k]);assertTrue("Direction retained",at>=0);
+                    boolean colored=false;
+                    for(android.text.style.ForegroundColorSpan span:spans.getSpans(at,at+directions[k].length(),android.text.style.ForegroundColorSpan.class))
+                        if(span.getForegroundColor()==directionColors[k]&&spans.getSpanStart(span)==at&&spans.getSpanEnd(span)==at+directions[k].length())colored=true;
+                    assertTrue("Directional word individually colored",colored);
+                }
                 int rise=rendered.indexOf("NAIK:"),fall=rendered.indexOf("TURUN:");
                 assertEquals(MarketChatPresentation.Tone.RISE.color,spans.getSpans(rise,rise+1,android.text.style.ForegroundColorSpan.class)[0].getForegroundColor());
                 assertEquals(MarketChatPresentation.Tone.FALL.color,spans.getSpans(fall,fall+1,android.text.style.ForegroundColorSpan.class)[0].getForegroundColor());
             });
             android.util.Log.i("MarketChatAudit","MARKET_CHAT_PARAGRAPH_SPANS_VERIFIED portrait="+portrait);
+            // The default answer is the compact projection; full evidence remains available.
+            boolean liveAnswer=d.hasObject(By.textStartsWith("XAUUSD • SNAPSHOT"));
+            if(liveAnswer){
+                UiObject2 detail=d.wait(Until.findObject(By.desc("MARKET_CHAT_DETAIL")),5000L);
+                assertNotNull("Native full-detail toggle",detail);detail.click();
+                assertTrue("Full answer retains the original source evidence",d.wait(Until.hasObject(By.textContains("Sumber BiQuote")),5000L));
+                UiObject2 collapse=d.wait(Until.findObject(By.desc("MARKET_CHAT_DETAIL")),5000L);
+                assertNotNull("Return to summary",collapse);collapse.click();
+                assertTrue("Compact answer hides optional source details",d.wait(Until.gone(By.textContains("Sumber BiQuote")),5000L));
+                android.util.Log.i("MarketChatAudit","MARKET_CHAT_DETAIL_TOGGLE_VERIFIED portrait="+portrait);
+            }
             File output=new File(outputDirectory(),portrait?"chat-portrait.png":"chat-landscape.png");
             assertTrue("Actual market chat screenshot",captureActualDisplay(d,output));
+            UiObject2 clear=d.wait(Until.findObject(By.desc("MARKET_CHAT_CLEAR")),5000L);
+            assertNotNull("Native clear conversation control",clear);clear.click();
+            assertTrue("Clear confirmation",d.wait(Until.hasObject(By.text("Hapus percakapan?")),5000L));
+            UiObject2 confirm=d.wait(Until.findObject(By.res("android","button1")),5000L);
+            assertNotNull("Confirm deletion",confirm);confirm.click();
+            assertTrue("Conversation reset to welcome",d.wait(Until.hasObject(By.textStartsWith("Tanyakan arah, breakout")),5000L));
+            assertFalse("Previous chat response cleared",d.hasObject(By.textStartsWith("XAUUSD • SNAPSHOT"))||d.hasObject(By.textStartsWith("DATA LIVE"))||d.hasObject(By.textStartsWith("Timeframe M99 tidak tersedia")));
+            assertNotNull("Composer remains available",d.findObject(By.desc("MARKET_CHAT_INPUT")));
+            android.util.Log.i("MarketChatAudit","MARKET_CHAT_CLEAR_VERIFIED portrait="+portrait);
             UiObject2 close=d.wait(Until.findObject(By.desc("MARKET_CHAT_CLOSE")),5000L);
             assertNotNull("Chat close",close);close.click();
             assertTrue("Chat closes",d.wait(Until.gone(By.text("CHAT ASSISTANT")),10000L));
