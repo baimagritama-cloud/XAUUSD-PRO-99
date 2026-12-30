@@ -50,6 +50,8 @@ public class CandleForecastStoreTest {
             assertEquals("BEARISH",store.latest().get(tf).result);
             assertEquals("Prob. —",CandleForecastStore.probability(store.getReadableDatabase(),tf,CandleForecastEngine.VERSION,"BULLISH",target+1000));
             assertEquals("Prob. 0% (n=1)",CandleForecastStore.probability(store.getReadableDatabase(),tf,CandleForecastEngine.VERSION,"BULLISH",end+1001));
+            assertEquals("Prob. —",CandleForecastStore.calibratedProbability(store.getReadableDatabase(),tf,CandleForecastEngine.VERSION,"BULLISH",target+1000));
+            assertEquals("Prob. 0% (LIVE n=1, belum terkalibrasi)",CandleForecastStore.calibratedProbability(store.getReadableDatabase(),tf,CandleForecastEngine.VERSION,"BULLISH",end+1001));
             assertEquals("Prob. —",CandleForecastStore.probability(store.getReadableDatabase(),tf,"OTHER_MODEL","BULLISH",end+1001));
             assertTrue(store.summary(end+1001).contains("Arah bullish/bearish: 0.0% (0/1) [sampel kecil]"));
             assertTrue(store.summary(end+1001).contains("H1/H4 BULLISH: arah 0.0% (0/1)"));
@@ -94,6 +96,14 @@ public class CandleForecastStoreTest {
             assertEquals("Prob. 0% (n=1)",store.allStats().get(k10).label());
             store.close();store=new VisualForecastAudit.Store(context,db);
             assertEquals("Prob. 100% (n=1)",store.allStats().get(k30).label());
+            java.util.Map<String,LiveOutcomeCalibration.Result> calibrated=store.calibration(now).evaluate();
+            assertEquals(3,calibrated.size());
+            assertEquals(0,calibrated.get(k10+":close 10m").hits);
+            assertEquals(1,calibrated.get(k15+":close 15m").hits);
+            assertEquals(1,calibrated.get(k30+":close 30m").hits);
+            for(LiveOutcomeCalibration.Result v:calibrated.values()){assertEquals(1,v.n);assertFalse(v.calibrated);}
+            assertTrue(calibrated.get(k30+":close 30m").label().contains("belum terkalibrasi"));
+            android.util.Log.i("CandleForecast","REAL_MARKET_CALIBRATION_SEPARATE_HORIZONS_VERIFIED");
             String report=store.m5SettledReport(now);
             assertTrue(report.contains("10 menit:"));assertTrue(report.contains("15 menit:"));assertTrue(report.contains("30 menit:"));
             assertTrue(report.contains("aktual BEARISH @ 98.00"));assertTrue(report.contains("aktual BULLISH @ 101.00"));assertTrue(report.contains("aktual BULLISH @ 104.00"));
@@ -129,6 +139,15 @@ public class CandleForecastStoreTest {
             store.close();store=new VisualForecastAudit.Store(context,name);
             assertEquals("Prob. 100% (n=1)",store.allStats().get(h1).label());
             assertEquals("Prob. 0% (n=1)",store.allStats().get(preview).label());
+            // A bullish body can be a bearish endpoint relative to the frozen issue quote.
+            long open2=end,end2=end+60_000L;
+            store.insert("M1_CLOSE",CandleTimeframe.M1,"M1_RULE_V2","BULLISH",open2,open2+100,end2,103);
+            store.settleM1(Collections.singletonList(new Candle("XAUUSD",CandleTimeframe.M1,open2,100,104,99,102,1,1,false,"BiQuote OHLC REST",end2+10)),end2+10);
+            java.util.Map<String,LiveOutcomeCalibration.Result> scoped=store.calibration(open+14_400_000L+16_000).evaluate();
+            assertEquals(2,scoped.get(confirmed+":close 1m").hits);
+            String anchor=VisualForecastAudit.key("M1_ANCHOR_CLOSE",CandleTimeframe.M1,"M1_RULE_V2","BULLISH")+":acuan LIVE ke close 1m";
+            assertEquals(2,scoped.get(anchor).n);assertEquals(1,scoped.get(anchor).hits);assertFalse(scoped.get(anchor).calibrated);
+            android.util.Log.i("CandleForecast","M1_ANCHOR_VS_BODY_CALIBRATION_VERIFIED");
             android.util.Log.i("CandleForecast","VISUAL_PROBABILITY_HORIZON_MODEL_AND_MISSING_ISOLATION_VERIFIED");
         }finally{store.close();context.deleteDatabase(name);}
     }
@@ -171,6 +190,13 @@ public class CandleForecastStoreTest {
             store.close();store=new D1HourlyForecastStore(context,name);
             assertTrue(store.current(slot+1000).touched);
             assertTrue(store.past(slot).contains("LIVE"));
+            Candle settled=new Candle("XAUUSD",CandleTimeframe.H1,slot,100,103,99,102,1,1,false,"BiQuote OHLC REST",slot+h+100);
+            store.observe(Collections.singletonList(settled),slot+h+100);
+            String audit=store.report();assertTrue(audit.contains("KALIBRASI REAL MARKET D1 PER JAM"));
+            String scope=D1HourlyForecastStore.calibrationKey(slot,slot-h,"D1_NATIVE_H1_ANALOG_V1","BULLISH");
+            assertEquals(1,store.calibrationSnapshot().get(scope).n);assertFalse(store.calibrationSnapshot().get(scope).calibrated);
+            assertTrue(D1HourlyForecastStore.probabilityFor(row,store.calibrationSnapshot()).contains("belum terkalibrasi"));
+            android.util.Log.i("CandleForecast","D1_HOUR_LIVE_CALIBRATION_SCOPE_VERIFIED");
             android.util.Log.i("CandleForecast","TARGET_TOUCH_SLOT_AND_PERSISTENCE_VERIFIED");
         }finally{store.close();context.deleteDatabase(name);}
     }

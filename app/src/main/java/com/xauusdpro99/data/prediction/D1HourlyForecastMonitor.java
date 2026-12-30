@@ -40,7 +40,7 @@ public final class D1HourlyForecastMonitor {
     public static void sessionDisconnected(){SESSION.disconnect();markStale();}
     private static D1HourlyForecastStore store;
     private static CandleStore nativeHistoryStore;
-    private static void markStale(){Plan p=latest;if(p!=null&&p.updated!=0)latest=new Plan(p.session,0,p.rows,p.prior,p.audit,p.context,p.observation,p.active);}
+    private static void markStale(){Plan p=latest;if(p!=null&&p.updated!=0)latest=new Plan(p.session,0,p.rows,p.prior,p.audit,p.context,p.observation,p.active,p.calibration);}
     private static final String LEDGER="d1_hourly_notification_ledger";
     private D1HourlyForecastMonitor(){}
     public static final class Plan {
@@ -50,12 +50,20 @@ public final class D1HourlyForecastMonitor {
         public final List<Row> rows;
         public final List<String> prior;
         public final String audit,context;
+        private final Map<String,LiveOutcomeCalibration.Result> calibration;
         Plan(long session,long now,List<Row>r,List<String>p,String audit,String context,D1SessionObservation.Snapshot observation,D1HourlyForecastStore.Active active){
+            this(session,now,r,p,audit,context,observation,active,Collections.emptyMap());
+        }
+        Plan(long session,long now,List<Row>r,List<String>p,String audit,String context,D1SessionObservation.Snapshot observation,D1HourlyForecastStore.Active active,Map<String,LiveOutcomeCalibration.Result> calibration){
+            this.calibration=calibration;
+
             this.session=session;updated=now;this.observation=observation;this.active=active;rows=Collections.unmodifiableList(new ArrayList<>(r));
             prior=Collections.unmodifiableList(new ArrayList<>(p));this.audit=audit;this.context=context;
         }
         public boolean fresh(long now){D1SessionObservation.Snapshot state=SESSION.snapshot(now);return updated>0&&state.sameLiveSession(observation)&&now>=updated&&now-updated<=120_000L&&now>=session&&now<session+24*HOUR;}
         public String activeLine(long now){return active!=null&&now>=active.slot&&now<active.slot+HOUR?active.line(TOUCH_RANGES.snapshot()):null;}
+        public String probability(Row row){return D1HourlyForecastStore.probabilityFor(row,calibration);}
+        public String line(Row row){return row.line().replace(row.probability(),probability(row));}
         public Row next(long now){for(Row r:rows)if(r.start>now)return r;return null;}
         public Row at(long start){for(Row r:rows)if(r.start==start)return r;return null;}
     }
@@ -196,7 +204,7 @@ public final class D1HourlyForecastMonitor {
             "Jam buka aktual BELUM TERAMATI. Estimasi slot H1 bersyarat, bukan jam pembukaan.";
         Plan plan=new Plan(session,now,rows,past,store.report(),opening+"\nHistori H1 native (REST + SQLite tervalidasi): "+history.size()+
             " candle • anchor close H1 "+time(origin)+" WIB • validasi retrospektif snapshot, audit forward terpisah. Horizon bersyarat hingga 24 slot; bukan jadwal atau jam tutup market resmi.",observation,
-            observation.observedOpening()&&observation.source>=Math.floorDiv(now,HOUR)*HOUR?null:store.current(now));
+            observation.observedOpening()&&observation.source>=Math.floorDiv(now,HOUR)*HOUR?null:store.current(now),store.calibrationSnapshot());
         latest=plan;
         // Persist each valid issuance for audit even if notifications are disabled.
         NotificationCenter center=new NotificationCenter(c);

@@ -11,6 +11,19 @@ final class D1HourlyForecastStore extends SQLiteOpenHelper {
     private static final String DRIFT_MODEL="D1_NATIVE_H1_ANALOG_V1";
     private long lastDriftAt;
     private String cachedDrift="",lastDriftWarnings="";
+    private Map<String,LiveOutcomeCalibration.Result> calibrated=Collections.emptyMap();
+    Map<String,LiveOutcomeCalibration.Result> calibrationSnapshot(){return calibrated;}
+    static String calibrationKey(long slot,long origin,String model,String side){
+        String horizon=ForecastAccuracyDrift.hourlyHorizon(slot,origin);
+        return horizon==null||model==null||side==null?null:"D1_HOURLY BIQUOTE ["+model+"] "+horizon+" "+side;
+    }
+    static String probabilityFor(D1HourlyForecastEngine.Row row,Map<String,LiveOutcomeCalibration.Result> map){
+        if(row==null||!row.valid())return "Prob. —";
+        String k=calibrationKey(row.start,row.origin,DRIFT_MODEL,row.direction.name());
+        LiveOutcomeCalibration.Result r=k==null?null:map.get(k);
+        return r!=null&&r.n>0?r.label():historic(row.probability());
+    }
+    private static String historic(String label){return "Prob. —".equals(label)?label:label+" • uji historis";}
     D1HourlyForecastStore(Context c){this(c,"d1_hourly_forecasts.db");}
     D1HourlyForecastStore(Context c,String name){super(c.getApplicationContext(),name,null,3);}
     @Override public void onCreate(SQLiteDatabase db){
@@ -81,8 +94,11 @@ final class D1HourlyForecastStore extends SQLiteOpenHelper {
     }
     Active current(long now){
         long slot=Math.floorDiv(now,D1HourlyForecastEngine.HOUR)*D1HourlyForecastEngine.HOUR;
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT side,initial,target,target_touched,volatility,hit,n FROM forecasts WHERE slot=? AND issued<slot ORDER BY origin ASC LIMIT 1",new String[]{Long.toString(slot)})){
-            return c.moveToFirst()?new Active(slot,c.getString(0),c.getDouble(1),c.getDouble(2),c.getInt(3)!=0,c.getString(4),probability(c,5,6)):null;
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT side,initial,target,target_touched,volatility,hit,n,origin,audit_model FROM forecasts WHERE slot=? AND issued<slot ORDER BY origin ASC LIMIT 1",new String[]{Long.toString(slot)})){
+            if(!c.moveToFirst())return null;
+            String k=calibrationKey(slot,c.getLong(7),c.getString(8),c.getString(0));
+            LiveOutcomeCalibration.Result result=k==null?null:calibrated.get(k);
+            return new Active(slot,c.getString(0),c.getDouble(1),c.getDouble(2),c.getInt(3)!=0,c.getString(4),result!=null&&result.n>0?result.label():historic(probability(c,5,6)));
         }
     }
     private static String probability(Cursor c,int hit,int n){return c.isNull(hit)||c.getInt(n)<=0?"Prob. —":"Prob. "+Math.round(100*c.getDouble(hit))+"% (n="+c.getInt(n)+")";}
@@ -100,15 +116,20 @@ final class D1HourlyForecastStore extends SQLiteOpenHelper {
         if(lastDriftAt!=0&&elapsed-lastDriftAt<300_000L&&!cachedDrift.isEmpty())return cachedDrift;
         lastDriftAt=Math.max(1,elapsed);
         ForecastAccuracyDrift.Builder d=new ForecastAccuracyDrift.Builder(now);
+        LiveOutcomeCalibration.Builder l=new LiveOutcomeCalibration.Builder(now);
         try(Cursor c=getReadableDatabase().rawQuery("SELECT slot,origin,issued,side,actual_side,settled_at,audit_model FROM forecasts f WHERE origin=(SELECT MIN(origin) FROM forecasts WHERE slot=f.slot) ORDER BY slot DESC LIMIT 5000",null)){
             while(c.moveToNext()){
                 long slot=c.getLong(0);String horizon=ForecastAccuracyDrift.hourlyHorizon(slot,c.getLong(1));
                 // Earlier schema had neither model nor observation timestamp. Never backdate either.
                 d.add(horizon==null||c.isNull(6)?null:"D1_HOURLY ["+c.getString(6)+"] "+horizon,slot,c.getLong(2),
                     slot+D1HourlyForecastEngine.HOUR,c.isNull(5)?0:c.getLong(5),c.getString(3),c.getString(4));
+                String scope=calibrationKey(slot,c.getLong(1),c.getString(6),c.getString(3));
+                if(c.getLong(2)<slot)l.add(scope,slot,c.getLong(2),slot+D1HourlyForecastEngine.HOUR,c.isNull(5)?0:c.getLong(5),c.getString(3),c.isNull(4)?"PENDING":c.getString(4));
+
             }
         }
-        cachedDrift=d.report("PEMANTAUAN PENURUNAN AKURASI — prediksi D1 per jam");
+        calibrated=l.evaluate();
+        cachedDrift=d.report("PEMANTAUAN PENURUNAN AKURASI — prediksi D1 per jam")+l.report("KALIBRASI REAL MARKET D1 PER JAM",48);
         String warnings=ForecastAccuracyDrift.warningLines(cachedDrift);
         if(!warnings.equals(lastDriftWarnings)){lastDriftWarnings=warnings;if(!warnings.isEmpty())android.util.Log.w("ForecastDrift",warnings);}
         return cachedDrift;
@@ -117,7 +138,7 @@ final class D1HourlyForecastStore extends SQLiteOpenHelper {
         try(Cursor c=getReadableDatabase().rawQuery("SELECT side,initial,target,issued,actual_open,actual_close,volatility,actual_vol,target_touched,touch_evidence,hit,n,support,analogs,base_hit,mae,base_mae FROM forecasts WHERE slot=? ORDER BY origin ASC LIMIT 1",new String[]{Long.toString(slot)})){
             if(!c.moveToFirst())return "Tidak ada prediksi awal tersimpan. • Prob. —";
             return "Prediksi awal "+c.getString(0)+" "+D1HourlyForecastEngine.price(c.getDouble(1))+" → "+D1HourlyForecastEngine.price(c.getDouble(2))+
-                " • "+probability(c,10,11)+" (terbit "+D1HourlyForecastEngine.time(c.getLong(3))+" WIB) • VOL "+c.getString(6)+" • "+ForecastTargetTouch.status(c.getInt(8)!=0)+(c.getInt(8)!=0?" ("+("LIVE_MID".equals(c.getString(9))?"LIVE":"range H1")+")":"")+
+                " • "+historic(probability(c,10,11))+" (terbit "+D1HourlyForecastEngine.time(c.getLong(3))+" WIB) • VOL "+c.getString(6)+" • "+ForecastTargetTouch.status(c.getInt(8)!=0)+(c.getInt(8)!=0?" ("+("LIVE_MID".equals(c.getString(9))?"LIVE":"range H1")+")":"")+
                 (c.isNull(5)?" | aktual menunggu close":" | aktual "+D1HourlyForecastEngine.price(c.getDouble(4))+" → "+D1HourlyForecastEngine.price(c.getDouble(5))+" • VOL "+c.getString(7))+"\n"+
                 ForecastEvidenceReview.hourly(evidenceNumber(c,"support"),c.getInt(c.getColumnIndexOrThrow("analogs")),
                     evidenceNumber(c,"hit"),evidenceNumber(c,"base_hit"),c.getInt(c.getColumnIndexOrThrow("n")),

@@ -352,7 +352,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 }
                 if(prediction!=null){
                     com.xauusdpro99.data.prediction.VisualForecastAudit.recordChart(tf,prediction,now);
-                    outlook+=" • "+com.xauusdpro99.data.prediction.VisualForecastAudit.label("CHART_END",tf,prediction.model,prediction.direction.name(),prediction.probabilityEstimate);
+                    outlook+=" • "+com.xauusdpro99.data.prediction.VisualForecastAudit.label("CHART_END",tf,prediction.model,prediction.direction.name(),null,prediction.generatedAt,prediction.generatedAt,prediction.expiresAt);
                 }
                 if(tf==CandleTimeframe.D1&&freshForecastQuote){
                     com.xauusdpro99.data.prediction.D1HourlyForecastMonitor.Plan plan=com.xauusdpro99.data.prediction.D1HourlyForecastMonitor.latest();
@@ -361,9 +361,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                         String activeHour=plan.activeLine(now);
                         if(activeHour!=null){outlook="Pred. "+activeHour;color=com.xauusdpro99.data.prediction.D1HourlyForecastEngine.color(now);}
                         else if(next!=null&&next.valid()){
-                            outlook="Pred. "+next.window()+" "+next.direction+" "+formatCardPrice(next.target)+" • "+next.probability()+" • VOL "+next.volatility+" • BELUM TERSENTUH";
+                            outlook="Pred. "+next.window()+" "+next.direction+" "+formatCardPrice(next.target)+" • "+plan.probability(next)+" • VOL "+next.volatility+" • BELUM TERSENTUH";
                             color=com.xauusdpro99.data.prediction.D1HourlyForecastEngine.color(next.start);
-                        }else if(next!=null){outlook="Pred. per jam • "+next.status+" • "+next.probability();color=0xFFFFD166;}
+                        }else if(next!=null){outlook="Pred. per jam • "+next.status+" • "+plan.probability(next);color=0xFFFFD166;}
                     }
                 }
                 if(tf==CandleTimeframe.M5){
@@ -488,7 +488,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }
         }
         if(forecast.dataStatus==com.xauusdpro99.data.candle.M1MinuteForecast.DataStatus.EVALUATED){
-            wording+=" • "+com.xauusdpro99.data.prediction.VisualForecastAudit.label(forecast.lateEstimate?"M1_LATE":"M1_CLOSE",CandleTimeframe.M1,forecast.model,forecast.direction,forecast.lateEstimate?null:forecast.probabilityEstimate);
+            wording+=" • "+com.xauusdpro99.data.prediction.VisualForecastAudit.label(forecast.lateEstimate?"M1_LATE":"M1_CLOSE",CandleTimeframe.M1,forecast.model,forecast.direction,forecast.lateEstimate?null:forecast.probabilityEstimate,forecast.minuteOpenMs,forecast.evaluatedAtMs,forecast.minuteOpenMs+60_000L);
         }
         if(forecast.lateEstimate&&forecast.dataStatus==com.xauusdpro99.data.candle.M1MinuteForecast.DataStatus.EVALUATED)
             wording="Sisa menit: "+wording;
@@ -1843,7 +1843,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 if(r!=null&&r.dataStatus==com.xauusdpro99.data.candle.M1MinuteForecast.DataStatus.EVALUATED&&r.evaluatedAtMs>0&&
                         now>=r.minuteOpenMs&&now<r.minuteOpenMs+tf.durationMs)
                     forecasts.put(tf,new com.xauusdpro99.data.prediction.MarketChatEngine.Prediction(r.direction,r.model,
-                        com.xauusdpro99.data.prediction.VisualForecastAudit.label(r.lateEstimate?"M1_LATE":"M1_CLOSE",tf,r.model,r.direction,r.probabilityEstimate),
+                        com.xauusdpro99.data.prediction.VisualForecastAudit.label(r.lateEstimate?"M1_LATE":"M1_CLOSE",tf,r.model,r.direction,r.lateEstimate?null:r.probabilityEstimate,r.minuteOpenMs,r.evaluatedAtMs,r.minuteOpenMs+60_000L),
                         r.evidence,r.lateEstimate?"sisa menit":"M1",r.target,r.anchor,r.projectedStart,r.evaluatedAtMs,r.minuteOpenMs+tf.durationMs,r.reached));
             }else if(tf==CandleTimeframe.M5){
                 java.util.List<M5HorizonForecast.Reading> rows=m5HorizonForecasts.current(now);
@@ -1852,7 +1852,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                     for(M5HorizonForecast.Reading r:rows){
                         String evidence=r.pullback()+" • audit LIVE "+com.xauusdpro99.data.prediction.VisualForecastAudit.m5HorizonLabel(r);
                         byHorizon.put(r.bars*5,new com.xauusdpro99.data.prediction.MarketChatEngine.Prediction(r.direction(),M5HorizonForecast.VERSION,
-                            r.probability(),evidence,"M5 "+(r.bars*5)+" menit",r.target,r.anchor,Double.NaN,
+                            com.xauusdpro99.data.prediction.VisualForecastAudit.m5DisplayProbability(r),evidence,"M5 "+(r.bars*5)+" menit",r.target,r.anchor,Double.NaN,
                             m5HorizonForecasts.issued(),r.end,r.touched()));
                     }
                     forecasts.put(tf,com.xauusdpro99.data.prediction.MarketChatEngine.Prediction.m5Horizons(byHorizon));
@@ -1861,7 +1861,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 ChartTimeframeForecast.Reading r=chatChartReadings.get(tf);
                 if(r!=null&&r.generatedAt<=now&&r.expiresAt>now)
                     forecasts.put(tf,new com.xauusdpro99.data.prediction.MarketChatEngine.Prediction(r.displayDirection,r.model,
-                        com.xauusdpro99.data.prediction.VisualForecastAudit.label("CHART_END",tf,r.model,r.direction.name(),r.probabilityEstimate),
+                        com.xauusdpro99.data.prediction.VisualForecastAudit.label("CHART_END",tf,r.model,r.direction.name(),null,r.generatedAt,r.generatedAt,r.expiresAt),
                         r.evidence,"chart",r.target,r.anchor,r.projectedStart,r.generatedAt,r.expiresAt,r.reached()));
                 else {
                     com.xauusdpro99.data.prediction.MarketChatEngine.Prediction locked=CandleForecastAudit.chatPrediction(tf,now);
@@ -2493,14 +2493,14 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         else{
             body.append(plan.context).append("\n\n");
             ChartTimeframeForecast.Reading daily=cardForecasts.current(CandleTimeframe.D1,now);
-            if(daily!=null&&Double.isFinite(daily.target))body.append("Prediksi D1 keseluruhan: ").append(daily.direction.name()).append(" ").append(formatCardPrice(daily.target)).append(" • ").append(com.xauusdpro99.data.prediction.ForecastTargetTouch.status(daily.reached())).append(" • ").append(com.xauusdpro99.data.prediction.VisualForecastAudit.label("CHART_END",CandleTimeframe.D1,daily.model,daily.direction.name(),daily.probabilityEstimate)).append("\n\n");
+            if(daily!=null&&Double.isFinite(daily.target))body.append("Prediksi D1 keseluruhan: ").append(daily.direction.name()).append(" ").append(formatCardPrice(daily.target)).append(" • ").append(com.xauusdpro99.data.prediction.ForecastTargetTouch.status(daily.reached())).append(" • ").append(com.xauusdpro99.data.prediction.VisualForecastAudit.label("CHART_END",CandleTimeframe.D1,daily.model,daily.direction.name(),null,daily.generatedAt,daily.generatedAt,daily.expiresAt)).append("\n\n");
             String activeHour=plan.activeLine(now);if(activeHour!=null)body.append("Jam aktif: ").append(activeHour).append("\n\n");
             boolean fresh=plan.fresh(now)&&voiceMarketFresh();
             if(!fresh)body.append("STALE • Prediksi tidak dapat dianggap aktif.\n\n");
             for(int j=0;j<plan.rows.size();j++){
                 com.xauusdpro99.data.prediction.D1HourlyForecastEngine.Row r=plan.rows.get(j);
                 int begin=body.length();
-                body.append(r.start<=now?r.window()+" WIB • "+(plan.prior.get(j).isEmpty()?r.status+"; tidak ada prediksi sebelum slot dimulai.":plan.prior.get(j)):r.line());
+                body.append(r.start<=now?r.window()+" WIB • "+(plan.prior.get(j).isEmpty()?r.status+"; tidak ada prediksi sebelum slot dimulai.":plan.prior.get(j)):plan.line(r));
                 if(r.valid()&&r.start>now){
                     body.append(" • BELUM TERSENTUH (jam belum dimulai)");
                     body.append("\nRentang estimasi close P10–P90: ").append(formatCardPrice(r.lower)).append(" – ").append(formatCardPrice(r.upper))

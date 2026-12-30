@@ -15,6 +15,18 @@ final class CandleForecastStore extends SQLiteOpenHelper {
     static final String DB="xauusd_next_candle_forecast.db";
     private static final int RETAIN_PER_FRAME=1000;
     private static final long MISSING_AFTER_MS=7L*86_400_000L;
+    private static final class ProbabilityCache {
+        final long issue;final String model,side,label;
+        ProbabilityCache(long issue,String model,String side,String label){this.issue=issue;this.model=model;this.side=side;this.label=label;}
+    }
+    private final EnumMap<CandleTimeframe,ProbabilityCache> probabilityCache=new EnumMap<>(CandleTimeframe.class);
+    private synchronized String calibratedForIssue(SQLiteDatabase db,CandleTimeframe tf,String model,String side,long issue){
+        ProbabilityCache p=probabilityCache.get(tf);
+        if(p!=null&&p.issue==issue&&Objects.equals(model,p.model)&&Objects.equals(side,p.side))return p.label;
+        String label=calibratedProbability(db,tf,model,side,issue);
+        probabilityCache.put(tf,new ProbabilityCache(issue,model,side,label));
+        return label;
+    }
     CandleForecastStore(Context c){this(c,DB);}
     CandleForecastStore(Context c,String name){super(c.getApplicationContext(),name,null,3);}
     @Override public void onCreate(SQLiteDatabase db){
@@ -107,7 +119,7 @@ final class CandleForecastStore extends SQLiteOpenHelper {
         SQLiteDatabase db=getReadableDatabase();
         for(CandleTimeframe tf:CandleForecastEngine.FRAMES)try(Cursor c=db.rawQuery(
                 "SELECT target_open,target_close,generated_at,prediction,result,evidence,target_price,stored_at,target_touch_at,version FROM forecasts WHERE frame=? ORDER BY target_open DESC LIMIT 1",new String[]{tf.name()})){
-            if(c.moveToFirst())result.put(tf,new Latest(c.getLong(0),c.getLong(1),c.getLong(2),c.getString(3),c.getString(4),c.getString(5),c.isNull(6)?Double.NaN:c.getDouble(6),c.getLong(7),c.isNull(8)?0:c.getLong(8),withAnalog(probability(db,tf,c.getString(9),c.getString(3),c.getLong(2)),c.getString(5)),c.getString(9)));
+            if(c.moveToFirst())result.put(tf,new Latest(c.getLong(0),c.getLong(1),c.getLong(2),c.getString(3),c.getString(4),c.getString(5),c.isNull(6)?Double.NaN:c.getDouble(6),c.getLong(7),c.isNull(8)?0:c.getLong(8),withAnalog(calibratedForIssue(db,tf,c.getString(9),c.getString(3),c.getLong(2)),c.getString(5)),c.getString(9)));
         }
         return Collections.unmodifiableMap(result);
     }
@@ -123,6 +135,17 @@ final class CandleForecastStore extends SQLiteOpenHelper {
             if(c.moveToFirst()&&c.getInt(0)>0)return String.format(Locale.US,"Prob. %.0f%% (n=%d)",100d*c.getInt(1)/c.getInt(0),c.getInt(0));
         }
         return "Prob. —";
+    }
+    static String calibratedProbability(SQLiteDatabase db,CandleTimeframe tf,String version,String direction,long asOf){
+        if(!LiveOutcomeCalibration.issued(direction)||asOf<=0)return "Prob. —";
+        LiveOutcomeCalibration.Builder b=new LiveOutcomeCalibration.Builder(asOf);
+        String scope="NEXT_CLOSE "+tf+" "+version+" "+direction;
+        try(Cursor c=db.rawQuery("SELECT target_open,generated_at,target_close,settled_at,prediction,result,stored_at FROM forecasts WHERE frame=? AND version=? AND prediction=? AND stored_at<=? ORDER BY target_open DESC LIMIT 1000",
+                new String[]{tf.name(),version,direction,Long.toString(asOf)})){
+            while(c.moveToNext())b.add(scope,c.getLong(0),Math.max(c.getLong(1),c.getLong(6)),c.getLong(2),c.isNull(3)?0:c.getLong(3),c.getString(4),c.getString(5));
+        }
+        LiveOutcomeCalibration.Result r=b.evaluate().get(scope);
+        return r==null?"Prob. —":r.label();
     }
     String summary(long now){
         StringBuilder out=new StringBuilder("Prediksi candle berikutnya M3, M5, M15\nProb. adalah frekuensi hasil historis model dan arah yang sama; label analog berarti frekuensi candle historis serupa, bukan akurasi model atau jaminan peluang transaksi; bukan sinyal entry. Sampel n kecil bersifat indikatif. Model baru dipakai hanya jika lolos evaluasi kausal; fallback aturan awal tetap estimasi.\nMIXED = tidak memprediksi arah. DOJI = body maksimal 10% dari range.\nPrediksi dikunci maksimum 30 detik setelah candle sebelumnya close; data terlambat/kurang tidak dihitung.\nPersentase historis bukan peluang profit; <30 sampel ditandai kecil. Aktual DOJI dihitung salah untuk prediksi arah; prediksi DOJI dievaluasi tersendiri.\n");

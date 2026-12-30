@@ -16,7 +16,12 @@ public final class VisualForecastAudit {
     private static final ThreadPoolExecutor DISK=new ThreadPoolExecutor(1,1,30,TimeUnit.SECONDS,new ArrayBlockingQueue<>(128),r->new Thread(r,"visual-forecast-audit"));
     static {DISK.allowCoreThreadTimeOut(true);}
     private static volatile Store store;
-    private static volatile Map<String,Stats> counts=Collections.emptyMap();
+    private static volatile CalibrationSnapshot calibration=new CalibrationSnapshot(0,Collections.emptyMap());
+    private static final class CalibrationSnapshot {
+        final long asOf;final Map<String,LiveOutcomeCalibration.Result> rows;
+        CalibrationSnapshot(long asOf,Map<String,LiveOutcomeCalibration.Result> rows){this.asOf=asOf;this.rows=rows;}
+    }
+    private static void refreshCounts(long now){calibration=new CalibrationSnapshot(now,store.calibration(now).evaluate());}
     private static volatile long nextChartEnd=Long.MAX_VALUE;
     private static long lastDriftAt;
     private static String lastDriftWarnings="";
@@ -26,7 +31,7 @@ public final class VisualForecastAudit {
     public static synchronized void initialize(Context context){
         if(store!=null)return;
         AdaptiveDirectionAudit.initialize(context);
-        store=new Store(context);submit(()->{counts=store.allStats();nextChartEnd=store.nextChartEnd();monitorDrift(System.currentTimeMillis());});
+        store=new Store(context);submit(()->{refreshCounts(System.currentTimeMillis());nextChartEnd=store.nextChartEnd();monitorDrift(System.currentTimeMillis());});
     }
     private static boolean submit(Runnable work){
         if(store==null)return false;
@@ -36,14 +41,37 @@ public final class VisualForecastAudit {
     static String key(String kind,CandleTimeframe tf,String model,String direction){
         return kind+":"+tf.name()+":"+model+":"+direction.toUpperCase(Locale.ROOT);
     }
+    static String calibrationHorizon(String kind,long window,long issued,long ends){
+        if(kind==null)return null;
+        if(kind.startsWith("M5_HORIZON_")){
+            int minutes="M5_HORIZON_10".equals(kind)?10:"M5_HORIZON_15".equals(kind)?15:"M5_HORIZON_30".equals(kind)?30:0;
+            return minutes>0&&ends-window==minutes*60_000L&&issued>=window&&issued-window<300_000L?"close "+minutes+"m":null;
+        }
+        return ForecastAccuracyDrift.visualHorizon(kind,window,issued,ends);
+    }
+    private static String calibrationKey(String kind,CandleTimeframe tf,String model,String direction,String horizon){
+        return horizon==null||tf==null||model==null||direction==null?null:key(kind,tf,model,direction)+":"+horizon;
+    }
     public static String label(String kind,CandleTimeframe tf,String model,String direction){
-        if(direction==null)return "Prob. —";
-        Stats s=counts.get(key(kind,tf,model,direction));
-        return s==null?"Prob. —":s.label();
+        return label(kind,tf,model,direction,null);
     }
     public static String label(String kind,CandleTimeframe tf,String model,String direction,String analog){
-        String actual=label(kind,tf,model,direction);
-        return "Prob. —".equals(actual)&&analog!=null?analog:actual;
+        // A fixed close/preview has known scope even before a window is supplied.
+        String horizon="M1_CLOSE".equals(kind)?"close 1m":"M1_PREVIEW".equals(kind)?"preview ≤5 detik":null;
+        return labelForScope(kind,tf,model,direction,analog,horizon,Long.MAX_VALUE);
+    }
+    public static String label(String kind,CandleTimeframe tf,String model,String direction,String analog,long window,long issued,long ends){
+        return labelForScope(kind,tf,model,direction,analog,calibrationHorizon(kind,window,issued,ends),Long.MAX_VALUE);
+    }
+    private static String labelForScope(String kind,CandleTimeframe tf,String model,String direction,String analog,String horizon,long cutoff){
+        if(!directional(direction))return "Prob. —";
+        String k="M1_CLOSE".equals(kind)?calibrationKey("M1_ANCHOR_CLOSE",tf,model,direction,"acuan LIVE ke close 1m"):calibrationKey(kind,tf,model,direction,horizon);
+        CalibrationSnapshot c=calibration;
+        LiveOutcomeCalibration.Result r=k==null||c.asOf>cutoff?null:c.rows.get(k);
+        if(r!=null&&r.n>0)return r.label();
+        // Candle-body historical analog frequency is not price-endpoint probability:
+        // never borrow it for actual issue-mid or rolling-chart endpoint.
+        return "Prob. —";
     }
     static final class Stats {
         final int hits,n;
@@ -61,7 +89,7 @@ public final class VisualForecastAudit {
             if(last.receivedAtMs<=now&&CandleEngine.isValid(last,now)&&!last.isOpen&&last.receivedAtMs>=last.closeTimeMs()&&
                     mark("settle:M1",last.openTimeMs)){
                 List<Candle> closed=new ArrayList<>(snapshot.closed);
-                if(!submit(()->{store.settleM1(closed,now);counts=store.allStats();monitorDrift(now);}))offered.remove("settle:M1",last.openTimeMs);
+                if(!submit(()->{store.settleM1(closed,now);refreshCounts(now);monitorDrift(now);}))offered.remove("settle:M1",last.openTimeMs);
             }
         }
         if(reading==null||!directional(reading.direction)||reading.dataStatus!=M1MinuteForecast.DataStatus.EVALUATED||
@@ -81,8 +109,13 @@ public final class VisualForecastAudit {
     private static String m5Kind(int bars){return "M5_HORIZON_"+(bars*5);}
     public static String m5HorizonLabel(M5HorizonForecast.Reading r){
         if(r==null||r.direction==0)return "—";
-        Stats actual=counts.get(key(m5Kind(r.bars),CandleTimeframe.M5,M5HorizonForecast.VERSION,r.direction>0?"BULLISH":"BEARISH"));
-        return actual==null?"belum ada hasil":String.format(Locale.US,"%.1f%% (%d/%d)",100d*actual.hits/actual.n,actual.hits,actual.n);
+        LiveOutcomeCalibration.Result actual=calibration.rows.get(calibrationKey(m5Kind(r.bars),CandleTimeframe.M5,M5HorizonForecast.VERSION,r.direction>0?"BULLISH":"BEARISH","close "+(r.bars*5)+"m"));
+        return actual==null||actual.n==0?"belum ada hasil":actual.label();
+    }
+    public static String m5DisplayProbability(M5HorizonForecast.Reading r){
+        if(r==null||r.direction==0)return "Prob. —";
+        String label=m5HorizonLabel(r);
+        return "belum ada hasil".equals(label)?r.probability():label;
     }
     public static void recordM5Horizon(M5HorizonForecast.Reading r,long issued){
         if(store==null||r==null||r.direction==0||issued<r.cutoff||issued>=r.cutoff+CandleTimeframe.M5.durationMs||
@@ -99,7 +132,7 @@ public final class VisualForecastAudit {
         Candle last=snap.closed.get(snap.closed.size()-1);
         if(!AdaptiveDirectionPair.nativeBar(last,CandleTimeframe.M5,now)||!mark("settle:M5_HORIZON",last.openTimeMs))return;
         List<Candle> copy=new ArrayList<>(snap.closed);
-        if(!submit(()->{store.settleM5Horizons(copy,now);counts=store.allStats();}))offered.remove("settle:M5_HORIZON",last.openTimeMs);
+        if(!submit(()->{store.settleM5Horizons(copy,now);refreshCounts(now);}))offered.remove("settle:M5_HORIZON",last.openTimeMs);
     }
     private static boolean mark(String key,long window){
         Long previous=offered.put(key,window);return previous==null||previous!=window;
@@ -108,7 +141,7 @@ public final class VisualForecastAudit {
         if(store==null||model==null||!directional(direction)||(!"M1_PREVIEW".equals(kind)&&issued<window)||ends<=issued||!Double.isFinite(anchor)||anchor<=0)return;
         String id="record:"+kind+":"+tf;
         if(!mark(id,window))return;
-        String frozenProbability=label(kind,tf,model,direction,analog);
+        String frozenProbability=labelForScope(kind,tf,model,direction,analog,calibrationHorizon(kind,window,issued,ends),issued);
         if(!submit(()->{store.insert(kind,tf,model,direction,window,issued,ends,anchor,evidence,frozenProbability);
             if("CHART_END".equals(kind)||"M1_LATE".equals(kind))nextChartEnd=store.nextChartEnd();
         }))offered.remove(id,window);
@@ -121,7 +154,7 @@ public final class VisualForecastAudit {
         // sampled on the first valid post-horizon quote, not inferred from OHLC.
         if(source<nextChartEnd)return;
         long second=source/1000L;if(second<=lastQuoteSecond)return;lastQuoteSecond=second;
-        submit(()->{if(store.settleChart(source,mid,now)>0){counts=store.allStats();monitorDrift(now);}nextChartEnd=store.nextChartEnd();});
+        submit(()->{if(store.settleChart(source,mid,now)>0){refreshCounts(now);monitorDrift(now);}nextChartEnd=store.nextChartEnd();});
     }
     private static void monitorDrift(long now){
         long elapsed=android.os.SystemClock.elapsedRealtime();
@@ -132,7 +165,7 @@ public final class VisualForecastAudit {
     }
     public static String evidenceAndDriftReport(long now){
         Store current=store;
-        return current==null?"\nAudit visual belum tersedia.\n":current.evidenceReport(now)+current.m5SettledReport(now)+current.driftReport(now);
+        return current==null?"\nAudit visual belum tersedia.\n":current.evidenceReport(now)+current.m5SettledReport(now)+current.calibration(now).report("KALIBRASI HASIL AKTUAL — VISUAL BIQUOTE",96)+current.driftReport(now);
     }
     static final class Store extends SQLiteOpenHelper{
         Store(Context c){this(c,"xauusd_visual_forecast_accuracy.db");}
@@ -268,6 +301,31 @@ public final class VisualForecastAudit {
             try(Cursor c=getReadableDatabase().rawQuery("SELECT MIN(ends) FROM visual WHERE kind IN ('CHART_END','M1_LATE') AND result='PENDING'",null)){
                 return c.moveToFirst()&&!c.isNull(0)?c.getLong(0):Long.MAX_VALUE;
             }
+        }
+        LiveOutcomeCalibration.Builder calibration(long now){
+            LiveOutcomeCalibration.Builder b=new LiveOutcomeCalibration.Builder(now);
+            try(Cursor c=getReadableDatabase().rawQuery("SELECT kind,frame,model,direction,window,issued,ends,settled_at,result,anchor,actual FROM visual WHERE issued<=? ORDER BY window DESC LIMIT 3000",new String[]{Long.toString(now)})){
+                while(c.moveToNext()){
+                    String scope=calibrationKey(c.getString(0),CandleTimeframe.valueOf(c.getString(1)),c.getString(2),c.getString(3),
+                            calibrationHorizon(c.getString(0),c.getLong(4),c.getLong(5),c.getLong(6)));
+                    b.add(scope,c.getLong(4),c.getLong(5),c.getLong(6),c.isNull(7)?0:c.getLong(7),c.getString(3),c.getString(8));
+                    // The displayed M1 price direction is relative to its locked
+                    // LIVE quote, unlike the body label of the next-candle ledger.
+                    // Re-use only the actually stored anchor and closed price,
+                    // keeping outcome definitions and model versions separate.
+                    if("M1_CLOSE".equals(c.getString(0))){
+                        String anchorScope=calibrationKey("M1_ANCHOR_CLOSE",CandleTimeframe.M1,c.getString(2),c.getString(3),"acuan LIVE ke close 1m");
+                        String result=c.getString(8);
+                        if(LiveOutcomeCalibration.issued(result)&&!c.isNull(10)&&Double.isFinite(c.getDouble(9))&&c.getDouble(9)>0&&Double.isFinite(c.getDouble(10))&&c.getDouble(10)>0){
+                            double move=c.getDouble(10)-c.getDouble(9);
+                            result=move>=.02?"BULLISH":move<=-.02?"BEARISH":"DOJI";
+                        }else if(!"PENDING".equals(result))result="UNKNOWN";
+                        b.add(anchorScope,c.getLong(4),c.getLong(5),c.getLong(6),c.isNull(7)?0:c.getLong(7),c.getString(3),result);
+                    }
+
+                }
+            }
+            return b;
         }
         Map<String,Stats> allStats(){
             Map<String,Stats> out=new HashMap<>();

@@ -177,6 +177,35 @@ public final class ProspectiveDirectionLedger {
         Store s=store;if(s==null||asOf<=0)return Collections.emptyList();
         return s.rows(asOf);
     }
+    private static String calibrationSide(int direction){
+        return direction==1?"BULLISH":direction==-1?"BEARISH":direction==0?"DOJI":direction==PENDING?"PENDING":"UNKNOWN";
+    }
+    private static String liveCalibration(List<Row> rows,long asOf){
+        StringBuilder out=new StringBuilder("\nKALIBRASI AKURASI REAL MARKET — ARAH TERBIT/AUDIT TERPISAH\n");
+        for(CandleTimeframe tf:CandleTimeframe.values()){
+            if(tf==CandleTimeframe.W1){out.append("W1 | DITAHAN — kalender belum terverifikasi.\n");continue;}
+            LiveOutcomeCalibration.Builder b=new LiveOutcomeCalibration.Builder(asOf);
+            LiveOutcomeCalibration.Builder hourly=new LiveOutcomeCalibration.Builder(asOf);
+            boolean any=false,anyHour=false;
+            for(Row r:rows){
+                if(!tf.name().equals(r.timeframe)||r.incumbent==0)continue;
+                // Neutral/abstention in the paired ledger shares code 0; never
+                // claim successful DOJI from that ambiguous recorded state.
+                boolean hour=D1_HOUR.equals(r.scope);if(hour)anyHour=true;else any=true;
+                String key=r.timeframe+" "+r.scope+" "+r.source+" "+r.incumbentVersion+" "+calibrationSide(r.incumbent)+
+                        (hour?" lead="+r.lead+" jam WIB="+r.clockHour:" close berikut");
+                String actual=r.known()&&r.actualReceipt>=r.targetClose&&r.actualReceipt<=r.settledAt?calibrationSide(r.actual):r.actual==PENDING?"PENDING":"UNKNOWN";
+                (hour?hourly:b).add(key,r.targetOpen,r.incumbentIssuedAt,r.targetClose,r.settledAt,calibrationSide(r.incumbent),actual);
+            }
+            if(!any)out.append(tf.name()).append(" | BUKTI KALIBRASI BELUM CUKUP.\n");
+            else out.append(b.report(tf.name()+" — aktual arah",24));
+            if(tf==CandleTimeframe.D1){
+                if(!anyHour)out.append("D1 per jam | BUKTI KALIBRASI BELUM CUKUP.\n");
+                else out.append(hourly.report("D1 per jam — lead/slot terpisah",48));
+            }
+        }
+        return out.toString();
+    }
     public static String report(long asOf){
         List<Row> rows=evidence(asOf);StringBuilder b=new StringBuilder("\nAUDIT PROSPEKTIF BERPASANGAN (SHADOW)\n"+
             "Arah produksi NEXT_CLOSE (awal candle ≤30 detik; M1 evaluasi pertama), AUDIT_NEXT_CLOSE (riset aturan, bukan prediksi tayang), "+
@@ -211,7 +240,7 @@ public final class ProspectiveDirectionLedger {
         }
         if(details.size()>maxGroups)b.append("Kelompok lain ").append(details.size()-maxGroups).append(" tidak dirinci; bukti lengkap tetap tersimpan.\n");
         if(rows.stream().noneMatch(r->D1_HOUR.equals(r.scope)))b.append("D1 per jam | belum ada penerbitan prospektif pertama yang terekam.\n");
-        return b.toString();
+        return b.toString()+liveCalibration(rows,asOf);
     }
 
     static final class Store extends SQLiteOpenHelper{
