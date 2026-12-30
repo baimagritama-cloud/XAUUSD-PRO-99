@@ -91,6 +91,13 @@ public final class CandleForecastAudit {
             catch(RejectedExecutionException ex){Log.w("CandleForecast","TOUCH_QUEUE_FULL",ex);}
         }
     }
+    /** Read only the exact already issued prediction; chat cannot insert or update audit records. */
+    public static MarketChatEngine.Prediction chatPrediction(CandleTimeframe tf,long now){
+        CandleForecastStore.Latest v=latest.get(tf);
+        if(v==null||v.created<=0||v.created>now||v.storedAt>now||v.end<=now||!"PENDING".equals(v.result))return null;
+        return new MarketChatEngine.Prediction(v.label,v.model,v.probability,v.evidence,"candle berikutnya",v.targetPrice,
+                Double.NaN,Double.NaN,v.created,v.end,v.touchAt>0||Objects.equals(touched.get(tf),v.start));
+    }
     public static String currentLine(long now,boolean live){
         StringBuilder out=new StringBuilder("PREDIKSI CANDLE BERIKUTNYA (uji)\n");
         Map<CandleTimeframe,CandleForecastStore.Latest> state=latest;

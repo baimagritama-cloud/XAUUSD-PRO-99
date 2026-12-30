@@ -918,7 +918,57 @@ public final class SixPageUiTest {
         UiDevice device=device();
         launchApp(device,true);
         exerciseChartSelectors(device);
+        verifyMarketChat(device,true);
         android.util.Log.i("ChartUiTest","STANDARD_PORTRAIT_SELECTORS_VERIFIED");
+    }
+
+    private static void verifyMarketChat(UiDevice d,boolean portrait) throws Exception {
+        try(HeadsUpIsolation isolation=new HeadsUpIsolation(d)){
+            click(d,"LIVE CHART");
+            UiObject2 chart=d.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),10000L);
+            assertNotNull("Chart before chat",chart);
+            android.graphics.Rect before=chart.getVisibleBounds();
+            UiObject2 robot=d.wait(Until.findObject(By.desc(com.xauusdpro99.voice.RobotPrayer.ROBOT_DESCRIPTION)),10000L);
+            assertNotNull("Robot chat access",robot);robot.click();
+            assertTrue("Chat opened via actual robot tap",d.wait(Until.hasObject(By.text("CHAT ASSISTANT")),10000L));
+            UiObject2 panel=d.wait(Until.findObject(By.desc("MARKET_CHAT_PANEL")),10000L);
+            assertNotNull("Native chat panel",panel);
+            if(!portrait&&before.width()>=d.getDisplayWidth()/2){
+                chart=d.findObject(By.desc("LIVE_CANDLE_CHART"));
+                assertNotNull("Landscape chart remains visible while chat is open",chart);
+                {
+                    android.graphics.Rect splitChart=chart.getVisibleBounds(),splitPanel=panel.getVisibleBounds();
+                    assertTrue("Chat and chart must be side by side",splitChart.right<=splitPanel.left&&splitChart.width()>before.width()/3);
+                    assertTrue("Chart shrinks only while chat open",splitChart.width()<before.width());
+                }
+            }
+            UiObject2 input=d.wait(Until.findObject(By.desc("MARKET_CHAT_INPUT")),5000L);
+            assertNotNull("Chat composer",input);
+            input.setText("Analisis M99");
+            UiObject2 send=d.wait(Until.findObject(By.desc("MARKET_CHAT_SEND")),5000L);
+            assertNotNull("Send control",send);send.click();
+            assertTrue("Unsupported timeframe must be answered precisely",d.wait(Until.hasObject(By.textStartsWith("Timeframe M99 tidak tersedia")),10000L));
+            long sent=android.os.SystemClock.elapsedRealtime();
+            UiObject2 m15=d.wait(Until.findObject(By.text("Analisis M15")),5000L);
+            assertNotNull("Quick analysis control",m15);m15.click();
+            boolean replied=false;
+            long deadline=sent+10000L;
+            do {
+                replied=d.hasObject(By.textStartsWith("XAUUSD • SNAPSHOT"))||d.hasObject(By.textStartsWith("DATA LIVE"));
+                if(!replied)android.os.SystemClock.sleep(100L);
+            }while(!replied&&android.os.SystemClock.elapsedRealtime()<deadline);
+            assertTrue("Real M15 question must answer from LIVE snapshot or explicitly withhold",replied);
+            android.util.Log.i("MarketChatAudit","MARKET_CHAT_UI_REPLY_OBSERVED_MS="+(android.os.SystemClock.elapsedRealtime()-sent)+" portrait="+portrait);
+            File output=new File(outputDirectory(),portrait?"chat-portrait.png":"chat-landscape.png");
+            assertTrue("Actual market chat screenshot",captureActualDisplay(d,output));
+            UiObject2 close=d.wait(Until.findObject(By.desc("MARKET_CHAT_CLOSE")),5000L);
+            assertNotNull("Chat close",close);close.click();
+            assertTrue("Chat closes",d.wait(Until.gone(By.text("CHAT ASSISTANT")),10000L));
+            chart=d.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),10000L);
+            assertNotNull("Chart restored after chat",chart);
+            assertTrue("Chart full width restored",Math.abs(chart.getVisibleBounds().width()-before.width())<=2);
+            android.util.Log.i("MarketChatAudit","MARKET_CHAT_NATIVE_INPUT_CLOSE_VERIFIED portrait="+portrait);
+        }
     }
 
     @Test
@@ -983,6 +1033,7 @@ public final class SixPageUiTest {
         verifyCandleBorderIsStatic();
         verifyLandscapeNavigationReorder(device);
         verifyM1ForecastPanelBounds(device);
+        verifyMarketChat(device,false);
         android.util.Log.i("ChartUiTest", "FULL_HD_CHART_LAYOUT_VERIFIED");
     }
 
@@ -3644,9 +3695,11 @@ public final class SixPageUiTest {
                 android.graphics.Rect bounds=robot.getVisibleBounds();
                 int baseline=voice.getAcceptedPassCount(),completed=voice.getCompletedPassCount(),bells=voice.getAcceptedBellCount();
                 d.click(bounds.centerX(),bounds.centerY());
-                assertTrue("Single tap should still open the speech dialog",d.wait(Until.hasObject(By.text("Asisten suara XAUUSD")),5000L));
+                assertTrue("Single tap opens the market chat",d.wait(Until.hasObject(By.text("CHAT ASSISTANT")),5000L));
                 assertEquals("Single tap must not start a prayer",baseline,voice.getAcceptedPassCount());
-                clickOneOf(d,"Tutup","TUTUP");
+                UiObject2 closeChat=d.wait(Until.findObject(By.desc("MARKET_CHAT_CLOSE")),5000L);
+                assertNotNull(closeChat);closeChat.click();
+                assertTrue(d.wait(Until.gone(By.text("CHAT ASSISTANT")),5000L));
                 robot=d.wait(Until.findObject(By.desc(com.xauusdpro99.voice.RobotPrayer.ROBOT_DESCRIPTION)),5000L);
                 assertNotNull(robot);bounds=robot.getVisibleBounds();
                 // Inject two physical pointer taps inside Android's double-tap interval.
@@ -3659,6 +3712,7 @@ public final class SixPageUiTest {
                     android.os.SystemClock.sleep(50L);
                 assertEquals("Actual TTS must start the complete supplied prayer",expected,com.xauusdpro99.voice.VoiceEngine.visualSpeechText());
                 assertFalse("Double tap must not also open single-tap dialog",d.hasObject(By.text("Asisten suara XAUUSD")));
+                assertFalse("Double tap must not open market chat",d.hasObject(By.text("CHAT ASSISTANT")));
                 assertEquals("Prayer must not request emergency bell",bells,voice.getAcceptedBellCount());
                 // A second double tap while speaking must not queue another complete prayer.
                 injectPrayerTap(bounds.centerX(),bounds.centerY());android.os.SystemClock.sleep(80L);injectPrayerTap(bounds.centerX(),bounds.centerY());

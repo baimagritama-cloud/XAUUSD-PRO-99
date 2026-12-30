@@ -74,6 +74,16 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private final Button[] primaryPageButtons=new Button[6];
     private final java.util.List<View> appPages=new java.util.ArrayList<>();
     private LiveCandleChartView chartView;
+    private LinearLayout chatSplit,chatChartColumn;
+    private MarketChatPanel chatPanel;
+    private android.app.Dialog chatDialog;
+    private CandleTimeframe lastChatTimeframe;
+    private final java.util.concurrent.ExecutorService chatWorker=java.util.concurrent.Executors.newSingleThreadExecutor(r->{
+        Thread t=new Thread(r,"MarketChatAnalysis");t.setDaemon(true);return t;
+    });
+    private com.xauusdpro99.data.candle.M1MinuteForecast.Reading chatMinuteReading;
+    private final java.util.EnumMap<CandleTimeframe,ChartTimeframeForecast.Reading> chatChartReadings=new java.util.EnumMap<>(CandleTimeframe.class);
+
     private CandleTimeframe selectedTimeframe=CandleTimeframe.M1;
     private final java.util.EnumMap<CandleTimeframe,Button> timeframeButtons=new java.util.EnumMap<>(CandleTimeframe.class);
     private final Handler timeframeHandler=new Handler(Looper.getMainLooper());
@@ -244,6 +254,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         CandleEngine.Snapshot minuteData=m1ForecastFeed.snapshot(now,chartVisible&&freshQuote,shared,m1DataReady);
         com.xauusdpro99.data.candle.M1MinuteForecast.Reading forecast=m1MinuteForecast.update(minuteData,now,
                 chartQuoteAt,chartQuoteAt!=null&&now-chartQuoteAt<=15_000L?quote.tick.mid:Double.NaN,highs,lows);
+        chatMinuteReading=forecast;
         com.xauusdpro99.data.prediction.VisualForecastAudit.recordM1(forecast,minuteData,now);
         String minuteLabel=forecast.direction;
         if(forecast.dataStatus!=com.xauusdpro99.data.candle.M1MinuteForecast.DataStatus.EVALUATED)
@@ -316,6 +327,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 double trendTarget=cardForecasts.trendTarget(source,tf,now,mid,label);
                 ChartTimeframeForecast.Reading prediction=freshForecastQuote?
                         cardForecasts.update(source,tf,now,mid,chartQuoteAt):null;
+                if(prediction==null)chatChartReadings.remove(tf);else chatChartReadings.put(tf,prediction);
                 String trend="Tren "+grade.description;
                 if(Double.isFinite(trendTarget))trend+=" ke "+formatCardPrice(trendTarget);
                 String outlook="Pred. menunggu data";
@@ -634,6 +646,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         header.addView(clockPanel,wideHeader?new LinearLayout.LayoutParams(dp(200),dp(brandHeight)):new LinearLayout.LayoutParams(-1,dp(brandHeight)));
         RobotAssistantView robot=new RobotAssistantView(this);
         robot.setPrayerVoice(voiceEngine);
+        robot.setOnClickListener(v->openMarketChat());
         robot.setBackground(neonSurface(0xFF56C9EA,0xFF183447,0xFF081320));
         robot.setPadding(dp(3),dp(2),dp(3),dp(4));
         int robotWidth=mockupLandscape?Math.max(54,brandHeight*2):wideHeader&&headerWidthDp>=840?72:54;
@@ -646,7 +659,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         robotSpeechCaption.setGravity(Gravity.CENTER_VERTICAL);
         robotSpeechCaption.setPadding(dp(6),dp(2),dp(6),dp(2));
         robotSpeechCaption.setBackground(neonSurface(0xFF287D91,0xFF142431,0xFF080F1D));
-        robotSpeechCaption.setOnClickListener(v->robot.performClick());
+        robotSpeechCaption.setOnClickListener(v->robot.showSpeechDialog());
+        // The existing speech-detail action remains accessible independently of the chat.
+        robotSpeechCaption.setOnLongClickListener(v->{robot.showSpeechDialog();return true;});
         if(wideHeader){
             header.addView(robotSpeechCaption,new LinearLayout.LayoutParams(dp(headerWidthDp>=840?135:88),dp(brandHeight)));
             if(mockupLandscape){header.removeView(robot);header.addView(robot,new LinearLayout.LayoutParams(dp(robotWidth),dp(brandHeight)));}
@@ -936,7 +951,14 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             chartControls.addView(tfScroll,new LinearLayout.LayoutParams(0,dp(mockupLandscape?selectorHeight:54),1));
             livePage.addView(chartControls,matchWrap());
         }else livePage.addView(tfScroll,matchWrap());
-        chartView=new LiveCandleChartView(this);chartView.setIchimoku(selectedIchimoku);chartView.setContentDescription("LIVE_CANDLE_CHART");livePage.addView(chartView,new LinearLayout.LayoutParams(-1,0,1));
+        if(mockupLandscape){
+            chatSplit=new LinearLayout(this);chatSplit.setOrientation(LinearLayout.HORIZONTAL);chatSplit.setBaselineAligned(false);
+            chatChartColumn=new LinearLayout(this);chatChartColumn.setOrientation(LinearLayout.VERTICAL);
+            chatSplit.addView(chatChartColumn,new LinearLayout.LayoutParams(0,-1,63));
+            livePage.addView(chatSplit,new LinearLayout.LayoutParams(-1,0,1));
+        }
+        LinearLayout chartBody=chatChartColumn==null?livePage:chatChartColumn;
+        chartView=new LiveCandleChartView(this);chartView.setIchimoku(selectedIchimoku);chartView.setContentDescription("LIVE_CANDLE_CHART");chartBody.addView(chartView,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout overlays=new LinearLayout(this);overlays.setOrientation(LinearLayout.HORIZONTAL);
         Button ema=new Button(this);ema.setText("EMA: "+selectedEma);ema.setTextSize(10);styleCompactButton(ema);ema.setOnClickListener(v->{String[] opts={"OFF","10","20","50","100","200"};int idx=0;for(int i=0;i<opts.length;i++)if(opts[i].equals(selectedEma))idx=i;selectedEma=opts[(idx+1)%opts.length];chartView.setEma(selectedEma);ema.setText("EMA: "+selectedEma);});
         Button ichimoku=new Button(this);ichimoku.setText("ICHIMOKU: "+(selectedIchimoku?"ON":"OFF"));
@@ -953,12 +975,12 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         LinearLayout secondOverlays=new LinearLayout(this);secondOverlays.setOrientation(LinearLayout.HORIZONTAL);
         if(landscape)overlays.addView(indicator,new LinearLayout.LayoutParams(0,dp(overlayHeight),1));
         else secondOverlays.addView(indicator,new LinearLayout.LayoutParams(0,dp(40),1));
-        livePage.addView(overlays);
-        if(!landscape)livePage.addView(secondOverlays);
+        chartBody.addView(overlays);
+        if(!landscape)chartBody.addView(secondOverlays);
         chartIndicatorLabel=text("RSI14: DATA UNAVAILABLE",10,0xFFFFD166);
         chartIndicatorLabel.setBackground(neonSurface(0xFF9B771F,0xFF172233,0xFF080F1D));
         chartIndicatorLabel.setPadding(dp(5),dp(2),dp(5),dp(2));
-        if(!mockupLandscape)livePage.addView(chartIndicatorLabel,matchWrap());
+        if(!mockupLandscape)chartBody.addView(chartIndicatorLabel,matchWrap());
         // Keep the chart weighted; long OHLC diagnostics must never consume its viewport.
         Button ohlcDetails=new Button(this);
         ohlcDetails.setText("DETAIL OHLC");
@@ -1013,9 +1035,9 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             chartIndicatorLabel.setOnClickListener(v->{new AlertDialog.Builder(this).setTitle("INDIKATOR CHART").setMessage(chartIndicatorLabel.getText()).setPositiveButton("TUTUP",null).show();});
             footer.addView(chartIndicatorLabel,new LinearLayout.LayoutParams(0,dp(footerHeight),2));
             footer.addView(zoneCompact,new LinearLayout.LayoutParams(0,dp(footerHeight),1));
-            livePage.addView(footer,matchWrap());
-        }else livePage.addView(zoneCompact,matchWrap());
-        livePage.addView(goldAccent(),new LinearLayout.LayoutParams(-1,dp(2)));
+            chartBody.addView(footer,matchWrap());
+        }else chartBody.addView(zoneCompact,matchWrap());
+        chartBody.addView(goldAccent(),new LinearLayout.LayoutParams(-1,dp(2)));
         addPage(livePage);
 
         LinearLayout journeyPage=scrollPage();zoneDetail=text("POSISI HARGA LIVE: menunggu data",12,0xFFEAF2FF);journeyPage.addView(zoneDetail,matchWrap());journeyPage.addView(marketJourneySummary,matchWrap());journeyPage.addView(supplySummary,matchWrap());journeyPage.addView(structureSummary,matchWrap());addScrollPage(journeyPage,true);
@@ -1462,7 +1484,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }
         }
         ScrollView scroll=keepEnd?new EndAnchoredScrollView(this):new ScrollView(this);scroll.setFillViewport(false);scroll.addView(content);LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.addView(scroll,new LinearLayout.LayoutParams(-1,-1));addPage(page);}
-    private void showPage(int index){for(int i=0;i<appPages.size();i++)appPages.get(i).setVisibility(i==index?View.VISIBLE:View.GONE);for(int i=0;i<primaryPageButtons.length;i++)if(primaryPageButtons[i]!=null)primaryPageButtons[i].setSelected(i==index);if(index==0)revealSelectedTimeframe();}
+    private void showPage(int index){if(index!=0)closeMarketChat();for(int i=0;i<appPages.size();i++)appPages.get(i).setVisibility(i==index?View.VISIBLE:View.GONE);for(int i=0;i<primaryPageButtons.length;i++)if(primaryPageButtons[i]!=null)primaryPageButtons[i].setSelected(i==index);if(index==0)revealSelectedTimeframe();}
     // Display-only historical context. Never feed these results to scoring or alerts.
     private String historicalJourneyContext(Map<CandleTimeframe,CandleEngine.Snapshot> snapshots){
         StringBuilder out=new StringBuilder("\nKONTEKS HISTORIS — bukan sinyal LIVE\n");
@@ -1708,6 +1730,106 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             .setView(scroll).setPositiveButton("TUTUP",null).show();
     }
 
+    private void openMarketChat(){
+        if(isFinishing()||isDestroyed())return;
+        showPage(0);
+        if(chatPanel==null){
+            chatPanel=new MarketChatPanel(this,this::submitMarketChat,this::closeMarketChat);
+            if(chatSplit!=null){
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,37);
+                lp.leftMargin=dp(2);
+                chatSplit.addView(chatPanel,lp);
+            }else{
+                chatDialog=new android.app.Dialog(this,android.R.style.Theme_Material_NoActionBar);
+                chatDialog.setContentView(chatPanel);
+                chatDialog.setOnDismissListener(d->hideMarketChatKeyboard());
+            }
+        }
+        if(chatSplit!=null){chatPanel.setVisibility(View.VISIBLE);chatPanel.requestFocus();}
+        else if(!chatDialog.isShowing()){
+            chatDialog.show();
+            android.view.Window w=chatDialog.getWindow();
+            if(w!=null){w.setLayout(-1,-1);w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);}
+        }
+        android.util.Log.i("MarketChatAudit","MARKET_CHAT_OPEN split="+(chatSplit!=null));
+    }
+    private void hideMarketChatKeyboard(){
+        if(chatPanel!=null){
+            android.view.inputmethod.InputMethodManager imm=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+            if(imm!=null&&chatPanel.getWindowToken()!=null)imm.hideSoftInputFromWindow(chatPanel.getWindowToken(),0);
+        }
+    }
+    private boolean marketChatOpen(){return chatPanel!=null&&(chatSplit!=null?chatPanel.getVisibility()==View.VISIBLE:chatDialog!=null&&chatDialog.isShowing());}
+    private void closeMarketChat(){
+        if(chatPanel==null)return;
+        hideMarketChatKeyboard();
+        if(chatSplit!=null)chatPanel.setVisibility(View.GONE);
+        else if(chatDialog!=null&&chatDialog.isShowing())chatDialog.dismiss();
+    }
+    @Override public void onBackPressed(){if(marketChatOpen())closeMarketChat();else super.onBackPressed();}
+    private static double chatNumber(Double value){return value==null?Double.NaN:value;}
+    private void submitMarketChat(String question){
+        final long started=android.os.SystemClock.elapsedRealtime(),now=System.currentTimeMillis();
+        final com.xauusdpro99.data.prediction.MarketChatEngine.Question parsed=
+                com.xauusdpro99.data.prediction.MarketChatEngine.parse(question,lastChatTimeframe==null?selectedTimeframe:lastChatTimeframe);
+        if(parsed.understood&&parsed.unsupported==null&&parsed.frames.size()==1)lastChatTimeframe=parsed.frames.get(0);
+        final QuoteObservation observation=quoteObservation;
+        final BiquoteTick tick=observation==null?null:observation.tick;
+        final boolean fresh=voiceMarketFresh(observation);
+        final Long at=fresh?com.xauusdpro99.data.candle.M1MinuteForecast.quoteTimeForChart(observation.sourceAt,observation.receivedAt,now,tick.quoteAgeSeconds):null;
+        final com.xauusdpro99.data.prediction.MarketChatEngine.Quote quote=new com.xauusdpro99.data.prediction.MarketChatEngine.Quote(
+                now,at==null?0:at,observation==null?0:observation.receivedAt,
+                tick==null?Double.NaN:chatNumber(tick.bid),tick==null?Double.NaN:chatNumber(tick.ask),tick==null?Double.NaN:chatNumber(tick.mid),
+                tick==null?Double.NaN:chatNumber(tick.spread),tick==null?null:tick.source,fresh&&at!=null);
+        final MarketAlertEngine.Input analysis=(backgroundMonitoring||MarketMonitoringService.isActive())?MarketMonitoringService.currentTrendAnalysis():latestAlertAnalysis;
+        final java.util.EnumMap<CandleTimeframe,com.xauusdpro99.data.prediction.MarketChatEngine.Prediction> forecasts=new java.util.EnumMap<>(CandleTimeframe.class);
+        // Freeze existing model outputs on the UI thread; never recalculate a model or write its ledger for a chat reply.
+        if(quote.fresh(now))for(CandleTimeframe tf:parsed.frames){
+            if(tf==CandleTimeframe.M1){
+                com.xauusdpro99.data.candle.M1MinuteForecast.Reading r=chatMinuteReading;
+                if(r!=null&&r.dataStatus==com.xauusdpro99.data.candle.M1MinuteForecast.DataStatus.EVALUATED&&r.evaluatedAtMs>0&&
+                        now>=r.minuteOpenMs&&now<r.minuteOpenMs+tf.durationMs)
+                    forecasts.put(tf,new com.xauusdpro99.data.prediction.MarketChatEngine.Prediction(r.direction,r.model,
+                        com.xauusdpro99.data.prediction.VisualForecastAudit.label(r.lateEstimate?"M1_LATE":"M1_CLOSE",tf,r.model,r.direction,r.probabilityEstimate),
+                        r.evidence,r.lateEstimate?"sisa menit":"M1",r.target,r.anchor,r.projectedStart,r.evaluatedAtMs,r.minuteOpenMs+tf.durationMs,r.reached));
+            }else{
+                ChartTimeframeForecast.Reading r=chatChartReadings.get(tf);
+                if(r!=null&&r.generatedAt<=now&&r.expiresAt>now)
+                    forecasts.put(tf,new com.xauusdpro99.data.prediction.MarketChatEngine.Prediction(r.displayDirection,r.model,
+                        com.xauusdpro99.data.prediction.VisualForecastAudit.label("CHART_END",tf,r.model,r.direction.name(),r.probabilityEstimate),
+                        r.evidence,"chart",r.target,r.anchor,r.projectedStart,r.generatedAt,r.expiresAt,r.reached()));
+                else {
+                    com.xauusdpro99.data.prediction.MarketChatEngine.Prediction locked=CandleForecastAudit.chatPrediction(tf,now);
+                    if(locked!=null)forecasts.put(tf,locked);
+                }
+            }
+        }
+        final com.xauusdpro99.data.prediction.D1HourlyForecastMonitor.Plan daily=com.xauusdpro99.data.prediction.D1HourlyForecastMonitor.latest();
+        try{chatWorker.execute(()->{
+            String result;
+            try{
+                final java.util.List<com.xauusdpro99.data.prediction.MarketChatEngine.Frame> reports=new ArrayList<>();
+                if(parsed.understood&&parsed.unsupported==null&&quote.fresh(System.currentTimeMillis()))
+                    for(CandleTimeframe tf:parsed.frames)reports.add(com.xauusdpro99.data.prediction.MarketChatSource.frame(analysis,tf,quote,forecasts.get(tf)));
+                String hourly=parsed.hourly&&quote.fresh(System.currentTimeMillis())?com.xauusdpro99.data.prediction.MarketChatHourly.hourly(daily,now):null;
+                result=com.xauusdpro99.data.prediction.MarketChatEngine.answer(parsed,quote,reports,hourly,System.currentTimeMillis());
+                if(parsed.understood&&parsed.unsupported==null&&quote.fresh(System.currentTimeMillis()))
+                    result+="\nKonteks risiko berita: "+com.xauusdpro99.data.prediction.MarketRegimeNewsReport.news(economicNewsEngine,now).label();
+            }catch(RuntimeException failure){
+                android.util.Log.w("MarketChatAudit","CHAT_ANALYSIS_FAILED",failure);
+                result="Analisis chat belum tersedia. Coba kembali setelah snapshot tersinkronisasi.";
+            }
+            final String answer=result;
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed()||chatPanel==null)return;
+                String actual=answer;
+                if(parsed.understood&&parsed.unsupported==null&&quote.live&&(!voiceMarketFresh()||!quote.fresh(System.currentTimeMillis())))
+                    actual="DATA LIVE BERUBAH / TIDAK SEGAR. Ulangi pertanyaan agar analisis memakai snapshot terbaru.";
+                chatPanel.answer(actual);
+                android.util.Log.i("MarketChatAudit","MARKET_CHAT_REPLY_MS="+(android.os.SystemClock.elapsedRealtime()-started)+" frames="+parsed.frames.size()+" snapshot_live="+quote.fresh(System.currentTimeMillis()));
+            });
+        });}catch(java.util.concurrent.RejectedExecutionException ex){chatPanel.answer("Analisis chat sedang ditutup.");}
+    }
     private void renderZonePosition(){
         if(zoneCompact==null||zoneDetail==null)return;
         QuoteObservation quote=quoteObservation;
@@ -2653,6 +2775,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         if(!MarketMonitoringService.isActive())com.xauusdpro99.monitoring.AppEnduranceDiagnostics.trim(level);
     }
     @Override protected void onDestroy() {
+        closeMarketChat();chatWorker.shutdownNow();
         if(signalHistoryDialog!=null) signalHistoryDialog.dismiss();
         signalHistoryExecutor.shutdownNow();
         replayAuditExecutor.shutdownNow();

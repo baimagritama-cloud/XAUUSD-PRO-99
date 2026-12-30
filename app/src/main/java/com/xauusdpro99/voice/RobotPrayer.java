@@ -3,7 +3,7 @@ package com.xauusdpro99.voice;
 /** User-supplied Indonesian/Javanese pronunciation. Repeat only the specified passages. */
 public final class RobotPrayer {
     private RobotPrayer(){}
-    public static final String ROBOT_DESCRIPTION="Asisten suara XAUUSD; ketuk untuk membaca notifikasi aktif; ketuk dua kali untuk doa dan sholawat";
+    public static final String ROBOT_DESCRIPTION="Asisten suara XAUUSD; ketuk untuk CHAT ASSISTANT; ketuk dua kali untuk doa dan sholawat";
     private static final String INTRO="Angudubilahiminasaitonirojim, bismilahirohmanirohim";
     private static final String SYAHADAT="Asyhaduala ilahailalloh wa asyhadu ana muhammadarosululloh";
     private static final String ISTIGHFAR="Astahfirullohalngadim";

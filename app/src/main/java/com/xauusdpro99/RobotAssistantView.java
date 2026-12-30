@@ -54,7 +54,7 @@ public final class RobotAssistantView extends View {
  public void setPrayerVoice(VoiceEngine engine){prayerVoice=engine;}
  @Override public boolean onTouchEvent(android.view.MotionEvent event){tapDetector.onTouchEvent(event);return true;}
  @Override public boolean performClick(){return super.performClick();}
- private void showSpeechDialog(){
+ void showSpeechDialog(){
   String speech=VoiceEngine.visualSpeechText();
   android.app.AlertDialog.Builder dialog=new android.app.AlertDialog.Builder(getContext()).setTitle("Asisten suara XAUUSD")
     .setMessage(speech.isEmpty()?"Siaga — menunggu notifikasi suara. Ketuk robot dua kali untuk doa dan sholawat.":speech)
