@@ -918,8 +918,15 @@ public final class SixPageUiTest {
         UiDevice device=device();
         launchApp(device,true);
         exerciseChartSelectors(device);
-        verifyMarketChat(device,true);
         android.util.Log.i("ChartUiTest","STANDARD_PORTRAIT_SELECTORS_VERIFIED");
+    }
+
+    @Test
+    public void standardPortraitMarketChat() throws Exception {
+        UiDevice device=device();
+        launchApp(device,true);
+        verifyMarketChat(device,true);
+        android.util.Log.i("MarketChatAudit","STANDARD_PORTRAIT_CHAT_VERIFIED");
     }
 
     private static void verifyMarketChat(UiDevice d,boolean portrait) throws Exception {
@@ -4047,28 +4054,54 @@ public final class SixPageUiTest {
     }
 
     private static void clickTimeframe(UiDevice device,String name) {
-        for(int attempt=0;attempt<20;attempt++){
-            UiObject2 strip=device.wait(Until.findObject(By.desc("CHART_TIMEFRAME_NAVIGATION")),5000L);
-            assertTrue("Timeframe navigation missing",strip!=null);
-            UiObject2 button=strip.findObject(By.text(name));
-            if(button!=null && button.getVisibleBounds().width()>0){
-                try {
-                    java.lang.reflect.Field selected=MainActivity.class.getDeclaredField("selectedTimeframe");
-                    selected.setAccessible(true);
-                    File debug=new File(InstrumentationRegistry.getInstrumentation().getTargetContext().getFilesDir(),"timeframe-diagnostics");
-                    debug.mkdirs();
-                    clickStableTimeframe(device,name,selected,debug);
-                    assertEquals("Selected timeframe",name,selectedTimeframeName(selected));
-                    return;
-                } catch(Exception e){throw new AssertionError("Timeframe selection "+name,e);}
+        final int target=com.xauusdpro99.data.candle.CandleTimeframe.valueOf(name).ordinal();
+        androidx.test.uiautomator.Configurator config=androidx.test.uiautomator.Configurator.getInstance();
+        long oldIdle=config.getWaitForIdleTimeout();
+        try {
+            // Live quote and marker updates need not settle globally. The actual
+            // tap still requires the three matching native/accessibility samples.
+            config.setWaitForIdleTimeout(0L);
+            for(int attempt=0;attempt<20;attempt++){
+                UiObject2 strip=device.wait(Until.findObject(By.desc("CHART_TIMEFRAME_NAVIGATION")),5000L);
+                assertTrue("Timeframe navigation missing",strip!=null);
+                UiObject2 button=strip.findObject(By.text(name));
+                if(button!=null && button.getVisibleBounds().width()>0){
+                    try {
+                        java.lang.reflect.Field selected=MainActivity.class.getDeclaredField("selectedTimeframe");
+                        selected.setAccessible(true);
+                        File debug=new File(InstrumentationRegistry.getInstrumentation().getTargetContext().getFilesDir(),"timeframe-diagnostics");
+                        debug.mkdirs();
+                        clickStableTimeframe(device,name,selected,debug);
+                        assertEquals("Selected timeframe",name,selectedTimeframeName(selected));
+                        return;
+                    } catch(Exception e){throw new AssertionError("Timeframe selection "+name,e);}
+                }
+                android.graphics.Rect b=strip.getVisibleBounds();
+                int left=b.left+b.width()/8,right=b.right-b.width()/8;
+                int min=Integer.MAX_VALUE,max=-1;
+                for(UiObject2 candidate:strip.findObjects(By.clazz("android.widget.Button"))){
+                    if(candidate.getVisibleBounds().width()<=0)continue;
+                    String label=candidate.getText();
+                    if(label==null)continue;
+                    try{
+                        int ordinal=com.xauusdpro99.data.candle.CandleTimeframe.valueOf(label).ordinal();
+                        min=Math.min(min,ordinal);max=Math.max(max,ordinal);
+                    }catch(IllegalArgumentException ignored){}
+                }
+                // The previous fixed direction wasted ten swipes at the W1
+                // boundary when the next requested selector was M1.
+                boolean towardEarlier=max>=0&&target<min;
+                if(max<0||(target>=min&&target<=max))towardEarlier=attempt%2!=0;
+                android.util.Log.i("ChartUiTest","TIMEFRAME_SCROLL target="+name+" visible="+min+".."+max+" earlier="+towardEarlier);
+                assertTrue("Timeframe swipe injection failed",towardEarlier
+                        ?device.swipe(left,b.centerY(),right,b.centerY(),20)
+                        :device.swipe(right,b.centerY(),left,b.centerY(),20));
+                device.waitForIdle(1000L);
             }
-            android.graphics.Rect b=strip.getVisibleBounds();
-            int left=b.left+b.width()/8,right=b.right-b.width()/8;
-            if(attempt<10)device.swipe(right,b.centerY(),left,b.centerY(),20);
-            else device.swipe(left,b.centerY(),right,b.centerY(),20);
-            device.waitForIdle();
+            throw new AssertionError("Timeframe button not reachable: "+name);
+        } finally {
+            config.setWaitForIdleTimeout(oldIdle);
         }
-        throw new AssertionError("Timeframe button not reachable: "+name);
     }
 
     // The compact strip can shift as quote labels wrap or the selected marker is laid out.

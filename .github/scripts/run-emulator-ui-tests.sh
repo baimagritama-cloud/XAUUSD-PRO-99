@@ -490,6 +490,13 @@ start_live_evidence_capture stage1-portrait-selectors
 instrumentation_timeout=900 run_orchestrated stage1-portrait-selectors standardPortraitChartSelectors
 stop_live_evidence_capture
 export_instrumentation_evidence
+# Keep native portrait chat assertions in their own bounded test; the
+# selector pass must still succeed before chat, gestures and all six pages.
+wait_for_stable_framework stage1-portrait-chat
+start_live_evidence_capture stage1-portrait-chat
+instrumentation_timeout=900 run_orchestrated stage1-portrait-chat standardPortraitMarketChat
+stop_live_evidence_capture
+export_instrumentation_evidence
 wait_for_stable_framework stage1-portrait-gestures
 start_live_evidence_capture stage1-portrait-gestures
 instrumentation_timeout=900 run_orchestrated stage1-portrait-gestures standardPortraitChartGestures
