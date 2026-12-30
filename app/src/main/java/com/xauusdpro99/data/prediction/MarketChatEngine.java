@@ -28,31 +28,46 @@ public final class MarketChatEngine {
         LinkedHashSet<CandleTimeframe> frames=new LinkedHashSet<>();
         String unsupported=null;
         Matcher m=FRAME.matcher(q);
+        Matcher range=FRAME_RANGE.matcher(q);
         while(m.find()){
             String token=m.group(1)+m.group(2);
-            try{frames.add(CandleTimeframe.valueOf(token));}catch(IllegalArgumentException e){unsupported=token;}
-        }
-        Matcher range=FRAME_RANGE.matcher(q);
-        if(range.find()){
             try{
-                CandleTimeframe a=CandleTimeframe.valueOf(range.group(1).replaceAll("\\s",""));
-                CandleTimeframe b=CandleTimeframe.valueOf(range.group(2).replaceAll("\\s",""));
-                frames.clear();
-                for(CandleTimeframe tf:CandleTimeframe.values())if(tf.ordinal()>=Math.min(a.ordinal(),b.ordinal())&&tf.ordinal()<=Math.max(a.ordinal(),b.ordinal()))frames.add(tf);
-            }catch(IllegalArgumentException ignored){/* invalid explicit frames were already flagged */}
+                CandleTimeframe a=CandleTimeframe.valueOf(token);
+                // Expand each range in place; keep unrelated explicit frames and other ranges.
+                if(range.region(m.start(),q.length()).lookingAt()){
+                    CandleTimeframe b=CandleTimeframe.valueOf(range.group(2).replaceAll("\\s",""));
+                    for(CandleTimeframe tf:CandleTimeframe.values())if(tf.ordinal()>=Math.min(a.ordinal(),b.ordinal())&&tf.ordinal()<=Math.max(a.ordinal(),b.ordinal()))frames.add(tf);
+                }else frames.add(a);
+            }catch(IllegalArgumentException e){
+                // An invalid range endpoint is flagged by its own explicit token.
+                try{frames.add(CandleTimeframe.valueOf(token));}catch(IllegalArgumentException invalid){unsupported=token;}
+            }
         }
+        boolean explicit=!frames.isEmpty()||unsupported!=null;
         Matcher l=LONG_FRAME.matcher(q);
         while(l.find()){
+            String before=q.substring(0,l.start()),after=q.substring(l.end());
+            boolean named=before.matches("(?s).*\\b(?:TIMEFRAME|TIME FRAME|TF|CANDLE)\\s*$");
+            boolean duration=before.matches("(?s).*\\b(?:DALAM|SELAMA|UNTUK|SETELAH|SEBELUM|SEKITAR|KURANG LEBIH|HINGGA|SAMPAI|DALAM WAKTU|JANGKA WAKTU)\\s*$")
+                ||after.matches("(?s)^\\s*(?:LAGI|KE DEPAN|MENDATANG|BERIKUTNYA|KEDEPAN|TERAKHIR)\\b.*");
+            // "M15 dalam 1 jam" is an M15 question, not a request for H1.
+            if(!named&&(explicit||duration))continue;
             String unit=l.group(2);
             String token=("MENIT".equals(unit)?"M":"JAM".equals(unit)?"H":"HARI".equals(unit)?"D":"W")+l.group(1);
-            try{frames.add(CandleTimeframe.valueOf(token));}catch(IllegalArgumentException ignored){/* duration can be a question, not a frame */}
+            try{frames.add(CandleTimeframe.valueOf(token));}catch(IllegalArgumentException ignored){/* unsupported duration is not an explicit TF */}
         }
-        boolean hourly=q.contains("PER JAM")||q.contains("TIAP JAM")||q.contains("SETIAP JAM")||q.contains("HARI INI")||q.contains("HARIAN")&&q.contains("JAM");
+        boolean all=q.matches("(?s).*\\b(?:SEMUA|SELURUH|SETIAP|12)\\s+(?:TIMEFRAME|TIME FRAME|TF)\\b.*")
+            ||q.matches("(?s)^(?:(?:ANALISIS|ANALISA|PREDIKSI)\\s+)?(?:SEMUA|SELURUH)\\s*$");
+        boolean hourlyWords=q.matches("(?s).*\\b(?:PER|TIAP|SETIAP)\\s+JAM\\b.*")||q.matches("(?s).*\\bHARIAN\\b.*\\bJAM\\b.*");
+        // "hari ini" is a date qualifier, never an implicit hourly report.
+        boolean hourly=hourlyWords&&(frames.isEmpty()||frames.contains(CandleTimeframe.D1)||all)&&unsupported==null;
         if(hourly)frames.add(CandleTimeframe.D1);
-        if(q.contains("SEMUA")||q.contains("SELURUH")||q.contains("12 TIMEFRAME")||q.contains("SETIAP TIMEFRAME"))frames.addAll(Arrays.asList(CandleTimeframe.values()));
+        if(all)frames.addAll(Arrays.asList(CandleTimeframe.values()));
         boolean understood=!frames.isEmpty()||TOPIC.matcher(q).find();
-        if(frames.isEmpty()&&understood)frames.add(previous==null?CandleTimeframe.M1:previous);
-        if(hourly&&!q.contains("SEMUA")&&!q.contains("SELURUH")&&!q.contains("12 TIMEFRAME")&&!q.contains("SETIAP TIMEFRAME")){frames.clear();frames.add(CandleTimeframe.D1);}
+        if(frames.isEmpty()&&understood){
+            boolean daily=q.matches("(?s).*\\b(?:HARIAN|DAILY)\\b.*");
+            frames.add(daily?CandleTimeframe.D1:previous==null?CandleTimeframe.M1:previous);
+        }
         return new Question(frames,hourly,understood,unsupported);
     }
     public static String help(){return "Saya membaca mesin analisis XAUUSD BAIM PRO. Coba: Analisis M15 lengkap; kapan breakout H1; target naik/turun H4; posisi zona; prediksi D1 per jam; atau analisis semua timeframe.";}

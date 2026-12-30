@@ -19,6 +19,27 @@ public class MarketChatEngineTest {
         assertEquals("M99",MarketChatEngine.parse("M99",null).unsupported);
         assertFalse(MarketChatEngine.parse("halo robot",null).understood);
     }
+    @Test public void preservesExplicitFramesAndTreatsTimeQualifiersAsDurations(){
+        MarketChatEngine.Question a=MarketChatEngine.parse("Apakah M15 breakout hari ini?",CandleTimeframe.H1);
+        assertEquals(Collections.singletonList(CandleTimeframe.M15),a.frames);
+        assertFalse(a.hourly);
+        String response=MarketChatEngine.answer(a,quote(0,true),Collections.emptyList(),null,NOW);
+        assertTrue(response.contains("━━ M15 ━━"));
+        assertFalse(response.contains("━━ D1 ━━"));
+        assertFalse(response.contains("PREDIKSI D1 PER JAM"));
+        assertEquals(Collections.singletonList(CandleTimeframe.M15),MarketChatEngine.parse("Harga M15 bisa naik ke mana dalam 1 jam?",null).frames);
+        assertEquals(Collections.singletonList(CandleTimeframe.M5),MarketChatEngine.parse("harga ke mana 1 jam lagi?",CandleTimeframe.M5).frames);
+        assertEquals(Arrays.asList(CandleTimeframe.M1,CandleTimeframe.M2,CandleTimeframe.M3,CandleTimeframe.M5,CandleTimeframe.M15,CandleTimeframe.H4),MarketChatEngine.parse("Bandingkan M1-M15 dan H4",null).frames);
+        assertEquals(Arrays.asList(CandleTimeframe.H4,CandleTimeframe.M1,CandleTimeframe.M2,CandleTimeframe.M3,CandleTimeframe.M5,CandleTimeframe.M15,CandleTimeframe.H8,CandleTimeframe.H12),MarketChatEngine.parse("H4, M1-M15 dan H8-H12",null).frames);
+        assertEquals(Arrays.asList(CandleTimeframe.M15,CandleTimeframe.H1),MarketChatEngine.parse("M15 dan timeframe 1 jam",null).frames);
+        assertFalse(MarketChatEngine.parse("M15 setiap jam",null).hourly);
+        MarketChatEngine.Question d=MarketChatEngine.parse("Prediksi D1 per jam",CandleTimeframe.M15);
+        assertEquals(Collections.singletonList(CandleTimeframe.D1),d.frames);
+        assertTrue(d.hourly);
+        assertTrue(MarketChatEngine.parse("prediksi harian tiap jam",null).hourly);
+        assertEquals(Collections.singletonList(CandleTimeframe.M15),MarketChatEngine.parse("semua zona M15",null).frames);
+        assertEquals("M99",MarketChatEngine.parse("M1-M99 dan H4",null).unsupported);
+    }
     @Test public void freshnessUsesSourceAndReceiptNotOnlyProviderLiveLabel(){
         assertTrue(quote(0,true).fresh(NOW));
         assertFalse(quote(15_001,true).fresh(NOW));
