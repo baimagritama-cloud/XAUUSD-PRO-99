@@ -415,11 +415,12 @@ if [[ "$changed_size" == true ]]; then adb shell wm size "${original_size:-reset
 adb shell wm density "${original_density:-reset}"
 wait_for_stable_framework stage1-display-restored
 
-# Each orientation has its own bounded run. #968 hit 600s after 23/24
-# capture markers; all actual taps and geometry checks still must pass.
-run_orchestrated premium-timeframes-portrait premiumPortraitTimeframeVisualEvidence com.xauusdpro99.SixPageUiTest
+# Each orientation has its own bounded run. #1041 reached 11/12 portrait
+# screenshot/XML pairs before the 600s instrumentation timeout (exit 124).
+# Match the existing Full HD group budget; preserve every real tap and assertion.
+instrumentation_timeout=900 run_orchestrated premium-timeframes-portrait premiumPortraitTimeframeVisualEvidence com.xauusdpro99.SixPageUiTest
 export_instrumentation_evidence
-run_orchestrated premium-timeframes-landscape premiumLandscapeTimeframeVisualEvidence com.xauusdpro99.SixPageUiTest
+instrumentation_timeout=900 run_orchestrated premium-timeframes-landscape premiumLandscapeTimeframeVisualEvidence com.xauusdpro99.SixPageUiTest
 export_instrumentation_evidence
 for orientation in portrait landscape; do
   for tf in M1 M2 M3 M5 M15 M30 H1 H4 H8 H12 D1 W1; do
