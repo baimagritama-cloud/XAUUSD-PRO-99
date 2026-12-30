@@ -83,6 +83,11 @@ final class MarketChatPresentation {
         if(line.startsWith("Supply terdekat:"))return Tone.SUPPLY;
         if(line.startsWith("Demand terdekat:"))return Tone.DEMAND;
         if(line.startsWith("Peristiwa zona"))return Tone.EVENT;
+        if(line.startsWith("Potensi dini M5 BULLISH"))return Tone.BULL;
+        if(line.startsWith("Potensi dini M5 BEARISH"))return Tone.BEAR;
+        if(line.startsWith("Bukti dini M5"))return Tone.STRUCTURE;
+        if(line.startsWith("Audit dini M5"))return Tone.CONTEXT;
+        if(line.startsWith("Waktu dini M5"))return Tone.TIME;
         if(line.startsWith("Prediksi ")){
             int colon=line.indexOf(':');
             String direction=colon<0?"":line.substring(colon+1).trim().toUpperCase(Locale.ROOT);

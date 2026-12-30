@@ -41,6 +41,14 @@ public final class MarketChatSource {
         List<MarketChatEngine.Level> levels=new ArrayList<>();
         List<MarketChatEngine.Zone> zones=new ArrayList<>();
         StringBuilder details=new StringBuilder("OHLC terakhir O ").append(p(last.open)).append(" H ").append(p(last.high)).append(" L ").append(p(last.low)).append(" C ").append(p(last.close));
+        if(tf==CandleTimeframe.M5&&q.fresh(now)){
+            EarlyBreakoutSetup.Setup early=EarlyBreakoutSetup.live(s,now,q.mid);
+            if(early!=null){
+                EarlyBreakoutSetup.Audit audit=EarlyBreakoutSetup.audit(s,early,now);
+                details.append('\n').append(early.summary(q.mid)).append('\n').append(early.evidence())
+                    .append('\n').append(audit.summary()).append('\n').append(audit.timing());
+            }
+        }
         if(structureValid){
             details.append("\nStruktur: ").append(m.trend).append(" / ").append(m.transition);
             for(MarketStructureEngine.Swing swing:m.swings){

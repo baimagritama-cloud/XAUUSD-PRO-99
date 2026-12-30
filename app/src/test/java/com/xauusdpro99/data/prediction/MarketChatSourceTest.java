@@ -73,4 +73,25 @@ public class MarketChatSourceTest {
         String result=MarketChatEngine.answer(MarketChatEngine.parse("M5",null),quote(later),Collections.singletonList(f),null,later);
         assertFalse(result.contains("2800"));assertFalse(result.contains("95%"));
     }
+    @Test public void earlyM5ScenarioIsVisibleWithoutOverwritingLockedForecast(){
+        List<Candle> bars=EarlyBreakoutSetupTest.fixture(false);
+        long now=bars.get(bars.size()-1).receivedAtMs;
+        CandleEngine engine=new CandleEngine(CandleTimeframe.M5);
+        engine.replaceFromServer(bars,now,"BiQuote OHLC REST");
+        Map<CandleTimeframe,CandleEngine.Snapshot> candles=new EnumMap<>(CandleTimeframe.class);
+        candles.put(CandleTimeframe.M5,engine.snapshot(now));
+        MarketAlertEngine.Input in=new MarketAlertEngine.Input(candles,Collections.emptyMap(),Collections.emptyMap(),Collections.emptyMap(),Collections.emptyMap(),Collections.emptyList(),now);
+        double mid=bars.get(bars.size()-1).close;
+        MarketChatEngine.Quote q=new MarketChatEngine.Quote(now,now,now,mid-.07,mid+.07,mid,.14,"fixture",true);
+        MarketChatEngine.Prediction locked=new MarketChatEngine.Prediction("BEARISH","test","Prob. —","fixture","M5",99,mid,Double.NaN,now,now+300_000L,false);
+        MarketChatEngine.Frame f=MarketChatSource.frame(in,CandleTimeframe.M5,q,locked);
+        assertSame(locked,f.prediction);
+        String answer=MarketChatEngine.answer(MarketChatEngine.parse("M5",null),q,Collections.singletonList(f),null,now);
+        assertTrue(answer.contains("Potensi dini M5 BULLISH"));
+        assertTrue(answer.contains("jika CLOSE > 104.100"));
+        assertTrue(answer.contains("106.000 → 107.000 → 109.000"));
+        assertTrue(answer.contains("Audit dini M5: Prob. —"));
+        assertTrue(answer.contains("Waktu dini M5:"));
+        assertTrue(answer.contains("Prediksi M5: BEARISH"));
+    }
 }

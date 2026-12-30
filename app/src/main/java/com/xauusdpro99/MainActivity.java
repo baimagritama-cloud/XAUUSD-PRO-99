@@ -364,6 +364,17 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                         }else if(next!=null){outlook="Pred. per jam • "+next.status+" • "+next.probability();color=0xFFFFD166;}
                     }
                 }
+                if(tf==CandleTimeframe.M5&&freshForecastQuote){
+                    // Separate early setup, not a change to the published/locked prediction or alert gates.
+                    com.xauusdpro99.data.prediction.EarlyBreakoutSetup.Setup early=
+                        com.xauusdpro99.data.prediction.EarlyBreakoutSetup.live(fastSnapshots.get(tf),now,mid);
+                    if(early!=null){
+                        boolean conflict=prediction!=null&&
+                            (early.bullish?prediction.direction==CandleForecastEngine.Direction.BEARISH:prediction.direction==CandleForecastEngine.Direction.BULLISH);
+                        outlook=early.summary(mid)+" • "+outlook;
+                        color=conflict?0xFFFFD166:early.bullish?0xFF56EF72:0xFFFF657B;
+                    }
+                }
                 button.setCardOutlook(trend,outlook,color);
                 ForecastMarqueeView fixed=forecastBodies.get(tf);
                 if(fixed!=null)setForecastPanelText(fixed,outlook,color);
@@ -380,12 +391,24 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     }
     private void showTimeframeOutlooks(){
         StringBuilder content=new StringBuilder();
+        long now=System.currentTimeMillis();
+        boolean serviceOwner=backgroundMonitoring||MarketMonitoringService.isActive();
+        Map<CandleTimeframe,CandleEngine.Snapshot> snapshots=serviceOwner?MarketMonitoringService.currentCandleSnapshots():latestSnapshots;
+        QuoteObservation q=quoteObservation;
+        CandleEngine.Snapshot m5=snapshots.get(CandleTimeframe.M5);
+        com.xauusdpro99.data.prediction.EarlyBreakoutSetup.Setup early=voiceMarketFresh(q)?
+            com.xauusdpro99.data.prediction.EarlyBreakoutSetup.live(m5,now,q.tick.mid):null;
         for(CandleTimeframe tf:CandleTimeframe.values()){
             Button b=timeframeButtons.get(tf);
             if(b instanceof TimeframeTrendButton){
                 content.append(tf.name()).append(" | ").append(((TimeframeTrendButton)b).outlookText());
                 if(tf==CandleTimeframe.M1&&m1ForecastPanelText!=null)
                     content.append(" | ").append(m1ForecastPanelText.getText());
+                if(tf==CandleTimeframe.M5&&early!=null){
+                    com.xauusdpro99.data.prediction.EarlyBreakoutSetup.Audit audit=
+                        com.xauusdpro99.data.prediction.EarlyBreakoutSetup.audit(m5,early,now);
+                    content.append('\n').append(early.evidence()).append('\n').append(audit.summary()).append('\n').append(audit.timing());
+                }
                 content.append("\n\n");
             }
         }
