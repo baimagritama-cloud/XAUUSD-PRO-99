@@ -959,6 +959,25 @@ public final class SixPageUiTest {
             }while(!replied&&android.os.SystemClock.elapsedRealtime()<deadline);
             assertTrue("Real M15 question must answer from LIVE snapshot or explicitly withhold",replied);
             android.util.Log.i("MarketChatAudit","MARKET_CHAT_UI_REPLY_OBSERVED_MS="+(android.os.SystemClock.elapsedRealtime()-sent)+" portrait="+portrait);
+            // Verify the native span renderer, including semantic direction colors,
+            // without requiring a particular market direction or sample count.
+            InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+                String report="XAUUSD • SNAPSHOT test\\nMid 1.00\\n━━ M15 ━━\\nRSI14 47\\nEMA10/20/50/100/200: 1 / 2\\nSupply terdekat: 2–3\\nDemand terdekat: 0.5–0.9\\nPrediksi M15: bearish → 1.00 | Prob. 26%\\nNAIK: jika close di atas 2\\nWaktu breakout: referensi historis\\nTURUN: jika close di bawah 1";
+                CharSequence formatted=MarketChatPanel.styledAnswer(report);
+                assertTrue("Native answer must retain styled spans",formatted instanceof android.text.Spanned);
+                android.text.Spanned spans=(android.text.Spanned)formatted;
+                String rendered=formatted.toString();
+                for(String line:report.split("\\n"))assertTrue("Missing evidence line: "+line,rendered.contains(line));
+                assertTrue("Answer has readable paragraph spacing",rendered.contains("\\n\\nINDIKATOR TEKNIKAL\\n"));
+                java.util.HashSet<Integer> colors=new java.util.HashSet<>();
+                for(android.text.style.ForegroundColorSpan color:spans.getSpans(0,spans.length(),android.text.style.ForegroundColorSpan.class))colors.add(color.getForegroundColor());
+                assertTrue("Distinct readable section colors",colors.size()>=7);
+                assertTrue("Headings bold",spans.getSpans(0,spans.length(),android.text.style.StyleSpan.class).length>=7);
+                int rise=rendered.indexOf("NAIK:"),fall=rendered.indexOf("TURUN:");
+                assertEquals(MarketChatPresentation.Tone.RISE.color,spans.getSpans(rise,rise+1,android.text.style.ForegroundColorSpan.class)[0].getForegroundColor());
+                assertEquals(MarketChatPresentation.Tone.FALL.color,spans.getSpans(fall,fall+1,android.text.style.ForegroundColorSpan.class)[0].getForegroundColor());
+            });
+            android.util.Log.i("MarketChatAudit","MARKET_CHAT_PARAGRAPH_SPANS_VERIFIED portrait="+portrait);
             File output=new File(outputDirectory(),portrait?"chat-portrait.png":"chat-landscape.png");
             assertTrue("Actual market chat screenshot",captureActualDisplay(d,output));
             UiObject2 close=d.wait(Until.findObject(By.desc("MARKET_CHAT_CLOSE")),5000L);
