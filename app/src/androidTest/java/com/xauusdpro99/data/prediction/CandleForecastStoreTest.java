@@ -94,6 +94,11 @@ public class CandleForecastStoreTest {
             assertEquals("Prob. 0% (n=1)",store.allStats().get(k10).label());
             store.close();store=new VisualForecastAudit.Store(context,db);
             assertEquals("Prob. 100% (n=1)",store.allStats().get(k30).label());
+            String report=store.m5SettledReport(now);
+            assertTrue(report.contains("10 menit:"));assertTrue(report.contains("15 menit:"));assertTrue(report.contains("30 menit:"));
+            assertTrue(report.contains("aktual BEARISH @ 98.00"));assertTrue(report.contains("aktual BULLISH @ 101.00"));assertTrue(report.contains("aktual BULLISH @ 104.00"));
+            assertTrue(report.contains(MarketChatEngine.time(start+2*step)));assertTrue(report.contains(MarketChatEngine.time(start+6*step)));
+            assertTrue(report.contains("SALAH"));assertTrue(report.contains("BENAR"));
             android.util.Log.i("CandleForecast","M5_HORIZON_SEPARATE_CLOSE_AND_PULLBACK_GAP_VERIFIED");
         }finally{store.close();context.deleteDatabase(db);}
     }

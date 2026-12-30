@@ -132,7 +132,7 @@ public final class VisualForecastAudit {
     }
     public static String evidenceAndDriftReport(long now){
         Store current=store;
-        return current==null?"\nAudit visual belum tersedia.\n":current.evidenceReport(now)+current.driftReport(now);
+        return current==null?"\nAudit visual belum tersedia.\n":current.evidenceReport(now)+current.m5SettledReport(now)+current.driftReport(now);
     }
     static final class Store extends SQLiteOpenHelper{
         Store(Context c){this(c,"xauusd_visual_forecast_accuracy.db");}
@@ -230,6 +230,26 @@ public final class VisualForecastAudit {
                         .append(c.getLong(5)<=now?" (histori)":" (masih dalam horizon, bukan konfirmasi LIVE)").append('\n');
                     out.append(kind.startsWith("M5_HORIZON_")?String.valueOf(c.getString(6))+" • "+prob+" • hasil "+c.getString(8):"CHART_END".equals(kind)?ForecastEvidenceReview.rules(c.getString(3),c.getString(2),c.getString(6),prob):ForecastEvidenceReview.m1(c.getString(6),prob)).append('\n');
                 }
+            }
+            return out.toString();
+        }
+        String m5SettledReport(long now){
+            StringBuilder out=new StringBuilder("\nAUDIT M5 — HASIL AKHIR TERSIMPAN (WIB, bukan warna candle pertama)\n");
+            for(String kind:new String[]{"M5_HORIZON_10","M5_HORIZON_15","M5_HORIZON_30"}){
+                out.append(kind.substring("M5_HORIZON_".length())).append(" menit:\n");
+                boolean found=false;
+                try(Cursor c=getReadableDatabase().rawQuery("SELECT window,issued,ends,anchor,direction,result,actual,issued_probability FROM visual WHERE frame='M5' AND kind=? AND issued<=? AND settled_at<=? AND result IN ('BULLISH','BEARISH','DOJI') ORDER BY window DESC LIMIT 3",
+                        new String[]{kind,Long.toString(now),Long.toString(now)})){
+                    while(c.moveToNext()){
+                        found=true;
+                        out.append("Acuan ").append(MarketChatEngine.time(c.getLong(0))).append(" @ ").append(MarketChatEngine.price(c.getDouble(3)))
+                            .append(" • terbit ").append(MarketChatEngine.time(c.getLong(1))).append(" • akhir ").append(MarketChatEngine.time(c.getLong(2)))
+                            .append("\nPrediksi ").append(c.getString(4)).append(" • ").append(c.getString(7)==null?"Prob. —":c.getString(7))
+                            .append(" • aktual ").append(c.getString(5)).append(" @ ").append(c.isNull(6)?"—":MarketChatEngine.price(c.getDouble(6)))
+                            .append(c.getString(4).equals(c.getString(5))?" • BENAR\n":" • SALAH\n");
+                    }
+                }
+                if(!found)out.append("Belum ada hasil aktual terverifikasi.\n");
             }
             return out.toString();
         }

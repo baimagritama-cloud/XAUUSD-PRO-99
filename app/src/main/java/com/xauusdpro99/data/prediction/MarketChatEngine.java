@@ -12,15 +12,16 @@ public final class MarketChatEngine {
     private MarketChatEngine(){}
     private static final Pattern FRAME=Pattern.compile("(?<![A-Z0-9])([MHDW])\\s*(\\d{1,2})(?![A-Z0-9])");
     private static final Pattern FRAME_RANGE=Pattern.compile("(?<![A-Z0-9])([MHDW]\\s*\\d{1,2})\\s*(?:[-–—]|SAMPAI|HINGGA|S/D)\\s*([MHDW]\\s*\\d{1,2})(?![A-Z0-9])");
-    private static final Pattern LONG_FRAME=Pattern.compile("(?<![0-9])(\\d{1,2})\\s*(MENIT|JAM|HARI|MINGGU)\\b");
+    private static final Pattern LONG_FRAME=Pattern.compile("(?<![0-9])(\\d{1,3})\\s*(MENIT|JAM|HARI|MINGGU)\\b");
     private static final Pattern TOPIC=Pattern.compile("ANALI[SZ]|ANALISA|TRE[NM]|PRED|HARGA|NAIK|TURUN|BREAK|SUPPORT|RESIST|DEMAND|SUPPLY|SUPLA|ZONA|VOLATIL|PROB|AKURASI|CANDLE|INDIKATOR|RSI|EMA|ADX|ATR|ICHIMOKU|TARGET|KAPAN|BERAPA|RETEST|BULL|BEAR|SIDEWAY|MIXED|KONFIRM|ARAH|JAM|WAKTU|PASAR|MARKET|PIVOT|LANJUT|MOMENTUM|BOS|CHOCH|BAGAIMANA");
     private static final DateTimeFormatter WIB=DateTimeFormatter.ofPattern("dd MMM HH:mm:ss 'WIB'",new Locale("id","ID")).withZone(ZoneId.of("Asia/Jakarta"));
     public static final class Question {
         public final List<CandleTimeframe> frames;
         public final boolean hourly, understood;
         public final String unsupported;
-        Question(Set<CandleTimeframe> frames,boolean hourly,boolean understood,String unsupported){
-            this.frames=Collections.unmodifiableList(new ArrayList<>(frames));this.hourly=hourly;this.understood=understood;this.unsupported=unsupported;
+        public final Integer m5HorizonMinutes;
+        Question(Set<CandleTimeframe> frames,boolean hourly,boolean understood,String unsupported,Integer m5HorizonMinutes){
+            this.frames=Collections.unmodifiableList(new ArrayList<>(frames));this.hourly=hourly;this.understood=understood;this.unsupported=unsupported;this.m5HorizonMinutes=m5HorizonMinutes;
         }
     }
     public static Question parse(String raw,CandleTimeframe previous){
@@ -68,7 +69,24 @@ public final class MarketChatEngine {
             boolean daily=q.matches("(?s).*\\b(?:HARIAN|DAILY)\\b.*");
             frames.add(daily?CandleTimeframe.D1:previous==null?CandleTimeframe.M1:previous);
         }
-        return new Question(frames,hourly,understood,unsupported);
+        Integer horizon=null;
+        if(frames.size()==1&&frames.contains(CandleTimeframe.M5)){
+            // Named timeframe ("analisis 5 menit") is not a requested forecast duration.
+            Matcher d=LONG_FRAME.matcher(q);
+            Set<Integer> durations=new LinkedHashSet<>();
+            while(d.find()){
+                String before=q.substring(0,d.start()),after=q.substring(d.end());
+                boolean named=before.matches("(?s).*\\b(?:TIMEFRAME|TIME FRAME|TF|CANDLE)\\s*$");
+                boolean temporal=before.matches("(?s).*\\b(?:DALAM|SELAMA|UNTUK|SETELAH|SEKITAR|HINGGA|SAMPAI|JANGKA WAKTU)\\s*$")||
+                        after.matches("(?s)^\\s*(?:LAGI|KE DEPAN|MENDATANG|BERIKUTNYA|KEDEPAN)\\b.*");
+                boolean direct=explicit||temporal;
+                if(named||!direct)continue;
+                int value=Integer.parseInt(d.group(1));String unit=d.group(2);
+                durations.add(value*("MENIT".equals(unit)?1:"JAM".equals(unit)?60:"HARI".equals(unit)?1440:10080));
+            }
+            if(durations.size()==1)horizon=durations.iterator().next();
+        }
+        return new Question(frames,hourly,understood,unsupported,horizon);
     }
     public static String help(){return "Saya membaca mesin analisis XAUUSD BAIM PRO. Coba: Analisis M15 lengkap; kapan breakout H1; target naik/turun H4; posisi zona; prediksi D1 per jam; atau analisis semua timeframe.";}
     public static final class Quote {
@@ -89,12 +107,22 @@ public final class MarketChatEngine {
         public final double target,anchor,conditionalStart;
         public final long issued,expires;
         public final boolean touched, tracked;
+        private final Map<Integer,Prediction> m5Horizons;
         public Prediction(String direction,String model,String probability,String evidence,String type,double target,double anchor,double conditionalStart,long issued,long expires,boolean touched){
             this(direction,model,probability,evidence,type,target,anchor,conditionalStart,issued,expires,touched,true);
         }
         public Prediction(String direction,String model,String probability,String evidence,String type,double target,double anchor,double conditionalStart,long issued,long expires,boolean touched,boolean tracked){
-            this.direction=direction;this.model=model;this.probability=probability;this.evidence=evidence;this.type=type;this.target=target;this.anchor=anchor;this.conditionalStart=conditionalStart;this.issued=issued;this.expires=expires;this.touched=touched;this.tracked=tracked;
+            this.direction=direction;this.model=model;this.probability=probability;this.evidence=evidence;this.type=type;this.target=target;this.anchor=anchor;this.conditionalStart=conditionalStart;this.issued=issued;this.expires=expires;this.touched=touched;this.tracked=tracked;this.m5Horizons=Collections.emptyMap();
         }
+        private Prediction(Map<Integer,Prediction> horizons){
+            this.direction="";this.model=null;this.probability=null;this.evidence=null;this.type="M5 horizons";
+            this.target=Double.NaN;this.anchor=Double.NaN;this.conditionalStart=Double.NaN;
+            this.issued=0;this.expires=0;this.touched=false;this.tracked=false;
+            Map<Integer,Prediction> copy=new LinkedHashMap<>();
+            for(int minutes:new int[]{10,15,30})if(horizons.get(minutes)!=null)copy.put(minutes,horizons.get(minutes));
+            this.m5Horizons=Collections.unmodifiableMap(copy);
+        }
+        public static Prediction m5Horizons(Map<Integer,Prediction> rows){return new Prediction(rows);}
         boolean current(long now){return issued>0&&issued<=now&&expires>now;}
     }
     public static final class Level {
@@ -215,6 +243,7 @@ public final class MarketChatEngine {
     public static String answer(Question question,Quote quote,List<Frame> frames,String hourly,long evaluatedAt){
         if(question==null||!question.understood)return help();
         if(question.unsupported!=null)return "Timeframe "+question.unsupported+" tidak tersedia. Gunakan M1, M2, M3, M5, M15, M30, H1, H4, H8, H12, D1, atau W1.";
+        if(question.m5HorizonMinutes!=null&&question.m5HorizonMinutes!=10&&question.m5HorizonMinutes!=15&&question.m5HorizonMinutes!=30)return "Horizon M5 "+question.m5HorizonMinutes+" menit belum tersedia. Gunakan 10, 15, atau 30 menit dari close M5 terakhir.";
         if(quote==null||!quote.fresh(evaluatedAt))return "DATA LIVE BELUM VALID. Harga BiQuote belum segar atau bid/ask tidak lengkap. Analisis arah, target harga, breakout dan estimasi waktu aktif ditahan; coba lagi saat data LIVE kembali. Histori tidak dianggap harga LIVE.";
         StringBuilder out=new StringBuilder("XAUUSD • SNAPSHOT ").append(time(quote.now)).append("\nMid ").append(price(quote.mid)).append(" • Bid ").append(price(quote.bid)).append(" • Ask ").append(price(quote.ask)).append(" • Spread ").append(price(quote.spread)).append("\nSumber BiQuote").append(quote.source==null?"":" / "+quote.source).append(" • tick ").append(time(quote.sourceAt)).append(" • diterima ").append(time(quote.receiptAt)).append("\n");
         for(CandleTimeframe tf:question.frames){
@@ -224,30 +253,45 @@ public final class MarketChatEngine {
             out.append(f.status).append('\n');
             if(f.lastClose<=0)continue;
             out.append("Close terakhir: ").append(time(f.lastClose)).append(" | Tren: ").append(f.grade).append('\n');
-            if(f.nextClose>quote.now)out.append("Evaluasi close candle berikut: ").append(time(f.nextClose)).append(" (bukan jam breakout pasti).\n");
+            if(f.nextClose>quote.now)out.append(tf==CandleTimeframe.M5?"Pembaruan close M5 berikut: ":"Evaluasi close candle berikut: ").append(time(f.nextClose)).append(tf==CandleTimeframe.M5?" (bukan akhir horizon prediksi).\n":" (bukan jam breakout pasti).\n");
             if(f.details!=null&&!f.details.isEmpty())out.append(f.details).append('\n');
             if(f.context!=null&&!f.context.isEmpty())out.append(f.context).append('\n');
             out.append("Supply terdekat: ").append(zone(nearestZone(f.zones,true,quote.mid),quote.mid)).append("\nDemand terdekat: ").append(zone(nearestZone(f.zones,false,quote.mid),quote.mid)).append('\n');
             if(f.event!=null&&!f.event.isEmpty())out.append(f.event).append('\n');
             Prediction p=f.prediction;
-            if(p!=null&&p.current(quote.now)){
-                out.append("Prediksi ").append(p.type).append(": ").append(p.direction);
-                if(positive(p.target))out.append(" → ").append(price(p.target)).append(!p.tracked?" • target bersyarat (khusus chat)":p.touched?" • SUDAH TERSENTUH":" • BELUM TERSENTUH");
-                else out.append(" • target belum valid");
-                out.append(" | ").append(p.probability==null?"Prob. —":p.probability).append(" (hasil uji, bukan jaminan).\n");
-                if(positive(p.anchor))out.append("Acuan ").append(price(p.anchor)).append("; ");
-                if(positive(p.conditionalStart))out.append("awal bersyarat ").append(price(p.conditionalStart)).append("; ");
-                out.append(p.tracked?"diterbitkan ":"dihitung ").append(time(p.issued)).append(", horizon sampai ").append(time(p.expires)).append(".\n");
-                if(p.model!=null)out.append("Model: ").append(p.model).append(". ");
-                if(p.evidence!=null)out.append(p.evidence);
-                out.append('\n');
-            }else out.append("Prediksi terkunci: belum tersedia (Prob. —). Skenario di bawah bukan sinyal arah.\n");
+            if(tf==CandleTimeframe.M5&&p!=null&&!p.m5Horizons.isEmpty()){
+                out.append("Horizon M5 dihitung dari close terakhir ").append(time(f.lastClose)).append(", bukan dari jam chat. Arah akhir dapat didahului pullback.\n");
+                for(int minutes:new int[]{10,15,30}){
+                    if(question.m5HorizonMinutes!=null&&question.m5HorizonMinutes!=minutes)continue;
+                    Prediction row=p.m5Horizons.get(minutes);
+                    if(row!=null&&row.current(quote.now))renderPrediction(out,row);
+                    else out.append("Prediksi M5 ").append(minutes).append(" menit: belum tersedia (Prob. —).\n");
+                }
+                out.append("Prob. analog adalah frekuensi historis, bukan jaminan atau bukti lulus 60%.\n");
+            }else if(tf==CandleTimeframe.M5&&question.m5HorizonMinutes!=null){
+                // A legacy single-candle reading is not the requested longer horizon.
+                out.append("Prediksi M5 ").append(question.m5HorizonMinutes).append(" menit: belum tersedia (Prob. —).\n");
+            }else if(p!=null&&p.current(quote.now))renderPrediction(out,p);
+            else out.append("Prediksi terkunci: belum tersedia (Prob. —). Skenario di bawah bukan sinyal arah.\n");
             scenario(out,f,quote,true);scenario(out,f,quote,false);
         }
         if(question.hourly)out.append("\nPREDIKSI D1 PER JAM\n").append(hourly==null?"Data sesi atau sampel H1 belum cukup.":hourly).append('\n');
         return out.append("\nEstimasi berdasarkan bukti yang tersedia saat snapshot. Bukan jaminan harga/waktu atau sinyal BUY/SELL.").toString();
     }
+    private static void renderPrediction(StringBuilder out,Prediction p){
+        out.append("Prediksi ").append(p.type).append(": ").append(p.direction);
+        if(positive(p.target))out.append(" → ").append(price(p.target)).append(!p.tracked?" • target bersyarat (khusus chat)":p.touched?" • SUDAH TERSENTUH":" • BELUM TERSENTUH");
+        else out.append(" • target belum valid");
+        out.append(" | ").append(p.probability==null?"Prob. —":p.probability).append(" (hasil uji, bukan jaminan).\n");
+        if(positive(p.anchor))out.append("Acuan ").append(price(p.anchor)).append("; ");
+        if(positive(p.conditionalStart))out.append("awal bersyarat ").append(price(p.conditionalStart)).append("; ");
+        out.append(p.tracked?"diterbitkan ":"dihitung ").append(time(p.issued)).append(", horizon sampai ").append(time(p.expires)).append(".\n");
+        if(p.model!=null)out.append("Model: ").append(p.model).append(". ");
+        if(p.evidence!=null)out.append(p.evidence);
+        out.append('\n');
+    }
     public static boolean positive(double n){return Double.isFinite(n)&&n>0;}
     public static String price(double value){if(!Double.isFinite(value))return "—";java.text.DecimalFormat f=new java.text.DecimalFormat("0.00###",java.text.DecimalFormatSymbols.getInstance(Locale.US));return f.format(value);}
     public static String time(long value){return value>0?WIB.format(Instant.ofEpochMilli(value)):"—";}
 }
+

@@ -96,4 +96,33 @@ public class MarketChatEngineTest {
         String a=MarketChatEngine.answer(MarketChatEngine.parse("D1 per jam",null),quote(0,true),Collections.emptyList(),"H1 belum cukup",NOW);
         assertTrue(a.contains("PREDIKSI D1 PER JAM"));assertTrue(a.contains("H1 belum cukup"));
     }
+    @Test public void explicitM5HorizonNeverUsesAnotherRow(){
+        Map<Integer,MarketChatEngine.Prediction> rows=new LinkedHashMap<>();
+        long close=NOW-60_000L;
+        for(int minutes:new int[]{10,15,30}){
+            rows.put(minutes,new MarketChatEngine.Prediction(minutes==15?"POTENSI BEARISH":"POTENSI BULLISH",
+                "M5_HORIZON_ANALOG_V1","Prob. "+minutes+"% (analog n=25)","pullback close awal 2/10",
+                "M5 "+minutes+" menit",3500+minutes,3500,Double.NaN,close+1000,close+minutes*60_000L,false));
+        }
+        MarketChatEngine.Frame frame=new MarketChatEngine.Frame(CandleTimeframe.M5,"LIVE","MIXED","","","",
+            close,close+300_000L,List.of(),List.of(),List.of(),MarketChatEngine.Prediction.m5Horizons(rows));
+        for(int minutes:new int[]{10,15,30}){
+            MarketChatEngine.Question q=MarketChatEngine.parse("Target M5 dalam "+minutes+" menit?",null);
+            assertEquals(Integer.valueOf(minutes),q.m5HorizonMinutes);
+            String answer=MarketChatEngine.answer(q,quote(0,true),List.of(frame),null,NOW);
+            assertTrue(answer.contains("Prediksi M5 "+minutes+" menit:"));
+            assertTrue(answer.contains(MarketChatEngine.time(close+minutes*60_000L)));
+            for(int other:new int[]{10,15,30})if(other!=minutes)assertFalse(answer.contains("Prediksi M5 "+other+" menit:"));
+        }
+        String generic=MarketChatEngine.answer(MarketChatEngine.parse("analisis M5",null),quote(0,true),List.of(frame),null,NOW);
+        for(int minutes:new int[]{10,15,30})assertTrue(generic.contains("Prediksi M5 "+minutes+" menit:"));
+        assertTrue(generic.contains("bukan dari jam chat"));
+        assertFalse(generic.contains("Evaluasi close candle berikut:"));
+        assertTrue(MarketChatEngine.answer(MarketChatEngine.parse("M5 dalam 20 menit",null),quote(0,true),List.of(frame),null,NOW).startsWith("Horizon M5 20 menit belum tersedia"));
+        assertTrue(MarketChatEngine.answer(MarketChatEngine.parse("M5 dalam 100 menit",null),quote(0,true),List.of(frame),null,NOW).startsWith("Horizon M5 100 menit belum tersedia"));
+        assertEquals(Integer.valueOf(15),MarketChatEngine.parse("harga ke mana 15 menit lagi?",CandleTimeframe.M5).m5HorizonMinutes);
+        assertNull(MarketChatEngine.parse("analisis 5 menit",null).m5HorizonMinutes);
+        assertNull(MarketChatEngine.parse("M15 dalam 10 menit",null).m5HorizonMinutes);
+    }
 }
+

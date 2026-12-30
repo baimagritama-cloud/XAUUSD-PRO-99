@@ -1848,18 +1848,14 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }else if(tf==CandleTimeframe.M5){
                 java.util.List<M5HorizonForecast.Reading> rows=m5HorizonForecasts.current(now);
                 if(!rows.isEmpty()){
-                    M5HorizonForecast.Reading primary=rows.get(rows.size()-1);
-                    StringBuilder evidence=new StringBuilder("Arah akhir, bukan warna candle pertama.");
+                    java.util.Map<Integer,com.xauusdpro99.data.prediction.MarketChatEngine.Prediction> byHorizon=new java.util.LinkedHashMap<>();
                     for(M5HorizonForecast.Reading r:rows){
-                        evidence.append("\nPrediksi M5 ").append(r.summary()).append(" • sampai ")
-                            .append(com.xauusdpro99.data.prediction.MarketChatEngine.time(r.end))
-                            .append(" • ").append(r.pullback()).append(" • audit LIVE ")
-                            .append(com.xauusdpro99.data.prediction.VisualForecastAudit.m5HorizonLabel(r));
+                        String evidence=r.pullback()+" • audit LIVE "+com.xauusdpro99.data.prediction.VisualForecastAudit.m5HorizonLabel(r);
+                        byHorizon.put(r.bars*5,new com.xauusdpro99.data.prediction.MarketChatEngine.Prediction(r.direction(),M5HorizonForecast.VERSION,
+                            r.probability(),evidence,"M5 "+(r.bars*5)+" menit",r.target,r.anchor,Double.NaN,
+                            m5HorizonForecasts.issued(),r.end,r.touched()));
                     }
-                    evidence.append("\nProb. analog adalah frekuensi historis; belum merupakan jaminan atau klaim lulus 60%.");
-                    forecasts.put(tf,new com.xauusdpro99.data.prediction.MarketChatEngine.Prediction(primary.direction(),M5HorizonForecast.VERSION,
-                        primary.probability(),evidence.toString(),"M5 30 menit",primary.target,primary.anchor,Double.NaN,
-                        m5HorizonForecasts.issued(),primary.end,primary.touched()));
+                    forecasts.put(tf,com.xauusdpro99.data.prediction.MarketChatEngine.Prediction.m5Horizons(byHorizon));
                 }
             }else{
                 ChartTimeframeForecast.Reading r=chatChartReadings.get(tf);
