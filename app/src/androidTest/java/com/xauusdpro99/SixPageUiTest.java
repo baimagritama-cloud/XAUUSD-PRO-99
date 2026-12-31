@@ -5923,10 +5923,37 @@ public final class SixPageUiTest {
         throw new AssertionError("Settings control not reachable: "+label+"; foreground="+device.getCurrentPackageName());
     }
 
+    // A partially visible master switch is not a safe tap target. Reveal the
+    // whole real button even when UiAutomator reports a clipped node.
+    private static int revealMasterNotificationButton(String label){
+        java.util.concurrent.atomic.AtomicInteger height=new java.util.concurrent.atomic.AtomicInteger();
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                if(!(activity instanceof MainActivity))continue;
+                java.util.ArrayList<View> matches=new java.util.ArrayList<>();
+                activity.getWindow().getDecorView().findViewsWithText(matches,label,View.FIND_VIEWS_WITH_TEXT);
+                for(View target:matches){
+                    if(!(target instanceof android.widget.Button)||!target.isShown()||!target.isClickable()
+                            ||!label.contentEquals(((android.widget.Button)target).getText()))continue;
+                    height.set(target.getHeight());
+                    target.requestRectangleOnScreen(new android.graphics.Rect(0,0,target.getWidth(),target.getHeight()),true);
+                    android.util.Log.i("SettingsUiAudit","MASTER_NOTIFICATION_FULL_REVEAL "+label+" height="+height.get());
+                    return;
+                }
+            }
+        });
+        assertTrue("Master notification button missing or unmeasured: "+label,height.get()>0);
+        return height.get();
+    }
+
     // Retry acquisition only, never repeat a dispatched tap.
     private static void tapFreshSettingsControl(UiDevice device,BySelector selector,String label){
-        findSettingsControl(device,selector,label);
-        long deadline=android.os.SystemClock.elapsedRealtime()+10000L;
+        boolean master=label.equals("NOTIFIKASI: AKTIF")||label.equals("NOTIFIKASI: NONAKTIF");
+        int fullHeight=master?revealMasterNotificationButton(label):0;
+        if(!master)findSettingsControl(device,selector,label);
+        // #1053 measured one accessibility query at 10.512 s. Allow two
+        // genuine independent observations after reveal, without repeating a tap.
+        long deadline=android.os.SystemClock.elapsedRealtime()+(master?35000L:10000L);
         android.graphics.Rect previous=null;
         while(android.os.SystemClock.elapsedRealtime()<deadline){
             long queryStart=android.os.SystemClock.elapsedRealtime();
@@ -5942,7 +5969,7 @@ public final class SixPageUiTest {
             android.util.Log.i("SettingsUiAudit","SETTINGS_PRE_TOUCH_SAMPLE "+label
                     +" query_ms="+(android.os.SystemClock.elapsedRealtime()-queryStart)
                     +" bounds="+bounds+" previous="+previous);
-            if(bounds!=null&&!bounds.isEmpty()&&bounds.equals(previous)&&PACKAGE.equals(device.getCurrentPackageName())){
+            if(bounds!=null&&!bounds.isEmpty()&&bounds.height()>=fullHeight&&bounds.equals(previous)&&PACKAGE.equals(device.getCurrentPackageName())){
                 android.util.Log.i("SettingsUiAudit","SETTINGS_FRESH_SCREEN_TAP "+label+" bounds="+bounds);
                 assertTrue("Settings touch injection failed: "+label,device.click(bounds.centerX(),bounds.centerY()));
                 return;

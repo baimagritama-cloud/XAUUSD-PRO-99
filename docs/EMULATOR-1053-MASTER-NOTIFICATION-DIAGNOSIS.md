@@ -1,0 +1,8 @@
+# Emulator 1053: master notification restore diagnostic
+
+- Executable under test: 991c9f4; UI run 52883534336, offline job 163717821880. Build #1122 passed; actual-live, provider-history, candidate-history and premium-resolution passed.
+- Offline artifact 18300697361, SHA256 2b35a511f8687715888389b2b5e3f09fbb5e025f7fccd4b8b6e90f26fc58f044. Failure at SixPageUiTest:5958 from auditMasterAndCategorySwitches:1394, not prediction accuracy.
+- Real UI toggled AKTIF to NONAKTIF successfully; first touch sampled bounds (19,977)-(1901,1009) twice. The restore control remained clipped to 32 pixels at viewport bottom while neighboring buttons measured 126 pixels. The first restore accessibility request took 10,512 ms, exceeding the entire old 10-second acquisition budget. Native hierarchy and screenshot prove the changed label was present. Skipped frames also present.
+- Fix only the test harness: exact real master Button is brought fully on-screen before sampling, including when the clipped accessibility node is already visible; require visible height at least its measured native height and two identical fresh bounds. Master acquisition budget bounded at 35 seconds to support two slow observations. Preserve one real touch per action, label and persisted preference assertions, and independent category checks. No production logic, alert preference, model, risk gate or voice modification.
+- Earlier chat layout repair produced real LIVE visible headlines, 02:31:50 and 02:32:36 UTC in stage1-live/logcat-live.txt. Final portrait chat test and all calibration markers still require exact successor run verification.
+- No SDK is available locally. The actual successor emulator run is required; no claim of full pass until verified.
