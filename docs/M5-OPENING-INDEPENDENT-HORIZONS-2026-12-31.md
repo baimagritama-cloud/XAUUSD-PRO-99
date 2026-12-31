@@ -1,0 +1,11 @@
+# Separate M5 opening-context models for 10/15/30 minute endpoints
+
+31 Dec 2026 research only. Use prior 24 contiguous completed M1, observed current first opening print of M1 and native M5, exact equality of native M5 prior close with last M1 close and first opens. Anchor is previous M5 close, outcome sign from fully closed native M5 h=2/3/6 endpoints, .02 neutral band. No current high/low/close/volume or future feature. For EV source, private BID M1 aggregates into M5, no cross-source merging; train/validation/test chronological 70/15/15 and purge, distinct non-overlapping target horizons. For actual target-source BiQuote MID use native M5 plus exact matching M1 prior/open, discard any mismatch or gap. Cohort selection before scoring, retrospective only. Nine synthetic causal invariance, opening sensitivity and exact native anchor rejection fixtures PASS. No rule, threshold or model yet promoted.
+
+| Horizon | EV validation | EV holdout | Native BiQuote all issued | Native paired incumbent vs challenger | Newer >=00:40 UTC paired | Recent >=04:36 UTC paired |
+|---|---:|---:|---:|---:|---:|---:|
+|10m|2425/4776|2447/4776|34/55|15/33 vs 23/33|11/20 vs14/20|2/5 vs3/5|
+|15m|1542/3053|1554/3067|18/34|9/17 vs10/17|8/12 vs7/12|1/3 vs1/3|
+|30m|767/1556|749/1536|9/18|7/10 vs6/10|3/7 vs5/7|0/2 vs1/2|
+
+10m strongest historical matched improvement (69.7% vs45.5%, but EV holdout51.2%, validation50.8%, later matched <30, recent only five). Later subset overlaps broader source history and must not be pooled. 15/30m not robust. No scope passes independent research gate (>=57%, adequate heldout/paired coverage and Wilson). Frozen private research-only models, not APK forecasts or probability guarantees. 10m SHA1d2df5ce02710af5da67f06331b821a68f18ad3167bf74a554170ff50b0e513d; 15m SHA3418716ec1f7a4d97d82ebcba5ffa189636b964849870542a44760918c58a33a; 30m SHAf66d766301f2cbf26f8c52a16f4b2fedf0e59abe8914e64516638fe42e5b52cf. Prospective issue helper reuses causal extractor, verifies all three frozen hashes, exact opening/anchor, native receipts, observed fresh quote, actual emission<=30s and quote<=15s; record coverage separately, never backdate. Private raw input/weights excluded from repository. No production model, notifications, risk gate or source change.
