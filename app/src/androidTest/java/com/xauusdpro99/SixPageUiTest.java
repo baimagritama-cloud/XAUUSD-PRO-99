@@ -4871,18 +4871,51 @@ public final class SixPageUiTest {
             }
             assertTrue("Terminal text missing or clipped: "+page+" last="+end.lastLine,!end.lastLine.isEmpty()&&end.lastLineVisible&&!end.moreDown);
             if(end.moreUp){
-                int old=end.offset;
-                android.graphics.Rect b=end.bounds;
-                int x=b.centerX(),top=b.top+b.height()/4,bottom=b.bottom-b.height()/4;
-                assertTrue("Page scroll viewport too short: "+page,bottom>top);
-                assertTrue("Page upward navigation swipe failed: "+page,device.swipe(x,top,x,bottom,30));
-                PageEnd away=pageEnd(false);
-                for(int i=0;i<12&&away.offset>=old;i++){android.os.SystemClock.sleep(100L);away=pageEnd(false);}
-                assertTrue("Page did not scroll away from end: "+page,away.offset<old);
+                // #1060: the native NEWS viewport was visible and scrollable, but
+                // the single short swipe produced no offset change while the renderer
+                // logged ~800-900 ms frames. Wait for native input acquisition and
+                // retry only from a genuinely verified terminal position.
+                boolean moved=false;
+                for(int attempt=0;attempt<3&&!moved;attempt++){
+                    device.waitForIdle(1000L);
+                    PageEnd before=pageEnd(false);
+                    assertTrue("Page no longer at verified end before gesture: "+page,
+                            before.moreUp&&!before.moreDown&&before.lastLineVisible);
+                    android.graphics.Rect b=before.bounds;
+                    int x=b.centerX(),top=b.top+b.height()/4,bottom=b.bottom-b.height()/4;
+                    assertTrue("Page scroll viewport too short: "+page,bottom>top);
+                    boolean dispatched=device.swipe(x,top,x,bottom,30+30*attempt);
+                    PageEnd away=pageEnd(false);
+                    long gestureDeadline=android.os.SystemClock.elapsedRealtime()+3500L;
+                    do {
+                        // More content below distinguishes actual travel away from
+                        // the terminal edge from a shrinking/reflowed report.
+                        moved=dispatched&&away.offset<before.offset&&away.moreDown
+                                &&away.bounds.equals(before.bounds);
+                        if(moved||android.os.SystemClock.elapsedRealtime()>=gestureDeadline)break;
+                        android.os.SystemClock.sleep(150L);
+                        away=pageEnd(false);
+                    }while(true);
+                    android.util.Log.i("PageScrollAudit","PAGE_AWAY_NATIVE_GESTURE "+orientation+" "+page+
+                            " attempt="+(attempt+1)+" dispatched="+dispatched+
+                            " before="+before.offset+" after="+away.offset+
+                            " moreDown="+away.moreDown+" moved="+moved);
+                    if(!moved&&attempt<2){
+                        // Never programmatically reset the offset and never retry
+                        // after a partial/ambiguous movement or different viewport.
+                        assertTrue("Gesture changed page without verified upward travel: "+page,
+                                away.offset==before.offset&&!away.moreDown&&away.lastLineVisible
+                                        &&away.bounds.equals(before.bounds));
+                    }
+                }
+                assertTrue("Page did not scroll away from end: "+page,moved);
                 for(int i=0;i<12;i++){
                     PageEnd now=pageEnd(false);
                     if(!now.moreDown&&now.lastLineVisible)break;
-                    assertTrue("Page return swipe failed: "+page,device.swipe(x,bottom,x,top,25));
+                    android.graphics.Rect b=now.bounds;
+                    int x=b.centerX(),top=b.top+b.height()/4,bottom=b.bottom-b.height()/4;
+                    assertTrue("Page return viewport too short: "+page,bottom>top);
+                    assertTrue("Page return swipe failed: "+page,device.swipe(x,bottom,x,top,30));
                     android.os.SystemClock.sleep(250L);
                 }
                 end=pageEnd(false);
