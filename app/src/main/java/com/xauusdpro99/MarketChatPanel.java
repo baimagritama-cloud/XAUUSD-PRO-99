@@ -21,6 +21,10 @@ final class MarketChatPanel extends LinearLayout {
     private final EditText input;
     private final Button send,clear;
     private boolean busy;
+    // Reveal only the most recent requested message, after its layout is complete.
+    private View pendingReveal;
+    private TextView pendingHeadline;
+    private boolean pendingBottom;
     private final Consumer<String> onSubmit;
     private final Runnable onClear;
     private final int cyan=0xFF65E6FF,gold=0xFFFFD166;
@@ -88,7 +92,7 @@ final class MarketChatPanel extends LinearLayout {
             .setPositiveButton("HAPUS",(d,w)->{
                 if(busy)return;
                 messages.removeAllViews();input.setText("");onClear.run();
-                addWelcome();scroll.post(()->scroll.scrollTo(0,0));
+                addWelcome();
             }).show();
     }
     private void addMessage(boolean own,String text){
@@ -116,13 +120,41 @@ final class MarketChatPanel extends LinearLayout {
                 expanded[0]=!expanded[0];
                 bubble.setText(styledAnswer(expanded[0]?text:summary,expanded[0]));
                 details.setText(expanded[0]?"RINGKAS":"LIHAT DETAIL");
-                scroll.post(()->scroll.smoothScrollTo(0,group.getTop()));
+                revealAfterLayout(group,bubble,false);
             });
         }
         group.addView(bubble,new LayoutParams(own?-2:-1,-2));
         messages.addView(group,p);
-        // Scroll to the start of a long answer: preserve access to its headline instead of jumping to the last line.
-        scroll.post(()->{if(own||busy)scroll.fullScroll(View.FOCUS_DOWN);else scroll.smoothScrollTo(0,group.getTop());});
+        // A posted smooth scroll can run before this new group has its final top,
+        // or race the previous pending-message fullScroll and focus reveal.
+        // Place the current headline after layout, without changing focus.
+        revealAfterLayout(group,bubble,own||busy);
+    }
+    private void revealAfterLayout(View group,TextView headline,boolean bottom){
+        pendingReveal=group;pendingHeadline=headline;pendingBottom=bottom;
+        // A new answer or expanded report may resize the content; request a fresh layout
+        // even when a previous scroll was already queued. No stale scroll callbacks.
+        requestLayout();
+    }
+    @Override protected void onLayout(boolean changed,int left,int top,int right,int bottom){
+        super.onLayout(changed,left,top,right,bottom);
+        View group=pendingReveal;TextView headline=pendingHeadline;
+        if(group==null||group.getParent()!=messages||scroll.getHeight()<=0||group.getHeight()<=0)return;
+        boolean toBottom=pendingBottom;
+        pendingReveal=null;pendingHeadline=null;
+        // scrollTo clamps to the content height; for a short last answer the
+        // top may be above the maximum offset, but the headline remains visible.
+        scroll.scrollTo(0,toBottom?messages.getHeight():group.getTop());
+        if(!toBottom&&headline!=null){
+            android.graphics.Rect visible=new android.graphics.Rect();
+            boolean shown=headline.getLocalVisibleRect(visible);
+            int firstLineBottom=headline.getCompoundPaddingTop()+
+                (headline.getLayout()==null?0:headline.getLayout().getLineBottom(0));
+            boolean startVisible=shown&&visible.top<=headline.getCompoundPaddingTop()&&visible.bottom>=firstLineBottom;
+            String text=headline.getText().toString();
+            String kind=text.startsWith("XAUUSD • SNAPSHOT")?"LIVE":text.startsWith("DATA LIVE")?"WITHHELD":"OTHER";
+            android.util.Log.i("MarketChatAudit","MARKET_CHAT_HEADLINE_LAYOUT kind="+kind+" visible="+startVisible+" top="+group.getTop()+" scroll="+scroll.getScrollY());
+        }
     }
     private static final java.util.regex.Pattern KEY=java.util.regex.Pattern.compile(
         "(?i)\\b(?:NAIK|TURUN|BULLISH|BEARISH|MIXED|SIDWAY|SIDEWAYS|SUDAH TERSENTUH|BELUM TERSENTUH|Prob|Waktu breakout|Waktu sentuhan target)\\b|\\b\\d{2}:\\d{2}(?::\\d{2})?\\b|\\b\\d+\\s*[-–—]\\s*\\d+\\s*(?:candle|menit|jam|hari)\\b|(?<![\\w.])\\d+(?:[.,]\\d+|%)(?![\\w.])");

@@ -955,15 +955,23 @@ public final class SixPageUiTest {
             UiObject2 send=d.wait(Until.findObject(By.desc("MARKET_CHAT_SEND")),5000L);
             assertNotNull("Send control",send);send.click();
             assertTrue("Unsupported timeframe must be answered precisely",d.wait(Until.hasObject(By.textStartsWith("Timeframe M99 tidak tersedia")),10000L));
-            long sent=android.os.SystemClock.elapsedRealtime();
             UiObject2 m15=d.wait(Until.findObject(By.text("Analisis M15")),5000L);
-            assertNotNull("Quick analysis control",m15);m15.click();
+            assertNotNull("Quick analysis control",m15);
+            long sent=android.os.SystemClock.elapsedRealtime();
+            m15.click();
             boolean replied=false;
             long deadline=sent+10000L;
             do {
                 replied=d.hasObject(By.textStartsWith("XAUUSD • SNAPSHOT"))||d.hasObject(By.textStartsWith("DATA LIVE"));
                 if(!replied)android.os.SystemClock.sleep(100L);
             }while(!replied&&android.os.SystemClock.elapsedRealtime()<deadline);
+            if(!replied){
+                File debug=outputDirectory();
+                String name="market-chat-reply-failed-"+(portrait?"portrait":"landscape");
+                d.takeScreenshot(new File(debug,name+".png"));
+                try{d.dumpWindowHierarchy(new File(debug,name+".xml"));}
+                catch(Exception ex){android.util.Log.w("MarketChatAudit","CHAT_FAILURE_HIERARCHY",ex);}
+            }
             assertTrue("Real M15 question must answer from LIVE snapshot or explicitly withhold",replied);
             android.util.Log.i("MarketChatAudit","MARKET_CHAT_UI_REPLY_OBSERVED_MS="+(android.os.SystemClock.elapsedRealtime()-sent)+" portrait="+portrait);
             // Verify the native span renderer, including semantic direction colors,
