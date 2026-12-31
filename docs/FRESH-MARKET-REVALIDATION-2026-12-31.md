@@ -60,3 +60,19 @@ At user request prioritize M1, M2 and M3, require independent machine evaluation
 ## Fourth forward lock — 00:03:07.460Z
 
 Fresh quote 00:03:06Z mid 3517.457. M1 evaluated bearish anchor 3517.457, expiry 00:04Z; actual quote-to-native-close, not candle color. M3 NEXT_CLOSE bearish RULE_V2_HORIZON, aggregate native M1 00:03–00:06Z. Both pending when issued. M2 not aligned, no direction. M5 all horizons abstained. No other next-close claims. Independent host/live input, no phone-issuance claim. New per-frame machine research must be separately validated; no promotion merely because the Android build succeeds.
+
+## Third and fourth forward lock settlement — 07:07 WIB
+
+M1 at 00:02:08Z bearish anchor 3519.236, native 00:02 close 3517.777: correct. M2 audit-only bearish 00:02–00:04; actual M1 closed two bars form open 3519.259/high 3519.532/low 3517.457/close 3518.758, body bearish: correct. M1 00:03:07Z bearish anchor 3517.457, actual 00:03 native close 3518.758: wrong. M3 00:03–00:06 bearish: contiguous native M1 aggregate open 3517.756/high 3520.386/low 3517.457/close 3519.787, bullish body: wrong. Actual native OHLC query timed out once at 00:06:54Z, retry provided exact closed candles. Across these limited actual host-issued forward examples M1 1/3, M2 research 1/2, M3 1/2; do not call these stable rates or promote any direction change. M3 user-requested direction retained. M5 abstentions not directional misses.
+
+## Dedicated M1/M2/M3 model exploration
+
+User requested each independent machine must pass its own real-market validation. Fixed per-frame distinct feature sets (M1 short body/wick/impulse, M2 multi-close pressure and trend, M3 longer structure), separate L2 regularized classifiers trained by timeframe on actual native M1 and complete exact-duration aggregation, chronological 60/40 split with one-target-close embargo, fixed confidence threshold 0.55. Historical replay only, not actual phone or new prospective evidence; M1 opening proxy vs close, M2/M3 next body. Compared only paired directional outputs on held-out actual outcomes; separate coverage.
+
+| TF | train | holdout | candidate issued | candidate hits | paired candidate vs incumbent | Wilson lower |
+|---|---:|---:|---:|---:|---:|---:|
+| M1 | 163 | 110 | 13 | 8 | 2/6 vs 2/6 | 9.7% |
+| M2 | 72 | 50 | 13 | 2 | 1/6 vs 0/6 | 3.0% |
+| M3 | 39 | 28 | 5 | 2 | 0/0 | — |
+
+None passes paired sample threshold >=30, accuracy >=60%, Wilson lower >50%, improvement and coverage; M1 total 8/13 alone is not a pass, very low coverage and paired 2/6. These research candidates are rejected for production promotion. Preserve current direction engines while collecting more prospective evidence. Source harness docs/market-audit/dedicated_fast_frames.py; no raw market data committed. Each timeframe and outcome-specific model must qualify independently; no misleading technical-pass = market accuracy claims.
