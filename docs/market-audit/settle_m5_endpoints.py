@@ -19,6 +19,8 @@ def settle(work,path,receipt_path):
  issue,source=ms(first[1]),ms(first[3]);q=json.loads((work/'prospective/quote.json').read_text());qr=int((work/'prospective/quote.received').read_text());assert q['symbol']=='XAUUSD' and q['marketState']=='open' and not q['stale'] and 0<=q['quoteAgeSeconds']<=15
  assert 0<=issue-source<=15000 and ms(q['timestamp'])==source and qr<=issue and q['bid']<=q['mid']<=q['ask'] and float(first[5])==q['mid']
  origin=(issue//300000)*300000;assert 0<=issue-origin<30000
+ markers=[ms(l.split()[1]) for l in text if l.startswith("EMITTED ")]
+ if markers:assert len(markers)==1 and issue<=markers[0]<origin+30000 and markers[0]-source<=15000
  oldr=int((work/'prospective/5m.received').read_text());assert origin<=oldr<=issue
  old=load_native(work/'prospective/5m.json',oldr);assert origin-300000 in old;anchor=old[origin-300000][3]
  preds={}

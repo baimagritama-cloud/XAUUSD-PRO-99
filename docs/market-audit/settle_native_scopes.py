@@ -27,6 +27,8 @@ def settle(work,actual):
  text=(work/'incumbent.log').read_text().splitlines();f=text[0].split();assert f[0]=='ISSUE' and f[2]=='QUOTE' and f[4]=='MID';issue,src,mid=ms(f[1]),ms(f[3]),float(f[5]);old=work/'prospective';q=json.loads((old/'quote.json').read_text());qr=int((old/'quote.received').read_text())
  assert q['symbol']=='XAUUSD' and q['marketState']=='open' and not q['stale'] and 0<=q['quoteAgeSeconds']<=15 and 0<q['bid']<=q['mid']<=q['ask'] and q['mid']==mid
  assert min(ms(q['timestamp']),qr)==src and qr<=issue and 0<=issue-src<=15000 and 0<=issue-ms(q['timestamp'])<=15000
+ markers=[ms(l.split()[1]) for l in text if l.startswith("EMITTED ")]
+ if markers:assert len(markers)==1 and issue<=markers[0] and markers[0]-src<=15000
  results={}
  for line in text:
   m=re.fullmatch(r'(NEXT_CLOSE|AUDIT_NEXT_CLOSE) (\w+) (BULLISH|BEARISH|DOJI|MIXED) start=(\S+) end=(\S+) model=(\S+)',line)
@@ -38,7 +40,7 @@ def settle(work,actual):
    d,anchor,end,model=m.groups();tf='M1';kind='ISSUE_MID';end=ms(end);start=end-60000;anchor=float(anchor);assert anchor==mid;d=d.upper()
   if tf not in SPECS:continue
   interval,base,span=SPECS[tf];step,period=base*60000,span*60000
-  if start%period or end!=start+period or not 0<=issue-start<30000:continue
+  if start%period or end!=start+period or not 0<=issue-start<30000 or (markers and not 0<=markers[0]-start<30000):continue
   assert tf not in results,'duplicate forecast scope'
   direction={'BULLISH':1,'BEARISH':-1}.get(d,0)
   result=dict(scope=tf,kind=kind,start=start,end=end,model=model,direction=direction,status='pending_or_missing');results[tf]=result
