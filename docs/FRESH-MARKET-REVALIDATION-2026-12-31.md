@@ -56,3 +56,7 @@ M3: native 1m OHLC at 23:45, 23:46, 23:47 UTC all closed and contiguous, aggrega
 ## Third forward lock — priority M1/M2/M3, 00:02:08.012Z
 
 At user request prioritize M1, M2 and M3, require independent machine evaluation before promotion. After transient simultaneous OHLC fetch 503, prefetched real slow context with individual receipt times and fetched native M1 and quote at the target boundary. Fresh quote 00:02:07Z mid 3519.236. M1 evaluated bearish at anchor 3519.236, ends 00:03:00Z; M2 research-only next-close bearish, window 00:02:00–00:04:00Z, model AUDIT_NEXT_CLOSE_V1_RULE_V2_HORIZON; both outcomes pending at issue. M3 did not issue at this nonaligned boundary. M5 horizons 10/15/30 direction zero, withheld. No other next-close claim. Host independent forecast capture, not physical device ledger.
+
+## Fourth forward lock — 00:03:07.460Z
+
+Fresh quote 00:03:06Z mid 3517.457. M1 evaluated bearish anchor 3517.457, expiry 00:04Z; actual quote-to-native-close, not candle color. M3 NEXT_CLOSE bearish RULE_V2_HORIZON, aggregate native M1 00:03–00:06Z. Both pending when issued. M2 not aligned, no direction. M5 all horizons abstained. No other next-close claims. Independent host/live input, no phone-issuance claim. New per-frame machine research must be separately validated; no promotion merely because the Android build succeeds.
