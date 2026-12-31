@@ -28,6 +28,7 @@ public final class BaimHeaderView extends View {
     private final RoboticFrameDrawable logoChassis, sholawatChassis, pressureChassis;
     private final RectF pressureTrack=new RectF();
     private final Paint pressurePaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
+    private final android.graphics.Rect pressureInk=new android.graphics.Rect();
     private String pressureFrame="M1";
     private int buyPressure=-1,sellPressure=-1;
     private final RectF sholawatBounds = new RectF();
@@ -190,39 +191,45 @@ public final class BaimHeaderView extends View {
     private String pressureTitle(){return "TEKANAN "+pressureFrame;}
     private float fittedSize(String value,float requested,float maxWidth,float maxHeight){
         pressurePaint.setTextSize(requested);
-        Paint.FontMetrics fm=pressurePaint.getFontMetrics();
-        float width=pressurePaint.measureText(value),height=fm.descent-fm.ascent;
-        float scale=Math.min(1f,Math.min(width>0?maxWidth/width:1f,height>0?maxHeight/height:1f));
+        pressurePaint.getTextBounds(value,0,value.length(),pressureInk);
+        float width=Math.max(pressurePaint.measureText(value),pressureInk.width());
+        float height=pressureInk.height();
+        // Reserve a small rasterization margin while sizing to actual painted
+        // glyphs instead of the font's unused descender/ascender envelope.
+        float pad=Math.min(dp(.45f),Math.min(maxWidth,maxHeight)*.06f);
+        float scale=Math.min(1f,Math.min(width>0?(maxWidth-2*pad)/width:1f,height>0?(maxHeight-2*pad)/height:1f));
         return requested*Math.max(0f,scale);
     }
     private void pressureLine(Canvas c,String value,float x,float center,float size,int color){
         pressurePaint.setTextSize(size);
         pressurePaint.setColor(color);
-        Paint.FontMetrics fm=pressurePaint.getFontMetrics();
-        c.drawText(value,x,center-(fm.ascent+fm.descent)/2f,pressurePaint);
+        pressurePaint.getTextBounds(value,0,value.length(),pressureInk);
+        c.drawText(value,x,center-(pressureInk.top+pressureInk.bottom)/2f,pressurePaint);
     }
     private void drawPressure(Canvas c){
         if(pressureTrack.isEmpty())return;
         int clip=c.save();c.clipRect(pressureTrack);
         float width=pressureTrack.width(),height=pressureTrack.height(),x=pressureTrack.centerX();
         float gap=Math.min(dp(3),width*.07f),cell=(width-gap)/2f;
-        // Prefer one prominent BUY/SELL row on a wide header. Narrow portrait
-        // panels retain stacked labels with the same color and fitted glyphs.
-        float twoRowSize=Math.min(fittedSize("BUY:100%",sp(13),cell,height*.46f),
-                fittedSize("SELL:100%",sp(13),cell,height*.46f));
-        if(twoRowSize>=sp(8)){
-            pressureLine(c,pressureTitle(),x,pressureTrack.top+height*.25f,
-                    fittedSize(pressureTitle(),sp(9),width,height*.43f),0xFFFFD166);
-            pressureLine(c,buyText(),pressureTrack.left+cell*.5f,pressureTrack.top+height*.75f,twoRowSize,0xFF56EF72);
-            pressureLine(c,sellText(),pressureTrack.right-cell*.5f,pressureTrack.top+height*.75f,twoRowSize,0xFFFF657B);
+        float row=height/3f;
+        float stackedSize=Math.min(fittedSize("BUY:100%",sp(13),width,row*.93f),
+                fittedSize("SELL:100%",sp(13),width,row*.93f));
+        // #1057 native screenshot: wide panel still used three tiny lines
+        // because the previous absolute sp threshold was unreachable in
+        // the short glass face. Use two rows if their actual glyphs are at
+        // least as legible as stacked ones. Give the values the larger row.
+        float twoRowSize=Math.min(fittedSize("BUY:100%",sp(14),cell,height*.57f),
+                fittedSize("SELL:100%",sp(14),cell,height*.57f));
+        if(width>=height*1.6f&&twoRowSize>=stackedSize){
+            pressureLine(c,pressureTitle(),x,pressureTrack.top+height*.20f,
+                    fittedSize(pressureTitle(),sp(10),width,height*.39f),0xFFFFD166);
+            pressureLine(c,buyText(),pressureTrack.left+cell*.5f,pressureTrack.top+height*.70f,twoRowSize,0xFF56EF72);
+            pressureLine(c,sellText(),pressureTrack.right-cell*.5f,pressureTrack.top+height*.70f,twoRowSize,0xFFFF657B);
         }else{
-            float row=height/3f;
             pressureLine(c,pressureTitle(),x,pressureTrack.top+row*.5f,
                     fittedSize(pressureTitle(),sp(8),width,row*.93f),0xFFFFD166);
-            float size=Math.min(fittedSize("BUY:100%",sp(13),width,row*.93f),
-                    fittedSize("SELL:100%",sp(13),width,row*.93f));
-            pressureLine(c,buyText(),x,pressureTrack.top+row*1.5f,size,0xFF56EF72);
-            pressureLine(c,sellText(),x,pressureTrack.top+row*2.5f,size,0xFFFF657B);
+            pressureLine(c,buyText(),x,pressureTrack.top+row*1.5f,stackedSize,0xFF56EF72);
+            pressureLine(c,sellText(),x,pressureTrack.top+row*2.5f,stackedSize,0xFFFF657B);
         }
         c.restoreToCount(clip);
     }

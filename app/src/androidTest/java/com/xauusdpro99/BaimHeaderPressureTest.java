@@ -38,14 +38,21 @@ public class BaimHeaderPressureTest {
                     try{
                         v.draw(new android.graphics.Canvas(bitmap));
                         int green=0,red=0;
+                        android.graphics.Rect greenInk=new android.graphics.Rect(),redInk=new android.graphics.Rect();
                         for(int y=0;y<h;y++)for(int x=(int)Math.ceil(sholawat.right);x<w;x++){
                             int color=bitmap.getPixel(x,y);
                             if(color==0xFF56EF72||color==0xFFFF657B){
                                 assertTrue("Pressure glyph outside inset glass",pressure.contains(x+.5f,y+.5f));
-                                if(color==0xFF56EF72)green++;else red++;
+                                if(color==0xFF56EF72){green++;greenInk.union(x,y,x+1,y+1);}else{red++;redInk.union(x,y,x+1,y+1);}
                             }
                         }
                         assertTrue("Rendered pressure text missing or unreadable",green>0&&red>0);
+                        if(width==720){
+                            assertTrue("Wide pressure values must share a row",greenInk.right<redInk.left
+                                    &&Math.min(greenInk.bottom,redInk.bottom)>Math.max(greenInk.top,redInk.top));
+                            assertTrue("Wide pressure values must use meaningful glass height",
+                                    greenInk.height()>=pressure.height()*.30f&&redInk.height()>=pressure.height()*.30f);
+                        }
                     }finally{bitmap.recycle();}
                 }
             }
@@ -57,6 +64,7 @@ public class BaimHeaderPressureTest {
             assertEquals("TEKANAN H1",v.pressureFrameText());
             android.util.Log.i("BaimHeaderPressure","HEADER_PRESSURE_SPLIT_GEOMETRY_AND_LIVE_VALUES_VERIFIED");
             android.util.Log.i("BaimHeaderPressure","HEADER_PRESSURE_NATIVE_GLYPHS_INSET_VERIFIED");
+            android.util.Log.i("BaimHeaderPressure","HEADER_PRESSURE_WIDE_VALUE_ROW_LEGIBLE_VERIFIED");
         });
     }
 }
