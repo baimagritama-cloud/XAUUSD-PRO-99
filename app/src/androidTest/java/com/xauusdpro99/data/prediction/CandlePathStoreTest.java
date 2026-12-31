@@ -61,12 +61,24 @@ public class CandlePathStoreTest {
                 t.observe(new Quote(lock+500,lock+500,99),lock+500);
                 t.observe(new Quote(lock+600,lock+600,99.1),lock+600);
                 assertEquals(DOWN,t.verifiedFirst);
-                db.saveFirst(t);
-                t.breakCoverage();db.finish(t);
+                db.saveFirst(t,lock+700);
+                t.breakCoverage();db.finish(t,lock+900);
                 String report=db.report(lock+900,Collections.emptyMap());
                 assertTrue(report.contains("V2: 1/1 analisis mengunci jalur"));
                 assertTrue(report.contains("zona terdekat: V2 100.0% (1/1) [sampel kecil] | pembanding 0.0% (0/1)"));
                 assertTrue(report.contains("Histori V1 A→B:"));
+                assertEquals(3,db.getReadableDatabase().getVersion());
+                java.util.Map<String,LiveOutcomeCalibration.Result> calibrated=db.calibration(v2.close+1).evaluate();
+                LiveOutcomeCalibration.Result first=calibrated.get(LivePathCalibration.key("M5",DOWN,"FIRST_MODEL"));
+                LiveOutcomeCalibration.Result full=calibrated.get(LivePathCalibration.key("M5",DOWN,"A_TO_B"));
+                assertEquals(1,first.n);assertEquals(1,first.hits);assertFalse(first.calibrated);
+                assertEquals(0,full.n);
+                assertEquals(0,calibrated.get(LivePathCalibration.key("M5",DOWN,"FIRST_NEAREST")).hits);
+                try(android.database.Cursor proof=db.getReadableDatabase().rawQuery("SELECT first_verified_at,settled_at FROM paths WHERE frame='M5' AND candle=?",new String[]{Long.toString(open)})){
+                    assertTrue(proof.moveToFirst());assertEquals(lock+700,proof.getLong(0));assertEquals(lock+900,proof.getLong(1));
+                }
+                assertTrue(db.report(v2.close+1,Collections.emptyMap()).contains("KALIBRASI JALUR DUA ARAH"));
+                android.util.Log.i("CandlePathAudit","PATH_REAL_MARKET_CALIBRATION_MIGRATION_VERIFIED");
             }
             android.util.Log.i("CandlePathAudit","CANDLE_PATH_V2_PAIRED_FIRST_AND_LEGACY_MIGRATION_VERIFIED");
         }finally{context.deleteDatabase(name);}

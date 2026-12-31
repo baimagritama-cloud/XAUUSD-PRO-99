@@ -55,7 +55,7 @@ public final class CandlePathAudit {
         if(shared!=null)return;
         CandlePathAudit a=new CandlePathAudit(c.getApplicationContext());
         submit(()->{
-            ContentValues discarded=new ContentValues();discarded.put("result",Outcome.INCOMPLETE.name());
+            ContentValues discarded=new ContentValues();discarded.put("result",Outcome.INCOMPLETE.name());discarded.put("settled_at",System.currentTimeMillis());
             a.store.getWritableDatabase().update("paths",discarded,"result=?",new String[]{Outcome.PENDING.name()});
         });
         shared=a;
@@ -257,9 +257,9 @@ public final class CandlePathAudit {
     }}
     static final class Store extends SQLiteOpenHelper {
         Store(Context c){this(c,"xauusd_candle_paths.db");}
-        Store(Context c,String name){super(c,name,null,2);}
+        Store(Context c,String name){super(c,name,null,3);}
         @Override public void onCreate(SQLiteDatabase db){
-            db.execSQL("CREATE TABLE paths (frame TEXT NOT NULL, candle INTEGER NOT NULL, locked INTEGER NOT NULL, ends INTEGER NOT NULL, description TEXT NOT NULL, result TEXT NOT NULL, first_at INTEGER NOT NULL DEFAULT 0, second_at INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1, pick INTEGER NOT NULL DEFAULT 0, nearest INTEGER NOT NULL DEFAULT 0, legacy INTEGER NOT NULL DEFAULT 0, first_verified INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(frame,candle))");
+            db.execSQL("CREATE TABLE paths (frame TEXT NOT NULL, candle INTEGER NOT NULL, locked INTEGER NOT NULL, ends INTEGER NOT NULL, description TEXT NOT NULL, result TEXT NOT NULL, first_at INTEGER NOT NULL DEFAULT 0, second_at INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1, pick INTEGER NOT NULL DEFAULT 0, nearest INTEGER NOT NULL DEFAULT 0, legacy INTEGER NOT NULL DEFAULT 0, first_verified INTEGER NOT NULL DEFAULT 0, first_verified_at INTEGER NOT NULL DEFAULT 0, settled_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(frame,candle))");
             opportunityTable(db);
         }
         @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion){
@@ -267,6 +267,10 @@ public final class CandlePathAudit {
                 for(String name:new String[]{"version","pick","nearest","legacy","first_verified"})
                     db.execSQL("ALTER TABLE paths ADD COLUMN "+name+" INTEGER NOT NULL DEFAULT "+("version".equals(name)?1:0));
                 opportunityTable(db);
+            }
+            if(oldVersion<3){
+                db.execSQL("ALTER TABLE paths ADD COLUMN first_verified_at INTEGER NOT NULL DEFAULT 0");
+                db.execSQL("ALTER TABLE paths ADD COLUMN settled_at INTEGER NOT NULL DEFAULT 0");
             }
         }
         private static void opportunityTable(SQLiteDatabase db){
@@ -292,27 +296,51 @@ public final class CandlePathAudit {
             db.execSQL("DELETE FROM paths WHERE frame=? AND candle IN (SELECT candle FROM paths WHERE frame=? ORDER BY candle DESC LIMIT -1 OFFSET 300)",new Object[]{p.frame.name(),p.frame.name()});
             return true;
         }
-        void saveFirst(Tracker t){
+        void saveFirst(Tracker t){saveFirst(t,System.currentTimeMillis());}
+        void saveFirst(Tracker t,long recordedAt){
+            long source=t.firstAt>0?t.firstAt:t.secondAt;
+            if(t.plan.version!=2||t.verifiedFirst==UNKNOWN||source<=t.plan.locked||source>=t.plan.close||recordedAt<source)return;
             ContentValues v=new ContentValues();v.put("first_verified",t.verifiedFirst);
-            v.put("first_at",t.firstAt);v.put("second_at",t.secondAt);
-            getWritableDatabase().update("paths",v,"frame=? AND candle=? AND result=?",new String[]{t.plan.frame.name(),Long.toString(t.plan.open),Outcome.PENDING.name()});
+            v.put("first_at",t.firstAt);v.put("second_at",t.secondAt);v.put("first_verified_at",recordedAt);
+            getWritableDatabase().update("paths",v,"frame=? AND candle=? AND result=? AND first_verified_at=0",
+                new String[]{t.plan.frame.name(),Long.toString(t.plan.open),Outcome.PENDING.name()});
         }
-        void finish(Tracker t){
-            ContentValues v=new ContentValues();v.put("result",t.outcome.name());v.put("first_at",t.firstAt);v.put("second_at",t.secondAt);v.put("first_verified",t.verifiedFirst);
-            getWritableDatabase().update("paths",v,"frame=? AND candle=? AND result=?",new String[]{t.plan.frame.name(),Long.toString(t.plan.open),Outcome.PENDING.name()});
+        void finish(Tracker t){finish(t,System.currentTimeMillis());}
+        void finish(Tracker t,long recordedAt){
+            if(t.outcome==Outcome.PENDING||recordedAt<t.plan.locked)return;
+            SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+            try{
+                // Retain the first verification receipt, including after a later gap.
+                saveFirst(t,recordedAt);
+                ContentValues v=new ContentValues();v.put("result",t.outcome.name());v.put("first_at",t.firstAt);v.put("second_at",t.secondAt);v.put("first_verified",t.verifiedFirst);v.put("settled_at",recordedAt);
+                db.update("paths",v,"frame=? AND candle=? AND result=?",new String[]{t.plan.frame.name(),Long.toString(t.plan.open),Outcome.PENDING.name()});
+                db.setTransactionSuccessful();
+            }finally{db.endTransaction();}
+        }
+        LivePathCalibration calibration(long now){
+            LivePathCalibration l=new LivePathCalibration(now);
+            try(Cursor c=getReadableDatabase().rawQuery("SELECT frame,candle,locked,ends,version,pick,first_verified,nearest,legacy,first_at,second_at,first_verified_at,settled_at,result FROM paths WHERE version=2 AND locked<=? ORDER BY candle DESC LIMIT 1500",new String[]{Long.toString(now)})){
+                while(c.moveToNext()){
+                    CandleTimeframe tf=CandleTimeframe.valueOf(c.getString(0));
+                    l.add(tf.name(),tf.durationMs,c.getInt(4),c.getLong(1),c.getLong(2),c.getLong(3),c.getInt(5),c.getInt(6),c.getInt(7),c.getInt(8),c.getLong(9),c.getLong(10),c.getLong(11),c.getLong(12),c.getString(13));
+                }
+            }
+            return l;
         }
         String report(long now,Map<String,Tracker> active){
             SQLiteDatabase db=getReadableDatabase();
+            LivePathCalibration calibration=calibration(now);
+            Map<String,LiveOutcomeCalibration.Result> calibrated=calibration.evaluate();
             StringBuilder s=new StringBuilder("Eksperimen "+VERSION+" | bukan sinyal entry\nGerakan pertama dinilai terpisah dari arah penutupan. Prediksi dikunci sebelum tick yang dinilai. Dua zona dari supply/demand terkonfirmasi. Bila bukti kurang: MIXED / menunggu. Audit menggunakan mid BiQuote, bukan OHLC atau harga transaksi. Celah tick >10 detik, loncatan ambigu, atau proses terputus tidak dinilai.\n");
             for(CandleTimeframe tf:CandleForecastEngine.FRAMES){
                 s.append("\n").append(tf).append("\n");
-                try(Cursor c=db.rawQuery("SELECT candle,locked,ends,description,result,first_at,second_at FROM paths WHERE frame=? ORDER BY candle DESC LIMIT 1",new String[]{tf.name()})){
+                try(Cursor c=db.rawQuery("SELECT candle,locked,ends,description,result,first_at,second_at,version,pick FROM paths WHERE frame=? ORDER BY candle DESC LIMIT 1",new String[]{tf.name()})){
                     if(!c.moveToFirst())s.append("MIXED / belum ada jalur terkunci.\n");
                     else{
                         Tracker t=active.get(key(tf,c.getLong(0)));
                         s.append(now<c.getLong(2)&&t!=null?"Skenario candle aktif: ":"Skenario terakhir (histori): ").append(c.getString(3))
                          .append("\nDikunci ").append(chartTime(c.getLong(1))).append(" | Tutup ").append(chartTime(c.getLong(2)))
-                         .append("\n").append(pathProbability(db,tf)).append("\nHasil: ").append(result(c.getString(4))).append(" | A ").append(chartTime(t!=null?t.firstAt:c.getLong(5)))
+                         .append("\n").append(c.getInt(7)==2?LivePathCalibration.label(calibrated,tf.name(),c.getInt(8)):"Prob. jalur — (model V1 historis)").append("\nHasil: ").append(result(c.getString(4))).append(" | A ").append(chartTime(t!=null?t.firstAt:c.getLong(5)))
                          .append(" | B ").append(chartTime(t!=null?t.secondAt:c.getLong(6))).append('\n');
                         long firstAt=t!=null?t.firstAt:c.getLong(5),secondAt=t!=null?t.secondAt:c.getLong(6);
                         s.append("Target A: ").append(ForecastTargetTouch.status(firstAt>0)).append(" | Target B: ").append(ForecastTargetTouch.status(secondAt>0)).append(" (berdasarkan bukti jalur yang tersedia)\n");
@@ -328,13 +356,7 @@ public final class CandlePathAudit {
                 pairedFirst(db,s,tf,"legacy","aturan lama pada titik yang sama");
                 resultSummary(db,s,tf,1);
             }
-            return s.append("\nPersentase adalah hasil observasi historis, bukan jaminan. Retensi 300 jalur per timeframe.").toString();
-        }
-        private static String pathProbability(SQLiteDatabase db,CandleTimeframe tf){
-            try(Cursor c=db.rawQuery("SELECT COUNT(*),SUM(CASE WHEN result='BOTH_ORDERED' THEN 1 ELSE 0 END) FROM paths WHERE frame=? AND version=2 AND result IN ('BOTH_ORDERED','SECOND_BEFORE_FIRST','INVALIDATED','FIRST_ONLY','NEITHER')",new String[]{tf.name()})){
-                if(c.moveToFirst()&&c.getInt(0)>0)return String.format(Locale.US,"Prob. A→B %.0f%% (n=%d; bukti tick)",100d*c.getInt(1)/c.getInt(0),c.getInt(0));
-            }
-            return "Prob. A→B —";
+            return s.append(calibration.report()).append("\nPersentase adalah hasil observasi historis, bukan jaminan. Retensi 300 jalur per timeframe. Bukti lama tanpa waktu verifikasi tidak masuk kalibrasi.").toString();
         }
         private static void resultSummary(SQLiteDatabase db,StringBuilder s,CandleTimeframe tf,int version){
             EnumMap<Outcome,Integer> counts=new EnumMap<>(Outcome.class);
