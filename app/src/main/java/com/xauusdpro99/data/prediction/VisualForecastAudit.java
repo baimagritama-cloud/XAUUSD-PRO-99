@@ -16,6 +16,7 @@ public final class VisualForecastAudit {
     private static final ThreadPoolExecutor DISK=new ThreadPoolExecutor(1,1,30,TimeUnit.SECONDS,new ArrayBlockingQueue<>(128),r->new Thread(r,"visual-forecast-audit"));
     static {DISK.allowCoreThreadTimeOut(true);}
     private static volatile Store store;
+    private static final M5TargetReceiptBook M5_TARGETS=new M5TargetReceiptBook();
     private static volatile CalibrationSnapshot calibration=new CalibrationSnapshot(0,Collections.emptyMap());
     private static final class CalibrationSnapshot {
         final long asOf;final Map<String,LiveOutcomeCalibration.Result> rows;
@@ -31,7 +32,7 @@ public final class VisualForecastAudit {
     public static synchronized void initialize(Context context){
         if(store!=null)return;
         AdaptiveDirectionAudit.initialize(context);
-        store=new Store(context);submit(()->{refreshCounts(System.currentTimeMillis());nextChartEnd=store.nextChartEnd();monitorDrift(System.currentTimeMillis());});
+        store=new Store(context);submit(()->{long now=System.currentTimeMillis();for(M5TargetReceiptBook.Entry e:store.activeM5Targets(now))M5_TARGETS.restore(e,now);refreshCounts(now);nextChartEnd=store.nextChartEnd();monitorDrift(System.currentTimeMillis());});
     }
     private static boolean submit(Runnable work){
         if(store==null)return false;
@@ -117,14 +118,23 @@ public final class VisualForecastAudit {
         String label=m5HorizonLabel(r);
         return "belum ada hasil".equals(label)?r.probability():label;
     }
-    public static void recordM5Horizon(M5HorizonForecast.Reading r,long issued){
+    public static synchronized void recordM5Horizon(M5HorizonForecast.Reading r,long issued){
         if(store==null||r==null||r.direction==0||issued<r.cutoff||issued>=r.cutoff+CandleTimeframe.M5.durationMs||
                 r.end<=issued||!Double.isFinite(r.anchor)||r.anchor<=0)return;
         String kind=m5Kind(r.bars),id="record:"+kind;
         if(!mark(id,r.cutoff))return;
-        String evidence=r.summary()+"; "+r.pullback()+"; arah akhir terhadap close acuan; bukan target touch.";
-        if(!submit(()->store.insert(kind,CandleTimeframe.M5,M5HorizonForecast.VERSION,r.direction>0?"BULLISH":"BEARISH",
-                r.cutoff,issued,r.end,r.anchor,evidence,r.probability())))offered.remove(id,r.cutoff);
+        String evidence=(r.bars*5)+" menit: "+r.direction()+" • "+r.probability()+"; "+r.pullback()+"; arah akhir terhadap close acuan; target sentuh diaudit terpisah.";
+        String dir=r.direction>0?"BULLISH":"BEARISH";
+        M5TargetReceiptBook.Entry proposed=new M5TargetReceiptBook.Entry(kind,dir,r.cutoff,issued,r.end,r.target);
+        boolean remembered=M5_TARGETS.remember(proposed,issued);
+        if(!submit(()->{
+            try{
+                store.insert(kind,CandleTimeframe.M5,M5HorizonForecast.VERSION,dir,r.cutoff,issued,r.end,r.anchor,evidence,r.probability(),r.target);
+                long now=System.currentTimeMillis();
+                M5TargetReceiptBook.Entry durable=store.activeM5Target(kind,r.cutoff,now);
+                if(durable==null)M5_TARGETS.discard(proposed);else M5_TARGETS.restore(durable,now);
+            }catch(RuntimeException failure){M5_TARGETS.discard(proposed);offered.remove(id,r.cutoff);throw failure;}
+        })){if(remembered)M5_TARGETS.discard(proposed);offered.remove(id,r.cutoff);}
     }
     public static void observeClosedM5(CandleEngine.Snapshot snap,long now){
         if(store==null||snap==null||snap.timeframe!=CandleTimeframe.M5||snap.sourceStatus!=CandleEngine.SourceStatus.LIVE||
@@ -150,6 +160,15 @@ public final class VisualForecastAudit {
     public static synchronized void observeQuote(Long source,long now,double mid){
         AdaptiveDirectionAudit.observeQuote(source,now,mid);
         if(store==null||source==null||source<=0||source>now||now-source>END_TOLERANCE||!Double.isFinite(mid)||mid<=0)return;
+        // Before the chart-end early return: M5 targets survive newer origins and Activity restart.
+        // Only qualifying observed LIVE quotes are persisted, never a candle high/low inference.
+        for(M5TargetReceiptBook.Entry hit:M5_TARGETS.reserveHits(source,now,mid)){
+            if(!submit(()->{
+                boolean finished=false;
+                try{store.recordM5TargetTouch(hit,source,now,mid);finished=true;}
+                finally{M5_TARGETS.completed(hit,finished);}
+            }))M5_TARGETS.completed(hit,false);
+        }
         // At most one settled audit operation per source second; direction is
         // sampled on the first valid post-horizon quote, not inferred from OHLC.
         if(source<nextChartEnd)return;
@@ -169,22 +188,54 @@ public final class VisualForecastAudit {
     }
     static final class Store extends SQLiteOpenHelper{
         Store(Context c){this(c,"xauusd_visual_forecast_accuracy.db");}
-        Store(Context c,String name){super(c.getApplicationContext(),name,null,2);}
+        Store(Context c,String name){super(c.getApplicationContext(),name,null,3);}
         @Override public void onCreate(SQLiteDatabase db){
-            db.execSQL("CREATE TABLE visual (kind TEXT NOT NULL,frame TEXT NOT NULL,model TEXT NOT NULL,direction TEXT NOT NULL,window INTEGER NOT NULL,issued INTEGER NOT NULL,ends INTEGER NOT NULL,anchor REAL NOT NULL,result TEXT NOT NULL DEFAULT 'PENDING',actual REAL,settled_at INTEGER,evidence TEXT,issued_probability TEXT,PRIMARY KEY(kind,frame,window))");
+            db.execSQL("CREATE TABLE visual (kind TEXT NOT NULL,frame TEXT NOT NULL,model TEXT NOT NULL,direction TEXT NOT NULL,window INTEGER NOT NULL,issued INTEGER NOT NULL,ends INTEGER NOT NULL,anchor REAL NOT NULL,result TEXT NOT NULL DEFAULT 'PENDING',actual REAL,settled_at INTEGER,evidence TEXT,issued_probability TEXT,target_price REAL,target_touch_at INTEGER,target_touch_received_at INTEGER,PRIMARY KEY(kind,frame,window))");
             db.execSQL("CREATE INDEX visual_pending ON visual(kind,result,ends)");
+            db.execSQL("CREATE INDEX visual_m5_target ON visual(frame,ends,target_touch_at)");
         }
         @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion){
             if(oldVersion<2){db.execSQL("ALTER TABLE visual ADD COLUMN settled_at INTEGER");
                 db.execSQL("ALTER TABLE visual ADD COLUMN evidence TEXT");db.execSQL("ALTER TABLE visual ADD COLUMN issued_probability TEXT");}
+            if(oldVersion<3){db.execSQL("ALTER TABLE visual ADD COLUMN target_price REAL");
+                db.execSQL("ALTER TABLE visual ADD COLUMN target_touch_at INTEGER");
+                db.execSQL("ALTER TABLE visual ADD COLUMN target_touch_received_at INTEGER");
+                db.execSQL("CREATE INDEX visual_m5_target ON visual(frame,ends,target_touch_at)");}
         }
         void insert(String kind,CandleTimeframe tf,String model,String direction,long window,long issued,long ends,double anchor){insert(kind,tf,model,direction,window,issued,ends,anchor,null,null);}
         void insert(String kind,CandleTimeframe tf,String model,String direction,long window,long issued,long ends,double anchor,String evidence,String probability){
+            insert(kind,tf,model,direction,window,issued,ends,anchor,evidence,probability,Double.NaN);
+        }
+        void insert(String kind,CandleTimeframe tf,String model,String direction,long window,long issued,long ends,double anchor,String evidence,String probability,double target){
             SQLiteDatabase db=getWritableDatabase();ContentValues v=new ContentValues();
             v.put("kind",kind);v.put("frame",tf.name());v.put("model",model);v.put("direction",direction.toUpperCase(Locale.ROOT));
             v.put("window",window);v.put("issued",issued);v.put("ends",ends);v.put("anchor",anchor);v.put("evidence",evidence);v.put("issued_probability",probability);
+            M5TargetReceiptBook.Entry e=new M5TargetReceiptBook.Entry(kind,direction.toUpperCase(Locale.ROOT),window,issued,ends,target);
+            if(tf==CandleTimeframe.M5&&M5HorizonForecast.VERSION.equals(model)&&e.valid())v.put("target_price",target);
             db.insertWithOnConflict("visual",null,v,SQLiteDatabase.CONFLICT_IGNORE);
             db.execSQL("DELETE FROM visual WHERE kind=? AND frame=? AND window IN (SELECT window FROM visual WHERE kind=? AND frame=? ORDER BY window DESC LIMIT -1 OFFSET 300)",new Object[]{kind,tf.name(),kind,tf.name()});
+        }
+        private static M5TargetReceiptBook.Entry readTarget(Cursor c){
+            return new M5TargetReceiptBook.Entry(c.getString(0),c.getString(1),c.getLong(2),c.getLong(3),c.getLong(4),c.getDouble(5));
+        }
+        List<M5TargetReceiptBook.Entry> activeM5Targets(long now){
+            List<M5TargetReceiptBook.Entry> result=new ArrayList<>();
+            try(Cursor c=getReadableDatabase().rawQuery("SELECT kind,direction,window,issued,ends,target_price FROM visual WHERE frame='M5' AND model=? AND target_price IS NOT NULL AND target_touch_at IS NULL AND issued<=? AND ends>?",
+                    new String[]{M5HorizonForecast.VERSION,Long.toString(now),Long.toString(now)})){
+                while(c.moveToNext()){M5TargetReceiptBook.Entry e=readTarget(c);if(e.valid())result.add(e);}
+            }return result;
+        }
+        M5TargetReceiptBook.Entry activeM5Target(String kind,long window,long now){
+            for(M5TargetReceiptBook.Entry e:activeM5Targets(now))if(e.kind.equals(kind)&&e.window==window)return e;
+            return null;
+        }
+        boolean recordM5TargetTouch(M5TargetReceiptBook.Entry e,Long source,long now,double mid){
+            if(e==null||!e.valid()||!ForecastTargetTouch.eligible(e.issued,e.end,source,now)||
+                !ForecastTargetTouch.reached(e.direction,e.target,mid))return false;
+            ContentValues v=new ContentValues();v.put("target_touch_at",source);v.put("target_touch_received_at",now);
+            // Only the exact durable issued row can acquire a receipt; never change the frozen target.
+            return getWritableDatabase().update("visual",v,"kind=? AND frame='M5' AND model=? AND window=? AND issued=? AND ends=? AND direction=? AND target_price=? AND target_touch_at IS NULL",
+                    new String[]{e.kind,M5HorizonForecast.VERSION,Long.toString(e.window),Long.toString(e.issued),Long.toString(e.end),e.direction,Double.toString(e.target)})==1;
         }
         void settleM1(List<Candle> closed,long now){
             SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
@@ -261,7 +312,7 @@ public final class VisualForecastAudit {
                     String kind=c.getString(0),prob=c.getString(7);
                     out.append(kind).append(" ").append(c.getString(1)).append(" ").append(c.getString(3))
                         .append(c.getLong(5)<=now?" (histori)":" (masih dalam horizon, bukan konfirmasi LIVE)").append('\n');
-                    out.append(kind.startsWith("M5_HORIZON_")?String.valueOf(c.getString(6))+" • "+prob+" • hasil "+c.getString(8):"CHART_END".equals(kind)?ForecastEvidenceReview.rules(c.getString(3),c.getString(2),c.getString(6),prob):ForecastEvidenceReview.m1(c.getString(6),prob)).append('\n');
+                    out.append(kind.startsWith("M5_HORIZON_")?String.valueOf(c.getString(6)).replace(" • "+ForecastTargetTouch.PENDING,"").replace(" • "+ForecastTargetTouch.HIT,"")+" • "+prob+" • hasil "+c.getString(8):"CHART_END".equals(kind)?ForecastEvidenceReview.rules(c.getString(3),c.getString(2),c.getString(6),prob):ForecastEvidenceReview.m1(c.getString(6),prob)).append('\n');
                 }
             }
             return out.toString();
@@ -271,7 +322,7 @@ public final class VisualForecastAudit {
             for(String kind:new String[]{"M5_HORIZON_10","M5_HORIZON_15","M5_HORIZON_30"}){
                 out.append(kind.substring("M5_HORIZON_".length())).append(" menit:\n");
                 boolean found=false;
-                try(Cursor c=getReadableDatabase().rawQuery("SELECT window,issued,ends,anchor,direction,result,actual,issued_probability FROM visual WHERE frame='M5' AND kind=? AND issued<=? AND settled_at<=? AND result IN ('BULLISH','BEARISH','DOJI') ORDER BY window DESC LIMIT 3",
+                try(Cursor c=getReadableDatabase().rawQuery("SELECT window,issued,ends,anchor,direction,result,actual,issued_probability,target_price,target_touch_at,target_touch_received_at FROM visual WHERE frame='M5' AND kind=? AND issued<=? AND settled_at<=? AND result IN ('BULLISH','BEARISH','DOJI') ORDER BY window DESC LIMIT 3",
                         new String[]{kind,Long.toString(now),Long.toString(now)})){
                     while(c.moveToNext()){
                         found=true;
@@ -280,6 +331,12 @@ public final class VisualForecastAudit {
                             .append("\nPrediksi ").append(c.getString(4)).append(" • ").append(c.getString(7)==null?"Prob. —":c.getString(7))
                             .append(" • aktual ").append(c.getString(5)).append(" @ ").append(c.isNull(6)?"—":MarketChatEngine.price(c.getDouble(6)))
                             .append(c.getString(4).equals(c.getString(5))?" • BENAR\n":" • SALAH\n");
+                        if(c.isNull(8))out.append("Target teknis: tidak tercatat (audit lama atau target belum valid).\n");
+                        else{
+                            out.append("Target teknis: ").append(MarketChatEngine.price(c.getDouble(8))).append(" • ");
+                            if(!c.isNull(9)&&!c.isNull(10)&&c.getLong(10)<=now)out.append(ForecastTargetTouch.HIT).append(" (LIVE ").append(MarketChatEngine.time(c.getLong(9))).append(")\n");
+                            else out.append("BELUM ADA BUKTI TERSENTUH LIVE (cakupan tick tidak dijamin).\n");
+                        }
                     }
                 }
                 if(!found)out.append("Belum ada hasil aktual terverifikasi.\n");
@@ -336,4 +393,5 @@ public final class VisualForecastAudit {
         }
     }
 }
+
 

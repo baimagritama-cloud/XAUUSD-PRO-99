@@ -602,6 +602,8 @@ wait_for_stable_framework stage-alert-outcome-dialog
 run_orchestrated stage-alert-outcome-dialog liveAlertOutcomeAuditDialog com.xauusdpro99.SixPageUiTest
 wait_for_stable_framework stage-candle-forecast-store
 run_orchestrated stage-candle-forecast-store locksPredictionAndSettlesActualClosedCandle com.xauusdpro99.data.prediction.CandleForecastStoreTest
+wait_for_stable_framework stage-m5-target-receipts
+run_orchestrated stage-m5-target-receipts persistsOlderTargetsThroughRolloverRestartAndUpgrade com.xauusdpro99.data.prediction.M5TargetReceiptStoreTest
 wait_for_stable_framework stage-forecast-drift-store
 run_orchestrated stage-forecast-drift-store prospectiveRowsAndLegacyMigrations com.xauusdpro99.data.prediction.ForecastDriftStoreTest
 adb logcat -d -s ForecastDrift:I '*:S' | tee artifacts/diagnostics/stage-forecast-drift-store-logcat.txt
@@ -1050,3 +1052,4 @@ PY
 done
 echo "POSTBOOT_LEGACY_DISABLED_MIGRATION_VERIFIED" | tee artifacts/diagnostics/stage16-disabled-status.txt
 echo "OFFLINE_MAIN_SCOPE_PASSED; market-dependent acceptance belongs to the independent jobs and is not verified here." | tee artifacts/diagnostics/main-scope-status.txt
+
