@@ -4049,7 +4049,17 @@ public final class SixPageUiTest {
                 assertTrue("Chart bounds "+tf,chart.getVisibleBounds().width()>0&&chart.getVisibleBounds().height()>0);
                 assertEquals("Orientation changed before timeframe capture "+tf,portrait,d.getDisplayHeight()>d.getDisplayWidth());
                 String name=(portrait?"portrait_":"landscape_")+tf.name();
-                assertTrue("Screenshot "+name,d.takeScreenshot(new File(out,name+".png")));
+                // #1058: UiAutomation returned a null frame at portrait M2.
+                // Reuse the bounded genuine display capture with fresh-file,
+                // dimensions, orientation and foreground validation. Never
+                // re-tap or substitute another timeframe's evidence.
+                int width=d.getDisplayWidth(),height=d.getDisplayHeight();
+                capturePremiumScreen(d,new File(out,name+".png"),width,height,name);
+                assertEquals("Selected timeframe changed during capture "+name,tf.name(),selectedTimeframeName(selected));
+                assertEquals("Orientation changed during timeframe capture "+tf,portrait,d.getDisplayHeight()>d.getDisplayWidth());
+                UiObject2 capturedChart=d.wait(Until.findObject(By.desc("LIVE_CANDLE_CHART")),10000L);
+                assertNotNull("Chart missing after capture "+name,capturedChart);
+                assertTrue("Chart bounds after capture "+tf,capturedChart.getVisibleBounds().width()>0&&capturedChart.getVisibleBounds().height()>0);
                 d.dumpWindowHierarchy(new File(out,name+".xml"));
                 android.util.Log.i("PremiumTimeframes","VISUAL_TIMEFRAME_CAPTURED "+name);
             }
