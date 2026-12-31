@@ -12,7 +12,7 @@ r=int((root/'1m.received').read_text());qr=int((root/'quote.received').read_text
 now=time.time_ns()//1_000_000;src=int(pd.Timestamp(q['timestamp']).timestamp()*1000)
 assert q['symbol']=='XAUUSD' and d['symbol']=='XAUUSD' and d['interval']=='1m' and q['marketState']=='open' and not q['stale'] and 0<=now-src<=15000 and src<=qr<=now and 0<=q['quoteAgeSeconds']<=15 and 0<q['bid']<=q['mid']<=q['ask']
 origin=now//180000*180
-assert 0<=now-origin*1000<=30000 and origin*1000<=r<=now
+assert 0<=now-origin*1000<=30000 and origin*1000<=r<=now, "outside M3 issue window"
 rows=[];op=[]
 for b in d['bars']:
  t=int(pd.Timestamp(b['openTime']).timestamp())
@@ -36,6 +36,8 @@ m=re.match(r'NEXT_CLOSE M3 (\S+) start=(\S+) end=(\S+)',line);assert m
 old={'BULLISH':1,'BEARISH':-1}.get(m.group(1),0)
 assert int(pd.Timestamp(m.group(2)).timestamp())==origin and int(pd.Timestamp(m.group(3)).timestamp())==origin+180
 p=Path(__file__).with_name('shadow_M3_open.joblib')
+digest=hashlib.sha256(p.read_bytes()).hexdigest()
+assert digest=='f036cf3eaf5acb91b649b972e51426e6e0866cc012a8070651eeb29b460eaeb7', 'frozen M3 model digest mismatch'
 frozen=joblib.load(p);model=frozen['model'];threshold=frozen['threshold'];x=z.clip(-12,12).to_numpy(np.float32)
 decision=int(pred(model,x,threshold)[0]);pro=model.predict_proba(x)[0]
-print(json.dumps(dict(scope='M3_next_body_opening_research_only',issued=datetime.datetime.fromtimestamp(now/1000,timezone.utc).isoformat(),origin=origin,end=origin+180,opening_print=op[0],quote_src=src,received=r,quote_mid=q['mid'],incumbent=old,challenger=decision,threshold=threshold,conditional_prob={int(k):float(v) for k,v in zip(model.classes_,pro)},model_sha256=hashlib.sha256(p.read_bytes()).hexdigest()),allow_nan=False))
+print(json.dumps(dict(scope='M3_next_body_opening_research_only',issued=datetime.datetime.fromtimestamp(now/1000,datetime.timezone.utc).isoformat(),origin=origin,end=origin+180,opening_print=op[0],quote_src=src,received=r,quote_mid=q['mid'],incumbent=old,challenger=decision,threshold=threshold,conditional_prob={int(k):float(v) for k,v in zip(model.classes_,pro)},model_sha256=digest),allow_nan=False))
