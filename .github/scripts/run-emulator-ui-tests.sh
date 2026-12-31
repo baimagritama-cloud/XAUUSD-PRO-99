@@ -604,6 +604,8 @@ wait_for_stable_framework stage-candle-forecast-store
 run_orchestrated stage-candle-forecast-store locksPredictionAndSettlesActualClosedCandle com.xauusdpro99.data.prediction.CandleForecastStoreTest
 wait_for_stable_framework stage-m5-target-receipts
 run_orchestrated stage-m5-target-receipts persistsOlderTargetsThroughRolloverRestartAndUpgrade com.xauusdpro99.data.prediction.M5TargetReceiptStoreTest
+wait_for_stable_framework stage-header-pressure
+run_orchestrated stage-header-pressure splitArabicAndPressurePanelsOnCompactAndWideHeaders com.xauusdpro99.BaimHeaderPressureTest
 wait_for_stable_framework stage-forecast-drift-store
 run_orchestrated stage-forecast-drift-store prospectiveRowsAndLegacyMigrations com.xauusdpro99.data.prediction.ForecastDriftStoreTest
 adb logcat -d -s ForecastDrift:I '*:S' | tee artifacts/diagnostics/stage-forecast-drift-store-logcat.txt

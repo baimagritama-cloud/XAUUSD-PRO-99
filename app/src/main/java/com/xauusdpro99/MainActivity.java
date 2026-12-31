@@ -86,6 +86,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private final java.util.EnumMap<CandleTimeframe,ChartTimeframeForecast.Reading> chatChartReadings=new java.util.EnumMap<>(CandleTimeframe.class);
 
     private CandleTimeframe selectedTimeframe=CandleTimeframe.M1;
+    private BaimHeaderView baimHeader;
     private final java.util.EnumMap<CandleTimeframe,Button> timeframeButtons=new java.util.EnumMap<>(CandleTimeframe.class);
     private final Handler timeframeHandler=new Handler(Looper.getMainLooper());
     private android.widget.HorizontalScrollView timeframeScroll;
@@ -292,6 +293,19 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
             }
         }
     }
+    private void renderHeaderPressure(MarketAlertEngine.Input source,long now,boolean fresh){
+        if(baimHeader==null)return;
+        com.xauusdpro99.data.indicator.HeaderDirectionalPressure.Reading pressure=
+                com.xauusdpro99.data.indicator.HeaderDirectionalPressure.read(source,selectedTimeframe,now,fresh);
+        baimHeader.setPressure(selectedTimeframe.name(),pressure.buy,pressure.sell);
+    }
+    private void refreshSelectedHeaderPressure(){
+        MarketAlertEngine.Input source=connectionStatus==BiquoteConnectionEngine.Status.LIVE?
+                ((backgroundMonitoring||MarketMonitoringService.isActive())?MarketMonitoringService.currentTrendAnalysis():latestAlertAnalysis):null;
+        QuoteObservation q=quoteObservation;long now=System.currentTimeMillis();
+        Long at=voiceMarketFresh(q)?com.xauusdpro99.data.candle.M1MinuteForecast.quoteTimeForChart(q.sourceAt,q.receivedAt,now,q.tick.quoteAgeSeconds):null;
+        renderHeaderPressure(source,now,at!=null&&now-at<=15_000L);
+    }
     private void renderTimeframeTrends(){
         MarketAlertEngine.Input source=null;
         boolean serviceOwner=backgroundMonitoring||MarketMonitoringService.isActive();
@@ -306,6 +320,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         Long chartQuoteAt=freshQuote?com.xauusdpro99.data.candle.M1MinuteForecast
                 .quoteTimeForChart(quote.sourceAt,quote.receivedAt,now,quote.tick.quoteAgeSeconds):null;
         boolean freshForecastQuote=chartQuoteAt!=null&&now-chartQuoteAt<=15_000L;
+        renderHeaderPressure(source,now,freshForecastQuote);
         for(Map.Entry<CandleTimeframe,Button> entry:timeframeButtons.entrySet()){
             if(!(entry.getValue() instanceof TimeframeTrendButton))continue;
             CandleTimeframe tf=entry.getKey();
@@ -663,6 +678,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         header.setOrientation(wideHeader?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);
         header.setBaselineAligned(false);
         BaimHeaderView title=new BaimHeaderView(this,premiumFont(true));
+        baimHeader=title;
         title.setTag("BAIM_BRAND_HEADER");
         header.addView(title,wideHeader?new LinearLayout.LayoutParams(0,dp(brandHeight),1):new LinearLayout.LayoutParams(-1,dp(brandHeight)));
         digitalClock=text("",12,0xFFFFFFFF);
@@ -980,7 +996,7 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         });
         int refreshRowWidth=mockupLandscape?124:180;
         int uniformTfWidth=mockupLandscape?Math.max(minCardWidth,(getResources().getDisplayMetrics().widthPixels-root.getPaddingLeft()-root.getPaddingRight()-dp(refreshRowWidth))/12-2*cardMargin):0;
-        for(CandleTimeframe tf:CandleTimeframe.values()){final CandleTimeframe choice=tf;TimeframeTrendButton t=new TimeframeTrendButton(this,tf.name());t.setTextSize(shortLandscape?10:11);styleCompactButton(t);t.setMinWidth(0);t.setMinimumWidth(0);t.setIncludeFontPadding(false);t.setCompactDashboard(mockupLandscape);t.setPadding(dp(mockupLandscape?3:5),0,dp(mockupLandscape?3:5),dp(mockupLandscape?(shortLandscape?17:18):tf!=CandleTimeframe.M5&&ChartTimeframeForecast.supports(tf)?32:18));t.setOnClickListener(v->{selectedTimeframe=choice;timeframeBlinkOn=true;renderTimeframeMarker();revealSelectedTimeframe();updateChartFromSnapshots();renderZonePosition();});if(choice==CandleTimeframe.D1)t.setOnLongClickListener(v->{android.util.Log.i("D1HourlyForecast","D1_NATIVE_LONG_CLICK_CALLBACK");showD1HourlyForecast();return true;});timeframeButtons.put(tf,t);boolean forecastCard=tf!=CandleTimeframe.M5&&ChartTimeframeForecast.supports(tf);
+        for(CandleTimeframe tf:CandleTimeframe.values()){final CandleTimeframe choice=tf;TimeframeTrendButton t=new TimeframeTrendButton(this,tf.name());t.setTextSize(shortLandscape?10:11);styleCompactButton(t);t.setMinWidth(0);t.setMinimumWidth(0);t.setIncludeFontPadding(false);t.setCompactDashboard(mockupLandscape);t.setPadding(dp(mockupLandscape?3:5),0,dp(mockupLandscape?3:5),dp(mockupLandscape?(shortLandscape?17:18):tf!=CandleTimeframe.M5&&ChartTimeframeForecast.supports(tf)?32:18));t.setOnClickListener(v->{selectedTimeframe=choice;timeframeBlinkOn=true;renderTimeframeMarker();revealSelectedTimeframe();refreshSelectedHeaderPressure();updateChartFromSnapshots();renderZonePosition();});if(choice==CandleTimeframe.D1)t.setOnLongClickListener(v->{android.util.Log.i("D1HourlyForecast","D1_NATIVE_LONG_CLICK_CALLBACK");showD1HourlyForecast();return true;});timeframeButtons.put(tf,t);boolean forecastCard=tf!=CandleTimeframe.M5&&ChartTimeframeForecast.supports(tf);
             LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(mockupLandscape?uniformTfWidth:dp(forecastCard?181:74),dp(mockupLandscape?selectorHeight:forecastCard?54:40));
             cardParams.gravity=Gravity.CENTER_VERTICAL;
             if(mockupLandscape)cardParams.setMargins(cardMargin,0,cardMargin,0);

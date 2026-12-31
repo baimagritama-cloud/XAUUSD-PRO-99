@@ -25,7 +25,11 @@ public final class BaimHeaderView extends View {
     private final Paint brand = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
     private final Bitmap brandArtwork;
     private final Bitmap sholawatArtwork;
-    private final RoboticFrameDrawable logoChassis, sholawatChassis;
+    private final RoboticFrameDrawable logoChassis, sholawatChassis, pressureChassis;
+    private final RectF pressureTrack=new RectF();
+    private final Paint pressurePaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
+    private String pressureFrame="M1";
+    private int buyPressure=-1,sellPressure=-1;
     private final RectF sholawatBounds = new RectF();
     private final RectF brandBounds = new RectF();
     private final TextPaint arabic = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
@@ -42,6 +46,9 @@ public final class BaimHeaderView extends View {
         float density=getResources().getDisplayMetrics().density;
         logoChassis=new RoboticFrameDrawable(density,0xFF41C7F3,0xFF18384A,0xFF06101B);
         sholawatChassis=new RoboticFrameDrawable(density,0xFFFFC75A,0xFF172638,0xFF07111B);
+        pressureChassis=new RoboticFrameDrawable(density,0xFF41C7F3,0xFF172638,0xFF07111B);
+        pressurePaint.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));
+        pressurePaint.setTextAlign(Paint.Align.CENTER);
         brandArtwork=BitmapFactory.decodeResource(getResources(),R.drawable.baim_robotics_logo);
         sholawatArtwork=BitmapFactory.decodeResource(getResources(),R.drawable.sholawat_robotic_gold);
         arabic.setTypeface(Typeface.create("serif", Typeface.NORMAL));
@@ -62,7 +69,7 @@ public final class BaimHeaderView extends View {
         textTrack.setEmpty();
         brandBounds.setEmpty();
         logoChassis.setBounds(0,0,0,0);
-        sholawatChassis.setBounds(0,0,0,0);
+        sholawatChassis.setBounds(0,0,0,0);pressureChassis.setBounds(0,0,0,0);pressureTrack.setEmpty();
         if (w<=0 || h<=0) return;
 
         // Approved logo artwork is drawn as a single, aspect-preserving lockup.
@@ -90,16 +97,24 @@ public final class BaimHeaderView extends View {
         float brandRight=brandBounds.right;
         int split=Math.min(w,Math.round(brandRight+dp(6)));
         logoChassis.setBounds(0,0,split,h);
-        sholawatChassis.setBounds(split,0,w,h);
-        float left=split+dp(4),right=w-dp(4);
+        // Split only the original Arabic panel; the approved logo and header height stay fixed.
+        int pressureLeft=split+(w-split)/2;
+        sholawatChassis.setBounds(split,0,pressureLeft,h);
+        pressureChassis.setBounds(pressureLeft,0,w,h);
+        if(w-pressureLeft>dp(8)&&h>dp(10))
+            pressureTrack.set(pressureLeft+dp(3),dp(3),w-dp(3),h-dp(3));
+        float left=split+dp(4),right=pressureLeft-dp(4);
         float available=right-left;
+        // Arabic remains legible while scrolling through the narrower pane; clipping is intentional.
+        float originalAvailable=Math.max(available,w-dp(4)-left);
+        float artworkTextWidth=Math.max(available*.78f,Math.min(originalAvailable*.78f,dp(130)));
         if(available<dp(12)) return;
         textTrack.set(left,dp(2),right,h-dp(5));
         if(sholawatArtwork!=null){
             // Use the exact approved silver glyph faces and gold edge artwork;
             // preserve proportions and the pre-existing animation track.
             float arabicAspect=sholawatArtwork.getWidth()/(float)sholawatArtwork.getHeight();
-            int width=Math.max(1,(int)Math.floor(Math.min(available*.78f,h*.66f*arabicAspect)));
+            int width=Math.max(1,(int)Math.floor(Math.min(artworkTextWidth,h*.66f*arabicAspect)));
             float height=width/arabicAspect;
             textY=textTrack.centerY()-height/2f-dp(.5f);
             sholawatBounds.set(0,0,width,height);
@@ -110,7 +125,7 @@ public final class BaimHeaderView extends View {
         // Accessible native Arabic fallback, if the approved resource cannot be decoded.
         arabic.setTextSize(Math.min(sp(19),h*.53f));
         float desired=Layout.getDesiredWidth(SHOLAWAT,arabic);
-        float maxTextWidth=available*.78f;
+        float maxTextWidth=artworkTextWidth;
         if(desired>maxTextWidth)arabic.setTextSize(arabic.getTextSize()*maxTextWidth/desired);
         int layoutWidth=Math.max(1,(int)Math.ceil(Layout.getDesiredWidth(SHOLAWAT,arabic))+2);
         arabic.setShadowLayer(dp(2.2f),0,0,0xCAFFFFFF);
@@ -133,7 +148,7 @@ public final class BaimHeaderView extends View {
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        logoChassis.draw(canvas);sholawatChassis.draw(canvas);
+        logoChassis.draw(canvas);sholawatChassis.draw(canvas);pressureChassis.draw(canvas);
         if(brandArtwork!=null&&!brandBounds.isEmpty())canvas.drawBitmap(brandArtwork,null,brandBounds,brand);
         long elapsed=Math.max(0L,SystemClock.uptimeMillis()-animationEpoch);
         if(starRadius>0){
@@ -154,10 +169,51 @@ public final class BaimHeaderView extends View {
             else if(arabicLayout!=null)arabicLayout.draw(canvas);
             canvas.restoreToCount(clip);
         }
+        drawPressure(canvas);
         // No View.setText, requestLayout, touch interception, or monitoring timer changes.
         if(isAttachedToWindow()&&isShown()&&getWindowVisibility()==VISIBLE)postInvalidateDelayed(50L);
     }
 
+    void setPressure(String frame,int buy,int sell){
+        String f=frame==null?"—":frame;
+        boolean valid=buy>=0&&sell>=0&&buy<=100&&sell<=100&&buy+sell==100;
+        if(!valid){buy=-1;sell=-1;}
+        if(pressureFrame.equals(f)&&buyPressure==buy&&sellPressure==sell)return;
+        pressureFrame=f;buyPressure=buy;sellPressure=sell;invalidate();
+    }
+    private String buyText(){return "BUY:"+(buyPressure>=0?buyPressure+"%":"—");}
+    private String sellText(){return "SELL:"+(sellPressure>=0?sellPressure+"%":"—");}
+    private String pressureTitle(){return "TEKANAN "+pressureFrame;}
+    private float fittedSize(String value,float requested,float maxWidth){
+        pressurePaint.setTextSize(requested);float width=pressurePaint.measureText(value);
+        return width>maxWidth&&width>0?requested*maxWidth/width:requested;
+    }
+    private void pressureLine(Canvas c,String value,float center,float size,int color){
+        pressurePaint.setTextSize(fittedSize(value,size,pressureTrack.width()));
+        pressurePaint.setColor(color);
+        Paint.FontMetrics fm=pressurePaint.getFontMetrics();
+        c.drawText(value,pressureTrack.centerX(),center-(fm.ascent+fm.descent)/2f,pressurePaint);
+    }
+    private void drawPressure(Canvas c){
+        if(pressureTrack.isEmpty())return;
+        int clip=c.save();c.clipRect(pressureTrack);
+        float row=pressureTrack.height()/3f;
+        pressureLine(c,pressureTitle(),pressureTrack.top+row*.5f,Math.min(sp(8),row*.77f),0xFFFFD166);
+        // A common label size preserves BUY/SELL visual symmetry and always fits 100%.
+        float size=Math.min(sp(13),row*.9f);
+        size=Math.min(fittedSize("BUY:100%",size,pressureTrack.width()),fittedSize("SELL:100%",size,pressureTrack.width()));
+        pressureLine(c,buyText(),pressureTrack.top+row*1.5f,size,0xFF56EF72);
+        pressureLine(c,sellText(),pressureTrack.top+row*2.5f,size,0xFFFF657B);
+        c.restoreToCount(clip);
+    }
+    @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info){
+        super.onInitializeAccessibilityNodeInfo(info);
+        info.setContentDescription(getContentDescription()+" • "+pressureTitle()+" • "+buyText()+" • "+sellText()+" • tekanan indikator +DI/−DI, bukan probabilitas transaksi");
+    }
+    RectF pressurePanelTrack(){return new RectF(pressureTrack);}
+    String pressureBuyText(){return buyText();}
+    String pressureSellText(){return sellText();}
+    String pressureFrameText(){return pressureTitle();}
     @Override protected void onWindowVisibilityChanged(int visibility){
         super.onWindowVisibilityChanged(visibility);
         if(visibility==VISIBLE)invalidate();
