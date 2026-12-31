@@ -89,7 +89,9 @@ if __name__=='__main__':
  models={}
  for tf,(m,*_) in SPEC.items():
   rows=training_rows(aggregate(native,m),tf)
-  split=int(.6*len(rows));train,test=rows[:split],rows[split:]
+  split=int(.6*len(rows));test=rows[split:]
+  # Embargo one target close at the split; its actual receipt at issue is not known.
+  train=[r for r in rows[:split] if r[0]+m*60000<test[0][0]]
   model=fit(train,tf);models[tf]=dict(model=model,last_train_outcome=train[-1][0]+m*60000,feature_spec=SPEC[tf]) if model else None
   q=d=hit=pair=alt=base=0
   for t,f,a in test:
