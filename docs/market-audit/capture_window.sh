@@ -44,8 +44,11 @@ if [[ "$scope" == M3 || "$scope" == BOTH ]]; then
  (cd "$ROOT/m3open1231" && python issue_m3_open_shadow.py "$work/prospective" "$work/incumbent.log") > m3_shadow.json 2>m3_shadow.err
 fi
 if [[ "$scope" == M5 || "$scope" == BOTH ]]; then
+ if test -d "$ROOT/analog1231/classes"; then
+   java -cp "$ROOT/analog1231/classes:classes" com.xauusdpro99.data.prediction.M5AnalogLiveShadow > m5_analog_shadow.log 2>m5_analog_shadow.err || { rm -f m5_analog_shadow.log; echo " Analog shadow withheld: timing/provenance check" >> m5_analog_shadow.err; }
+ fi
  (cd "$ROOT/transfer1231" && python issue_shadow.py "$work/prospective") > m5_binary.log 2>m5_binary.err
  (cd "$ROOT/reversal1231" && python issue_reversal_shadow.py "$work/prospective" "$work/incumbent.log") > m5_reversal.json 2>m5_reversal.err
 fi
 cat incumbent.log
-for f in m3_shadow.json m3_shadow.err m5_binary.log m5_binary.err m5_reversal.json m5_reversal.err; do [[ ! -f "$f" ]] || cat "$f"; done
+for f in m3_shadow.json m3_shadow.err m5_binary.log m5_binary.err m5_reversal.json m5_reversal.err m5_analog_shadow.log m5_analog_shadow.err; do [[ ! -f "$f" ]] || cat "$f"; done

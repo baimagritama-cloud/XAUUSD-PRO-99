@@ -1,0 +1,13 @@
+# Independent M5 horizon analog direction research — 31 Dec 2026 05:05 UTC
+
+Root finding in unchanged production M5HorizonForecast: estimate() selects historical analogs separately by horizon and records their hit probability, but all three rows inherit priorDirection from the same m5HorizonDirection() rule. Thus different analog probabilities do not constitute independently calibrated direction engines. User specifically wants a 10min (two closed M5 candles) outcome evaluated separately. We must not call shared-direction percentages proof of independent forecasting.
+
+Test a distinct, fixed same-coverage exception: evaluate exact current M5 estimate twice (+/- identical causal prefix); preserve every nonzero incumbent forecast, reverse only if the opposite horizon-specific analog count is >=57% with >=20 nonoverlapping completed historical analogs and >=14 percentage-point difference versus prior direction. No outcome from unfinished candles, no cross-source prices, no production gates or voice changes. Replay exact direction core on authorized native closed BQ union (541 M1/336 M5/208 M15/200 M30/172 H1/181 H4/499 D1, zero conflicting duplicate OHLC). Score fixed prior closed price endpoints, per-horizon nonoverlap, not a phone-issued ledger.
+
+All retrospective directional cases:
+- 10min: incumbent 60/106 (56.6%), exception 61/106 (57.5%), 8 flips (old 3/8, new 4/8).
+- 15min: incumbent45/74 (60.8%), exception42/74 (56.8%), 7 flips (old5/7, new2/7).
+- 30min: incumbent23/40 (57.5%), exception24/40 (60%), one flip. Tiny changed sample.
+Chronological slices 10min incumbent/candidate: before00:40 48/86 vs49/86; 00:40–02:36 3/7 vs4/7; 02:36–03:36 5/6 vs5/6; 03:36–04:36 3/6 vs2/6; >=04:36 1/1 both. 15min later cohorts deteriorate or same. 30min improvement rests on one case, not stable evidence. 10min reaches point target retrospectively but Wilson lower bound <.5, repeated chronological improvement not established; no qualification or production promotion.
+
+Research host helper M5AnalogLiveShadow validates actual quote age<=15s, exact aligned cutoff, native closed snapshot prior anchor matching incumbent, actual emission<=30s, and matches analog counts from same native prefix. Compilation via ECJ succeeded; attempted origin05:05 rejected stale quote correctly, no shadow result counted. Next aligned actual capture runs this helper immediately after incumbent, before other challengers, with timing failures withheld. No retroactive issuance. Reproduce with M5AnalogSeparateHorizonAudit.java and exact FreshReplay classes + actual receipt merged bars.tsv; no raw data committed. 
