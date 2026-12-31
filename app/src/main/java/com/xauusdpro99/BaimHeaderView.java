@@ -101,8 +101,12 @@ public final class BaimHeaderView extends View {
         int pressureLeft=split+(w-split)/2;
         sholawatChassis.setBounds(split,0,pressureLeft,h);
         pressureChassis.setBounds(pressureLeft,0,w,h);
-        if(w-pressureLeft>dp(8)&&h>dp(10))
-            pressureTrack.set(pressureLeft+dp(3),dp(3),w-dp(3),h-dp(3));
+        // Reserve the real glass face rather than the outer chassis: the
+        // native #1056 screenshot showed SELL over the raised lower bevel.
+        // Match RoboticFrameDrawable's scale and keep clear of the corners.
+        float u=Math.min(dp(1.30f),Math.min(w-pressureLeft,h)/37f);
+        if(u>0 && w-pressureLeft>23f*u && h>19f*u)
+            pressureTrack.set(pressureLeft+11.5f*u,7.8f*u,w-11.5f*u,h-11.2f*u);
         float left=split+dp(4),right=pressureLeft-dp(4);
         float available=right-left;
         // Arabic remains legible while scrolling through the narrower pane; clipping is intentional.
@@ -184,26 +188,42 @@ public final class BaimHeaderView extends View {
     private String buyText(){return "BUY:"+(buyPressure>=0?buyPressure+"%":"—");}
     private String sellText(){return "SELL:"+(sellPressure>=0?sellPressure+"%":"—");}
     private String pressureTitle(){return "TEKANAN "+pressureFrame;}
-    private float fittedSize(String value,float requested,float maxWidth){
-        pressurePaint.setTextSize(requested);float width=pressurePaint.measureText(value);
-        return width>maxWidth&&width>0?requested*maxWidth/width:requested;
+    private float fittedSize(String value,float requested,float maxWidth,float maxHeight){
+        pressurePaint.setTextSize(requested);
+        Paint.FontMetrics fm=pressurePaint.getFontMetrics();
+        float width=pressurePaint.measureText(value),height=fm.descent-fm.ascent;
+        float scale=Math.min(1f,Math.min(width>0?maxWidth/width:1f,height>0?maxHeight/height:1f));
+        return requested*Math.max(0f,scale);
     }
-    private void pressureLine(Canvas c,String value,float center,float size,int color){
-        pressurePaint.setTextSize(fittedSize(value,size,pressureTrack.width()));
+    private void pressureLine(Canvas c,String value,float x,float center,float size,int color){
+        pressurePaint.setTextSize(size);
         pressurePaint.setColor(color);
         Paint.FontMetrics fm=pressurePaint.getFontMetrics();
-        c.drawText(value,pressureTrack.centerX(),center-(fm.ascent+fm.descent)/2f,pressurePaint);
+        c.drawText(value,x,center-(fm.ascent+fm.descent)/2f,pressurePaint);
     }
     private void drawPressure(Canvas c){
         if(pressureTrack.isEmpty())return;
         int clip=c.save();c.clipRect(pressureTrack);
-        float row=pressureTrack.height()/3f;
-        pressureLine(c,pressureTitle(),pressureTrack.top+row*.5f,Math.min(sp(8),row*.77f),0xFFFFD166);
-        // A common label size preserves BUY/SELL visual symmetry and always fits 100%.
-        float size=Math.min(sp(13),row*.9f);
-        size=Math.min(fittedSize("BUY:100%",size,pressureTrack.width()),fittedSize("SELL:100%",size,pressureTrack.width()));
-        pressureLine(c,buyText(),pressureTrack.top+row*1.5f,size,0xFF56EF72);
-        pressureLine(c,sellText(),pressureTrack.top+row*2.5f,size,0xFFFF657B);
+        float width=pressureTrack.width(),height=pressureTrack.height(),x=pressureTrack.centerX();
+        float gap=Math.min(dp(3),width*.07f),cell=(width-gap)/2f;
+        // Prefer one prominent BUY/SELL row on a wide header. Narrow portrait
+        // panels retain stacked labels with the same color and fitted glyphs.
+        float twoRowSize=Math.min(fittedSize("BUY:100%",sp(13),cell,height*.46f),
+                fittedSize("SELL:100%",sp(13),cell,height*.46f));
+        if(twoRowSize>=sp(8)){
+            pressureLine(c,pressureTitle(),x,pressureTrack.top+height*.25f,
+                    fittedSize(pressureTitle(),sp(9),width,height*.43f),0xFFFFD166);
+            pressureLine(c,buyText(),pressureTrack.left+cell*.5f,pressureTrack.top+height*.75f,twoRowSize,0xFF56EF72);
+            pressureLine(c,sellText(),pressureTrack.right-cell*.5f,pressureTrack.top+height*.75f,twoRowSize,0xFFFF657B);
+        }else{
+            float row=height/3f;
+            pressureLine(c,pressureTitle(),x,pressureTrack.top+row*.5f,
+                    fittedSize(pressureTitle(),sp(8),width,row*.93f),0xFFFFD166);
+            float size=Math.min(fittedSize("BUY:100%",sp(13),width,row*.93f),
+                    fittedSize("SELL:100%",sp(13),width,row*.93f));
+            pressureLine(c,buyText(),x,pressureTrack.top+row*1.5f,size,0xFF56EF72);
+            pressureLine(c,sellText(),x,pressureTrack.top+row*2.5f,size,0xFFFF657B);
+        }
         c.restoreToCount(clip);
     }
     @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info){

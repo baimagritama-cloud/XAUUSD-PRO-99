@@ -29,6 +29,25 @@ public class BaimHeaderPressureTest {
                 assertTrue(Math.abs(v.runningStartX()-sholawat.right)<=1);
                 assertTrue(Math.abs(v.runningEndX()+v.runningTextWidth()-sholawat.left)<=1);
                 assertTrue(v.runningTextBottom()<=sholawat.bottom+1);
+                // The real glass face is not the outer chassis. The lower
+                // beveled heel stays clear of pressure glyphs on all widths.
+                assertTrue("Pressure track excludes raised lower bevel",pressure.bottom<h-4*density);
+                v.setPressure("M15",100,0);
+                if(width>=360){
+                    android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);
+                    try{
+                        v.draw(new android.graphics.Canvas(bitmap));
+                        int green=0,red=0;
+                        for(int y=0;y<h;y++)for(int x=(int)Math.ceil(sholawat.right);x<w;x++){
+                            int color=bitmap.getPixel(x,y);
+                            if(color==0xFF56EF72||color==0xFFFF657B){
+                                assertTrue("Pressure glyph outside inset glass",pressure.contains(x+.5f,y+.5f));
+                                if(color==0xFF56EF72)green++;else red++;
+                            }
+                        }
+                        assertTrue("Rendered pressure text missing or unreadable",green>0&&red>0);
+                    }finally{bitmap.recycle();}
+                }
             }
             v.setPressure("M5",70,30);
             assertEquals("BUY:70%",v.pressureBuyText());assertEquals("SELL:30%",v.pressureSellText());assertEquals("TEKANAN M5",v.pressureFrameText());
@@ -37,6 +56,7 @@ public class BaimHeaderPressureTest {
             v.setPressure("H1",80,30);assertEquals("BUY:—",v.pressureBuyText());assertEquals("SELL:—",v.pressureSellText());
             assertEquals("TEKANAN H1",v.pressureFrameText());
             android.util.Log.i("BaimHeaderPressure","HEADER_PRESSURE_SPLIT_GEOMETRY_AND_LIVE_VALUES_VERIFIED");
+            android.util.Log.i("BaimHeaderPressure","HEADER_PRESSURE_NATIVE_GLYPHS_INSET_VERIFIED");
         });
     }
 }
