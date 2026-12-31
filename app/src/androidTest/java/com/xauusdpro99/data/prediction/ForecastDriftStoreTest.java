@@ -36,13 +36,33 @@ public class ForecastDriftStoreTest {
         }finally{old.close();}
         VisualForecastAudit.Store s=new VisualForecastAudit.Store(c,name);
         try{
-            assertEquals(2,s.getReadableDatabase().getVersion());
+            // Visual audit was extended to v3 for immutable M5 target receipts.
+            // The original v1 fixture must traverse BOTH migration steps.
+            assertEquals(3,s.getReadableDatabase().getVersion());
+            try(android.database.Cursor migrated=s.getReadableDatabase().rawQuery(
+                    "SELECT result,actual,settled_at,evidence,issued_probability,target_price,target_touch_at,target_touch_received_at FROM visual WHERE kind='M1_CLOSE' AND frame='M1' AND window=?",
+                    new String[]{Long.toString(legacy)})){
+                assertTrue("v1 forecast row must survive v3 migration",migrated.moveToFirst());
+                assertEquals("BULLISH",migrated.getString(0));assertEquals(102d,migrated.getDouble(1),0);
+                for(int col=2;col<8;col++)assertTrue("Legacy evidence must not be invented, column "+col,migrated.isNull(col));
+                assertFalse("Legacy forecast row must remain unique",migrated.moveToNext());
+            }
             assertEquals("Prob. 100% (n=1)",s.allStats().get(VisualForecastAudit.key("M1_CLOSE",CandleTimeframe.M1,"M1_RULE_V2","BULLISH")).label());
             for(int i=0;i<60;i++){
                 long open=BASE+i*MIN,settled=open+MIN+100;
                 s.insert("M1_CLOSE",CandleTimeframe.M1,"M1_RULE_V2","BULLISH",open,open+1000,open+MIN,100,
                     "BULLISH_BREAKOUT","Prob. 65% (n=31)");
                 s.settleM1(Collections.singletonList(actual(CandleTimeframe.M1,open,i<30,settled)),settled);
+            }
+            // New M1 rows gain true prospective evidence/timing while the
+            // M5-only target columns stay NULL. No inferred market touch.
+            try(android.database.Cursor fresh=s.getReadableDatabase().rawQuery(
+                    "SELECT settled_at,evidence,issued_probability,target_price,target_touch_at,target_touch_received_at FROM visual WHERE kind='M1_CLOSE' AND frame='M1' AND window=?",
+                    new String[]{Long.toString(BASE)})){
+                assertTrue(fresh.moveToFirst());assertEquals(BASE+MIN+100,fresh.getLong(0));
+                assertEquals("BULLISH_BREAKOUT",fresh.getString(1));assertEquals("Prob. 65% (n=31)",fresh.getString(2));
+                for(int col=3;col<6;col++)assertTrue("M1 cannot acquire M5 target evidence",fresh.isNull(col));
+                assertFalse(fresh.moveToNext());
             }
             long now=BASE+61*MIN;
             String report=s.driftReport(now);
