@@ -10,7 +10,7 @@ base=root/'app/src/main/java/com/xauusdpro99/data'
 work=Path(sys.argv[2]).resolve()
 here=Path(__file__).resolve().parent
 src=work/'src/com/xauusdpro99/data'
-names="""candle/Candle candle/CandleEngine candle/CandleTimeframe candle/MultiTimeframeEngine candle/M1MinuteForecast history/HistoricalSourcePolicy indicator/IndicatorEngine pattern/CandlePatternEngine structure/MarketStructureEngine structure/SupplyDemandEngine signal/SignalScoringEngine alert/MarketAlertEngine alert/HigherTimeframeContext alert/MonitoringTrendContext alert/ClosedCandleReference alert/DirectionContext alert/LevelReaction alert/LiveZoneVisitLedger alert/ScalpCandleContext alert/TrendContinuationEngine prediction/CandleForecastEngine prediction/CausalForecastCalibration prediction/ChartTimeframeForecast prediction/AdaptiveDirectionPair prediction/ForecastHorizonLevel prediction/ForecastTargetTouch prediction/M5HorizonForecast prediction/EarlyBreakoutSetup prediction/MarketRegimeEngine prediction/NewsConfidenceContext candle/ClosedCandleCacheKey candle/FastTimeframeTrend candle/M1ForecastFeed prediction/AdaptiveDirectionAudit""".split()
+names="""candle/Candle candle/CandleEngine candle/CandleTimeframe candle/MultiTimeframeEngine candle/M1MinuteForecast history/HistoricalSourcePolicy indicator/IndicatorEngine pattern/CandlePatternEngine structure/MarketStructureEngine structure/SupplyDemandEngine signal/SignalScoringEngine alert/MarketAlertEngine alert/HigherTimeframeContext alert/MonitoringTrendContext alert/ClosedCandleReference alert/DirectionContext alert/LevelReaction alert/LiveZoneVisitLedger alert/ScalpCandleContext alert/TrendContinuationEngine prediction/CandleForecastEngine prediction/CausalForecastCalibration prediction/ChartTimeframeForecast prediction/AdaptiveDirectionPair prediction/ForecastHorizonLevel prediction/ForecastTargetTouch prediction/M5HorizonForecast prediction/EarlyBreakoutSetup prediction/MarketRegimeEngine prediction/NewsConfidenceContext candle/ClosedCandleCacheKey candle/FastTimeframeTrend candle/M1ForecastFeed prediction/AdaptiveDirectionAudit prediction/CandlePathEngine""".split()
 for n in names:
     p=src/(n+'.java')
     p.parent.mkdir(parents=True,exist_ok=True)
@@ -29,7 +29,7 @@ for n in names:
         b=text.index('    static void next(')
         text='package com.xauusdpro99.data.prediction;\nimport com.xauusdpro99.data.candle.*;\npublic final class AdaptiveDirectionAudit {\n'+text[a:b]+'}\n'
     p.write_text(text)
-for n in ('LiveLock.java','FreshReplay.java'):
+for n in ('LiveLock.java','FreshReplay.java','PathLiveStart.java'):
     shutil.copyfile(here/n,src/'prediction'/n)
 shutil.copyfile(here/'capture.sh',work/'capture.sh')
 (work/'classes').mkdir(exist_ok=True)
