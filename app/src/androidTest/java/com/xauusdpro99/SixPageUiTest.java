@@ -5927,57 +5927,81 @@ public final class SixPageUiTest {
         findSettingsControl(device,By.pkg(PACKAGE).text(expected),expected);
     }
 
-    // #1056: the failure hierarchy and screenshot show the real enabled
-    // history button fully visible after rotation. Only one swipe fit inside
-    // the previous 20s interval because UiAutomator waited for global idle
-    // while the animated/live page was updating. Bound each accessibility
-    // query and require stable fully visible bounds before ONE real tap.
+    // #1063: a real swipe exposed the enabled history button, but two
+    // accessibility queries took 11s and 8s despite a 1s idle timeout.
+    // Observe the resumed native hierarchy directly on the UI thread;
+    // still use real touch gestures and require a stable, fully visible
+    // target before tapping. Never scroll the view programmatically.
+    private static android.graphics.Rect fullyVisibleOnScreen(View view){
+        if(view==null||!view.isShown()||view.getWidth()<=0||view.getHeight()<=0)return null;
+        android.graphics.Rect local=new android.graphics.Rect();
+        if(!view.getLocalVisibleRect(local)||local.left>0||local.top>0
+                ||local.right<view.getWidth()||local.bottom<view.getHeight())return null;
+        int[] location=new int[2];view.getLocationOnScreen(location);
+        return new android.graphics.Rect(location[0],location[1],
+                location[0]+view.getWidth(),location[1]+view.getHeight());
+    }
+
+    private static android.graphics.Rect[] signalHistoryNativeGeometry(){
+        final android.graphics.Rect[] result=new android.graphics.Rect[2];
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                if(!(activity instanceof MainActivity))continue;
+                try{
+                    java.lang.reflect.Field field=MainActivity.class.getDeclaredField("appPages");
+                    field.setAccessible(true);
+                    java.util.List<?> pages=(java.util.List<?>)field.get(activity);
+                    View page=(View)pages.get(3);
+                    if(!page.isShown()||!page.hasWindowFocus()||!(page instanceof android.widget.LinearLayout))return;
+                    View scroll=((android.widget.LinearLayout)page).getChildAt(0);
+                    if(!(scroll instanceof android.widget.ScrollView))return;
+                    result[0]=fullyVisibleOnScreen(scroll);
+                    java.util.ArrayList<View> matches=new java.util.ArrayList<>();
+                    scroll.findViewsWithText(matches,"SIGNAL_DECISION_HISTORY",View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+                    for(View button:matches){
+                        if(button.getContentDescription()==null||!"SIGNAL_DECISION_HISTORY".contentEquals(button.getContentDescription())
+                                ||!button.isEnabled()||!button.isClickable())continue;
+                        android.graphics.Rect bounds=fullyVisibleOnScreen(button);
+                        if(bounds!=null&&result[0]!=null&&result[0].contains(bounds))result[1]=bounds;
+                    }
+                }catch(ReflectiveOperationException e){throw new AssertionError("Cannot inspect native signal history viewport",e);}
+                break;
+            }
+        });
+        return result;
+    }
+
     private static void revealAndTapSignalHistoryAfterRotation(UiDevice device) throws Exception {
-        BySelector target=By.pkg(PACKAGE).desc("SIGNAL_DECISION_HISTORY");
-        BySelector page=By.pkg(PACKAGE).desc("NEXT_CANDLE_FORECAST_SUMMARY");
-        BySelector zone=By.pkg(PACKAGE).desc("ZONE_PRESENCE_VOICE_SWITCH");
-        BySelector viewport=By.pkg(PACKAGE).clazz("android.widget.ScrollView").scrollable(true);
         androidx.test.uiautomator.Configurator config=androidx.test.uiautomator.Configurator.getInstance();
         long previousIdle=config.getWaitForIdleTimeout();
         int gestures=0,samples=0;
         android.graphics.Rect previous=null;
         try{
             config.setWaitForIdleTimeout(1000L);
-            long deadline=android.os.SystemClock.elapsedRealtime()+30000L;
+            long deadline=android.os.SystemClock.elapsedRealtime()+60000L;
             while(android.os.SystemClock.elapsedRealtime()<deadline){
                 long queryStart=android.os.SystemClock.elapsedRealtime();
-                try{
-                    UiObject2 scroll=device.findObject(viewport);
-                    UiObject2 button=device.findObject(target);
-                    android.graphics.Rect view=scroll==null?null:scroll.getVisibleBounds();
-                    android.graphics.Rect bounds=button==null?null:button.getVisibleBounds();
-                    boolean onPage=PACKAGE.equals(device.getCurrentPackageName())
-                            &&(button!=null||device.hasObject(page)||device.hasObject(zone));
-                    boolean visible=onPage&&view!=null&&bounds!=null&&!bounds.isEmpty()
-                            &&view.contains(bounds)&&button.isEnabled()&&button.isClickable();
-                    samples++;
-                    android.util.Log.i("SignalUiAudit","SIGNAL_HISTORY_ROTATION_SAMPLE "+samples
-                            +" query_ms="+(android.os.SystemClock.elapsedRealtime()-queryStart)
-                            +" viewport="+view+" target="+bounds+" visible="+visible);
-                    if(visible){
-                        if(bounds.equals(previous)){
-                            android.util.Log.i("SignalUiAudit","SIGNAL_HISTORY_AFTER_ROTATION_REACHABLE gestures="+gestures+" bounds="+bounds);
-                            assertTrue("Signal history native touch failed",device.click(bounds.centerX(),bounds.centerY()));
-                            return;
-                        }
-                        previous=new android.graphics.Rect(bounds);
-                    }else{
-                        previous=null;
-                        if(onPage&&view!=null&&view.height()>100&&view.width()>0){
-                            int margin=Math.max(20,view.height()/5);
-                            assertTrue("Signal history post-rotation swipe failed",
-                                    device.swipe(view.centerX(),view.bottom-margin,view.centerX(),view.top+margin,30));
-                            gestures++;
-                        }
+                android.graphics.Rect[] geometry=signalHistoryNativeGeometry();
+                android.graphics.Rect view=geometry[0],bounds=geometry[1];
+                samples++;
+                android.util.Log.i("SignalUiAudit","SIGNAL_HISTORY_ROTATION_NATIVE_SAMPLE "+samples
+                        +" query_ms="+(android.os.SystemClock.elapsedRealtime()-queryStart)
+                        +" viewport="+view+" target="+bounds);
+                if(bounds!=null){
+                    if(bounds.equals(previous)){
+                        android.util.Log.i("SignalUiAudit","SIGNAL_HISTORY_AFTER_ROTATION_REACHABLE gestures="+gestures+" bounds="+bounds);
+                        assertTrue("Signal history native touch failed",device.click(bounds.centerX(),bounds.centerY()));
+                        return;
                     }
-                }catch(androidx.test.uiautomator.StaleObjectException stale){
+                    previous=new android.graphics.Rect(bounds);
+                }else{
                     previous=null;
-                    android.util.Log.i("SignalUiAudit","SIGNAL_HISTORY_ROTATION_VIEWPORT_REACQUIRE");
+                    if(view!=null&&view.height()>100&&view.width()>0){
+                        int margin=Math.max(20,view.height()/5);
+                        assertTrue("Signal history post-rotation swipe failed",
+                                device.swipe(view.centerX(),view.bottom-margin,view.centerX(),view.top+margin,30));
+                        gestures++;
+                    }
                 }
                 android.os.SystemClock.sleep(250L);
             }
