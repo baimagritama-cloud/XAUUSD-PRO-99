@@ -3240,6 +3240,35 @@ public final class SixPageUiTest {
         android.util.Log.i("ChartUiTest","M1_PRICE_FORECAST_PANEL_LAYOUT_VERIFIED width="+device.getDisplayWidth());
     }
 
+    private static boolean compactNotificationLabelFullyVisible() {
+        final boolean[] visible={false};
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            for(Activity activity:ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)){
+                if(!(activity instanceof MainActivity))continue;
+                try{
+                    java.lang.reflect.Field field=MainActivity.class.getDeclaredField("primaryPageButtons");
+                    field.setAccessible(true);
+                    android.widget.Button[] buttons=(android.widget.Button[])field.get(activity);
+                    android.widget.Button button=buttons[5];
+                    assertEquals("Notification label preserved","NOTIFICATIONS",button.getText().toString());
+                    android.text.Layout layout=button.getLayout();
+                    if(layout==null)return;
+                    assertEquals("Compact notification label must be one line",1,layout.getLineCount());
+                    assertEquals("Compact notification label must not be ellipsized",0,layout.getEllipsisCount(0));
+                    assertEquals("Compact notification label must not be truncated",button.length(),layout.getLineEnd(0));
+                    assertTrue("Notification text must fit inside compound padding",
+                            layout.getLineWidth(0)<=button.getWidth()-button.getCompoundPaddingLeft()
+                                    -button.getCompoundPaddingRight()+1f);
+                    android.graphics.Rect shown=new android.graphics.Rect();
+                    visible[0]=button.getGlobalVisibleRect(shown)&&shown.width()>=button.getWidth()-1
+                            &&shown.height()>=button.getHeight()-1;
+                }catch(ReflectiveOperationException e){throw new AssertionError(e);}
+                break;
+            }
+        });
+        return visible[0];
+    }
+
     private static void verifyCompactSixPageNavigation(UiDevice device,File output,String[] pages,boolean verifyM1Panel) throws Exception {
         String originalSize=device.executeShellCommand("wm size");
         String originalDensity=device.executeShellCommand("wm density");
@@ -4373,9 +4402,32 @@ public final class SixPageUiTest {
                 device.dumpWindowHierarchy(new File(debug, orientation + "_missing_" + page.replace(' ', '_') + ".xml"));
                 throw new AssertionError("Navigation tab not found: " + page);
             }
+            boolean compactNotifications=orientation.equals("landscape")&&!exerciseControls
+                    &&device.getDisplayWidth()==640&&device.getDisplayHeight()==480&&page.equals("NOTIFICATIONS");
+            if(compactNotifications){
+                // A partially visible accessibility node is not proof of full label
+                // readability. Scroll the real strip all the way to the card.
+                for(int attempt=0;attempt<8&&!compactNotificationLabelFullyVisible();attempt++){
+                    UiObject2 strip=device.wait(Until.findObject(By.desc("MAIN_PAGE_NAVIGATION")),5000L);
+                    assertNotNull("Compact notification strip missing",strip);
+                    android.graphics.Rect bounds=strip.getVisibleBounds();
+                    int left=bounds.left+bounds.width()/8,right=bounds.right-bounds.width()/8;
+                    device.swipe(attempt<4?right:left,bounds.centerY(),attempt<4?left:right,bounds.centerY(),25);
+                    device.waitForIdle(2000L);
+                }
+                assertTrue("Full compact notification card must be visible",compactNotificationLabelFullyVisible());
+                UiObject2 compactStrip=device.wait(Until.findObject(By.desc("MAIN_PAGE_NAVIGATION")),5000L);
+                assertNotNull("Compact notification strip missing after scroll",compactStrip);
+                nav=compactStrip.findObject(By.text("NOTIFICATIONS").clazz("android.widget.Button"));
+                assertNotNull("Full compact notification button missing",nav);
+            }
             nav.click();
             device.waitForWindowUpdate(PACKAGE, 5_000L);
             device.waitForIdle(5_000L);
+            if(compactNotifications){
+                assertRobotPageSelected(page);
+                android.util.Log.i("ChartUiTest","COMPACT_NOTIFICATION_LABEL_ONE_LINE_NATIVE_TAP_VERIFIED");
+            }
             // Anchors are matched against both initial and live-rendered TextViews
             // in MainActivity. Indicator and signal summaries change their full heading
             // after data arrives, so use stable shared keywords for those two pages.

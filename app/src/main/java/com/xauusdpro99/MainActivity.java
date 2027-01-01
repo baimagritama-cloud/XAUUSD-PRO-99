@@ -744,8 +744,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
         navScroll.setHorizontalScrollBarEnabled(false);
         navScroll.setContentDescription("MAIN_PAGE_NAVIGATION");
         String[] pageNames={"LIVE CHART","MARKET JOURNEY","INDICATOR CENTER","SIGNAL CENTER","NEWS","NOTIFICATIONS"};
-        // Match the approved unified navy/gold navigation treatment. Equal
-        // docked cards on landscape retain scroll, drag and stored free placement.
+        // Keep the approved navy/gold navigation, scrolling and stored free
+        // placement. A long unbroken landscape label may need a wider card.
         int dockWidth=wideHeader?Math.max(dp(mockupLandscape?87:108),(getResources().getDisplayMetrics().widthPixels-root.getPaddingLeft()-root.getPaddingRight()-dp(mockupLandscape?78:66))/pageNames.length):-2;
         for(int i=0;i<pageNames.length;i++){
             final int page=i;Button n=new Button(this);n.setText(pageNames[i]);n.setTextSize(10);
@@ -758,7 +758,22 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
                 if(icon!=null)n.setCompoundDrawables(icon,null,null,null);
             }
             n.setOnClickListener(v->showPage(page));
-            LinearLayout.LayoutParams navParams=new LinearLayout.LayoutParams(dockWidth,dp(navHeight));
+            int cardWidth=dockWidth;
+            if(wideHeader&&pageNames[i].equals("NOTIFICATIONS")){
+                // Reserve enough native text width at the top of the autosize range,
+                // including the icon and compound padding. Install the controller
+                // only after these final dock widths are assigned.
+                n.setMaxLines(1);
+                n.setHorizontallyScrolling(false);
+                n.setEllipsize(null);
+                android.text.TextPaint labelPaint=new android.text.TextPaint(n.getPaint());
+                labelPaint.setTextSize(android.util.TypedValue.applyDimension(
+                        android.util.TypedValue.COMPLEX_UNIT_SP,11,getResources().getDisplayMetrics()));
+                int textWidth=(int)Math.ceil(android.text.Layout.getDesiredWidth(n.getText(),labelPaint));
+                cardWidth=Math.max(dockWidth,textWidth+n.getCompoundPaddingLeft()
+                        +n.getCompoundPaddingRight()+dp(4));
+            }
+            LinearLayout.LayoutParams navParams=new LinearLayout.LayoutParams(cardWidth,dp(navHeight));
             if(mockupLandscape)navParams.setMargins(dp(1),0,dp(1),0);
             nav.addView(n,navParams);
         }
