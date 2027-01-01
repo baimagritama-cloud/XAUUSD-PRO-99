@@ -17,6 +17,7 @@ public final class VisualForecastAudit {
     static {DISK.allowCoreThreadTimeOut(true);}
     private static volatile Store store;
     private static final M5TargetReceiptBook M5_TARGETS=new M5TargetReceiptBook();
+    private static final M5SettlementOffer M5_SETTLEMENT=new M5SettlementOffer();
     private static volatile CalibrationSnapshot calibration=new CalibrationSnapshot(0,Collections.emptyMap());
     private static final class CalibrationSnapshot {
         final long asOf;final Map<String,LiveOutcomeCalibration.Result> rows;
@@ -140,9 +141,24 @@ public final class VisualForecastAudit {
         if(store==null||snap==null||snap.timeframe!=CandleTimeframe.M5||snap.sourceStatus!=CandleEngine.SourceStatus.LIVE||
                 snap.lastResponseAtMs<=0||snap.lastResponseAtMs>now||snap.closed.isEmpty())return;
         Candle last=snap.closed.get(snap.closed.size()-1);
-        if(!AdaptiveDirectionPair.nativeBar(last,CandleTimeframe.M5,now)||!mark("settle:M5_HORIZON",last.openTimeMs))return;
-        List<Candle> copy=new ArrayList<>(snap.closed);
-        if(!submit(()->{store.settleM5Horizons(copy,now);refreshCounts(now);}))offered.remove("settle:M5_HORIZON",last.openTimeMs);
+        if(!AdaptiveDirectionPair.nativeBar(last,CandleTimeframe.M5,now))return;
+        List<Candle> copy=M5_SETTLEMENT.reserve(snap.closed);
+        if(copy==null)return;
+        if(!submit(()->{
+            boolean finished=false;
+            try{store.settleM5Horizons(copy,now);refreshCounts(now);finished=true;}
+            finally{if(!finished)M5_SETTLEMENT.retry(copy);}
+        }))M5_SETTLEMENT.retry(copy);
+    }
+    /** Candle objects are immutable. A repaired interior close (or new receipt)
+     * changes the snapshot even when the latest open time is unchanged. */
+    static final class M5SettlementOffer {
+        private List<Candle> last;
+        synchronized List<Candle> reserve(List<Candle> closed){
+            if(closed.equals(last))return null;
+            last=new ArrayList<>(closed);return last;
+        }
+        synchronized void retry(List<Candle> failed){if(last==failed)last=null;}
     }
     private static boolean mark(String key,long window){
         Long previous=offered.put(key,window);return previous==null||previous!=window;
@@ -184,7 +200,7 @@ public final class VisualForecastAudit {
     }
     public static String evidenceAndDriftReport(long now){
         Store current=store;
-        return current==null?"\nAudit visual belum tersedia.\n":current.evidenceReport(now)+current.m5SettledReport(now)+current.calibration(now).report("KALIBRASI HASIL AKTUAL — VISUAL BIQUOTE",96)+current.driftReport(now);
+        return current==null?"\nAudit visual belum tersedia.\n":current.evidenceReport(now)+current.m5SettledReport(now)+current.m5TargetEvidenceReport(now)+current.calibration(now).report("KALIBRASI HASIL AKTUAL — VISUAL BIQUOTE",96)+current.driftReport(now);
     }
     static final class Store extends SQLiteOpenHelper{
         Store(Context c){this(c,"xauusd_visual_forecast_accuracy.db");}
@@ -341,6 +357,34 @@ public final class VisualForecastAudit {
                 }
                 if(!found)out.append("Belum ada hasil aktual terverifikasi.\n");
             }
+            return out.toString();
+        }
+        /** Independent receipt ledger; a missing terminal close cannot hide a
+         * confirmed intrahorizon tick. All retained hits, not only three latest
+         * settled direction rows. Never add a result or score from a touch. */
+        String m5TargetEvidenceReport(long now){
+            StringBuilder out=new StringBuilder("\nAUDIT M5 — BUKTI TARGET TERSENTUH LIVE (WIB, terpisah dari akurasi arah akhir)\n");
+            boolean found=false;
+            try(Cursor c=getReadableDatabase().rawQuery("SELECT kind,direction,window,issued,ends,target_price,target_touch_at,target_touch_received_at,result,settled_at FROM visual WHERE frame='M5' AND kind IN ('M5_HORIZON_10','M5_HORIZON_15','M5_HORIZON_30') AND issued<=? AND target_price IS NOT NULL AND target_touch_at IS NOT NULL AND target_touch_received_at<=? ORDER BY target_touch_at DESC,window DESC,kind",
+                    new String[]{Long.toString(now),Long.toString(now)})){
+                while(c.moveToNext()){
+                    M5TargetReceiptBook.Entry e=readTarget(c);
+                    long touch=c.getLong(6),receipt=c.getLong(7);
+                    if(!e.valid()||!ForecastTargetTouch.eligible(e.issued,e.end,touch,receipt))continue;
+                    found=true;
+                    String result=c.getString(8);
+                    boolean settled=!c.isNull(9)&&c.getLong(9)>=e.end&&c.getLong(9)<=now;
+                    String directionStatus=settled&&("BULLISH".equals(result)||"BEARISH".equals(result)||"DOJI".equals(result))?
+                            "ARAH AKHIR "+result: settled&&"MISSING".equals(result)?
+                            "ARAH AKHIR BELUM TERVERIFIKASI (CLOSE TIDAK TERVERIFIKASI)":
+                            "ARAH AKHIR BELUM TERVERIFIKASI (MENUNGGU CLOSE)";
+                    out.append(e.kind.substring("M5_HORIZON_".length())).append(" menit • acuan ").append(MarketChatEngine.time(e.window))
+                        .append(" • ").append(e.direction).append(" • target ").append(MarketChatEngine.price(e.target))
+                        .append(" • ").append(ForecastTargetTouch.HIT).append(" (LIVE ").append(MarketChatEngine.time(touch))
+                        .append(") • ").append(directionStatus).append('\n');
+                }
+            }
+            if(!found)out.append("BELUM ADA BUKTI TERSENTUH LIVE (cakupan tick tidak dijamin).\n");
             return out.toString();
         }
         String driftReport(long now){

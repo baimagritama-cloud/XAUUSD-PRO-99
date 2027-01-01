@@ -61,6 +61,67 @@ public class M5TargetReceiptStoreTest {
             assertTrue(report.contains("BELUM ADA BUKTI TERSENTUH LIVE (cakupan tick tidak dijamin)"));
             assertTrue(report.contains("Target teknis: tidak tercatat"));
             android.util.Log.i("VisualForecastAudit","M5_TARGET_ROLLOVER_RESTART_MIGRATION_VERIFIED");
+            verifyIndependentReceiptAndInteriorRepair(context);
         }finally{store.close();context.deleteDatabase(name);}
     }
+    private void verifyIndependentReceiptAndInteriorRepair(Context context){
+        String name="visual_m5_receipt_gap_"+System.nanoTime()+".db";
+        long a=1798729200000L,step=300_000L,end=a+6*step,hit=a+14*60_000L,now=end+1000;
+        VisualForecastAudit.Store store=new VisualForecastAudit.Store(context,name);
+        try{
+            store.insert("M5_HORIZON_30",CandleTimeframe.M5,M5HorizonForecast.VERSION,"BULLISH",a,a+1000,end,100d,"gap fixture","Prob. —",102d);
+            M5TargetReceiptBook.Entry target=store.activeM5Target("M5_HORIZON_30",a,hit);
+            assertNotNull(target);assertTrue(store.recordM5TargetTouch(target,hit,hit+100,103d));
+            assertFalse(store.m5TargetEvidenceReport(hit+99).contains("SUDAH TERSENTUH")); // receipt not yet available
+            String before=store.m5TargetEvidenceReport(hit+100);
+            assertTrue(before.contains("SUDAH TERSENTUH"));assertTrue(before.contains("MENUNGGU CLOSE"));assertFalse(before.contains(" • BENAR"));assertFalse(before.contains(" • SALAH"));
+            assertFalse(store.m5SettledReport(now).contains("SUDAH TERSENTUH"));
+            store.close();store=new VisualForecastAudit.Store(context,name);
+            assertEquals(before,store.m5TargetEvidenceReport(hit+100));
+            List<Candle> complete=new ArrayList<>();
+            for(int i=0;i<6;i++)complete.add(new Candle("XAUUSD",CandleTimeframe.M5,a+i*step,100,104,98,99,0,0,false,"BiQuote OHLC REST",now));
+            List<Candle> gap=new ArrayList<>(complete);gap.remove(2);
+            VisualForecastAudit.M5SettlementOffer offer=new VisualForecastAudit.M5SettlementOffer();
+            List<Candle> first=offer.reserve(gap);assertNotNull(first);assertNull(offer.reserve(new ArrayList<>(gap)));
+            store.settleM5Horizons(first,now);
+            assertTrue(store.m5TargetEvidenceReport(now).contains("MENUNGGU CLOSE"));
+            for(LiveOutcomeCalibration.Result r:store.calibration(now).evaluate().values())assertEquals(0,r.n);
+            // Same newest candle and receipt, repaired interior must trigger re-settlement.
+            assertSame(gap.get(gap.size()-1),complete.get(complete.size()-1));
+            List<Candle> repaired=offer.reserve(complete);assertNotNull(repaired);
+            offer.retry(first);assertNull(offer.reserve(complete)); // older failure cannot clear newer claim
+            offer.retry(repaired);repaired=offer.reserve(complete);assertNotNull(repaired);
+            store.settleM5Horizons(repaired,now);
+            String after=store.m5TargetEvidenceReport(now);
+            assertTrue(after.contains("SUDAH TERSENTUH"));assertTrue(after.contains("ARAH AKHIR BEARISH"));assertFalse(after.contains("MENUNGGU CLOSE"));
+            assertTrue(store.m5SettledReport(now).contains("SALAH"));
+            for(LiveOutcomeCalibration.Result r:store.calibration(now).evaluate().values()){assertEquals(1,r.n);assertEquals(0,r.hits);}
+            // More recent settled results limit the direction report, not the receipt ledger.
+            for(int i=1;i<=4;i++){
+                long b=a+i*6*step,z=b+6*step;
+                store.insert("M5_HORIZON_30",CandleTimeframe.M5,M5HorizonForecast.VERSION,"BEARISH",b,b+1000,z,100d,"new fixture","Prob. —",90d);
+                List<Candle> bars=new ArrayList<>();
+                for(int j=0;j<6;j++)bars.add(new Candle("XAUUSD",CandleTimeframe.M5,b+j*step,100,104,98,99,0,0,false,"BiQuote OHLC REST",z+1000));
+                store.settleM5Horizons(bars,z+1000);
+            }
+            long later=a+30*step+1000;
+            assertFalse(store.m5SettledReport(later).contains("SUDAH TERSENTUH"));
+            assertTrue(store.m5TargetEvidenceReport(later).contains("SUDAH TERSENTUH"));
+            // Permanently missing close: keep the second receipt but do not score a direction.
+            long b=a+31*step,z=b+6*step,t=b+14*60_000L;
+            store.insert("M5_HORIZON_30",CandleTimeframe.M5,M5HorizonForecast.VERSION,"BULLISH",b,b+1000,z,100d,"missing fixture","Prob. —",102d);
+            M5TargetReceiptBook.Entry pending=store.activeM5Target("M5_HORIZON_30",b,t);
+            assertNotNull(pending);assertTrue(store.recordM5TargetTouch(pending,t,t+100,103d));
+            long expired=z+7L*86_400_000L+1;
+            store.settleM5Horizons(Collections.emptyList(),expired);store.close();
+            store=new VisualForecastAudit.Store(context,name);
+            String missing=store.m5TargetEvidenceReport(expired);
+            assertTrue(missing.contains("CLOSE TIDAK TERVERIFIKASI"));
+            assertEquals(2,missing.split("SUDAH TERSENTUH",-1).length-1);
+            int scored=0;for(LiveOutcomeCalibration.Result r:store.calibration(expired).evaluate().values())scored+=r.n;
+            assertEquals(5,scored);
+            android.util.Log.i("VisualForecastAudit","M5_TARGET_UNRESOLVED_RECEIPT_AND_SAME_TAIL_REPAIR_VERIFIED");
+        }finally{store.close();context.deleteDatabase(name);}
+    }
+
 }
