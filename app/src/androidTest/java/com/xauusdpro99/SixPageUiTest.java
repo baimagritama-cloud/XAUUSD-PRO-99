@@ -5934,9 +5934,14 @@ public final class SixPageUiTest {
     // target before tapping. Never scroll the view programmatically.
     private static android.graphics.Rect fullyVisibleOnScreen(View view){
         if(view==null||!view.isShown()||view.getWidth()<=0||view.getHeight()<=0)return null;
-        android.graphics.Rect local=new android.graphics.Rect();
-        if(!view.getLocalVisibleRect(local)||local.left>0||local.top>0
-                ||local.right<view.getWidth()||local.bottom<view.getHeight())return null;
+        // getLocalVisibleRect uses the view's scrolled content coordinates.
+        // After a genuine swipe, scrollY is nonzero even when the entire
+        // ScrollView viewport is on screen (#1064: one swipe, then 107
+        // null viewport samples despite the fully visible native button).
+        // Global visible dimensions describe the clipped physical view.
+        android.graphics.Rect visible=new android.graphics.Rect();
+        if(!view.getGlobalVisibleRect(visible)||visible.width()!=view.getWidth()
+                ||visible.height()!=view.getHeight())return null;
         int[] location=new int[2];view.getLocationOnScreen(location);
         return new android.graphics.Rect(location[0],location[1],
                 location[0]+view.getWidth(),location[1]+view.getHeight());
