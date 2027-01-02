@@ -296,8 +296,8 @@ public final class MainActivity extends Activity implements BiquoteConnectionEng
     private void renderHeaderPressure(MarketAlertEngine.Input source,long now,boolean fresh){
         if(baimHeader==null)return;
         com.xauusdpro99.data.indicator.HeaderDirectionalPressure.Reading pressure=
-                com.xauusdpro99.data.indicator.HeaderDirectionalPressure.read(source,selectedTimeframe,now,fresh);
-        baimHeader.setPressure(selectedTimeframe.name(),pressure.buy,pressure.sell);
+                com.xauusdpro99.data.indicator.HeaderDirectionalPressure.readAll(source,now,fresh);
+        baimHeader.setPressure("GABUNGAN 12 TF",pressure.buy,pressure.sell);
     }
     private void refreshSelectedHeaderPressure(){
         MarketAlertEngine.Input source=connectionStatus==BiquoteConnectionEngine.Status.LIVE?
