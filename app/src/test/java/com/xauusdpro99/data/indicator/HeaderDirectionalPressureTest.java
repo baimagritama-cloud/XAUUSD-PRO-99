@@ -29,6 +29,20 @@ public class HeaderDirectionalPressureTest {
         assertFalse(HeaderDirectionalPressure.read(in,tf,now,false).available());
         assertFalse(HeaderDirectionalPressure.read(in,tf,now+tf.durationMs+1,true).available());
     }
+    @Test public void weightedAggregateUsesAllTwelveTimeframes(){
+        EnumMap<CandleTimeframe,HeaderDirectionalPressure.Reading> all=new EnumMap<>(CandleTimeframe.class);
+        for(CandleTimeframe tf:CandleTimeframe.values()){
+            int buy=(tf==CandleTimeframe.W1||tf==CandleTimeframe.D1||tf==CandleTimeframe.H4)?100:
+                    (tf==CandleTimeframe.H12||tf==CandleTimeframe.H8||tf==CandleTimeframe.H1||
+                     tf==CandleTimeframe.M30||tf==CandleTimeframe.M15)?50:0;
+            all.put(tf,new HeaderDirectionalPressure.Reading(buy,100-buy));
+        }
+        HeaderDirectionalPressure.Reading r=HeaderDirectionalPressure.combine(all);
+        assertTrue(r.available());assertEquals(61,r.buy);assertEquals(39,r.sell);
+        all.remove(CandleTimeframe.M1);
+        assertFalse("Partial timeframe coverage must not be presented as a 12-TF total",
+                HeaderDirectionalPressure.combine(all).available());
+    }
     @Test public void missingFlatInvalidOrUntrustedDataNeverInventPercent(){
         for(Double[] p:new Double[][]{{null,1d},{1d,null},{0d,0d},{-1d,1d},{101d,2d},{Double.NaN,1d},{1d,Double.POSITIVE_INFINITY}})
             assertFalse(HeaderDirectionalPressure.fromDi(p[0],p[1]).available());
