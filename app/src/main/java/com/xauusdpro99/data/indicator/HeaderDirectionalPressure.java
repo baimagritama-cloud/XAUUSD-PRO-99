@@ -26,17 +26,26 @@ public final class HeaderDirectionalPressure {
         CandleTimeframe[] frames={CandleTimeframe.W1,CandleTimeframe.D1,CandleTimeframe.H4,
                 CandleTimeframe.H12,CandleTimeframe.H8,CandleTimeframe.H1,CandleTimeframe.M30,
                 CandleTimeframe.M15,CandleTimeframe.M5,CandleTimeframe.M3,CandleTimeframe.M2,CandleTimeframe.M1};
+        java.util.EnumMap<CandleTimeframe,Reading> readings=new java.util.EnumMap<>(CandleTimeframe.class);
+        for(CandleTimeframe tf:frames)readings.put(tf,read(in,tf,now,true));
+        return combine(readings);
+    }
+    /** Combines exactly 12 valid timeframe readings using structural-to-timing weights. */
+    public static Reading combine(java.util.Map<CandleTimeframe,Reading> readings){
+        if(readings==null)return UNAVAILABLE;
+        CandleTimeframe[] frames={CandleTimeframe.W1,CandleTimeframe.D1,CandleTimeframe.H4,
+                CandleTimeframe.H12,CandleTimeframe.H8,CandleTimeframe.H1,CandleTimeframe.M30,
+                CandleTimeframe.M15,CandleTimeframe.M5,CandleTimeframe.M3,CandleTimeframe.M2,CandleTimeframe.M1};
         double buy=0d,total=0d;
         for(CandleTimeframe tf:frames){
-            Reading r=read(in,tf,now,true);
-            if(!r.available())return UNAVAILABLE;
+            Reading r=readings.get(tf);
+            if(r==null||!r.available())return UNAVAILABLE;
             int weight=(tf==CandleTimeframe.W1||tf==CandleTimeframe.D1||tf==CandleTimeframe.H4)?3:
                     (tf==CandleTimeframe.H12||tf==CandleTimeframe.H8||tf==CandleTimeframe.H1||
                      tf==CandleTimeframe.M30||tf==CandleTimeframe.M15)?2:1;
             buy+=r.buy*weight;
             total+=weight;
         }
-        if(total<=0d)return UNAVAILABLE;
         int buyPercent=(int)Math.round(buy/total);
         return new Reading(buyPercent,100-buyPercent);
     }
